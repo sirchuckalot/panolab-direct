@@ -79,6 +79,8 @@ Both agents SHALL preserve their established responsibilities, use bounded evide
 
 ChatGPT SHALL conclude the engineering interaction only upon verified objective completion, a genuine reserved owner decision, an applicable hard stop that prevents further authorized work, or an actual platform execution limitation. Existing hard-stop, security, capacity and authorization requirements remain binding.
 
+Before concluding a turn, ChatGPT SHALL check the current objective and managed job state and take the next authorized action while tool use remains available. For an active job, use bounded status checks to retrieve its terminal result. If the result is terminal and the objective remains open, review the evidence and carry out any required authorized follow-up without waiting for another owner prompt. If interrupted, preserve the objective, job ID, last verified step, any blocker, and exact next action in the existing durable records. On the next admitted turn, recover the existing job and continue within existing authorization, avoiding duplicate jobs and redundant approvals. Report a platform limitation only when supported by evidence.
+
 Use the existing durable job records and supervision fallback when platform limitations prevent active-turn continuation. Do not claim indefinite execution or automatic wake-up without verified support.
 
 ## Engineering correction — closed-loop responsibility
