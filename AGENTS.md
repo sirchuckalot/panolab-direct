@@ -59,6 +59,22 @@ resources involved. Default deployment is owner-local.
 This limited exception supersedes the role split only for this closure.
 Any future fallback must be owner-authorized and must retain independent review.
 
+## Owner-authorized PMC engineering fallback (2026-12-01)
+
+For the PMC development objective, the owner explicitly authorizes ChatGPT
+to perform engineering implementation, source changes, simulation, test
+execution and engineering documentation while Codex is unavailable. This
+exception supersedes the Codex-capacity stop and role split only for this
+authorized PMC work; do not retry or circumvent Codex provider limits.
+Preserve exact source revisions, tests, results, open findings and limitations.
+Changes are provisional until Codex independently audits the fallback work
+when capacity returns; both agents shall review the audit and correct findings
+through the normal engineering loop before final acceptance or integration
+into development. Keep work on pmc. All other infrastructure hard stops,
+security boundaries, source ownership and physical-operation approvals remain
+in force. Anchor remains paused. No permission to promote main or program
+physical hardware is implied.
+
 ## Owner-exclusive process change authority
 
 The owner alone owns and approves changes to the established engineering process and agent interaction model. Neither ChatGPT nor Codex is authorized to unilaterally change, replace, bypass, relax, or reinterpret that process, including the division of work, handoff protocol, feedback loop, verification sequence, escalation path, or interaction between ChatGPT and Codex. Delegated authority to make routine engineering or product implementation decisions does **not** confer authority to change the process by which those decisions are executed and reviewed.
