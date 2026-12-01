@@ -77,6 +77,7 @@ class LiteEthMAC(LiteXModule):
         with_store_and_forward = "auto",
         sys_clk_freq           = None,
         rx_admission           = None, # Optional sys-domain L2 stream filter.
+        tx_packet_fifo_depth   = None,
     ):
         assert dw%8 == 0
         assert interface  in ["crossbar", "wishbone", "hybrid"]
@@ -99,6 +100,7 @@ class LiteEthMAC(LiteXModule):
             eth_mtu                = eth_mtu,
             with_store_and_forward = with_store_and_forward,
             sys_clk_freq           = sys_clk_freq,
+            tx_packet_fifo_depth   = tx_packet_fifo_depth,
         )
         self.csrs = []
 

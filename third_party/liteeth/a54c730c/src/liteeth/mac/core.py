@@ -96,6 +96,7 @@ class LiteEthMACCore(LiteXModule):
         eth_mtu                = eth_mtu_default,
         with_store_and_forward = "auto",
         sys_clk_freq           = None,
+        tx_packet_fifo_depth   = None,
         ):
 
         # Endpoints.
@@ -136,6 +137,15 @@ class LiteEthMACCore(LiteXModule):
             with_store_and_forward = getattr(phy, "with_store_and_forward",
                 eth_needs_store_and_forward(phy, dw=dw, sys_clk_freq=sys_clk_freq))
         self.with_store_and_forward = with_store_and_forward
+        # Optional bound in PHY words, including formatting overhead.
+        # The caller must guarantee that every transmitted frame fits.
+        # RX retains its independent full-MTU packet capacity.
+        if tx_packet_fifo_depth is not None:
+            if (not with_store_and_forward or type(tx_packet_fifo_depth) is not int
+                or tx_packet_fifo_depth < 2 or tx_packet_fifo_depth & (tx_packet_fifo_depth - 1)):
+                raise ValueError("TX packet FIFO depth must be a power of two with store-and-forward")
+        else:
+            tx_packet_fifo_depth = eth_packet_fifo_depth(eth_mtu, phy_dw)
 
         # CSRs.
         # -----
@@ -220,7 +230,7 @@ class LiteEthMACCore(LiteXModule):
                     self.pipeline.append(tx_buffer)
 
                 tx_packet_fifo = PacketFIFO(eth_phy_description(phy_dw),
-                    payload_depth = eth_packet_fifo_depth(eth_mtu, phy_dw),
+                    payload_depth = tx_packet_fifo_depth,
                     param_depth   = 4,
                     buffered      = True,
                 )
