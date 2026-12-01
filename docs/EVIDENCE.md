@@ -107,6 +107,21 @@ No complete Ethernet datapath, project build, vendor qualification or
 physical operation; Gate B and Codex audit remain open. Development/main
 unchanged.
 
+2026-12-01 UTC — Provisional Gate B2a, connected management-only Ethernet
+datapath:
+[e173b84](https://github.com/sirchuckalot/panolab-direct/commit/e173b84d88942b64b6ee6c3176d45a3798357cb2)
+adds opt-in native LiteEth RX admission and strict DHCP reply checks;
+[e91905e](https://github.com/sirchuckalot/panolab-direct/commit/e91905eeea8cd9b753dc2c5ee3dbe6b537d8cbd8)
+assembles one native LiteEthUDPIPCore, DHCP, Etherbone, identity and
+lease-aware receive/bus gating. Laptop evidence: 19 canonical tests passed,
+plus the complete Ethernet-frame simulation on byte-identical candidate
+sources (113.221 s), including DHCP, ARP, Etherbone identity, bad FCS and
+wrong-destination rejection. See [PMC component evidence](../shared/pmc/README.md).
+Rev B connected RTL elaboration passed. Full-stack lease turnover under
+outstanding traffic, Etherbone address alignment, buffering/resource review,
+B3 project closure, later gates and Codex audit remain open. No vendor
+implementation or physical operation; development/main unchanged.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
