@@ -202,7 +202,22 @@ class LeaseTests(unittest.TestCase):
             # The actual pinned engine may clear its outputs on reset;
             # ownership is invalid independently of that implementation detail.
             third = yield from receive_tx()
-            assert third[4:8] != second[4:8]
+            assert third[4:8] not in (second[4:8], discover[4:8])
+            # A delayed OFFER from a prior acquisition must not start REQUEST.
+            yield from send_reply(discover[4:8], 2, IP, 1)
+            for _ in range(80):
+                assert not (yield port.sink.valid)
+                assert not (yield top.lease.address_valid)
+                yield
+            yield from send_reply(third[4:8], 2, IP+1, 1)
+            request = yield from receive_tx()
+            assert request[4:8] == third[4:8]
+            yield from send_reply(request[4:8], 5, IP+1, 1)
+            for _ in range(100):
+                if (yield top.lease.address_valid): break
+                yield
+            else: raise AssertionError("retry acquisition failed")
+            assert (yield top.lease.ip_address) == IP+1
         run_simulation(top, proc())
 
 if __name__ == "__main__":

@@ -726,10 +726,15 @@ class LiteEthDHCP(LiteXModule):
         # DHCP FSM.
         self.fsm = fsm = ResetInserter()(FSM(reset_state="IDLE"))
         self.comb += fsm.reset.eq(self.timeout)
+        if strict_reply:
+            # Retain the acquisition sequence across transaction timeouts.
+            # The FSM-local reset must not restart the XID counter.
+            self.sync += If(self.start & self.done & ~self.timeout,
+                transaction_id.eq(transaction_id + 1))
         fsm.act("IDLE",
             self.done.eq(1),
-            If(self.start,
-                NextValue(transaction_id, transaction_id + 1),
+            If(self.start & ((not strict_reply) | ~self.timeout),
+                *([] if strict_reply else [NextValue(transaction_id, transaction_id + 1)]),
                 NextState("SEND-DISCOVER")
             )
         )

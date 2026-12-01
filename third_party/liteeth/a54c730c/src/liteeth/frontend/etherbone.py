@@ -190,7 +190,7 @@ class LiteEthEtherboneRecordDepacketizer(Depacketizer):
 
 
 class LiteEthEtherboneRecordReceiver(LiteXModule):
-    def __init__(self, buffer_depth=4):
+    def __init__(self, buffer_depth=4, strict_address=False):
         self.sink   = sink   = stream.Endpoint(eth_etherbone_record_description(32))
         self.source = source = stream.Endpoint(eth_etherbone_mmap_description(32))
 
@@ -233,6 +233,20 @@ class LiteEthEtherboneRecordReceiver(LiteXModule):
                 (received >= record_words) |
                 (sink.last & (received + 1 != expected))),
         ]
+        if strict_address:
+            # The complete record is buffered before execution. Check bus
+            # byte addresses before converting to word addresses. Return
+            # address is opaque reply metadata, not a local bus address.
+            write_base = (received == 0) & (sink.wcount != 0)
+            read_address = (sink.rcount != 0) & (
+                received > Mux(sink.wcount != 0, sink.wcount + 1, 0))
+            write_end = Signal(33)
+            self.comb += [
+                write_end.eq(Cat(sink.data, C(0, 1)) + ((sink.wcount - 1) << 2)),
+                If((write_base & ((sink.data[:2] != 0) | write_end[32])) |
+                   (read_address & (sink.data[:2] != 0)),
+                    fifo.discard.eq(1)),
+            ]
         self.sync += If(sink.valid & sink.ready,
             If(sink.last,
                 received.eq(0),
@@ -360,7 +374,7 @@ class LiteEthEtherboneRecordSender(LiteXModule):
 
 
 class LiteEthEtherboneRecord(LiteXModule):
-    def __init__(self, endianness="big", buffer_depth=4, remote_ip=None, remote_port=None):
+    def __init__(self, endianness="big", buffer_depth=4, remote_ip=None, remote_port=None, strict_address=False):
         self.sink   = sink   = stream.Endpoint(eth_etherbone_packet_user_description(32))
         self.source = source = stream.Endpoint(eth_etherbone_packet_user_description(32))
 
@@ -372,7 +386,7 @@ class LiteEthEtherboneRecord(LiteXModule):
 
         # Receive record, decode it and generate mmap stream.
         self.depacketizer = depacketizer = LiteEthEtherboneRecordDepacketizer()
-        self.receiver     = receiver     = LiteEthEtherboneRecordReceiver(buffer_depth)
+        self.receiver     = receiver     = LiteEthEtherboneRecordReceiver(buffer_depth, strict_address=strict_address)
         self.comb += [
             sink.connect(depacketizer.sink, omit={"valid", "ready"}),
             depacketizer.sink.valid.eq(sink.valid & (~first | ~busy)),
@@ -558,7 +572,7 @@ class LiteEthEtherboneWishboneSlave(LiteXModule):
 
 class LiteEthEtherbone(LiteXModule):
     def __init__(self, udp, udp_port, mode="master", buffer_depth=4, cd="sys",
-                 remote_ip=None, remote_port=None, timeout=2**20):
+                 remote_ip=None, remote_port=None, timeout=2**20, strict_address=False):
         if (remote_ip is not None or remote_port is not None) and mode != "slave":
             raise ValueError("Etherbone: remote_ip/remote_port are only valid in slave mode.")
         # Encode/encode etherbone packets. Largest packet sent: a record with buffer_depth words
@@ -574,6 +588,7 @@ class LiteEthEtherbone(LiteXModule):
         self.record = record = LiteEthEtherboneRecord(buffer_depth=buffer_depth,
             remote_ip   = remote_ip,
             remote_port = remote_port,
+            strict_address = strict_address,
         )
 
         # Arbitrate/dispatch probe/records packets.

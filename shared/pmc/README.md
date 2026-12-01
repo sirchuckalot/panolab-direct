@@ -158,3 +158,35 @@ buffer. Review buffer sharing/depth and measure resources/timing rather than
 assume the 2% target. B3 standalone project and all later gates remain open.
 No hardware or ISE operation performed. Independent Codex audit and upstream
 submission/review remain pending.
+
+## Gate B2b — Address and DHCP retry boundary checkpoint
+
+The existing LiteEth Etherbone receiver now supports opt-in strict_address.
+PMC enables it. The existing whole-record FIFO rejects unaligned local
+write/read byte addresses and write spans that overflow 32-bit address
+space before issuing any Wishbone cycles; opaque return addresses are
+unchanged. Mixed records with a malformed later read are rejected before
+any write. Strict DHCP mode retains the acquisition transaction ID counter
+across timeout resets. A delayed OFFER from an earlier acquisition is
+rejected, and a later valid acquisition succeeds. The snapshot records
+both local changes and updated file integrity metadata.
+
+Canonical laptop regression recovered 2026-12-01: the combined invocation
+returned an internal execution-interface error twice, without a test
+verdict. A short normal-path command succeeded. All 20 discovered tests
+then passed through the same dev_exec interface in two exhaustive batches:
+19 non-network tests (12.824 s), including snapshot integrity and connected
+Rev B elaboration, and the native Ethernet network test (113.876 s).
+Combined duration suggests an execution-call duration limit; the exact
+transport cause is not established. No test omitted, no alternate venue,
+no access-control or service changes. For future regressions use the
+existing pinned PYTHONPATH above, with separate invocations for the network
+test and remaining test modules when necessary.
+
+Elaborated management-only Rev B logical memory inventory: three 2048x12
+frame memories (TX, RX, admission), 73,728 bits combined, and 1,929 other
+bits, total 75,657. This is not vendor BRAM mapping. Buffers are deliberately
+retained pending correctness-preserving consolidation and measured timing/
+resource results. Full-stack lease turnover with outstanding traffic,
+B3 project closure, ICAP, application Ethernet, ISE, physical qualification
+and independent Codex audit remain open. No full Gate B2b acceptance claimed.

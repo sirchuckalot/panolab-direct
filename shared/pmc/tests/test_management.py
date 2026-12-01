@@ -162,12 +162,16 @@ class ManagementTest(unittest.TestCase):
         rx = top.udp.crossbar.master.sink
         tx = top.udp.crossbar.master.source
         requests = []
+        bus_cycles = []
         replies = []
 
         def monitor():
             # Consume actual UDP replies.
             buf = bytearray()
             while True:
+                bus = top.endpoint.etherbone.wishbone.bus
+                if (yield bus.cyc) and (yield bus.stb) and (yield bus.ack):
+                    bus_cycles.append(((yield bus.adr),(yield bus.we)))
                 if (yield top.endpoint.identity.request):
                     requests.append((yield top.endpoint.identity.request_slot))
                 if (yield tx.valid) and (yield tx.ready):
@@ -215,8 +219,9 @@ class ManagementTest(unittest.TestCase):
         def write_packet(addr,data):
             p=EtherbonePacket(32)
             r=EtherboneRecord(addr_size=4)
-            r.writes=EtherboneWrites(addr_size=4,base_addr=addr,datas=iter([data]))
-            r.wcount=1
+            values = data if isinstance(data,list) else [data]
+            r.writes=EtherboneWrites(addr_size=4,base_addr=addr,datas=iter(values))
+            r.wcount=len(values)
             p.records=[r]
             return p
 
@@ -247,11 +252,28 @@ class ManagementTest(unittest.TestCase):
             response.decode()
             self.assertEqual(response.pr, 1)
             self.assertEqual(response.pf, 0)
-            yield from send(read_packet([0,4,8,0x10],0x100))
-            yield from expect_reply(0x100,[0x10000,0x0200,1,0x12345678])
+            yield from send(read_packet([0,4,8,0x10],0x103))
+            yield from expect_reply(0x103,[0x10000,0x0200,1,0x12345678])
             yield from send(write_packet(0x10,0))
             yield from send(write_packet(0x18,99))
             yield from send(write_packet(0x10018,0))
+            for _ in range(100): yield
+            before = list(bus_cycles)
+            for address in (0x19,0x1a,0x1b):
+                yield from send(write_packet(address,2))
+            yield from send(write_packet(0xfffffffc,[0,0]))
+            yield from send(read_packet([0,0x11],0x101))
+            # A mixed record must be rejected atomically, including its
+            # valid reconfiguration write, when a later read is unaligned.
+            mixed=write_packet(0x18,2)
+            mixed.records[0].reads=EtherboneReads(addr_size=4,addrs=[0x11])
+            mixed.records[0].reads.base_ret_addr=0x101
+            mixed.records[0].rcount=1
+            yield from send(mixed)
+            for _ in range(200): yield
+            self.assertEqual(requests,[])
+            self.assertEqual(replies,[])
+            self.assertEqual(bus_cycles,before)
             yield from send(write_packet(0x18,2))
             for _ in range(200): yield
             self.assertEqual(requests,[2])

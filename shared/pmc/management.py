@@ -113,7 +113,7 @@ class PMCManagementEndpoint(LiteXModule):
         self.identity = PMCRegisters(management_mac, board_id, image_id,
                                      image_slot, qualified_slots)
         self.etherbone = LiteEthEtherbone(udp, ETHERBONE_PORT, mode="master",
-                                          buffer_depth=4)
+                                          buffer_depth=4, strict_address=True)
         master = self.etherbone.wishbone.bus
         if lease_valid is not None:
             gated = wishbone.Interface.like(master)
