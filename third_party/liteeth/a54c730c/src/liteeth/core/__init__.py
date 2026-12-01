@@ -34,6 +34,7 @@ class LiteEthIPCore(LiteXModule):
         gateway_ip             = None,
         netmask                = None,
         with_store_and_forward = "auto",
+        rx_admission           = None,
     ):
         # Parameters.
         # -----------
@@ -56,6 +57,7 @@ class LiteEthIPCore(LiteXModule):
             eth_mtu                = eth_mtu,
             with_store_and_forward = with_store_and_forward,
             sys_clk_freq           = clk_freq,
+            rx_admission           = rx_admission,
         )
 
         # ARP.
@@ -128,6 +130,7 @@ class LiteEthUDPIPCore(LiteEthIPCore):
         gateway_ip             = None,
         netmask                = None,
         with_store_and_forward = "auto",
+        rx_admission           = None,
     ):
         # Parameters.
         # -----------
@@ -160,6 +163,7 @@ class LiteEthUDPIPCore(LiteEthIPCore):
             gateway_ip             = gateway_ip,
             netmask                = netmask,
             with_store_and_forward = with_store_and_forward,
+            rx_admission           = rx_admission,
         )
         # UDP.
         # ----

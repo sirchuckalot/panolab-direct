@@ -305,7 +305,7 @@ class LiteEthDHCPTX(LiteXModule):
 # DHCP Response/ACK --------------------------------------------------------------------------------
 
 class LiteEthDHCPRX(LiteXModule):
-    def __init__(self, udp_port):
+    def __init__(self, udp_port, strict_reply=False):
         # Control/Status.
         self.present = Signal() # o
         self.ack     = Signal() # i
@@ -316,6 +316,7 @@ class LiteEthDHCPRX(LiteXModule):
         self.transaction_id     = Signal(32) # i
         self.mac_address        = Signal(48) # i
         self.server_ip_address  = Signal(32) # o
+        self.server_id_present  = Signal()   # o, option 54 was present
         self.offered_ip_address = Signal(32) # o
         self.lease_time         = Signal(32) # o
 
@@ -393,6 +394,7 @@ class LiteEthDHCPRX(LiteXModule):
                    (udp_port.source.length >= DHCP_FIXED_HEADER_LENGTH + 4 + 4),
                     udp_port.source.ready.eq(0),
                     NextValue(message_type_seen, 0),
+                    NextValue(self.server_id_present, 0),
                     NextValue(self.lease_time, 0),
                     NextState("HEADER")
                 ).Else(
@@ -405,10 +407,11 @@ class LiteEthDHCPRX(LiteXModule):
             )
         )
         fsm.act("HEADER",
-            # FIXME: Add Check?
             udp_port.source.ready.eq(1),
             If(udp_port.source.valid,
-                NextState("TRANSACTION-ID")
+                If((not strict_reply) | (udp_port.source.data[:24] == 0x060102),
+                    NextState("TRANSACTION-ID")
+                ).Else(NextState("DROP"))
             )
         )
         fsm.act("TRANSACTION-ID",
@@ -598,6 +601,7 @@ class LiteEthDHCPRX(LiteXModule):
                 )
             ).Else(
                 If((option_code == DHCP_OPTTYP_SRV_IP_ADDRESS) & (option_length == 4),
+                    If(option_value_index == 3, NextValue(self.server_id_present, 1)),
                     Case(option_value_index, {
                         0 : NextValue(self.server_ip_address[24:32], option_byte),
                         1 : NextValue(self.server_ip_address[16:24], option_byte),
@@ -676,7 +680,7 @@ class LiteEthDHCPRX(LiteXModule):
 # DHCP ---------------------------------------------------------------------------------------------
 
 class LiteEthDHCP(LiteXModule):
-    def __init__(self, udp_port, sys_clk_freq, timeout=1e0):
+    def __init__(self, udp_port, sys_clk_freq, timeout=1e0, strict_reply=False):
         assert len(udp_port.sink.data) == 32 # Only supports 32-bit UDP port.
 
         # Control/Status.
@@ -705,7 +709,7 @@ class LiteEthDHCP(LiteXModule):
         ]
 
         # DHCP RX.
-        self.rx = rx = ResetInserter()(LiteEthDHCPRX(udp_port))
+        self.rx = rx = ResetInserter()(LiteEthDHCPRX(udp_port, strict_reply=strict_reply))
         self.comb += [
             rx.reset.eq(self.timeout),
             rx.mac_address.eq(self.mac_address),
@@ -738,7 +742,9 @@ class LiteEthDHCP(LiteXModule):
         )
         fsm.act("RECEIVE-OFFER",
             rx.ack.eq(1),
-            If(rx.present & ~rx.error & (rx.type == DHCP_RX_OFFER),
+            If(rx.present & ~rx.error & (rx.type == DHCP_RX_OFFER) &
+               ((not strict_reply) | (rx.server_id_present & (rx.server_ip_address != 0) &
+                                 (rx.offered_ip_address != 0))),
                 NextValue(offered_ip_address, rx.offered_ip_address),
                 NextValue(server_ip_address,  rx.server_ip_address),
                 NextState("SEND-REQUEST")
@@ -755,7 +761,10 @@ class LiteEthDHCP(LiteXModule):
         )
         fsm.act("RECEIVE-ACK",
             rx.ack.eq(1),
-            If(rx.present & ~rx.error & (rx.type == DHCP_RX_ACK),
+            If(rx.present & ~rx.error & (rx.type == DHCP_RX_ACK) &
+               ((not strict_reply) | (rx.server_id_present &
+                   (rx.server_ip_address == server_ip_address) &
+                   (rx.offered_ip_address == offered_ip_address) & (rx.lease_time != 0))),
                 NextValue(self.ip_address, offered_ip_address),
                 NextValue(self.lease_time, rx.lease_time),
                 NextState("IDLE")

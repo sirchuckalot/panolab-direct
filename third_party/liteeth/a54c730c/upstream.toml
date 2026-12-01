@@ -5,6 +5,9 @@ snapshot = "a54c730c"
 license = "BSD-2-Clause"
 license_file = "LICENSE"
 file_count = 111
-file_manifest_sha256 = "54d766f4f928c69eb104c1e0f248e0f5a8b1f9037ba6350348707ee8bdac59ba"
+file_manifest_sha256 = "21414f42271443ee8fa9961cbc0998ed0bf042a880d0731d858aa89feaf5d2b6"
 paths = ["liteeth"]
 license_sha256 = "701f2befb45f458277139405ed395fe33aeac788ad5da3d7ce78f87b2ac0c9ac"
+
+# Local PMC work-branch changes; upstream submission and independent audit pending.
+local_changes = ["liteeth/mac/__init__.py and liteeth/core/__init__.py: optional caller-owned sys-domain RX admission hook; default unchanged", "liteeth/core/dhcp.py: optional strict BOOTREPLY and selected server/address ACK validation; default unchanged"]

@@ -76,10 +76,14 @@ class LiteEthMAC(LiteXModule):
         tx_fifo_depth          = 0,
         with_store_and_forward = "auto",
         sys_clk_freq           = None,
+        rx_admission           = None, # Optional sys-domain L2 stream filter.
     ):
         assert dw%8 == 0
         assert interface  in ["crossbar", "wishbone", "hybrid"]
         assert endianness in ["big", "little"]
+
+        if rx_admission is not None and interface != "crossbar":
+            raise ValueError("RX admission requires crossbar mode")
 
         # Core.
         # -----
@@ -108,8 +112,15 @@ class LiteEthMAC(LiteXModule):
             self.comb += [
                 self.crossbar.master.source.connect(self.packetizer.sink),
                 self.packetizer.source.connect(self.core.sink),
-                self.core.source.connect(self.depacketizer.sink),
             ]
+            if rx_admission is None:
+                self.comb += self.core.source.connect(self.depacketizer.sink)
+            else:
+                # The caller owns the filter module and its clock domain.
+                self.comb += [
+                    self.core.source.connect(rx_admission.sink),
+                    rx_admission.source.connect(self.depacketizer.sink),
+                ]
             # Bounds the depacketizer's header fan-out, which is combinational into every
             # param field and onward into the crossbar dispatch and downstream depacketizers.
             if pipelined:
