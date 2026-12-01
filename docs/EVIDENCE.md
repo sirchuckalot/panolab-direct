@@ -72,6 +72,25 @@ For current commit rules, see the
   qualification remain open. Historical timing coverage is not inferred
   from a successful implementation build.
 
+## Published focused-branch PMC milestone
+
+2026-12-01 UTC — Provisional Gate A engineering baseline on `pmc`, not
+integrated into `development` and not independently accepted by Codex.
+Owner-authorized fallback, hardware DHCP lifecycle, component-owned source
+layout, and stable common CSR/host contract established in order:
+[80e824c](https://github.com/sirchuckalot/panolab-direct/commit/80e824cb7dfb828e3a8d2e094c970558c8024d86),
+[ecd561a](https://github.com/sirchuckalot/panolab-direct/commit/ecd561a4fa9f4223682fea22ae01766e52fdd43c),
+[cbd1c1e](https://github.com/sirchuckalot/panolab-direct/commit/cbd1c1e71aed424296282a0bcbbd699a943ddbee),
+[bba0718](https://github.com/sirchuckalot/panolab-direct/commit/bba07186f3627975a28365cd7d13943f8720617e).
+Laptop canonical-mount regression: 10/10, four snapshot integrity and
+import-origin checks, native CSR CSV consumed by CommUDP/CSRBuilder,
+actual Rev B Spartan-6 component RTL elaboration. No upstream edits.
+See [PMC implementation contract](../specs/PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md)
+and [component tests](../shared/pmc/README.md). Gate B connected network and
+complete project source closure, board ICAP, app Ethernet, vendor timing,
+resources, physical qualification and independent Codex audit remain open.
+No device or ISE operation was performed.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
