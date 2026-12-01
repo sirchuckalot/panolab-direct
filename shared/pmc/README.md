@@ -271,3 +271,9 @@ and pinned-source integrity. The initially malformed inserted comment
 was corrected before the successful regression. No vendor build or
 physical operation. Independent Codex review, B3, Gate D full-size TX,
 resource/timing and physical qualification remain open.
+
+## Gate B3 — Standalone project
+
+Use the [PMC qualification project](../../projects/pmc/README.md) for the
+manifest-driven CPU-less build and complete regression. The reusable core
+remains here; board and project integration are not duplicated.

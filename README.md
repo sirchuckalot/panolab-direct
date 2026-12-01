@@ -15,6 +15,9 @@ worker. The reference target is the Pano Logic G2 Rev B (XC6SLX150-2-FGG484).
 | [Engineering milestone ledger](docs/EVIDENCE.md) | Chronological significant changes, exact commits, verified results and limits |
 | [Source and project standard](specs/PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md) | Ownership, dependencies, source closure, provenance and licensing |
 
+The [PMC qualification project](projects/pmc/README.md) is the CPU-less
+source-build target for the reusable [management core](shared/pmc/README.md).
+
 The [system specification](specs/PANOLAB_DIRECT_v1_0.txt) covers the CPU-less
 application. The [boot and recovery standard](specs/PANOLAB_RESCUE_V1.md)
 is the normative specification for [Anchor](projects/anchor/README.md),

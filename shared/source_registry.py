@@ -9,6 +9,7 @@ import argparse, hashlib, os, pathlib, shutil, subprocess, sys, tomllib
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 REGISTRY=ROOT/"third_party/registry.toml"
+PMC_COMPONENTS=("litex","litex-boards","liteeth","migen")
 COMPONENTS=("litex","litex-boards","liteeth","litespi","migen",
             "picolibc","pythondata-software-picolibc","pythondata-cpu-vexriscv",
             "pythondata-software-compiler-rt")
@@ -71,6 +72,8 @@ def resolve(cfg):
         result[dep["name"]]=src
     if cfg["name"]=="rescue" and set(result)!=set(COMPONENTS):
         raise ValueError("Rescue source closure incomplete: "+repr(set(COMPONENTS)-set(result)))
+    if cfg["name"]=="pmc" and set(result)!=set(PMC_COMPONENTS):
+        raise ValueError("PMC source closure incomplete or excessive")
     return result
 def launch(cfg,paths,cmd):
     prefix=pathlib.Path(os.environ.get("PANOLAB_TOOLCHAIN_PREFIX","/opt/panolab/litex"))
@@ -78,6 +81,19 @@ def launch(cfg,paths,cmd):
     binpath=prefix/"venv/bin"
     if not site.is_dir() or not binpath.is_dir():
         raise ValueError("pinned development image unavailable")
+    if cfg["name"]=="pmc":
+        # No firmware, overlay, compiler or Rescue dependency.
+        allowed=[["python3",cfg["build_entry"]],["python3",cfg["test_entry"]]]
+        if not any(cmd[:2]==entry for entry in allowed):
+            raise ValueError("use the declared PMC project entry point")
+        env=os.environ.copy()
+        env["PANOLAB_SOURCE_VERIFIED"]="1"
+        env["PANOLAB_LITEX_SOURCE_REVISION"]=tomllib.loads((paths["litex"].parent/"upstream.toml").read_text())["revision"]
+        env["PYTHONNOUSERSITE"]="1"
+        env["PYTHONDONTWRITEBYTECODE"]="1"
+        env["PYTHONPATH"]=os.pathsep.join([str(ROOT)]+[str(x) for x in paths.values()]+[str(site)])
+        env["PATH"]=str(binpath)+os.pathsep+env.get("PATH","")
+        return subprocess.run([sys.executable,"-B","-P",*cmd[1:]],env=env,cwd=ROOT,check=False).returncode
     out=pathlib.Path(os.environ.get("PANOLAB_RESCUE_OUT","/workspace/panolab-projects/rescue-g2b")).resolve()
     if out==ROOT or ROOT in out.parents or out==pathlib.Path("/"):
         raise ValueError("never generate artifacts in source checkout")

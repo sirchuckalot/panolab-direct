@@ -1,0 +1,37 @@
+schema = "panolab-project-v1"
+name = "pmc"
+version = "1.0-gate-b3-development"
+description = "CPU-less PanoLab Management Core qualification target"
+board = "pano_g2_rev_b"
+fpga = "xc6slx150-2-fgg484"
+toolchain = "modern-source-build"
+vendor_implementation = "ISE 14.7; qualification pending"
+build_entry = "projects/pmc/qualification.py"
+test_entry = "projects/pmc/qualification.py"
+source_roots = ["projects/pmc", "shared/pmc", "boards/pano_g2_rev_b"]
+platform_inputs = ["shared/source_registry.py", "third_party/registry.toml"]
+license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
+license_files = ["LICENSE", "LICENSES/README.md"]
+artifacts = ["gateware/pmc.v", "gateware/pmc.ucf", "gateware/pmc.prj", "gateware/pmc.xst", "gateware/build_pmc.sh", "csr.csv", "source-evidence.json"]
+acceptance = "Pinned source verification, complete shared PMC regression, isolated source-only build; ICAP, optional Ethernet, ISE and physical qualification pending"
+
+[fixture]
+management_mac = 0x020000000001
+board_id = 1
+image_id = 1
+image_slot = 0
+qualified_slots = [0]
+sys_clk_freq = 125000000
+
+[[dependencies]]
+name = "migen"
+revision = "e19524c9"
+[[dependencies]]
+name = "litex"
+revision = "afed6623"
+[[dependencies]]
+name = "liteeth"
+revision = "a54c730c"
+[[dependencies]]
+name = "litex-boards"
+revision = "2ccda127"
