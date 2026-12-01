@@ -57,3 +57,46 @@ vendor build, or hardware access occurred.
 The Gate A baseline is provisional until Codex independently audits the
 fallback work. Gate B connects the management datapath and proves it in
 simulation; Gate C implements and qualifies the board-specific ICAP path.
+
+## Gate B1 — Etherbone endpoint and designated management bus
+
+`management.py` connects the native LiteEthEtherbone master to the common
+CSR bank and, independently of application Ethernet, an explicitly supplied
+32-bit Wishbone slave. With no attachment, the master is wired directly to
+PMCRegisters; no app decoder, timeout or quarantine logic is elaborated.
+With an attachment, the caller supplies a nonoverlapping aligned byte
+window and a slave capable of addressing that window. The app receives
+relative word addresses, not the entire system bus. Unmapped reads return
+all ones and writes have no effect. A slave ERR is translated to ACK with
+all-ones read data because the pinned Etherbone master waits for ACK.
+
+The optional attachment uses native LiteX Wishbone Timeout (default 1024
+cycles, configurable at elaboration). A timed-out attachment is disconnected
+until PMC reset so a stale or late ACK cannot satisfy another access.
+Common access remains available. No retry or rollback of a possibly
+executed application write is implied. This is not an authentication or
+operation-confirmation mechanism. The endpoint requires an already-admitted
+management UDP path; MAC/IP admission and DHCP validity gating are still
+required before it can be used as a complete network PMC.
+
+The 2026-12-01 Gate B1 component regression uses real LiteEth Etherbone
+packets encoded and decoded by LiteX host classes, through the pinned 8-bit
+UDP crossbar with its 32-bit user port. It exercises probe replies, multiword
+identity reads, immutable writes, invalid commands and alias addresses,
+qualified-slot request strobes, app reads, timeout and subsequent common
+reads, including a stale app ACK. Direct bus tests also verify window
+bounds, error completion and absence of app-specific logic when disabled.
+It does not send Ethernet frames, open sockets or issue hardware commands.
+
+Simulator repair: the first packet test exposed MemoryToArray lowering a
+read operation on a write-only Migen Memory port with dat_r=None. The pinned
+Migen source now skips only that nonexistent read path; write lowering and
+normal synthesis are unchanged. See snapshot upstream.toml, files.sha256
+and the separate correction commit. Regression covers byte writes and
+readback in three memory modes; nine existing Migen FIFO/FSM/passive/VCD
+tests and six source-registry tests passed. The upstream submission and
+Codex audit are pending; development/main pins are unchanged.
+
+Current laptop component regression: 15/15. Gate B remains open for
+integrated DHCP + MAC/ARP/IPv4/UDP admission, end-to-end Ethernet simulation,
+and the standalone qualification project. No ISE or physical qualification.
