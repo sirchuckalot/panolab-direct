@@ -19,6 +19,7 @@ class DHCPLease(LiteXModule):
     def __init__(self, engine, sys_clk_freq):
         if not isinstance(sys_clk_freq, int) or sys_clk_freq < 1:
             raise ValueError("system frequency must be a positive integer")
+        self.acquire_enable = Signal(reset=1)
         self.address_valid = valid = Signal()
         self.ip_address = address = Signal(32)
         remaining = Signal(32)
@@ -27,7 +28,7 @@ class DHCPLease(LiteXModule):
         self.retry = retry = WaitTimer(sys_clk_freq)
         self.fsm = fsm = FSM(reset_state="START")
         fsm.act("START",
-            If(engine.done & ~engine.timeout,
+            If(self.acquire_enable & engine.done & ~engine.timeout,
                 engine.start.eq(1),
                 NextValue(timed_out, 0),
                 NextState("BUSY")

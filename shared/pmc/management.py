@@ -85,6 +85,8 @@ class LeaseBusGate(LiteXModule):
     """
     def __init__(self, master, downstream, lease_valid):
         self.fsm = fsm = FSM(reset_state="IDLE")
+        self.drained = Signal()
+        self.comb += self.drained.eq(~fsm.ongoing("FORWARD"))
         fsm.act("IDLE",
             If(master.cyc & master.stb,
                 If(lease_valid, NextState("FORWARD")).Else(NextState("DENY"))

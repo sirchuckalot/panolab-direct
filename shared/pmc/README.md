@@ -190,3 +190,52 @@ retained pending correctness-preserving consolidation and measured timing/
 resource results. Full-stack lease turnover with outstanding traffic,
 B3 project closure, ICAP, application Ethernet, ISE, physical qualification
 and independent Codex audit remain open. No full Gate B2b acceptance claimed.
+
+## Gate B2b — Management lease turnover isolation
+
+The lease-restart controller in `core.py` now holds DHCP acquisition after
+expiry until the already-forwarded bounded Wishbone transaction terminates
+and the old management network state is cleared. The bus gate exposes its
+forwarded-transaction drain state; the DHCP lease FSM exposes an acquisition
+enable. Existing LiteEth MAC/ARP/IP/UDP and Etherbone are reused in three
+reset-scoped clock domains tied to the original sys, eth_rx and eth_tx clocks.
+The physical PHY is not reset, clocks are not gated, and the application,
+common identity, bus router/quarantine and DHCP acquisition/XID FSM remain
+outside that reset scope. DHCP RX/TX parser state is cleared separately
+using native Migen reset decorators. No new third-party changes.
+
+The reset handshake waits for both PHY clock domains to acknowledge eight
+sampled cycles of assertion and release before reacquisition; the native MAC
+CDC reset propagation remains in use. PHY boundary admission drains RX
+through the end of any interrupted frame and suppresses stale TX during
+cleanup. An in-progress wire frame may be interrupted/lost, not replayed as
+part of the new lease. Missing PHY clocks prevent restart completion until
+they resume. No promise of seamless network service during turnover.
+A packet newly sent by a peer after a same-IP lease is valid cannot be
+identified as an old request merely from its IP; the isolation guarantee
+concerns retained internal state/queued packets, not external replay.
+
+Regression evidence (2026-12-01): the unchanged published baseline
+100eeea passed ordinary network traffic but failed the directed scenario
+with IP TX waiting for ARP at expiry (no new DHCP DISCOVER within the 3500
+cycle post-expiry fixture bound). The corrected candidate and canonical
+repository pass the same directed scenario. They also prove reacquisition
+at a different IP, same-IP reacquisition after a stalled app bus access,
+quarantine persistence and late ACK isolation, discard of an old queued
+reconfiguration command, rejection of old-IP commands during acquisition
+and after a changed lease, and successful fresh identity/command access.
+Separate tests exercise unequal PHY clock periods, reset assertion/release
+acknowledgment, and partial RX/stale TX suppression. These are simulated
+streams and finite directed tests; physical PHY modes, clock/reset CDC
+constraints, placement, routed timing and link interruption/recovery
+still require qualification. No physical programming or FPGA reconfiguration
+performed. Command tests observe the logical request strobe only.
+
+All 24 canonical tests passed in 18.196 s using the same pinned source paths.
+The connected network fixtures now use the existing pinned LiteX simulator
+instead of the slower Migen interpreter; component regressions remain
+unchanged. The prior one-shot full regression duration issue no longer
+occurred with this suite. Connected Rev B RTL elaboration and source
+integrity passed. Buffer consolidation/resource review remains the next
+Gate B2b increment; standalone B3 and later gates and independent Codex
+review remain open. No vendor implementation or measured utilization.
