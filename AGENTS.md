@@ -279,6 +279,40 @@ rollback material. Physical FPGA programming, JTAG, SPI flash modification,
 volatile configuration and unbounded Etherbone access require specific owner
 approval and a credible recovery path.
 
+### Owner-authorized stock G2 Rev B unused-flash validation
+
+Owner decision, 2026-11-29: for physical validation of the recovered stock
+protocol on the privately identified, owner-owned G2 Rev B test unit, the
+owner authorizes read, program, erase, readback, and restoration throughout
+the unused flash extent `0x900000–0xFFFFFF` (7 MiB). This is standing
+authorization within that extent for this campaign, not a single-word
+exception. Preserve the existing boot/header, golden image, main image and
+complete factory-identification erase unit: `0x000000–0x8FFFFF` is read-only.
+The entire addressed program or erase extent must lie in the authorized
+region. Do not use this authorization on another unit.
+
+For this scoped stock research campaign only, the owner accepts that the
+unit may become permanently inoperable and selects the verified same-unit
+backup and stock Ethernet protocol as the available recovery approach.
+Independent recovery hardware, previously measured JEDEC/erase geometry,
+and prior physical qualification of the recovered program mapping are not
+entry prerequisites for this campaign. The inferred geometry and recovered
+mapping remain hypotheses until measured; physical program/readback and
+erase verification are the purpose of the work. Do not claim that the
+backup ensures recovery if stock Ethernet is lost.
+
+Use the approved rootless interface and isolated owner-controlled LAN.
+Verify target identity, backup integrity and bounds before mutation; keep
+one controller, record actual operations and compare readback against the
+expected changes, including protected regions. Stop on unexpected changes,
+identity mismatch or an unresolved operation; do not blindly replay.
+Routine in-scope corrections and successive tests do not require renewed
+owner approval. This exception does not authorize protected-region
+modification, other devices, public network exposure, unrestricted product
+raw flash access, changes to access controls, or circumvention of provider
+restrictions. All production Anchor/Rescue requirements and other reserved
+operations remain unchanged.
+
 The vendor worker exposes exactly the five tools in the
 [toolchain contract](docs/TOOLCHAIN_MCP_CONTRACT.md). Vendor-specific additions
 require explicit owner approval. Use the reviewed connected GitHub route, or the
