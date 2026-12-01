@@ -8,7 +8,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from migen import Signal
+from migen import Signal, Memory
 from litex.gen import LiteXModule
 from liteeth.core import LiteEthUDPIPCore
 from liteeth.frontend.etherbone import LiteEthEtherbone
@@ -85,6 +85,20 @@ class SourceAdmissionTest(unittest.TestCase):
         rtl = platform.get_verilog(top, name="pmc_network_smoke").main_source
         self.assertIn("module pmc_network_smoke", rtl)
         self.assertIn("PLL_ADV", rtl)
+
+    def test_management_buffer_inventory(self):
+        platform = Platform(revision="b")
+        top = LiteXModule()
+        top.crg = RescueClock(platform, FREQUENCY)
+        top.phy = LiteEthPHY(platform.request("eth_clocks"),
+                             platform.request("eth"), clk_freq=FREQUENCY,
+                             with_hw_init_reset=False)
+        top.pmc = PanoLabManagementCore(top.phy, FREQUENCY, MAC, 1, 1, 0, (0,))
+        memories = [(m.width, m.depth) for m in top.get_fragment().specials
+                    if isinstance(m, Memory)]
+        self.assertEqual(memories.count((12,2048)),2)
+        self.assertEqual(memories.count((12,512)),1)
+        self.assertLessEqual(sum(w*d for w,d in memories),57225)
 
 if __name__ == "__main__":
     unittest.main()

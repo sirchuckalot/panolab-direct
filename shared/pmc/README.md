@@ -239,3 +239,35 @@ occurred with this suite. Connected Rev B RTL elaboration and source
 integrity passed. Buffer consolidation/resource review remains the next
 Gate B2b increment; standalone B3 and later gates and independent Codex
 review remain open. No vendor implementation or measured utilization.
+
+## Gate B2b — Management-only packet buffer sizing
+
+The management-only MAC retains native store-and-forward on TX and RX.
+The longest supported transmitted frame is the fixed DHCP REQUEST: 268
+UDP payload bytes + 42 L2/IPv4/UDP header bytes + 12 preamble/FCS bytes,
+322 bytes total. ARP and bounded Etherbone responses are smaller. The
+native TX PacketFIFO now has an optional independently sized depth in
+PHY words, propagated through the existing MAC and UDP/IP constructors.
+PMC selects 512 words at 8 bits; the default for other callers remains
+full MTU. This is a sizing parameter, not a replacement packet engine.
+The caller must ensure all TX frames fit. Gate D must restore full-size
+TX capacity for application Ethernet; no application Ethernet is
+implemented in this checkpoint. The two full-size RX buffers remain to
+preserve whole-frame discard, CDC and DHCP receive compatibility.
+
+Rev B elaboration memory inventory: TX 12 x 512 = 6,144 bits; RX and
+admission each 12 x 2048 = 24,576 bits; other memories 1,929 bits.
+Total 57,225 logical bits, down from 75,657 (18,432 bits / 24.4% saved).
+This is not ISE BRAM utilization; further consolidation must be justified
+by vendor results and Gate D requirements, not by reducing RX semantics.
+The native 125 MHz PHY pipelining selection is now exercised in the
+connected simulation fixture, including a 1472-byte UDP DHCP OFFER,
+322-byte DHCP REQUEST, FCS and uninterrupted TX checks, and existing
+lease turnover, bus isolation and malformed-frame tests. The full-size
+OFFER requires a longer bounded fixture wait than short replies; the
+DHCP acquisition timeout itself was not changed. The canonical suite
+passed 25/25 in 18.857 s, including the new Rev B memory inventory guard
+and pinned-source integrity. The initially malformed inserted comment
+was corrected before the successful regression. No vendor build or
+physical operation. Independent Codex review, B3, Gate D full-size TX,
+resource/timing and physical qualification remain open.

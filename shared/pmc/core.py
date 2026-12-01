@@ -123,10 +123,14 @@ class PanoLabManagementCore(LiteXModule):
         self.restart = LeaseRestart(valid, drained)
         self.boundary = PHYBoundary(phy, self.restart.flush)
         self.admission = ClockDomainsRenamer("pmc_net")(ManagementAdmission(management_mac, ip, valid))
+        # Management TX is bounded: DHCP REQUEST is the longest frame
+        # (268-byte UDP payload + 42-byte L2/IP/UDP headers + 12-byte
+        # preamble/FCS). Keep full-frame RX capacity for server replies.
+        # Gate D must restore full-MTU TX storage for application frames.
         self.network = ClockDomainsRenamer({"sys":"pmc_net", "eth_rx":"pmc_rx", "eth_tx":"pmc_tx"})(LiteEthUDPIPCore(self.boundary, management_mac, ip, sys_clk_freq,
             arp_entries=1, dw=8, with_icmp=False, with_igmp=False,
             with_ip_broadcast=True, with_store_and_forward=True,
-            rx_admission=self.admission))
+            rx_admission=self.admission, tx_packet_fifo_depth=512))
         self.dhcp = DHCPAddress(self.network.udp, management_mac, sys_clk_freq)
         # Clear partial parser/transmitter state, preserving the acquisition
         # FSM and its transaction ID sequence in the parent DHCP engine.

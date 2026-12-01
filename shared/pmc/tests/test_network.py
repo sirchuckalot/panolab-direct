@@ -31,7 +31,7 @@ def ipv4(payload,target=IP,dest=MAC,src_port=1234,dst_port=1234):
     header[10:12]=checksum(header).to_bytes(2,"big")
     return l2(header+udp,0x0800,dest)
 
-def dhcp(xid,msg,lease=10,offered=IP,server=SERVER,dest=BCAST,target=0xffffffff):
+def dhcp(xid,msg,lease=10,offered=IP,server=SERVER,dest=BCAST,target=0xffffffff,pad_to=0):
     p=bytearray(236)
     p[:4]=bytes([2,1,6,0])
     p[4:8]=xid
@@ -39,7 +39,7 @@ def dhcp(xid,msg,lease=10,offered=IP,server=SERVER,dest=BCAST,target=0xffffffff)
     p[20:24]=server.to_bytes(4,"big")
     p[28:34]=MAC.to_bytes(6,"big")
     p+=bytes.fromhex("63825363")+bytes([53,1,msg,54,4])+server.to_bytes(4,"big")+bytes([51,4])+lease.to_bytes(4,"big")+bytes([255])
-    return ipv4(p,target,dest,67,68)
+    return ipv4(p.ljust(pad_to,b'\x00'),target,dest,67,68)
 
 def arp(op, target=IP):
     return l2(struct.pack("!HHBBH",1,0x0800,6,4,op)+PEER.to_bytes(6,"big")+SERVER.to_bytes(4,"big")+
@@ -65,6 +65,7 @@ def write_packet(addr,data):
 class PHY(Module):
     dw=8
     tx_clk_freq=125e6
+    rx_clk_freq=125e6
     def __init__(self):
         self.source=stream.Endpoint(eth_phy_description(8))
         self.sink=stream.Endpoint(eth_phy_description(8))
@@ -101,10 +102,13 @@ class NetworkTest(unittest.TestCase):
             buf=bytearray()
             yield tx.ready.eq(1)
             while True:
+                if buf:
+                    self.assertTrue((yield tx.valid), 'TX underrun within a frame')
                 if (yield tx.valid) and (yield tx.ready):
                     buf.append((yield tx.data))
                     if (yield tx.last):
                         raw=bytes(buf);buf.clear()
+                        self.assertLessEqual(len(raw),512)
                         self.assertEqual(raw[:8],PREAMBLE)
                         self.assertEqual(raw[-4:],zlib.crc32(raw[8:-4]).to_bytes(4,"little"))
                         sent.append(raw[8:-4])
@@ -127,7 +131,7 @@ class NetworkTest(unittest.TestCase):
                 self.assertTrue((yield rx.ready),"PHY stalled within frame")
             yield rx.valid.eq(0);yield
             for _ in range(12):yield
-        def wait_frame(typ,limit=2500):
+        def wait_frame(typ,limit=6000):
             for _ in range(limit):
                 if sent:
                     f=sent.pop(0)
@@ -143,10 +147,11 @@ class NetworkTest(unittest.TestCase):
             self.assertEqual(payload[240:243],bytes([53,1,1]))
             xid=payload[4:8]
             yield from send(ipv4(read_packet()))
-            yield from send(dhcp(xid,2))
+            yield from send(dhcp(xid,2,pad_to=1472 if not turnover else 0))
             request=yield from wait_frame(0x0800)
             self.assertEqual(request[42+240:42+243],bytes([53,1,3]))
             self.assertEqual(request[46:50],xid)
+            self.assertEqual(len(request)+12,322)
             self.assertFalse((yield d.address_valid))
             yield from send(dhcp(xid,5,lease=1 if turnover else 10))
             for _ in range(2000):
