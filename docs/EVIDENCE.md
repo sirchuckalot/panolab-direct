@@ -91,6 +91,22 @@ complete project source closure, board ICAP, app Ethernet, vendor timing,
 resources, physical qualification and independent Codex audit remain open.
 No device or ISE operation was performed.
 
+2026-12-01 UTC — Provisional Gate B1, Etherbone management endpoint and
+bounded designated Wishbone attachment:
+[f7288bf](https://github.com/sirchuckalot/panolab-direct/commit/f7288bf97025159a8ad359fe116762e26abd59d5)
+corrects the pinned Migen write-only memory simulation lowering (provenance
+and file checksums updated on the focused branch);
+[4886a14](https://github.com/sirchuckalot/panolab-direct/commit/4886a14a04f03f3fe70018dda14aa6a1b88114db)
+connects native Etherbone to the common bank and optionally to a bounded
+application slave. Laptop canonical regression 15/15, plus nine existing
+Migen tests on the repair candidate and six registry tests. Actual Etherbone
+probe/read/write packet simulation through the 8-bit UDP crossbar verifies
+identity, command isolation, app timeout, late ACK quarantine and subsequent
+common access. See [Gate B1 component evidence](../shared/pmc/README.md).
+No complete Ethernet datapath, project build, vendor qualification or
+physical operation; Gate B and Codex audit remain open. Development/main
+unchanged.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
