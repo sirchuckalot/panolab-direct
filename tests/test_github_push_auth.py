@@ -17,16 +17,13 @@ COMPOSE = ROOT / "docker/compose.git-push.yaml"
 class PushGatewayTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        content=GATEWAY.read_text()
-        before,sep,_=content.partition('if not (ROOT / ".git").is_dir():')
-        assert sep
         cls.api={"__name__":"test_gateway"}
-        exec(compile(before,str(GATEWAY),"exec"),cls.api)
+        exec(compile(GATEWAY.read_text(),str(GATEWAY),"exec"),cls.api)
 
     def test_no_main_push(self):
         self.api["branch_ok"]=lambda: "main"
         self.api["origin_ok"]=lambda: None
-        with self.assertRaisesRegex(ValueError,"restricted to development"):
+        with self.assertRaisesRegex(ValueError,"main is protected"):
             self.api["push"]()
 
     def test_push_has_exact_branch_and_askpass(self):

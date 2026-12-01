@@ -97,139 +97,35 @@ class CanonicalSourceAdmissionTests(unittest.TestCase):
                 mounts, dict(TMPFS, **{"/repo/.git": mask}), "/canonical", "/work", "/auth"))
 
 
-class BrokerResearchMountTests(unittest.TestCase):
-    def setUp(self):
-        # Load definitions only. The script's top-level server never starts.
-        tree = ast.parse((ROOT / "docker/control/broker.py").read_text())
-        functions = {"image_allowed", "launch_dev", "repo_configured",
-                     "verify_dev_sources", "migrate_dev", "dispatch"}
-        constants = {"SOURCE_MOUNTS", "DEV", "STAGE", "BACKUP", "IMAGES"}
-        tree.body = [node for node in tree.body if
-                     (isinstance(node, ast.FunctionDef) and node.name in functions)
-                     or (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
-                         and node.targets[0].id in constants)]
-        self.calls = []
-        self.mounts = {}
-        self.running = True
-        self.policy = {"Name": "on-failure", "MaximumRetryCount": 3}
-        self.approved_image = "sha256:original"
-        self.probe_failure = None
-        self.context = dict(json=json, os=os, command=self.command, REPO="/canonical",
-                            W="/work", CODEX_AUTH="/auth", CONTAINER_DEV_USER="0:0",
-                            Path=Path, dev_source=dev_source, uuid=uuid)
-        exec(compile(tree, "broker definitions", "exec"), self.context)
-        self.dispatch = self.context["dispatch"]
+class BrokerOwnerLocalTests(unittest.TestCase):
+    def test_normal_creation_and_replacement_denied_without_docker(self):
+        tree=ast.parse((ROOT/"docker/control/broker.py").read_text())
+        dispatch=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="dispatch")
+        def forbidden(*args,**kwargs):
+            self.fail("ordinary request reached Docker")
+        ns={"command":forbidden}
+        exec(compile(ast.Module(body=[dispatch],type_ignores=[]),"broker","exec"),ns)
+        for request in (
+            {"action":"build"}, {"action":"pull","image":"ubuntu:24.04"},
+            {"action":"create"}, {"action":"attach_checkout"},
+            {"action":"ise_e2e","operation":"start"},
+            {"action":"ise_e2e","operation":"preflight"},
+            {"action":"exec","argv":["@ise-e2e","start"]},
+            {"action":"exec","argv":["@ise-e2e","preflight"]},
+        ):
+            with self.subTest(request=request):
+                self.assertEqual(ns["dispatch"](request),{"ok":False,"error":"OWNER_LOCAL_INFRASTRUCTURE_REQUIRED"})
 
-    def command(self, argv, timeout):
-        call = argv[1:]
-        self.calls.append(call)
-        op = call[0]
-        name = call[-1]
-        if op == "inspect":
-            if name not in self.mounts:
-                return dict(ok=False)
-            if len(call) == 2:
-                return dict(ok=True)
-            output = ((json.dumps(self.mounts[name]) + " " + json.dumps(masked(self.mounts[name]))) if ".Mounts" in call[2] else
-                      f'true|{str(self.running).lower()}|'
-                      f'{json.dumps(self.policy)}|sha256:original')
-            return dict(ok=True, stdout=output)
-        if op == "image":
-            return dict(ok=True, stdout=self.approved_image)
-        if op == "run" and "--name" not in call:
-            return dict(ok=True)
-        if op == "run":
-            mounts = []
-            for i, item in enumerate(call):
-                if item == "--mount":
-                    _, source, target, *mode = call[i+1].split(",")
-                    mounts.append(dict(Type="bind", Source=source[4:],
-                                       Destination=target[4:], RW=not mode))
-            self.mounts[call[call.index("--name")+1]] = mounts
-        elif op == "rename":
-            self.mounts[name] = self.mounts.pop(call[1])
-        elif op == "rm":
-            self.mounts.pop(name, None)
-        elif op == "exec":
-            return dict(ok=call[3] != self.probe_failure and not (self.probe_failure == "stage" and "-stage-" in call[3]))
-        elif op not in ("start", "stop", "update"):
-            raise AssertionError(call)
-        return dict(ok=True)
-
-    def test_create_only_approved_binds_and_restart_policy(self):
-        self.assertTrue(self.dispatch({"action": "create"})["ok"])
-        self.assertEqual(self.mounts[DEV], layout("/canonical", "/work", "/auth", "current"))
-        run = next(call for call in self.calls if call[0] == "run" and "--name" in call)
-        self.assertEqual(run[run.index("--restart")+1], "unless-stopped")
-
-    def test_attach_repairs_missing_wrong_or_extra_mounts(self):
-        for case in ("previous", "writable", "wrong_source", "private", "unexpected_type"):
-            with self.subTest(case=case):
-                self.calls.clear()
-                old = layout("/canonical", "/work", "/auth", case)
-                self.mounts = {DEV: old}
-                result = self.dispatch({"action": "attach_checkout"})
-                self.assertTrue(result["migrated"])
-                self.assertEqual(self.mounts[result["rollback"]], old)
-                self.assertEqual(self.mounts[DEV], layout("/canonical", "/work", "/auth", "current"))
-                stage, active = [call for call in self.calls if call[0] == "run" and "--name" in call]
-                self.assertEqual(stage[stage.index("--restart")+1], "no")
-                self.assertEqual(active[active.index("--restart")+1], "on-failure:3")
-                self.assertEqual(active[-3], "sha256:original")
-                for probe in (call[-1] for call in self.calls if call[0] == "exec"):
-                    for path in ("/repo/docker/private", "/repo/docker/.env"):
-                        self.assertIn("test ! -e " + path, probe)
-
-    def test_attach_already_current_leaves_dev_alone(self):
-        self.mounts[DEV] = layout("/canonical", "/work", "/auth", "current")
-        self.assertTrue(self.dispatch({"action": "attach_checkout"})["already_configured"])
-        self.assertEqual([call[0] for call in self.calls], ["inspect", "inspect", "exec"])
-
-    def test_failed_stage_leaves_live_dev_alone(self):
-        self.mounts[DEV] = layout("/canonical", "/work", "/auth", "previous")
-        self.probe_failure = "stage"
-        self.assertFalse(self.dispatch({"action": "attach_checkout"})["ok"])
-        self.assertEqual(list(self.mounts), [DEV])
-        self.assertNotIn(["stop", DEV], self.calls)
-
-    def test_failed_replacement_restores_original_state(self):
-        for running in (True, False):
-            with self.subTest(running=running):
-                self.calls.clear()
-                self.running = running
-                old = layout("/canonical", "/work", "/auth", "previous")
-                self.mounts = {DEV: old}
-                self.probe_failure = DEV
-                result = self.dispatch({"action": "attach_checkout"})
-                self.assertFalse(result["ok"])
-                self.assertTrue(result["original_restored"])
-                self.assertEqual(self.mounts, {DEV: old})
-                self.assertEqual(["start", DEV] in self.calls, running)
-
-    def test_attach_preserves_always_policy_without_restarting_rollback_on_reboot(self):
-        self.policy = {"Name": "always", "MaximumRetryCount": 0}
-        self.mounts[DEV] = layout("/canonical", "/work", "/auth", "previous")
-        result = self.dispatch({"action": "attach_checkout"})
-        self.assertTrue(result["ok"])
-        active = [call for call in self.calls if call[0] == "run" and "--name" in call][-1]
-        self.assertEqual(active[active.index("--restart")+1], "always")
-        self.assertIn(["update", "--restart", "no", result["rollback"]], self.calls)
-
-    def test_attach_does_not_default_to_a_different_or_unapproved_image(self):
-        self.mounts[DEV] = layout("/canonical", "/work", "/auth", "previous")
-        self.approved_image = "sha256:different"
-        with self.assertRaisesRegex(ValueError, "differs from the approved modern image"):
-            self.dispatch({"action": "attach_checkout"})
-        with self.assertRaisesRegex(ValueError, "outside approved catalog"):
-            self.dispatch({"action": "attach_checkout", "image": "custom:latest"})
-        self.assertTrue(all(call[0] in ("inspect", "image") for call in self.calls))
-
-    def test_successful_attach_preserves_stopped_state(self):
-        self.running = False
-        self.mounts[DEV] = layout("/canonical", "/work", "/auth", "previous")
-        self.assertTrue(self.dispatch({"action": "attach_checkout"})["ok"])
-        self.assertEqual(self.calls.count(["stop", DEV]), 1)
-        self.assertEqual(self.calls[-1], ["stop", DEV])
+    def test_broker_uses_installed_code_and_bounded_stage_mounts(self):
+        import yaml
+        broker=yaml.safe_load((ROOT/"docker/compose.manage.yaml").read_text())["services"]["docker-broker"]
+        self.assertEqual(broker["entrypoint"],["python3","-u","/usr/local/bin/panolab-broker.py"])
+        self.assertTrue(broker["read_only"])
+        mounts={v["target"]:v for v in broker["volumes"] if isinstance(v,dict)}
+        self.assertTrue(mounts["/workspace/ise-staging"]["read_only"])
+        self.assertFalse(mounts["/ise-projects"].get("read_only",False))
+        self.assertNotIn("/usr/local/lib/panolab-control",mounts)
+        self.assertNotIn("importlib.reload",(ROOT/"docker/control/broker.py").read_text())
 
 
 HOST_MOCK = r"""
@@ -247,6 +143,9 @@ docker() {
         *'State.Running'*) echo true;;
         *'State.Status'*) echo "$ROLLBACK_STATE|true";;
         *'.Image'*) echo sha256:current;;
+        *'.HostConfig.Memory'*) echo '0:0:0';;
+        *'.HostConfig.ReadonlyRootfs'*) [[ "$CASE" == current || -f "$MOCK_LOG.created" ]] && echo true || echo false;;
+        *'.Config.Env'*) echo '["HOME=/tmp","XDG_CACHE_HOME=/tmp/.cache","PYTHONDONTWRITEBYTECODE=1"]';;
         *'/repo/research'*) echo "bind|$MOCK_ROOT/research|$REPLACEMENT_WRITABLE";;
         *) return 99;;
       esac;;
@@ -261,11 +160,12 @@ docker() {
       fi;;
     'exec panolab-direct-dev-1')
       case "${4:-}" in
-        /sys/fs/cgroup/cpu.max) echo '200000 100000';;
-        /sys/fs/cgroup/memory.max) echo 4294967296;;
+        /sys/fs/cgroup/cpu.max) echo 'max 100000';;
+        /sys/fs/cgroup/memory.max) echo max;;
         /sys/fs/cgroup/pids.max) echo 256;;
       esac;;
-    'run --rm'|'run -d'|'exec -e'|"stop -t"|"rename $DEV"|rm*|start*|rename*) :;;
+    'run -d') touch "$MOCK_LOG.created";;
+    'run --rm'|'exec -e'|"stop -t"|"rename $DEV"|rm*|start*|rename*) :;;
     *) echo "Unexpected mock command: $*" >&2; return 99;;
   esac
 }
@@ -336,6 +236,8 @@ class HostResearchUpgradeTests(unittest.TestCase):
                 self.assertIn("dst=/repo,readonly", run)
                 self.assertIn("--tmpfs /repo/.git:" + dev_source.MASK, run)
                 self.assertIn("--restart unless-stopped", run)
+                self.assertIn("--read-only",run)
+                self.assertIn("--env HOME=/tmp",run)
                 self.assertTrue(run.endswith("sha256:current sleep infinity"))
                 for path in ("/repo/docker/private", "/repo/docker/.env"):
                     self.assertNotIn(path, run)
@@ -351,6 +253,13 @@ class HostResearchUpgradeTests(unittest.TestCase):
         self.assertIn("DEV_IMAGE_AND_SOURCE_MOUNTS_ALREADY_CURRENT=1", result.stdout)
         self.assertNotIn("\nstop ", calls)
         self.assertNotIn("\nrun -d", calls)
+
+    def test_canonical_writable_root_is_replaced(self):
+        result,calls=self.run_upgrade("current_writable_root")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("DEV_UPGRADE_RESULT=PASS",result.stdout)
+        run=next(line for line in calls.splitlines() if line.startswith("run -d"))
+        self.assertIn("--read-only",run)
 
     def test_unexpected_layout_is_rejected_before_mutation(self):
         for case in ("writable", "wrong_source", "private", "unexpected_type"):

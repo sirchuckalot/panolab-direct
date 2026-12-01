@@ -40,6 +40,7 @@ r() {
             *)
               printf '[{"Type":"bind","Source":"%s","Destination":"/repo","RW":false},{"Type":"bind","Source":"/test/ws","Destination":"/workspace","RW":true},{"Type":"bind","Source":"/test/auth","Destination":"/codex-auth","RW":true}] {"/tmp":"","/home":"","/repo/.git":"ro,nosuid,nodev,noexec,size=64k"}\n' "$root";;
           esac;;
+        *'ReadonlyRootfs'*) [[ "$CASE" == existing_writable_root ]] && echo false || echo true;;
         *'RestartPolicy.Name'*)
           [[ "$CASE" == existing_correct ]] && echo unless-stopped || echo no;;
         *'.Image'*)
@@ -89,6 +90,7 @@ class RestartPolicyContract(unittest.TestCase):
         output = self.mock_case("fresh")
         self.assertIn("run -d --name panolab-direct-dev-1 --restart unless-stopped", output)
 
+        self.assertIn("--read-only", output)
         self.assertIn("dst=/repo,readonly", output)
         self.assertIn("--tmpfs /repo/.git:ro,nosuid,nodev,noexec,size=64k", output)
         for target in ("/repo/docker/private", "/repo/docker/.env", "dst=/repo "):
@@ -120,6 +122,11 @@ class RestartPolicyContract(unittest.TestCase):
         output = self.mock_case("existing_correct")
         self.assertNotIn("update --restart", output)
         self.assertNotIn("start panolab-direct-dev-1", output)
+
+    def test_writable_root_requires_owner_upgrade(self):
+        output=self.mock_case("existing_writable_root",expect_success=False)
+        self.assertIn("root filesystem is writable",output)
+        self.assertNotIn("update --restart",output)
 
     def test_unexpected_mounts_fail_closed(self):
         for name in ("bad_workspace", "bad_auth", "bad_source"):

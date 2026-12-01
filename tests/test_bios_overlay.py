@@ -108,7 +108,7 @@ class HostMaintenanceContracts(unittest.TestCase):
         upgrade = (ROOT / "host/upgrade-dev-image.sh").read_text()
         self.assertIn("--finalize-maintenance", install)
         self.assertIn('r buildx build --builder default --load', install)
-        self.assertIn('r buildx build --builder default --load', upgrade)
+        self.assertIn('r buildx build --builder default --platform linux/amd64 --load', upgrade)
         self.assertNotIn("r build -t ", install)
         self.assertNotIn("r build -t ", upgrade)
 

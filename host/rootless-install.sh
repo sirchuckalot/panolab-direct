@@ -140,6 +140,11 @@ UNIT
   done
 fi
 rootless_ok || fail "The user rootless Engine (systemd cgroup v2) is not running."
+# Existing staging roots are required before the broker is provisioned.
+for dir in "$PANOLAB_WORKSPACE_HOST/ise-staging" "$data/ise-work/worker/projects"; do
+  [[ -d "$dir" && ! -L "$dir" && -O "$dir" ]] ||
+    fail "Required staging directory missing or unsafe: $dir"
+done
 # Evaluate the optional setup service for preflight validation, but do
 # not automatically activate the setup profile during ordinary startup.
 "${compose[@]}" --profile ise-setup config --format json | python3 -c '
@@ -217,7 +222,7 @@ if [[ "$installed_recipe" != "$modern_recipe" ]]; then
   say "Building pinned LiteX/BIOS modern tools using BuildKit in rootless Docker."
   # Rebuild the IMAGE only. Never implicitly destroy a running development
   # container or its private workspace when the image recipe changes.
-  r buildx build --builder default --load -t panolab-direct-modern:local "$root/docker/modern"
+  r buildx build --builder default --load --platform linux/amd64 -t panolab-direct-modern:local "$root/docker/modern"
 fi
 r run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   --env PYTHONDONTWRITEBYTECODE=1 \
@@ -258,18 +263,21 @@ options="$(r exec "$broker" docker info --format '{{json .SecurityOptions}}' 2>/
 # Do not change host permissions or treat namespace root as host root.
 if ! new_exists "$dev"; then
   cmd=(run -d --name "$dev" --restart unless-stopped --label panolab.managed=true
-    --user 0:0 --workdir /workspace --cap-drop ALL
+    --user 0:0 --workdir /workspace --cap-drop ALL --read-only
     --security-opt no-new-privileges:true
     --pids-limit 256
     --tmpfs /tmp:rw,nosuid,nodev,size=256m
     --tmpfs /home:rw,nosuid,nodev,size=64m
     --mount "type=bind,src=$PANOLAB_WORKSPACE_HOST,dst=/workspace"
     --mount "type=bind,src=$PANOLAB_CODEX_AUTH_HOST,dst=/codex-auth"
-    --env CODEX_HOME=/codex-auth)
+    --env CODEX_HOME=/codex-auth --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/.cache
+    --env PYTHONDONTWRITEBYTECODE=1)
   cmd+=(--mount "type=bind,src=$root,dst=/repo,readonly"
         --tmpfs /repo/.git:ro,nosuid,nodev,noexec,size=64k)
   r "${cmd[@]}" panolab-direct-modern:local sleep infinity >/dev/null
 else
+  [[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]] ||
+    fail "Existing dev root filesystem is writable. Use the guarded upgrade."
   r inspect --format '{{json .Mounts}} {{json .HostConfig.Tmpfs}}' "$dev" |
     python3 -B "$root/docker/control/dev_source.py" --mounts "$root" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST" ||
     fail "Existing dev differs from the approved root mount. Use the guarded upgrade."

@@ -88,7 +88,9 @@ if (( old_present )); then
   if [[ "$(r inspect -f '{{.Image}}' "$dev")" == "$new_id" ]]; then
     same_image=true
     if [[ "$old_layout" == canonical ]] &&
-       [[ "$(r inspect -f '{{.HostConfig.Memory}}:{{.HostConfig.NanoCpus}}:{{.HostConfig.MemorySwap}}' "$dev")" == "0:0:0" ]]; then
+       [[ "$(r inspect -f '{{.HostConfig.Memory}}:{{.HostConfig.NanoCpus}}:{{.HostConfig.MemorySwap}}' "$dev")" == "0:0:0" ]] &&
+       [[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]] &&
+       [[ "$(r inspect -f '{{json .Config.Env}}' "$dev" | python3 -c 'import json,sys; print("yes" if {"HOME=/tmp","XDG_CACHE_HOME=/tmp/.cache","PYTHONDONTWRITEBYTECODE=1"} <= set(json.load(sys.stdin)) else "no")')" == yes ]]; then
       r exec "$dev" /bin/sh -ec "$source_probe"
       say "DEV_IMAGE_AND_SOURCE_MOUNTS_ALREADY_CURRENT=1; no container replacement."
       exit 0
@@ -135,20 +137,24 @@ if (( old_present )); then
   renamed=1
 fi
 cmd=(run -d --name "$dev" --restart unless-stopped --label panolab.managed=true
-  --user 0:0 --workdir /workspace --cap-drop ALL
+  --user 0:0 --workdir /workspace --cap-drop ALL --read-only
   --security-opt no-new-privileges:true
   --pids-limit 256
   --tmpfs /tmp:rw,nosuid,nodev,size=256m
   --tmpfs /home:rw,nosuid,nodev,size=64m
   --mount "type=bind,src=$workspace,dst=/workspace"
   --mount "type=bind,src=$auth,dst=/codex-auth"
-  --env CODEX_HOME=/codex-auth)
+  --env CODEX_HOME=/codex-auth --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/.cache
+    --env PYTHONDONTWRITEBYTECODE=1)
 cmd+=(--mount "type=bind,src=$root,dst=/repo,readonly"
   --tmpfs /repo/.git:ro,nosuid,nodev,noexec,size=64k)
 say "Starting replacement dev with new source mounts, unchanged quotas, security and name."
 r "${cmd[@]}" "$new_id" sleep infinity >/dev/null
 [[ "$(r inspect -f '{{.State.Running}}' "$dev")" == true ]]
 [[ "$(r inspect -f '{{.Image}}' "$dev")" == "$new_id" ]]
+[[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]]
+r exec "$dev" /bin/sh -ec 'test "$HOME" = /tmp && test -w "$HOME" && test -w /workspace && test -w /codex-auth && ! test -w /usr/local/bin'
+
 r inspect --format '{{json .Mounts}} {{json .HostConfig.Tmpfs}}' "$dev" |
   python3 -B "$root/docker/control/dev_source.py" --mounts "$root" "$workspace" "$auth"
 r exec "$dev" /bin/sh -ec "$source_probe"

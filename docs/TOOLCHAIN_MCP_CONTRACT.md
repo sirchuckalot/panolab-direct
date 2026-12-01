@@ -162,17 +162,7 @@ or PAR has no recognized utilization rows. Complete means those checks
 passed. Qualification still depends on the expected timing constraints,
 resource rows, routing and diagnostic evidence for the particular build.
 
-**Disposable installation acceptance is a separate normal control-plane
-workflow, not a sixth mandatory vendor worker tool.** The authenticated
-`@ise-e2e` broker adapter creates a disposable setup and vendor worker
-using the same canonical MCP contracts, verifies the exact
-[owner-authorized vendor archive policy](../docker/ise14/acceptance-policy.json),
-performs the genuine six-stage pipeline, and then removes only its
-labeled test resources. Successful artifacts are recorded by SHA-256
-in the normal broker's private state volume. The existing persistent
-worker is not modified or reinstalled. See
-[the full acceptance contract](GETTING_STARTED.md#disposable-unattended-ise-147-acceptance).
-This framework must remain independent of the temporary
-`trusted-maintenance` route.
-
-[Architecture and acceptance gates](ARCHITECTURE.md) · [Security](ARCHITECTURE.md#security-and-trust-boundaries)
+**Disposable installation acceptance is owner-local only.**
+Ordinary broker start/preflight requests return OWNER_LOCAL_INFRASTRUCTURE_REQUIRED.
+Historical status/result requests remain readable. Prior successful evidence
+does not authorize remote creation. See [operations](GETTING_STARTED.md#disposable-unattended-ise-147-acceptance).

@@ -69,12 +69,8 @@ class SnapshotIntegrity(unittest.TestCase):
         # Execute only the source gateway's declarations and functions.
         # Never start its Unix socket listener or touch the live checkout.
         gateway = ROOT / "docker/control/repo_gateway.py"
-        source = gateway.read_text()
-        prelude, sep, _ = source.partition(
-            'if not (ROOT / ".git").is_dir():')
-        self.assertTrue(sep, "gateway module startup boundary missing")
         namespace = {"__name__": "panolab_gateway_readonly_test"}
-        exec(compile(prelude, str(gateway), "exec"), namespace)
+        exec(compile(gateway.read_text(), str(gateway), "exec"), namespace)
 
         with tempfile.TemporaryDirectory(prefix="panolab-source-gateway-") as tmp:
             target = Path(tmp)

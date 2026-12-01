@@ -6,9 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 import ise_staging
 
-ns={"__name__":"unit_stage"}
-exec(compile(ise_staging.STAGE_HELPER,"ise-stage-helper","exec"),ns)
-publish=ns["publish"]
+publish=ise_staging.publish
 
 class StagingContract(unittest.TestCase):
     def setUp(self):
@@ -50,35 +48,33 @@ class StagingContract(unittest.TestCase):
     def test_broker_orchestrator_mount_allowlist(self):
         import ise_proxy
         from unittest.mock import patch
-        digest="b"*64
         calls=[]
         def fake_command(argv,timeout):
             calls.append(argv)
-            if argv[:3]==["docker","inspect","--format"] and argv[3]=="{{json .Mounts}}":
-                return {"ok":True,"stdout":json.dumps([{
-                    "Type":"bind", "Destination":"/projects",
-                    "Source":"/external-data/ise-work/worker/projects",
-                    "RW":False}])}
-            if argv[:3]==["docker","inspect","--format"] and argv[3]=="{{.Image}}":
-                return {"ok":True,"stdout":"sha256:"+"a"*64}
-            if argv[:2]==["docker","run"]:
-                return {"ok":True,"stdout":json.dumps({
-                    "ok":True,"project":"smoke-"+digest[:12],
-                    "sha256":digest,"already_staged":False})}
-            raise AssertionError("unexpected Docker operation")
-        with patch.object(ise_proxy,"validate_worker",return_value=None):
+            assert argv[:4]==["docker","inspect","--format","{{json .Mounts}}"]
+            expected="/external-data/ise-work/worker/projects"
+            if argv[-1]==ise_proxy.WORKER:
+                mounts=[{"Type":"bind","Destination":"/projects","Source":expected,"RW":False}]
+            else:
+                mounts=[{"Type":"bind","Destination":"/ise-projects","Source":expected,"RW":True},
+                        {"Type":"bind","Destination":"/workspace/ise-staging","Source":"/agent-workspace/ise-staging","RW":False}]
+            return {"ok":True,"stdout":json.dumps(mounts)}
+        with patch.object(ise_proxy,"validate_worker",return_value=None), patch.object(ise_staging,"publish",side_effect=lambda s,t,p:publish(str(self.src),str(self.dst),p)) as staged:
             result=ise_staging.stage_project("smoke",fake_command,"/agent-workspace","/external-data")
         self.assertTrue(result["ok"],result)
-        self.assertEqual(result["project"],"smoke-"+digest[:12])
-        run=next(cmd for cmd in calls if cmd[:2]==["docker","run"])
-        self.assertEqual(run[run.index("--network")+1],"none")
-        self.assertIn("--read-only",run)
-        self.assertIn("--cap-drop",run)
-        self.assertIn("ALL",run)
-        self.assertIn("--security-opt",run)
-        self.assertTrue(any("src=/agent-workspace,dst=/workspace,readonly" in arg for arg in run))
-        self.assertTrue(any("src=/external-data/ise-work/worker/projects,dst=/output" in arg for arg in run))
-        self.assertFalse(any("docker.sock" in arg or "Xilinx.lic" in arg for arg in run))
+        staged.assert_called_once_with("/workspace","/ise-projects","smoke")
+        self.assertTrue(all(cmd[1]=="inspect" for cmd in calls))
+
+    def test_reject_hardlink_and_fifo(self):
+        import os
+        file=self.project/"design.v"
+        extra=self.project/"extra"
+        os.link(file,extra)
+        with self.assertRaisesRegex(ValueError,"INVALID_PROJECT_FILE"):self.stage()
+        extra.unlink(); file.unlink()
+        os.mkfifo(file)
+        with self.assertRaisesRegex(ValueError,"INVALID_PROJECT_FILE"):self.stage()
+
     def test_broker_rejects_staging_into_changed_worker_mount(self):
         import ise_proxy
         from unittest.mock import patch
@@ -90,6 +86,23 @@ class StagingContract(unittest.TestCase):
         with patch.object(ise_proxy,"validate_worker",return_value=None):
             result=ise_staging.stage_project("smoke",fake,"/agent-workspace","/external-data")
         self.assertEqual(result,{"ok":False,"error":"ISE_PROJECT_MOUNT_CHANGED"})
+
+    def test_broker_rejects_wrong_staging_mount_modes(self):
+        import ise_proxy
+        from unittest.mock import patch
+        expected="/external-data/ise-work/worker/projects"
+        for source_rw,output_rw in ((True,True),(False,False)):
+            def fake(argv,timeout):
+                mounts=([{"Type":"bind","Destination":"/projects","Source":expected,"RW":False}]
+                        if argv[-1]==ise_proxy.WORKER else
+                        [{"Type":"bind","Destination":"/ise-projects","Source":expected,"RW":output_rw},
+                         {"Type":"bind","Destination":"/workspace/ise-staging","Source":"/agent-workspace/ise-staging","RW":source_rw}])
+                return {"ok":True,"stdout":json.dumps(mounts)}
+            with self.subTest(source_rw=source_rw,output_rw=output_rw):
+                with patch.object(ise_proxy,"validate_worker"),patch.object(ise_staging,"publish") as staged:
+                    result=ise_staging.stage_project("smoke",fake,"/agent-workspace","/external-data")
+                    self.assertEqual(result,{"ok":False,"error":"ISE_BROKER_STAGING_MOUNT_CHANGED"})
+                    staged.assert_not_called()
 
     def test_staging_requested_project_id_is_bounded(self):
         for invalid in ("../private","bad path","x"*48):

@@ -255,7 +255,7 @@ class Cutover:
         api = self.api
         self.docker("create", "--name", api.DEV, "--restart", "no", "--label", self.labels,
                     "--label", "panolab.managed=true", "--user", "0:0", "--workdir", "/workspace",
-                    "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+                    "--cap-drop", "ALL", "--read-only", "--security-opt", "no-new-privileges:true",
                     "--pids-limit", "256",
                     "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
                     "--tmpfs", "/home:rw,nosuid,nodev,size=64m",
@@ -263,7 +263,8 @@ class Cutover:
                     "--mount", f"type=bind,src={self.config / 'codex-auth'},dst=/codex-auth",
                     "--mount", f"type=bind,src={self.repo},dst=/repo,readonly",
                     "--tmpfs", "/repo/.git:ro,nosuid,nodev,noexec,size=64k",
-                    "--env", "CODEX_HOME=/codex-auth", self.records[api.DEV]["image_id"],
+                    "--env", "CODEX_HOME=/codex-auth", "--env", "HOME=/tmp",
+                    "--env", "XDG_CACHE_HOME=/tmp/.cache", "--env", "PYTHONDONTWRITEBYTECODE=1", self.records[api.DEV]["image_id"],
                     "sleep", "infinity")
         worker = self.worker
         worker.ROOT = self.repo

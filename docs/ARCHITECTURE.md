@@ -62,8 +62,8 @@ retained temporarily during acceptance, not promoted to another service.
 The deployment merges `docker/compose.setup.yaml`,
 `docker/compose.manage.yaml` and `host/compose.rootless-laptop.yaml`.
 `panolab-install.sh` delegates to `host/rootless-install.sh`; the
-modern development container is created through the restricted
-Docker broker/launcher rather than as a Compose service.
+modern development container is created by the owner-local installer
+rather than as a Compose service.
 
 The software-lab baseline was accepted on the owner's **already
 provisioned** laptop on 2026-11-23: project-only teardown and
@@ -144,49 +144,33 @@ project mount, records source hashes per job and retains private per-job
 outputs. Project iteration needs no vendor worker rebuild or restart.
 Nonprivileged diagnostics run within the bounded development workspace.
 
-The temporary live broker directory bind lets atomic source writes become
-visible without stale per-file bind inodes. ISE adapter modules reload per
-request. Changes to broker main require a broker restart, and the compiled Go
-manager and worker require a rebuild. The approved maintenance helper provides
-`status`, `check`, `reload-broker` and `deploy-management`. Its detached
-management deployment records status and logs in the maintenance workspace so
-verification can resume after a transport reconnect.
+The installed broker code is read-only and is not reloaded from the editable
+checkout. The owner deploys reviewed broker changes locally. Ordinary image
+build, pull, development creation/replacement and disposable ISE provisioning
+RPCs return OWNER_LOCAL_INFRASTRUCTURE_REQUIRED. The trusted maintenance
+exception remains available as explicitly described below.
 
-The manager's `ise_project_stage` adapter (also `@ise14 stage <project>`)
-reads `/workspace/ise-staging/<project>/build.json` and its declared Verilog
-and UCF. A temporary networkless helper stages the approved inputs as
-`<project>-<sha256-prefix>` under the worker's read-only `/projects` mount.
-Recovery coverage still calls for malformed-source rejection, staging
-rollback, active cancellation, restart persistence, invalid request denial,
-race resistance and tunnel preservation.
-
-The target control plane uses versioned releases, preflight, authenticated
-canaries and independently recoverable rollback. Security-critical code and
-policies must be protected from agent-writable hot reload. Normal remote
-operation uses typed, bounded interfaces. Owner-local recovery remains
-available when the management connection is lost.
+The manager's ISE staging adapter (also @ise14 stage) reads bounded inputs
+from the existing /workspace/ise-staging directory through a read-only
+broker bind and publishes directly into the existing worker project store.
+The ISE worker retains its read-only /projects mount. No helper container is
+created. The normal licensed compilation and result paths are unchanged.
 
 ## Temporary maintenance and retirement
 
-See the [host script index](../host/README.md) for maintained helpers and
-revision-locked scripts.
+The owner explicitly retains the unrestricted remote @maintenance route and
+the existing trusted-maintenance sidecar. This is a deliberate temporary risk
+acceptance, not a least-privilege security guarantee. Routine agent calls
+cannot create, build, pull or replace infrastructure; unrestricted maintenance
+still has that technical ability. Neither agent may use it for such work
+without specific owner authorization identifying the affected resources.
+Owner-local deployment is the default. Keep the existing maintenance tools
+(docker/control/Maintenance.Dockerfile and host/trusted-maintenance.sh)
+available for diagnosis, authorized cleanup and recovery.
 
-| Asset | Purpose today | Removal prerequisite |
-| --- | --- | --- |
-| `panolab-direct-trusted-maintenance` Docker container | Owner-approved rootless Docker owner-user maintenance, accelerated remote inspection, corrective image/container deployment and fault recovery | Prove a narrower, authenticated independent updater with rollback and loss-of-MCP recovery before stopping this sidecar |
-| `docker/control/Maintenance.Dockerfile` and `host/trusted-maintenance.sh` | Build/operate the temporary sidecar and its safe maintenance diagnostics | Retire only after replacing operational responsibilities and testing the new update path |
-| `docker/compose.manage.yaml` profile `trusted-maintenance` | Deliberate optional service with access to the rootless Docker socket | Remove profile and mount when new updater is accepted; only after explicit approval |
-| `docker/control/broker.py` `@maintenance` compatibility route | Accelerated owner-approved review, recovery and source promotion | Replace with typed/allowlisted management actions; verify normal `@setup`, `@ise14`, `@ise-e2e` continue independently |
-| Read-only live broker Python source directory bind in `docker/compose.manage.yaml` | Fast code iteration without rebuilding the broker after each Python edit | Replace with pinned, signed/tested release artifacts and automatic rollback after validating the release updater |
-| `docker/control/test_trusted_maintenance.py` | Regression tests for the explicitly temporary broad route | Keep passing while that route exists; archive with its retirement change |
-
-**Security:** rootless Docker socket access is powerful over owner-owned
-containers, mounts and accessible files; it is not least privilege.
-The temporary service is owner-authorized for the development phase,
-but **must never be the execution path for acceptance of normal vendor
-installation or licensed compilation**. Running `@ise-e2e` must work
-through ordinary authenticated manager/broker, without maintenance
-executing any install/build/cleanup step.
+The owner alone decides when to retire the maintenance capability.
+See the [host script index](../host/README.md) and
+[retirement gate](#approved-future-retirement-gate).
 
 ## Retained rollback assets
 
@@ -211,25 +195,10 @@ mounts before any later rollback or deletion.
 
 ## Approved future retirement gate
 
-1. Implement a pinned, typed, independently recoverable management updater
-   that can install, verify, roll back and reboot-test the normal manager,
-   broker and worker without broad `@maintenance` shell/engine commands.
-2. Prove the update flow survives source mistakes, bad image, broker crash,
-   lost tunnel session and a rootless Docker restart; preserve a separate
-   owner-controlled recovery channel.
-3. Rerun `@ise14` compilation, `@setup` on-demand cycle, and
-   `@ise-e2e` disposable fresh vendor install/build/cleanup **without**
-   temporary maintenance as an executor.
-4. Confirm scoped GitHub `development` push, license protection,
-   immutable source project staging and all expected rollback resources.
-5. Only with explicit later approval, stop trusted maintenance, remove
-   its broad socket mount/profile/broker path, update tests and docs,
-   and separately prune **named** old objects after inventory review.
-
-Until then, retaining this temporary environment is **intentional**.
-It accelerates development and failure diagnosis; its presence does
-not make the actual FPGA hardware or the eventual production appliance
-qualified.
+Retirement is deferred by explicit owner decision. Before any later removal,
+demonstrate owner-local recovery and normal authenticated development, ISE
+staging/build/result retrieval and scoped Git operations. Do not add a
+replacement remote updater or extra service without owner approval.
 
 ## Security and trust boundaries
 

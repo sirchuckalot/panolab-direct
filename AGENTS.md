@@ -41,6 +41,24 @@ This stop takes precedence over the normal closed-loop engineering-correction ob
 
 
 
+## Owner-authorized infrastructure fallback (2026-12-01)
+
+For the current infrastructure closure only, the owner authorizes ChatGPT to
+implement and test regression corrections, immutable development configuration,
+owner-only infrastructure enforcement and container-free ISE staging while
+Codex is capacity-blocked. Codex shall independently review the resulting
+changes when capacity is restored. Do not retry provider requests before
+restored capacity, bypass safety or access restrictions, resume product work,
+or use maintenance as a routine build path. Normal agent calls must never
+create, rebuild, pull or replace Docker resources. The unrestricted remote
+@maintenance route is intentionally retained at owner risk. Inspection and
+cleanup of existing resources are permitted as authorized. Infrastructure
+creation, image build/pull, replacement or installed-tool modification via
+maintenance requires separate explicit owner authorization identifying the
+resources involved. Default deployment is owner-local.
+This limited exception supersedes the role split only for this closure.
+Any future fallback must be owner-authorized and must retain independent review.
+
 ## Owner-exclusive process change authority
 
 The owner alone owns and approves changes to the established engineering process and agent interaction model. Neither ChatGPT nor Codex is authorized to unilaterally change, replace, bypass, relax, or reinterpret that process, including the division of work, handoff protocol, feedback loop, verification sequence, escalation path, or interaction between ChatGPT and Codex. Delegated authority to make routine engineering or product implementation decisions does **not** confer authority to change the process by which those decisions are executed and reviewed.

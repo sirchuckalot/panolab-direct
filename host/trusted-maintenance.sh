@@ -40,7 +40,7 @@ composed() {
 }
 canary() {
   docker exec "$BROKER" python3 -c \
-    'import sys;sys.path.insert(0,"/usr/local/lib/panolab-control");import ise_proxy,ise_staging;assert "build_start" in ise_proxy.TOOLS'
+    'import sys;sys.path.insert(0,"/usr/local/bin");import ise_proxy,ise_staging;assert "build_start" in ise_proxy.TOOLS'
   for name in "$BROKER" "$MANAGER" "$MAINT" "$TUNNEL"; do
     [[ "$(docker inspect --format '{{.State.Running}}' "$name")" == true ]]
   done
@@ -80,14 +80,14 @@ case "$ACTION" in
     # This command can be called *synchronously* via the broker. Do not
     # recurse into MCP while the broker's serialized request is in flight.
     composed config --quiet
-    docker exec "$BROKER" python3 -c       'import sys;sys.path.insert(0,"/usr/local/lib/panolab-control");import ise_proxy,ise_staging;assert "build_start" in ise_proxy.TOOLS'
+    docker exec "$BROKER" python3 -c       'import sys;sys.path.insert(0,"/usr/local/bin");import ise_proxy,ise_staging;assert "build_start" in ise_proxy.TOOLS'
     [[ "$(docker inspect --format '{{.State.Running}}' "$MANAGER")" == true ]]
     [[ "$(docker inspect --format '{{.State.Running}}' "$MAINT")" == true ]]
     echo "REMOTE_MAINTENANCE_DIRECT_CHECK=PASS"
     ;;
   reload-broker)
     # Run detached: restart interrupts the originating MCP broker request.
-    status running "Restarting broker from live-mounted Python source"
+    status running "Restarting installed broker"
     if (docker restart "$BROKER" && canary); then
       status pass "Broker restarted, remote maintenance canary passed"
       echo "REMOTE_BROKER_RELOAD=PASS"

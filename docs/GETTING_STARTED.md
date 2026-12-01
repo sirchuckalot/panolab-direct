@@ -173,16 +173,14 @@ fresh-host installation.
 
 ### Temporary management recovery
 
-The already authorized maintenance helper offers `status` and `check` for
-health, `reload-broker` for a Python-only restart, and `deploy-management`
-for candidate image builds, tests, saved-image tags and rollback on a failed
-authenticated canary. Run a broker or manager replacement detached through
-the approved maintenance interface so loss of the remote session cannot
-interrupt it. After reconnecting, inspect
-`/workspace/maintenance/status.json` and `/workspace/maintenance/latest.log`
-and verify authenticated normal service behavior. Keep the owner-local
-recovery path available. See the
-[retirement gate](ARCHITECTURE.md#approved-future-retirement-gate).
+The unrestricted remote maintenance route remains intentionally available
+for owner-authorized diagnostics, cleanup and recovery. Its Docker socket
+can create infrastructure; this is an explicitly accepted residual risk.
+Do not use it for image build/pull, container creation/replacement or
+installed-tool modifications without specific owner approval. The default
+deployment is owner-local. Normal broker operations reject these requests.
+The owner can use the existing maintenance helper when specifically
+authorized; a broker restart loads the installed image, not editable source.
 
 ### Verify ISE result retrieval and license evidence
 
@@ -201,9 +199,8 @@ Build the worker `final` image with `--platform linux/amd64` for the existing gu
 with its exact image ID and restart policy. Before replacement, check the
 live mounts, confirm the worker is idle and preserve the old worker
 container and image for rollback. Preserve the results bind so historical
-jobs remain available. Use the existing detached management deployment
-for the broker and compiled manager, with its authenticated canary and
-retained rollback images.
+jobs remain available. Deploy reviewed broker and manager changes from the owner's local terminal,
+with authenticated canaries and retained rollback assets.
 
 After rebind, check `ise_toolchain_info` and `@ise14 toolchain_info` for
 `not_yet_validated` when the license is readable. Retrieve job
@@ -239,8 +236,9 @@ and checksum validation.
    `PANOLAB_REBUILD_DEV=1 bash ./panolab-install.sh --upgrade-dev`.
    The development container uses all available CPU and memory without
    artificial Docker quotas.
-3. Confirm the same dev name, workspace, private login, limits and read-only
-   source with its Git mask. Verify live tool health and the relevant source
+3. Confirm the same dev name, workspace, private login, limits, read-only
+   installed filesystem and read-only source with its Git mask. HOME and
+   cache use writable tmpfs; workspace and authentication binds stay writable. Verify live tool health and the relevant source
    checks. Keep the exact old container stopped for rollback. The helper
    attempts scoped rollback on failure. Cleanup needs a separate decision.
 
@@ -257,51 +255,14 @@ whether to remove the stopped rollback container. See [laptop evidence](EVIDENCE
 
 ### Disposable unattended ISE 14.7 acceptance
 
-The **normal authenticated PanoLab interface**, not `@maintenance`,
-owns the disposable acceptance test. The owner-approved
-[ISE 14.7 acceptance policy](../docker/ise14/acceptance-policy.json)
-pins the approved System Edition vendor archive by SHA-256 and
-records the limited authorization to accept its known batch-installer
-terms without an interactive prompt. New media or changed terms
-require separate review.
-
-The remote PanoLab connector's `dev_exec` supports these **fixed,
-broker-intercepted argument arrays**, not general shell commands:
-
-```text
-["@ise-e2e", "preflight"]
-["@ise-e2e", "start"]
-["@ise-e2e", "status", "<12-hex-run-id>"]
-["@ise-e2e", "result", "<12-hex-run-id>"]
-```
-
-`start` provisions fresh Docker **named volumes** and a separate
-setup service, runs actual unattended installation and a separate
-licensed worker build, validates six tool stages and their artifacts,
-and deletes only that run's labeled Docker resources. Result metadata
-and SHA-256 hashes are preserved in the broker's private management
-volume. `@ise-e2e` never invokes the temporary maintenance route
-and requires no laptop-side manual terminal steps after the approved
-inputs are provisioned. The existing installation, license, normal
-setup and persistent worker are never writable test inputs.
-
-Acceptance requires the normal manager/broker path, the exact approved
-archive and terms, an initially empty install volume, an unattended
-successful native install, all six licensed stages, nonempty hashed
-bitstream and timing report, and all eight run-scoped resources absent.
-Verify `passed` and `disposed: true` and preservation of the persistent worker,
-private inputs and stopped setup service. Maintenance may inspect the
-framework. Execution or mid-run modification by maintenance invalidates
-the run. Preflight currently requires the healthy persistent worker,
-existing stopped setup for mount discovery, and known-good setup and
-worker checkpoint images. Bounded results are private under
-`/rpc/ise-e2e/` in the management RPC volume.
-
-The successful end-to-end evidence and limitations are recorded in
-[disposable ISE acceptance](EVIDENCE.md#disposable-ise-installation).
-This capability proves a **fresh ISE vendor installation on the
-already-provisioned laptop**, not an untouched-host installation of
-Docker, a new entitlement, the tunnel, or Pano G2 hardware programming.
+Disposable vendor installation creates infrastructure and is owner-local
+only. The ordinary remote broker rejects @ise-e2e start and preflight;
+historical status/result reads remain available. The previously accepted
+[disposable ISE evidence](EVIDENCE.md#disposable-ise-installation) is
+historical, not permission to provision another container remotely.
+Normal staging and licensed builds use the existing ISE worker and never
+require new Docker objects. A fresh installation requires separate owner
+approval and the pinned media and acceptance policy.
 
 ## 5. Source synchronization boundary
 
