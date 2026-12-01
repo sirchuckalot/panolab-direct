@@ -82,6 +82,7 @@ func write(_ context.Context,_ *mcp.CallToolRequest,in Write)(*mcp.CallToolResul
  return nil,Out{"written":in.Path,"bytes":len(in.Content)},nil
 }
 type RepoCommit struct { Paths []string; Message string }
+type RepoBranch struct { Branch string }
 
 func repoService(in Out)(*mcp.CallToolResult,Out,error){
  c,e:=net.DialTimeout("unix","/repo-rpc/panolab-git.sock",3*time.Second)
@@ -94,6 +95,15 @@ func repoService(in Out)(*mcp.CallToolResult,Out,error){
  var result Out
  if e=json.Unmarshal(reply,&result);e!=nil{return nil,nil,e}
  return nil,result,nil
+}
+func repoBranches(_ context.Context,_ *mcp.CallToolRequest,_ Empty)(*mcp.CallToolResult,Out,error){
+ return repoService(Out{"action":"branches"})
+}
+func repoBranchCreate(_ context.Context,_ *mcp.CallToolRequest,in RepoBranch)(*mcp.CallToolResult,Out,error){
+ return repoService(Out{"action":"branch_create","branch":in.Branch})
+}
+func repoBranchSwitch(_ context.Context,_ *mcp.CallToolRequest,in RepoBranch)(*mcp.CallToolResult,Out,error){
+ return repoService(Out{"action":"branch_switch","branch":in.Branch})
 }
 func repoStatus(_ context.Context,_ *mcp.CallToolRequest,_ Empty)(*mcp.CallToolResult,Out,error){
  return repoService(Out{"action":"status"})
@@ -139,9 +149,12 @@ func main(){
  mcp.AddTool(s,&mcp.Tool{Name:"repo_list",Description:"List approved source paths in the existing laptop checkout"},repoList)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_read",Description:"Read approved source file (no secrets or symlinks)"},repoRead)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_write",Description:"Write approved source file in the owner local clone; not a second checkout"},repoWrite)
- mcp.AddTool(s,&mcp.Tool{Name:"repo_sync",Description:"Fetch and fast-forward the clean current main/development branch"},repoSync)
+ mcp.AddTool(s,&mcp.Tool{Name:"repo_branches",Description:"List approved branches and local and published revisions"},repoBranches)
+ mcp.AddTool(s,&mcp.Tool{Name:"repo_branch_create",Description:"Create and switch to an approved new local work branch from synchronized development; publish with repo_push"},repoBranchCreate)
+ mcp.AddTool(s,&mcp.Tool{Name:"repo_branch_switch",Description:"Switch a clean, published checkout to an approved published branch; fast-forward only"},repoBranchSwitch)
+ mcp.AddTool(s,&mcp.Tool{Name:"repo_sync",Description:"Fetch and fast-forward the clean current approved branch"},repoSync)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_commit",Description:"Commit selected source files on the current approved branch"},repoCommit)
- mcp.AddTool(s,&mcp.Tool{Name:"repo_push",Description:"Push approved branch only if scoped GitHub credentials exist"},repoPush)
+ mcp.AddTool(s,&mcp.Tool{Name:"repo_push",Description:"Non-force push the clean current approved work branch; main protected"},repoPush)
  mcp.AddTool(s,&mcp.Tool{Name:"dev_attach_checkout",Description:"Safely reconfigure PanoLab dev container with selected bind mounts from existing laptop clone"},attachDev)
  registerSetupTools(s,newSetupProxy(string(token)))
  registerISETools(s, iseCall)

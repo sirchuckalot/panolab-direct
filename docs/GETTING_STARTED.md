@@ -311,6 +311,20 @@ is clean and source history permits it; never reset or force-push
 to hide divergence. Follow [development and publishing](#working-milestone-and-commit-discipline)
 and [LM1 evidence](../specs/LAB_MILESTONE_1.md).
 
+### Focused branch workflow
+
+Use `repo_branches` to check local and published revisions, `repo_branch_create`
+to create and switch to a new approved local work branch from synchronized
+`development`, and `repo_branch_switch` to select an existing published branch.
+The current checkout must be clean and identical to its live GitHub branch
+before switching; commit and publish selected work first. Existing target
+branches may fast-forward only; unpublished or divergent targets are refused.
+`repo_push` publishes the active approved work branch without force, including
+first publication of a newly created branch. Do not create another checkout or
+container for a branch. `main` is read-only through the source gateway except
+for synchronization to its already-published revision. Review integrations
+separately and follow the owner-approved branch scopes in `AGENTS.md`.
+
 ### Scoped GitHub push
 
 Use the existing `repo-git` service for direct pushes. Keep GitHub write
@@ -323,7 +337,7 @@ ${PANOLAB_CONFIG_DIR}/github-git-auth/github-push-token
 ```
 The containing directory is mode **0700**, token file **0600**. The opt-in [Compose overlay](../docker/compose.git-push.yaml) mounts **only that directory** read-only at `/run/panolab-git-auth` in the existing `repo-git` service. Owner credentials and operational data are stored in the external roots. No GitHub credential goes in the runtime `.env`, `~/.gitconfig`, a remote URL, git command-line argument, Dockerfile, test log or chat.
 
-The helper [`docker/control/github_askpass.py`](../docker/control/github_askpass.py) is enabled **only** for the gateway's allowlisted push. It reads the token directly from the read-only mount. The gateway continues to verify the expected GitHub origin and clean working tree, refuses force pushes, and permits direct pushes **only** to `refs/heads/development`. Remote branch protections and GitHub's normal permissions still apply.
+The helper [`docker/control/github_askpass.py`](../docker/control/github_askpass.py) is enabled **only** for the gateway's allowlisted push. It reads the token directly from the read-only mount. The gateway continues to verify the expected GitHub origin and clean working tree, refuses force pushes, and permits direct pushes **only** to the active, approved work branch (`development`, `pmc`, `applications`, or `anchor`); `main` remains protected. Remote branch protections and GitHub's normal permissions still apply.
 
 #### Owner-local setup and renewal
 

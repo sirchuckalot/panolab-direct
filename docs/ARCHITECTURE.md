@@ -126,7 +126,7 @@ artifact redistribution require separate review.
 | Active product ownership | `projects/anchor/` under the source and project standard |
 | Shared and third-party source | `shared/`, `third_party/registry.toml`, individual `upstream.toml`, retained license texts and per-file SHA-256 manifests |
 | Security/licensing | [source architecture](../specs/PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md), [license summary](../LICENSES/README.md) and original upstream notices |
-| Git publishing | [Scoped development-branch push](GETTING_STARTED.md#scoped-github-push); `main` remains frozen |
+| Git publishing | [Scoped approved-work-branch push](GETTING_STARTED.md#scoped-github-push); `main` remains frozen |
 
 **Owner-private artifacts:** operational state in the [external config and data roots](GETTING_STARTED.md#owner-local-storage-recovery), personal
 tokens, Codex login state, node-locked license, proprietary Xilinx archive
@@ -269,7 +269,7 @@ public Etherbone or vendor listeners, and automatic FPGA programming.
 - The Git gateway retains the checkout and its Git metadata to perform its
   permitted source operations. Its RPC directory lives in the data root. The optional Git push Compose overlay mounts
   only `PANOLAB_CONFIG_DIR/github-git-auth` in the gateway, read-only at
-  `/run/panolab-git-auth`. Clean, non-force `development` pushes invoke the
+  `/run/panolab-git-auth`. Clean, non-force approved-work-branch pushes invoke the
   existing scoped `GIT_ASKPASS` helper. [GitHub publishing](GETTING_STARTED.md#scoped-github-push)
 
 ### Rescue appliance Ethernet trust — separate from MCP

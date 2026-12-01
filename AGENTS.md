@@ -105,7 +105,7 @@ Every assignment must identify a named completion gate, the applicable requireme
 
 ## Anchor completion and the frozen Rescue boundary
 
-The exploratory Rescue project is frozen engineering history. Treat the entire `projects/rescue/` tree, including its active historical entry points, experiments, tests, documentation and evidence, as read-only. Do not edit, delete, reorganize, or make Anchor depend on that tree. Use it as a source of reviewed historical implementations and provenance during consolidation only. The approved product is Anchor: finish the smallest coherent implementation satisfying the existing requirements and finite Gates A–G. Do not reopen exploratory Rescue development.
+The exploratory Rescue project is frozen engineering history. Treat the entire `projects/rescue/` tree, including its active historical entry points, experiments, tests, documentation and evidence, as read-only. Do not edit, delete, reorganize, or make Anchor depend on that tree. Use it as a source of reviewed historical implementations and provenance during consolidation only. Anchor's eventual objective is the smallest coherent implementation satisfying the existing requirements and finite Gates A–G; it remains paused pending separate owner authorization. Do not reopen exploratory Rescue development.
 
 Codex must copy only the selected necessary Rescue-owned source, fixtures and tests into their appropriate active Anchor ownership locations, preserving attribution, original notices, applicable licenses and exact checkpoint-relative provenance. Anchor-specific code belongs under the existing `projects/anchor/` structure; board-specific code belongs in the established BSP under `boards/<board-id>/`; genuinely reused PanoLab code belongs in `shared/`; approved upstream source remains in the central pinned `third_party/` registry. Do not duplicate the upstream dependency tree, create unnecessary folders, copy every experiment, or move code just for tidiness.
 
@@ -119,9 +119,34 @@ This policy does not change product scope, protected identity, authorization, li
 
 ## Mandatory development process
 
+### Owner-approved focused branch workflow (2026-12-01)
+
+`development` is the integration baseline for reviewed shared/platform and
+project changes, not a collection of unrelated experiments. Focused work uses
+`pmc` (management core and directly reusable support), `applications`
+(application integration framework, not a specific application), and `anchor`
+(Anchor-specific application integration). Anchor remains paused until separately
+resumed. Merge only the necessary reviewed changes and dependencies into
+`development`; promote to `main` only with explicit owner approval. Further
+work branches require owner approval and an explicit gateway allowlist update.
+Use one existing checkout and the normal authenticated repository gateway.
+Before switching branches, ensure no active work is writing to the checkout,
+commit/push selected work and verify the clean current HEAD equals the live
+published branch. Never automatically stash, reset, force-push, discard, or
+switch with unpublished work. The gateway may switch to a published approved
+branch or create an approved local work branch from synchronized `development`;
+publish the new branch before leaving it. Keep experiments and generated outputs
+in the existing private workspace. No per-branch Docker service or toolchain.
+
+Owner-authorized one-time exception (2026-12-01): ChatGPT may implement, test
+and deploy only the repository gateway/MCP branch-workflow repair and its
+associated policy/documentation changes while Codex is capacity-blocked.
+This does not authorize resuming Codex, Anchor, PMC product implementation,
+or changing the normal role split for subsequent engineering work.
+
 1. Inspect `lab_status`, `repo_status` and live GitHub branch SHA
-   before editing. Work only on `development`; `main` is frozen until
-   explicit owner approval for a reviewed promotion.
+   before editing. Work only on the owner-approved branch for the objective;
+   `main` is frozen until explicit owner approval for a reviewed promotion.
 2. Before editing, define the outcome, test gate, scope, dependencies and
    planned commit grouping in dependency order. Identify the existing owners
    and apply [repository ownership](#repository-ownership) before adding any file.
@@ -317,7 +342,7 @@ The vendor worker exposes exactly the five tools in the
 [toolchain contract](docs/TOOLCHAIN_MCP_CONTRACT.md). Vendor-specific additions
 require explicit owner approval. Use the reviewed connected GitHub route, or the
 separately [owner-provisioned gateway](docs/GETTING_STARTED.md#scoped-github-push) for non-force
-development pushes. Keep token material out of chat, dev and logs. The active
+pushes to the approved work branches. Keep token material out of chat, dev and logs. The active
 product resolves verified committed source via its manifest and central
 registry. Image bootstrap inputs remain toolchain inputs.
 
