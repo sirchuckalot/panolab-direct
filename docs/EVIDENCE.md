@@ -122,6 +122,18 @@ outstanding traffic, Etherbone address alignment, buffering/resource review,
 B3 project closure, later gates and Codex audit remain open. No vendor
 implementation or physical operation; development/main unchanged.
 
+2026-12-01 UTC — Provisional Gate B2b address/retry boundary checkpoint:
+[2a3f811](https://github.com/sirchuckalot/panolab-direct/commit/2a3f811ef42ed9af539b675cf9d5b0d5a1ecacf4)
+enables strict Etherbone local byte-address alignment/overflow validation
+before any bus access and preserves DHCP transaction sequence across timeouts.
+The canonical laptop regression passed all 20 tests in two batches
+(19 tests in 12.824 s; complete Ethernet simulation in 113.876 s), after
+the combined invocation returned an internal execution error. Exact cause
+unconfirmed; no skipped tests or changes to the execution service.
+See [PMC component evidence](../shared/pmc/README.md). Full-stack lease
+turnover, buffer consolidation/resource qualification, B3 and later gates,
+and Codex audit remain open. No hardware operation or ISE implementation.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
