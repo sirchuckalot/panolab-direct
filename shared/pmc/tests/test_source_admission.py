@@ -17,6 +17,7 @@ from liteeth.phy.parallel.gmii_mii import LiteEthPHYGMIIMII
 from litex_boards.platforms.pano_logic_g2 import Platform
 from boards.pano_g2_rev_b.bsp import RescueClock
 from shared.pmc.dhcp import DHCPAddress
+from shared.pmc.core import PanoLabManagementCore
 from shared.pmc.registers import PMCRegisters, ETHERBONE_PORT
 from shared.source_registry import resolve
 
@@ -66,6 +67,24 @@ class SourceAdmissionTest(unittest.TestCase):
             if file:
                 self.assertTrue(Path(file).resolve().is_relative_to(paths[package_map[root]]),
                                 f"unexpected source {name}: {file}")
+
+    def test_connected_pmc_revb_elaboration(self):
+        platform = Platform(revision="b")
+        top = LiteXModule()
+        top.crg = RescueClock(platform, FREQUENCY)
+        top.phy = LiteEthPHY(platform.request("eth_clocks"),
+                             platform.request("eth"), clk_freq=FREQUENCY,
+                             with_hw_init_reset=False)
+        top.pmc = PanoLabManagementCore(top.phy, FREQUENCY, MAC, 1, 1, 0, (0,))
+        self.assertIsInstance(top.pmc.network, LiteEthUDPIPCore)
+        self.assertFalse(hasattr(top.pmc.network, "icmp"))
+        self.assertFalse(hasattr(top.pmc.network, "igmp"))
+        self.assertFalse(hasattr(top.pmc, "app_tx"))
+        self.assertFalse(hasattr(top.pmc, "app_rx"))
+        self.assertFalse(hasattr(top.pmc.management.router, "timeout"))
+        rtl = platform.get_verilog(top, name="pmc_network_smoke").main_source
+        self.assertIn("module pmc_network_smoke", rtl)
+        self.assertIn("PLL_ADV", rtl)
 
 if __name__ == "__main__":
     unittest.main()

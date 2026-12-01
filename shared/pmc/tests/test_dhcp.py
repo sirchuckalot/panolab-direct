@@ -113,9 +113,9 @@ class LeaseTests(unittest.TestCase):
         from liteeth.core.udp import LiteEthUDPUserPort
         top = Module()
         port = LiteEthUDPUserPort(32)
-        freq = 2048
+        freq = 4096
         mac = 0x020000000001
-        top.submodules.engine = LiteEthDHCP(port, freq)
+        top.submodules.engine = LiteEthDHCP(port, freq, strict_reply=True)
         top.submodules.lease = DHCPLease(top.engine, freq)
         top.comb += top.engine.mac_address.eq(mac)
 
@@ -130,14 +130,14 @@ class LeaseTests(unittest.TestCase):
                 yield
             raise AssertionError("no DHCP TX packet")
 
-        def send_reply(xid, message_type, address, seconds):
+        def send_reply(xid, message_type, address, seconds, server=0xc0a80101, identifier=True, op=2):
             header = bytearray(236)
-            header[:4] = bytes([2,1,6,0])
+            header[:4] = bytes([op,1,6,0])
             header[4:8] = xid
             header[16:20] = address.to_bytes(4, "big")
-            header[20:24] = bytes([192,168,1,1])
+            header[20:24] = server.to_bytes(4,'big')
             header[28:34] = mac.to_bytes(6, "big")
-            packet = bytes(header) + bytes.fromhex("63825363") + bytes([53,1,message_type,54,4,192,168,1,1,51,4]) + seconds.to_bytes(4,"big") + bytes([255])
+            packet = bytes(header) + bytes.fromhex("63825363") + bytes([53,1,message_type]) + ((bytes([54,4]) + server.to_bytes(4,'big')) if identifier else b'') + bytes([51,4]) + seconds.to_bytes(4,"big") + bytes([255])
             yield port.source.src_port.eq(67)
             yield port.source.dst_port.eq(68)
             yield port.source.ip_address.eq(0xc0a80101)
@@ -168,6 +168,18 @@ class LeaseTests(unittest.TestCase):
             assert request[240:243] == bytes([53,1,3]), request[240:243]
             assert request[4:8] == discover[4:8]
             assert not (yield top.lease.address_valid)
+            # Wrong offer/address, server, missing identifier, BOOTREQUEST, XID and zero lease.
+            for xid,ip,seconds,server,identifier,op in [
+                (request[4:8],IP+1,1,0xc0a80101,True,2),
+                (request[4:8],IP,1,0xc0a80102,True,2),
+                (request[4:8],IP,1,0xc0a80101,False,2),
+                (request[4:8],IP,1,0xc0a80101,True,1),
+                (bytes(4),IP,1,0xc0a80101,True,2),
+                (request[4:8],IP,0,0xc0a80101,True,2),
+            ]:
+                yield from send_reply(xid,5,ip,seconds,server,identifier,op)
+                for _ in range(40):yield
+                assert not (yield top.lease.address_valid)
             yield from send_reply(request[4:8], 5, IP, 1)
             for _ in range(100):
                 if (yield top.lease.address_valid):

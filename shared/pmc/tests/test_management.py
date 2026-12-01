@@ -6,7 +6,7 @@ from migen.sim import run_simulation
 from litex.soc.interconnect import wishbone
 from liteeth.core.udp import LiteEthUDPCrossbar
 from litex.tools.remote.etherbone import EtherbonePacket, EtherboneRecord, EtherboneReads, EtherboneWrites
-from shared.pmc.management import ManagementBus, PMCManagementEndpoint
+from shared.pmc.management import ManagementBus, PMCManagementEndpoint, LeaseBusGate
 from shared.pmc.registers import PMCRegisters
 
 MAC = 0x020000000001
@@ -60,6 +60,50 @@ def access(bus, addr, data=None, sel=15, bound=24):
 
 
 class ManagementTest(unittest.TestCase):
+    def test_lease_gate(self):
+        d=Module()
+        master=wishbone.Interface()
+        slave=wishbone.Interface()
+        valid=Signal()
+        respond=Signal()
+        writes=Signal(8)
+        d.submodules.gate=LeaseBusGate(master,slave,valid)
+        d.comb += [slave.ack.eq(slave.cyc & slave.stb & respond),
+                   slave.dat_r.eq(0x12345678)]
+        d.sync += If(slave.ack & slave.we,writes.eq(writes+1))
+        def proc():
+            yield respond.eq(1)
+            self.assertEqual((yield from access(master,0,1))[0],0xffffffff)
+            self.assertEqual((yield writes),0)
+            yield valid.eq(1)
+            yield respond.eq(0)
+            yield master.adr.eq(0)
+            yield master.dat_w.eq(1)
+            yield master.sel.eq(15)
+            yield master.we.eq(1)
+            yield master.cyc.eq(1)
+            yield master.stb.eq(1)
+            for _ in range(5):
+                if (yield slave.cyc): break
+                yield
+            else: raise AssertionError("admitted transaction not forwarded")
+            yield valid.eq(0)
+            yield
+            self.assertTrue((yield slave.cyc))
+            yield respond.eq(1)
+            yield
+            self.assertTrue((yield master.ack))
+            yield master.cyc.eq(0)
+            yield master.stb.eq(0)
+            yield
+            yield
+            self.assertEqual((yield writes),1)
+            self.assertEqual((yield from access(master,0,2))[0],0xffffffff)
+            self.assertEqual((yield writes),1)
+            yield valid.eq(1)
+            self.assertEqual((yield from access(master,0))[0],0x12345678)
+        run_simulation(d,proc())
+
     def test_no_app_elaboration(self):
         d = RouterDUT(False)
         self.assertFalse(hasattr(d.router, "timeout"))

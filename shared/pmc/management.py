@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Bounded Etherbone management endpoint, independent of the application bus."""
-from migen import If, Signal
+from migen import If, Signal, FSM, NextState
 from litex.gen import LiteXModule
 from litex.soc.interconnect import wishbone
 from liteeth.frontend.etherbone import LiteEthEtherbone
@@ -76,6 +76,31 @@ class ManagementBus(LiteXModule):
         self.sync += If(timeout.error, quarantined.eq(1))
 
 
+class LeaseBusGate(LiteXModule):
+    """Reject new management transactions while the lease is invalid.
+
+    An already admitted bus transaction retains its routing until ACK.
+    This avoids aborting an app cycle and misinterpreting a late ACK.
+    The downstream router still bounds the app completion time.
+    """
+    def __init__(self, master, downstream, lease_valid):
+        self.fsm = fsm = FSM(reset_state="IDLE")
+        fsm.act("IDLE",
+            If(master.cyc & master.stb,
+                If(lease_valid, NextState("FORWARD")).Else(NextState("DENY"))
+            )
+        )
+        fsm.act("FORWARD",
+            master.connect(downstream),
+            If(~master.cyc | (master.stb & master.ack), NextState("IDLE"))
+        )
+        fsm.act("DENY",
+            master.ack.eq(master.cyc & master.stb),
+            master.dat_r.eq(0xffffffff),
+            NextState("IDLE")
+        )
+
+
 class PMCManagementEndpoint(LiteXModule):
     """Bind the existing Etherbone engine to the isolated management bank.
 
@@ -84,11 +109,16 @@ class PMCManagementEndpoint(LiteXModule):
     """
     def __init__(self, udp, management_mac, board_id, image_id, image_slot,
                  qualified_slots, *, app_bus=None, app_base=None,
-                 app_size=None, timeout_cycles=1024):
+                 app_size=None, timeout_cycles=1024, lease_valid=None):
         self.identity = PMCRegisters(management_mac, board_id, image_id,
                                      image_slot, qualified_slots)
         self.etherbone = LiteEthEtherbone(udp, ETHERBONE_PORT, mode="master",
                                           buffer_depth=4)
-        self.router = ManagementBus(self.etherbone.wishbone.bus, self.identity.bus,
+        master = self.etherbone.wishbone.bus
+        if lease_valid is not None:
+            gated = wishbone.Interface.like(master)
+            self.lease_gate = LeaseBusGate(master, gated, lease_valid)
+            master = gated
+        self.router = ManagementBus(master, self.identity.bus,
                                     app_bus=app_bus, app_base=app_base,
                                     app_size=app_size, timeout_cycles=timeout_cycles)

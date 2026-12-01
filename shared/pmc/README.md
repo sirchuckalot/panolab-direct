@@ -100,3 +100,61 @@ Codex audit are pending; development/main pins are unchanged.
 Current laptop component regression: 15/15. Gate B remains open for
 integrated DHCP + MAC/ARP/IPv4/UDP admission, end-to-end Ethernet simulation,
 and the standalone qualification project. No ISE or physical qualification.
+
+## Gate B2a — Connected management-only Ethernet baseline
+
+`core.py` instantiates the native LiteEthUDPIPCore, one physical MAC, DHCP,
+and the Gate B1 endpoint. Application Ethernet is not implemented in this
+increment; a non-None application MAC is rejected at elaboration. No CPU or
+firmware is involved. Board-owned PHY and reconfiguration handshake remain
+external. `admission.py` uses the pinned PacketDropFIFO and inspects only
+fixed Ethernet/IPv4/UDP fields needed to admit management traffic. Native
+LiteEth parsers still process protocol headers and checksum/FCS. Whole
+frames with unsupported destinations, malformed lengths, MAC errors,
+invalid byte enables or overflow are discarded without delivering prefixes.
+During acquisition only DHCP server-to-client frames addressed to the
+management MAC or broadcast and to broadcast/yiaddr are admitted. A valid
+lease permits ARP and Etherbone addressed to the management MAC/IP (ARP
+broadcast is allowed). No ICMP/IGMP or IP routing.
+
+The local LiteEth snapshot has two opt-in extensions: a caller-owned RX
+admission stream hook on the existing MAC/IP/UDP core, and strict DHCP reply
+validation in the existing DHCP engine. Default caller behavior is retained.
+Strict mode checks BOOTREPLY type/hardware fields, presence of server ID,
+selected server and offered address match, and nonzero ACK lease; existing
+transaction ID and MAC matching remain. Provenance and checksums are updated
+in the pinned snapshot. No new protocol engine or MAC is introduced.
+
+Admission records the lease state and a generation bit at whole-frame
+commit, dropping queued stale frames and frames crossing a lease transition.
+A packet already presented downstream is completed rather than truncated.
+The optional lease bus gate denies new transactions while invalid and
+allows an already admitted transaction to terminate through the bounded
+router; reconfiguration readiness is also masked by address validity.
+
+Verification: 20 tests passed in total. The full Ethernet simulation on the
+laptop workspace candidate (113.221 s) exercised real native MAC preamble,
+FCS, hardware DHCP DISCOVER/OFFER/REQUEST/ACK, ARP resolution, and Etherbone
+multiword identity read; it rejected wrong MAC, wrong IP and bad FCS frames.
+The fixture uses simulated PHY streams, not a physical board or network
+socket. The 19 other tests passed from the canonical repository mount;
+all candidate PMC Python source/test bytes and LiteEth snapshot bytes were
+compared equal to the tested workspace, including the full Ethernet test
+inputs. Regressions include wrong DHCP ACK server/address/XID, missing
+server identifier, wrong BOOTP type, zero lease, lease expiry/retry,
+receive overflow and queued-frame generation isolation, bus lease gating,
+existing identity/bus behavior, pin integrity and actual connected Rev B
+RTL elaboration.
+
+This is a provisional B2a integration checkpoint, not Gate B acceptance.
+Full-stack lease loss/reacquisition under outstanding Etherbone/ARP traffic
+must still establish that no old request or reply crosses into a new lease;
+the current FIFO generation and bus gate do not by themselves prove that
+property for all downstream in-flight packets. Audit Etherbone byte-address
+alignment at the native receive boundary before accepting command isolation.
+The candidate explicitly enables native MAC store-and-forward to avoid PHY
+TX underruns; the additional admission FIFO is an unoptimized full-frame
+buffer. Review buffer sharing/depth and measure resources/timing rather than
+assume the 2% target. B3 standalone project and all later gates remain open.
+No hardware or ISE operation performed. Independent Codex audit and upstream
+submission/review remain pending.

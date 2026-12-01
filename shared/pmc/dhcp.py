@@ -74,7 +74,8 @@ class DHCPLease(LiteXModule):
 class DHCPAddress(LiteXModule):
     """Bind the lease controller to LiteEth's existing 32-bit UDP port."""
     def __init__(self, udp, management_mac, sys_clk_freq):
-        self.engine = LiteEthDHCP(udp.crossbar.get_port(68, dw=32), sys_clk_freq)
+        self.engine = LiteEthDHCP(udp.crossbar.get_port(68, dw=32), sys_clk_freq,
+                                   strict_reply=True)
         self.comb += self.engine.mac_address.eq(management_mac)
         self.lease = DHCPLease(self.engine, sys_clk_freq)
         self.address_valid = self.lease.address_valid
