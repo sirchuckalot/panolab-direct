@@ -147,6 +147,18 @@ clock reset handshake, PHY boundary and Rev B elaboration. See
 B3, vendor CDC/timing/resources, physical qualification and Codex audit
 remain open. No vendor build or hardware operation.
 
+2026-12-01 UTC — Provisional Gate B2b management packet sizing:
+[ac8cee3](https://github.com/sirchuckalot/panolab-direct/commit/ac8cee336c7df2ecae69eaabe765e7fc35dd23d1)
+adds opt-in native MAC TX packet FIFO sizing;
+[23ef152](https://github.com/sirchuckalot/panolab-direct/commit/23ef152f6ce329bef1f3da46010eba0a226fe5df)
+selects 512 PHY words for bounded management TX while preserving full-size RX.
+Rev B elaborated logical memory fell from 75,657 to 57,225 bits (24.4%);
+not vendor BRAM mapping. Canonical laptop regression 25/25 in 18.857 s,
+including full-size DHCP OFFER, uninterrupted TX/FCS, inventory and source
+integrity. See [PMC component evidence](../shared/pmc/README.md).
+B3, full-size application TX, vendor resource/timing, physical qualification
+and independent Codex audit remain open. No vendor or hardware operation.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
