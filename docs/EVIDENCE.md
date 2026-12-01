@@ -159,6 +159,20 @@ integrity. See [PMC component evidence](../shared/pmc/README.md).
 B3, full-size application TX, vendor resource/timing, physical qualification
 and independent Codex audit remain open. No vendor or hardware operation.
 
+2026-12-01 UTC — Provisional Gate B3 standalone PMC source qualification:
+[1f5aac5](https://github.com/sirchuckalot/panolab-direct/commit/1f5aac5176a04d776dbf67b29bd5aa0d6c46c62c)
+establishes the [PMC project](../projects/pmc/README.md) with a four-snapshot
+manifest, CPU-less registry launch and native Rev B source-only generation.
+Isolated closure with Rescue/Anchor and unrelated snapshots absent:
+28/28 tests, build PASS. Canonical checkout: 28/28 in 18.696 s, build PASS,
+six existing Rescue source-registry tests PASS. Generated RTL/UCF/ISE
+inputs/CSR CSV and hashed source evidence retained in the workspace.
+Explicit reference and PHY input period targets verified in UCF.
+Fixture identities only; reconfiguration disabled. Immutable vendor worker
+staging, generated clock/CDC timing, licensed implementation, ICAP,
+application Ethernet, physical qualification and Codex audit remain open.
+No third-party changes, vendor execution or programming.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
