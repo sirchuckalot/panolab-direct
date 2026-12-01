@@ -82,11 +82,85 @@ and bounded TRACE facts, including coverage and reported constraint targets,
 setup and hold errors, analyzed paths and reported slack when available.
 Constraint indices follow report order. The result uses `constrained`,
 `unconstrained`, `unknown` or `incomplete` for recognized evidence, and
-rejects unreadable or inconsistent results. The broker exposes a report's
-constraint conclusion only with corroborating coverage and constraint
-details. These facts describe the supplied report's coverage. Raw timing
-paths, clock names, vendor logs and bitstream bytes stay private to the
-worker and broker boundary.
+rejects unreadable or inconsistent results. `vendor_reported_all_constraints_met`
+records an explicit TRACE conclusion associated with the timing summary,
+including the layout with an intervening Data Sheet report. The
+`all_constraints_met` field additionally requires corroborating coverage and
+constraint details. The overall summary can include the reported minimum
+period, maximum frequency and separate setup and hold scores. Scores do
+not establish error counts. Each recognized constraint carries its path
+counts, including explicit zeros, and worst reported slack by verified form.
+TRACE's untyped data-path slack and component low-pulse, high-pulse and
+period-limit slack are separate fields. Setup and hold slack require
+explicit vendor labels. Named PERIOD constraints can
+include a bounded ASCII TIMESPEC identifier and clock group. A direct
+derived period also reports its reference TIMESPEC and frequency ratio,
+with the target period calculated from a recognized absolute reference.
+Recognized PATH TIG constraints include their path group identifier.
+Raw endpoint names, timing paths, vendor logs and bitstream bytes stay
+within the worker and broker boundary.
+
+When the job advertises XST, NGDBuild, MAP, PAR, TRACE or BitGen
+logs, the broker reads those allowlisted artifacts under the same
+operation deadline. Each report is limited to 1 MiB, and the selected
+reports together are limited to 4 MiB and 192 pages. The byte budget
+counts decoded report data, with each page required to match its expected
+length. The broker verifies the terminal job identity, page sequence, EOF,
+size and SHA-256 for every retrieved report. An invalid page, limit
+violation, digest mismatch or oversized structured result fails the request
+without returning partial evidence. The broker caps the serialized
+structured result at 24,000 bytes.
+
+The installed worker returns up to 49,152 raw bytes per log or bitstream
+page and up to 8,192 for `design.twr`. Only the internally selected stage
+log page calls use the private 73,728-byte broker capture limit. The
+worker-local client bounds their MCP response at 147,456 bytes to account
+for the two representations of a page. Generic command and RPC output
+keep the 24,000-byte limit. The broker selector accepts only `design.twr`
+or an omitted selector for metadata.
+
+`implementation_resources` contains MAP and PAR artifact metadata and
+recognized utilization rows for logic, memory (including both Spartan-6
+BRAM sizes), clocking, I/O and DSP resources. Capacity and vendor-reported
+percentage are included when available. An absent row is unknown.
+`implementation_stages` gives per-stage metadata, observed warning and
+error counts, reported totals and filtered counts when recognized, and
+bounded diagnostic categories and numeric identifiers. Identifiers are limited
+to 32 per stage, with explicit truncation and category counts across the full
+verified log. The separate `diagnostic_context` field counts verified warning
+forms for HDLCompiler and XST synthesis, MAP/PAR/TRACE timing, PAR loadless
+signals, BitGen design rules and Security notices 42–44. A header-only form
+does not establish the contents of a continuation. For each nonempty report,
+`form_counts` plus unsupported warnings in `missing_counts.warning` reconcile
+to the observed warning count. `missing_counts.error` covers observed errors
+because this projection has no verified error forms. `detail_missing_counts`
+is a subset of recognized occurrences with unavailable or withheld detail.
+It can overlap sample counts. Empty reports give unknown counts.
+
+The only samples are numeric expression and target widths and PAR loadless
+signal counts. Each form keeps the first two distinct samples per stage and
+counts their repeat occurrences across the verified report.
+`sample_truncated_count` counts occurrences omitted by this limit or the
+24,000-byte response budget. The broker retains form counts when dropping
+samples for the response budget. The context status is incomplete when a
+report is empty, forms or details are missing, samples are truncated, or an
+observed count differs from a reported total.
+Message text, unverified source and HDL identities, property values,
+license details, paths and continuation lines stay private. To review
+remaining details, use the existing owner-authorized bounded maintenance
+inspection to verify the retained artifact digest and inspect the specific
+stage and diagnostic IDs. Review additional fields for provenance and
+disclosure before adding them to this contract. PAR routing
+reports the last phase and unrouted count when recognized. A full-routing
+result requires the saved fully routed design marker and a final observed
+phase with zero unrouted connections. Missing stages, vendor totals and
+unsupported routing facts are represented as unknown.
+
+The implementation evidence status is incomplete when a stage report is
+missing or empty, diagnostic identifiers were truncated, or either MAP
+or PAR has no recognized utilization rows. Complete means those checks
+passed. Qualification still depends on the expected timing constraints,
+resource rows, routing and diagnostic evidence for the particular build.
 
 **Disposable installation acceptance is a separate normal control-plane
 workflow, not a sixth mandatory vendor worker tool.** The authenticated

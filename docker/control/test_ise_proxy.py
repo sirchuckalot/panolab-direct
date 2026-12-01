@@ -6,6 +6,10 @@ from contextlib import redirect_stdout
 import hashlib
 import io
 import json
+import os
+import select
+import subprocess
+import time
 from pathlib import Path
 import sys
 import types
@@ -154,11 +158,13 @@ class TimingResultContracts(unittest.TestCase):
                          "project": "fixture", "profile": "ise14-implementation"}
         self.metadata = dict(self.identity, artifacts=[self.artifact],
                              log_tail="ERROR: license /private/SUPER_SECRET " + "\x01" * 24576)
+        self.implementation_reports = {}
         self.requests = []
         self.page = lambda page: page
         self.corrupt_stdout = lambda stdout: stdout
+        self.corrupt_http = lambda body: body
 
-    def command(self, argv, timeout):
+    def command(self, argv, timeout, *, ise_log_page=False):
         if argv[1] != "exec":
             return ISEProxyContracts.command(self, argv, timeout)
         self.assertEqual(argv[:7], ["docker", "exec", "--user", "0:0",
@@ -167,36 +173,48 @@ class TimingResultContracts(unittest.TestCase):
         args = json.loads(argv[-1])
         self.requests.append(args)
         offset = args.get("offset")
+        self.assertEqual(ise_log_page, offset is not None and args["artifact"] != "design.twr")
         if offset is None:
             data = self.metadata
         else:
-            self.assertEqual(args, {"artifact": "design.twr", "job_id": JOB, "offset": offset})
-            fragment = self.report[offset:offset + ise_proxy.CHUNK_BYTES]
+            artifact = args["artifact"]
+            report = self.report if artifact == "design.twr" else self.implementation_reports[artifact]
+            expected = {"artifact": artifact, "job_id": JOB, "offset": offset}
+            self.assertEqual(args, expected)
+            page_size = 49152 if ise_log_page else 8192
+            fragment = report[offset:offset + page_size]
             end = offset + len(fragment)
             data = dict(self.identity, artifacts=[], next_offset=end,
                         chunk_base64=base64.b64encode(fragment).decode())
             if offset:
                 data["chunk_offset"] = offset
-            if end == len(self.report):
+            if end == len(report):
                 data["chunk_eof"] = True
             data = self.page(data)
         text = json.dumps(data)
         result = {"content": [{"type": "text", "text": text}]}
-        if not offset:
+        if not offset or ise_log_page:
             result["structuredContent"] = data
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "result": result}).encode()
         def urlopen(request, timeout):
             _, fields = request
             message = json.loads(fields["data"])
             self.assertEqual(message["params"], {"name": "build_result", "arguments": args})
-            return io.BytesIO(body)
+            return io.BytesIO(self.corrupt_http(body))
         urllib2 = types.SimpleNamespace(Request=lambda *a, **kw: (a, kw),
                                        urlopen=urlopen, HTTPError=type("HTTPError", (Exception,), {}))
         out = io.StringIO()
         with mock.patch.dict(sys.modules, {"urllib2": urllib2}), mock.patch.object(
                 sys, "argv", ["-c", *argv[-2:]]), redirect_stdout(out):
-            exec(argv[-3], {"basestring": str, "open": lambda *_: io.BytesIO(b"test bearer")})
+            try:
+                exec(argv[-3], {"basestring": str, "open": lambda *_: io.BytesIO(b"test bearer")})
+            except SystemExit as exc:
+                self.assertEqual(exc.code, 4)
         stdout = self.corrupt_stdout(out.getvalue())
+        if ise_log_page:
+            if len(stdout) >= 73728:
+                return {"ok": False, "error": "ISE_RPC_RESPONSE_TOO_LARGE"}
+            return {"ok": True, "stdout": stdout}
         return {"ok": True, "stdout": stdout[-24000:]}
 
     def result(self, artifact="design.twr"):
@@ -218,15 +236,25 @@ class TimingResultContracts(unittest.TestCase):
                         if isinstance(node, ast.FunctionDef) and node.name == "dispatch")
         env = {"TRUSTED_MAINTENANCE": False, "ise_proxy": ise_proxy, "command": self.command}
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), "exec"), env)
+        report = b"WARNING:Xst:1293 - /private/SUPER_SECRET\n" + b" " * 49152 + b"\n"
+        self.implementation_reports["xst.log"] = report
+        self.metadata["artifacts"].append({"name": "xst.log", "bytes": len(report),
+                                           "sha256": hashlib.sha256(report).hexdigest()})
         for request in ({"action": "ise_rpc", "tool": "build_result",
                          "arguments": {"ID": JOB, "Artifact": "design.twr"}},
                         {"action": "exec", "argv": ["@ise14", "build_result", JOB, "design.twr"]}):
             with self.subTest(route=request["action"]):
                 self.requests.clear()
+                denied = (dict(request, arguments={"ID": JOB, "Artifact": "xst.log"})
+                          if request["action"] == "ise_rpc" else
+                          dict(request, argv=[*request["argv"][:-1], "xst.log"]))
+                self.assertEqual(env["dispatch"](denied)["error"], "INVALID_RESULT_ARGUMENTS")
+                self.assertEqual(self.requests, [])
                 response = env["dispatch"](request)
                 self.assertTrue(response["ok"], response)
                 self.assertEqual([r.get("offset") for r in self.requests],
-                                 [None, *range(0, 71042, 8192)])
+                                 [None, *range(0, 71042, 8192), 0, 49152])
+                self.assertEqual(response["implementation_stages"]["xst"]["observed_counts"]["warning"], 1)
                 timing = response["timing"]
                 self.assertEqual(timing["artifact"], self.artifact)
                 self.assertEqual(timing["constraint_status"], "constrained")
@@ -243,6 +271,152 @@ class TimingResultContracts(unittest.TestCase):
                 for secret in ("SUPER_SECRET", "/private", "private_clk", "chunk_base64", "log_tail"):
                     self.assertNotIn(secret, serialized)
                 self.assertLess(len(serialized), 65536)
+
+    def test_verified_implementation_reports_disclose_only_bounded_fields(self):
+        report = (
+            b"  Number of Slice Registers: 2,900 out of 184,304 1%\n"
+            b"  Number of LUT Flip Flop pairs used: 5,857\n"
+            b"  Number of RAMB16BWERs: 54 out of 268 20%\n"
+            b"  Number of RAMB8BWERs: 12 out of 536 2%\n"
+            b"  Number of private blocks: 5\n"
+            b"WARNING:Map:123 - /private/SUPER_SECRET\n"
+        )
+        report += b" " * (54000 - len(report)) + b"\n"
+        report += (b"Phase  1  : 35810 unrouted; REAL time: 6 secs\n"
+                   b"Updating file: design.ncd with current fully routed design.\n"
+                   b"Phase 10  : 0 unrouted; (Setup:0, Hold:0) REAL time: 27 secs\n"
+                   b"Number of errors   :    0 (   0 filtered)\n"
+                   b"Number of warnings :  579 (   0 filtered)\n")
+        for name in ("map.log", "par.log"):
+            self.implementation_reports[name] = report
+            self.metadata["artifacts"].append({"name": name, "bytes": len(report),
+                                               "sha256": hashlib.sha256(report).hexdigest()})
+        result = self.result()
+        self.assertTrue(result["ok"], result)
+        for stage in ("map", "par"):
+            evidence = result["implementation_resources"][stage]
+            self.assertEqual(evidence["utilization"], {
+                "slice_registers": {"used": 2900, "available": 184304, "percent": 1},
+                "lut_flip_flop_pairs": {"used": 5857},
+                "ramb16bwer": {"used": 54, "available": 268, "percent": 20},
+                "ramb8bwer": {"used": 12, "available": 536, "percent": 2},
+            })
+            self.assertEqual(evidence["warning_count"], 1)
+            facts = result["implementation_stages"][stage]
+            self.assertEqual(facts["reported_counts"]["warning"], {"total": 579, "filtered": 0})
+            self.assertEqual(facts["diagnostic_ids"], [
+                {"severity": "warning", "category": "Map", "id": 123, "count": 1},
+            ])
+            self.assertEqual([r["offset"] for r in self.requests if r.get("artifact") == stage + ".log"],
+                             list(range(0, len(report), 49152)))
+        self.assertEqual(result["implementation_stages"]["par"]["routing"], {
+            "status": "fully_routed", "last_reported_phase": 10, "last_reported_unrouted": 0,
+        })
+        self.assertIsNone(result["implementation_stages"]["xst"])
+        self.assertEqual(result["implementation_evidence_status"], "incomplete")
+        self.assertNotIn("SUPER_SECRET", json.dumps(result))
+        self.assertEqual(self.result("map.log")["error"], "INVALID_RESULT_ARGUMENTS")
+        for body, error in (
+            (report[:-1], "ISE_UTILIZATION_REPORT_UNRECOGNIZED"),
+            (report.replace(b"2,900", b"2,900 /private"), "ISE_UTILIZATION_REPORT_UNRECOGNIZED"),
+            (report.replace(b"2,900", b"3,900"), "ISE_TIMING_ARTIFACT_INTEGRITY_FAILED"),
+        ):
+            self.implementation_reports["map.log"] = body
+            digest = hashlib.sha256(report if "INTEGRITY" in error else body).hexdigest()
+            self.metadata["artifacts"][1].update(bytes=len(body), sha256=digest)
+            self.assertEqual(self.result(), {"ok": False, "error": error})
+
+    def test_all_stage_reports_and_empty_stage(self):
+        resource = b"Number of RAMB16BWERs: 54 out of 268 20%\n"
+        xst = (b"WARNING:HDLCompiler:1127 - /private\n" * 215 +
+               b"WARNING:Xst:1293 - /private\n" * 96 +
+               b" " * 290000 + b"\n")
+        for stage in ise_proxy.STAGES:
+            name = stage + ".log"
+            report = (xst if stage == "xst" else resource if stage in ("map", "par")
+                      else b"Report complete\n")
+            self.implementation_reports[name] = report
+            self.metadata["artifacts"].append({
+                "name": name, "bytes": len(report), "sha256": hashlib.sha256(report).hexdigest(),
+            })
+        response = self.result()
+        self.assertTrue(response["ok"], response)
+        self.assertEqual(response["implementation_evidence_status"], "complete")
+        self.assertEqual(response["implementation_stages"]["xst"]["observed_counts"]["warning"], 311)
+        self.assertEqual(response["implementation_stages"]["par"]["routing"]["status"], "unknown")
+        self.assertNotIn("/private", json.dumps(response))
+
+        self.implementation_reports["bitgen.log"] = b""
+        self.metadata["artifacts"][-1].update(bytes=0, sha256=hashlib.sha256(b"").hexdigest())
+        response = self.result()
+        self.assertTrue(response["ok"], response)
+        self.assertEqual(response["implementation_evidence_status"], "incomplete")
+        self.assertIsNone(response["implementation_stages"]["bitgen"]["observed_counts"]["warning"])
+
+    def test_stage_diagnostic_cap_preserves_counts(self):
+        limit = ise_proxy.MAX_DIAGNOSTIC_IDS
+        lines = [f"WARNING:Xst:{i} - /private\n" for i in range(limit + 1)]
+        lines += ["WARNING:Xst:0\n", "ERROR:SecretCategory:7 - /private\n"]
+        facts = ise_proxy.parse_implementation_report("".join(lines).encode(), "xst")
+        self.assertEqual(facts["observed_counts"], {"warning": limit + 2, "error": 1})
+        self.assertEqual(facts["unidentified_counts"], {"warning": 0, "error": 1})
+        self.assertEqual(facts["reported_counts"], {"warning": None, "error": None})
+        self.assertTrue(facts["diagnostic_ids_truncated"])
+        self.assertEqual(facts["diagnostic_ids"][0]["count"], 2)
+        self.assertEqual(len(facts["diagnostic_ids"]), limit)
+        self.assertEqual(facts["diagnostic_categories"], [
+            {"severity": "warning", "category": "Xst", "count": limit + 2},
+        ])
+        self.assertNotIn("/private", json.dumps(facts))
+
+    def test_report_budgets_and_deadline(self):
+        for limit, error in (
+            ("MAX_REPORT_BYTES", "ISE_REPORT_BUDGET_EXCEEDED"),
+            ("MAX_REPORT_PAGES", "ISE_REPORT_BUDGET_EXCEEDED"),
+            ("MAX_EVIDENCE", "ISE_TIMING_EVIDENCE_TOO_LARGE"),
+        ):
+            with self.subTest(limit=limit), mock.patch.object(ise_proxy, limit, 1):
+                self.requests.clear()
+                self.assertEqual(self.result(), {"ok": False, "error": error})
+                if limit != "MAX_EVIDENCE":
+                    self.assertEqual(self.requests, [{"job_id": JOB}])
+        with mock.patch.object(ise_proxy, "REQUEST_SECONDS", 0):
+            self.assertEqual(self.result(), {"ok": False, "error": "ISE_RPC_DEADLINE"})
+
+    def test_legacy_worker_json_decoder_still_rejects_duplicate_keys(self):
+        prefix = ise_proxy.RPC_CLIENT.split("try:\n name=sys.argv[1]", 1)[0]
+        env = {}
+        with mock.patch.dict(sys.modules, {"urllib2": types.SimpleNamespace()}):
+            exec(prefix, env)
+        old_json = types.SimpleNamespace(loads=lambda raw: json.loads(raw))
+        env["json"] = old_json
+        self.assertEqual(env["strict_loads"](b'{"a": [{"a": 1}, {"a": 2}]}'),
+                         {"a": [{"a": 1}, {"a": 2}]})
+        with self.assertRaises(ValueError):
+            env["strict_loads"](br'{"a": 1, "\u0061": 2}')
+
+    def test_named_derived_and_path_tig_constraints(self):
+        report = REPORT.replace(
+            b'TS_clk = PERIOD TIMEGRP "private_clk" 10 ns HIGH 50%;',
+            b'TSclk125 = PERIOD TIMEGRP "PRDclk125" 8 ns HIGH 50%;',
+        ).replace(
+            b'Timing constraint: TS_io = OFFSET IN 8 ns BEFORE "private_clk";',
+            b'Timing constraint: PATH "TSsys_clkTOeth_rx_clk_path" TIG;\n'
+            b'Timing constraint: PATH "TS/private/SUPER_SECRET_path" TIG;\n'
+            b'Timing constraint: TS_crg_clkout = PERIOD TIMEGRP "crg_clkout" TSclk125 / 0.4',
+        )
+        clock, tig, hostile, derived = ise_proxy.parse_timing_report(report)["constraints"]
+        self.assertEqual(clock["timespec"], "TSclk125")
+        self.assertEqual(clock["clock_group"], "PRDclk125")
+        self.assertEqual(clock["worst_reported_setup_slack_ns"], "-0.375")
+        self.assertEqual(tig["path_group"], "TSsys_clkTOeth_rx_clk_path")
+        self.assertEqual(tig["type"], "tig")
+        self.assertNotIn("SUPER_SECRET", json.dumps(hostile))
+        self.assertEqual(derived["reference_timespec"], "TSclk125")
+        self.assertEqual(derived["frequency_ratio"], "0.4")
+        self.assertEqual(derived["requested_period_ns"], "20")
+        with self.assertRaises(ValueError):
+            ise_proxy.parse_timing_report(report.replace(b"/ 0.4", b"/ 0"))
 
     def test_reject_bad_metadata_and_nonterminal_job(self):
         for changes, category in (
@@ -270,6 +444,7 @@ class TimingResultContracts(unittest.TestCase):
             (lambda p: dict(p, chunk_base64=p["chunk_base64"][:-4]), "ISE_TIMING_CHUNK_INVALID"),
             (lambda p: dict(p, project="other"), "ISE_TIMING_CHUNK_INVALID"),
             (lambda p: {}, "ISE_TIMING_CHUNK_INVALID"),
+            (lambda p: dict(p, private_path="/private"), "ISE_TIMING_CHUNK_INVALID"),
             (lambda p: dict(p, chunk_base64="A"+p["chunk_base64"][1:]),
              "ISE_TIMING_ARTIFACT_INTEGRITY_FAILED"),
         )
@@ -287,6 +462,30 @@ class TimingResultContracts(unittest.TestCase):
             with self.subTest(error=error):
                 self.corrupt_stdout = transform
                 self.assertEqual(self.result(), {"ok":False, "error":error})
+
+    def test_legacy_log_transfer_fails_closed(self):
+        content = b"WARNING:Xst:1293 - /private\n" + b" " * 49152 + b"\n"
+        self.implementation_reports["xst.log"] = content
+        self.metadata["artifacts"].append({"name": "xst.log", "bytes": len(content),
+                                           "sha256": hashlib.sha256(content).hexdigest()})
+        for mutate, error in (
+            (lambda body: body[:-1], "MALFORMED_RESPONSE"),
+            (lambda body: body + b" " * 147456, "ISE_RPC_RESPONSE_TOO_LARGE"),
+        ):
+            self.corrupt_http = lambda body: mutate(body) if len(body) > 100000 else body
+            self.assertEqual(self.result(), {"ok": False, "error": error})
+        self.corrupt_http = lambda body: body
+        cases = (
+            (lambda p: dict(p, chunk_eof=True), "ISE_TIMING_CHUNK_INVALID"),
+            (lambda p: dict(p, chunk_base64="!" + p["chunk_base64"][1:]), "ISE_TIMING_CHUNK_INVALID"),
+            (lambda p: dict(p, job_id="1234567890"), "ISE_TIMING_CHUNK_INVALID"),
+            (lambda p: dict(p, chunk_base64="A" + p["chunk_base64"][1:]),
+             "ISE_TIMING_ARTIFACT_INTEGRITY_FAILED"),
+        )
+        for mutate, error in cases:
+            self.page = lambda page: mutate(page) if len(page["chunk_base64"]) == 65536 else page
+            self.assertEqual(self.result(), {"ok": False, "error": error})
+
 
     def test_unknown_unconstrained_and_incomplete_timing_never_pass(self):
         head = b"Release 14.7 Trace (lin64)\nTiming summary:\n"
@@ -325,6 +524,143 @@ class TimingResultContracts(unittest.TestCase):
         self.assertEqual(len(self.requests), 2)
         with self.assertRaises(ValueError):
             ise_proxy.parse_timing_report(body.replace(b"0.125ns", b"-0.125ns"))
+
+    def test_verified_trace_forms_keep_zero_coverage_and_untyped_slack(self):
+        self.report = (
+            b"Release 14.7 Trace (lin64)\n"
+            b'Timing constraint: TSclk125 = PERIOD TIMEGRP "PRDclk125" 8 ns HIGH 50%;\n'
+            b"50 paths analyzed, 30 endpoints analyzed, 0 failing endpoints\n"
+            b"Slack: 3.551ns (requirement - (data path - clock path skew + uncertainty))\n"
+            b"Slack: 5.030ns (requirement - (data path - clock path skew + uncertainty))\n"
+            b"Slack: 4.666ns (period - (min low pulse limit / (low pulse / period)))\n"
+            b"Slack: 4.667ns (period - (min high pulse limit / (high pulse / period)))\n"
+            b"Slack: -99ns (/private/SUPER_SECRET)\n"
+            b'Timing constraint: TSsys_clk = PERIOD TIMEGRP "PRDsys_clk" 20 ns HIGH 50%;\n'
+            b"0 paths analyzed, 0 endpoints analyzed, 0 failing endpoints\n"
+            b"0 timing errors detected. (0 component switching limit errors)\n"
+            b"Slack: 16.430ns (period - min period limit)\n"
+            b"All constraints were met.\nData Sheet report:\n"
+            b"Timing summary:\nTiming errors: 0  Score: 0  (Setup/Max: 0, Hold: 0)\n"
+            b"Minimum period:  16.631ns{1}   (Maximum frequency:  60.129MHz)\n"
+        )
+        self.artifact.update(bytes=len(self.report), sha256=hashlib.sha256(self.report).hexdigest())
+        result = self.result()
+        self.assertTrue(result["ok"], result)
+        timing = result["timing"]
+        clock, zero = timing["constraints"]
+        self.assertEqual(clock["worst_reported_data_path_slack_ns"], "3.551")
+        self.assertEqual(clock["worst_reported_component_low_pulse_slack_ns"], "4.666")
+        self.assertEqual(clock["worst_reported_component_high_pulse_slack_ns"], "4.667")
+        self.assertNotIn("worst_reported_setup_slack_ns", clock)
+        self.assertNotIn("worst_reported_hold_slack_ns", clock)
+        self.assertEqual(zero["worst_reported_component_period_slack_ns"], "16.430")
+        self.assertEqual(zero["paths_analyzed"], 0)
+        self.assertEqual(zero["endpoints_analyzed"], 0)
+        self.assertEqual(zero["component_switching_limit_errors"], 0)
+        self.assertNotIn("setup_errors", zero)
+        self.assertEqual(timing["constraint_status"], "incomplete")
+        overall = timing["overall"]
+        self.assertTrue(overall["vendor_reported_all_constraints_met"])
+        self.assertNotIn("all_constraints_met", overall)
+        self.assertIsNone(overall["setup_errors"])
+        self.assertEqual(overall["setup_score"], 0)
+        self.assertEqual(overall["hold_score"], 0)
+        self.assertEqual(overall["minimum_period_ns"], "16.631")
+        self.assertEqual(overall["maximum_frequency_mhz"], "60.129")
+        self.assertNotIn("SUPER_SECRET", json.dumps(result))
+
+    def test_verified_diagnostic_forms_are_static_and_counted(self):
+        property_notice = (
+            b'WARNING:Xst - Value "/private/SUPER_SECRET" of property "SECRET_PROPERTY" '
+            b'is not applicable. List of valid values is "SECRET_VALUES" \n'
+        )
+        xst = ise_proxy.parse_implementation_report(
+            property_notice * 2 + b"   /private/continuation\nWARNING:Xst - Value unknown\n", "xst")
+        self.assertEqual(xst["diagnostic_context"], {
+            "status": "incomplete",
+            "form_counts": {"xst_property_value_not_applicable": 2},
+            "missing_counts": {"warning": 1, "error": 0},
+            "detail_missing_counts": {"warning": 2, "error": 0},
+            "samples": {},
+            "sample_truncated_count": 0,
+        })
+        self.assertEqual(xst["unidentified_counts"]["warning"], 3)
+        par = ise_proxy.parse_implementation_report(
+            b"WARNING:Security:42 - Your software subscription period has lapsed. /private/HIDDEN\n"
+            b"WARNING:Security:43 - No license file was found in the standard Xilinx license\n"
+            b"WARNING:Security:44 - Since no license file was found,\n"
+            b"WARNING:Security:44 - /private/HIDDEN\n"
+            b"WARNING:Security:45 - /private/HIDDEN\n"
+            b"ERROR:Security:42 - /private/HIDDEN\n", "par")
+        self.assertEqual(par["diagnostic_context"], {
+            "status": "incomplete",
+            "form_counts": {"security_notice_42": 1, "security_notice_43": 1, "security_notice_44": 1},
+            "missing_counts": {"warning": 2, "error": 1},
+            "detail_missing_counts": {"warning": 3, "error": 0},
+            "samples": {},
+            "sample_truncated_count": 0,
+        })
+        self.assertEqual(par["diagnostic_ids"], [
+            {"severity": "warning", "category": "Security", "id": code, "count": 1}
+            for code in (42, 43, 44)
+        ])
+        for private in ("SECRET", "HIDDEN", "private", "continuation"):
+            self.assertNotIn(private, json.dumps([xst, par]))
+
+    def test_context_reconciles_verified_unsupported_and_withheld_occurrences(self):
+        widths = (
+            'WARNING:HDLCompiler:413 - "/private/SUPER_SECRET.v" Line 57: '
+            'Result of {}-bit expression is truncated to fit in {}-bit target.\n'
+        )
+        report = "".join(widths.format(a, b) for a, b in [(12, 11), (8, 1), (34, 32), (12, 11)])
+        report += (
+            widths.format(2, 1).rstrip() + " /private/forged\n"
+            + widths.format(2, 1).replace("WARNING", "ERROR")
+            + 'WARNING:Xst:653 - Signal SECRET_TOKEN is used but never assigned. '
+              'This sourceless signal will be automatically connected to value GND.\n'
+        )
+        facts = ise_proxy.parse_implementation_report(report.encode(), "xst")
+        self.assertEqual(facts["observed_counts"], {"warning": 6, "error": 1})
+        context = facts["diagnostic_context"]
+        self.assertEqual(context, {
+            "status": "incomplete",
+            "form_counts": {"hdl_width_truncation": 4, "xst_undriven_signal_tied_to_ground": 1},
+            "missing_counts": {"warning": 1, "error": 1},
+            "detail_missing_counts": {"warning": 5, "error": 0},
+            "samples": {"hdl_width_truncation": [
+                {"expression_bits": 12, "target_bits": 11, "count": 2},
+                {"expression_bits": 8, "target_bits": 1, "count": 1},
+            ]},
+            "sample_truncated_count": 1,
+        })
+        for private in ("/private", "SECRET", "source_line"):
+            self.assertNotIn(private, json.dumps(facts))
+
+    def test_response_budget_removes_samples_and_retains_counts(self):
+        report = (
+            b"WARNING:Par:283 - There are 13 loadless signals in this design. "
+            b"This design will cause Bitgen to issue DRC warnings.\n"
+        ) * 2
+        self.implementation_reports["par.log"] = report
+        self.metadata["artifacts"].append({
+            "name": "par.log", "bytes": len(report), "sha256": hashlib.sha256(report).hexdigest(),
+        })
+        expected = self.result()
+        self.assertTrue(expected["ok"], expected)
+        context = expected["implementation_stages"]["par"]["diagnostic_context"]
+        self.assertEqual(context["samples"], {
+            "par_loadless_signal_summary": [{"loadless_signals": 13, "count": 2}],
+        })
+        budget = len(json.dumps(expected)) - 1
+        with mock.patch.object(ise_proxy, "MAX_EVIDENCE", budget):
+            result = self.result()
+        self.assertTrue(result["ok"], result)
+        context = result["implementation_stages"]["par"]["diagnostic_context"]
+        self.assertEqual(context["form_counts"], {"par_loadless_signal_summary": 2})
+        self.assertEqual(context["samples"], {})
+        self.assertEqual(context["sample_truncated_count"], 2)
+        self.assertEqual(context["status"], "incomplete")
+        self.assertLessEqual(len(json.dumps(result)), budget)
 
     def test_trace_conclusion_before_timing_summary(self):
         details = (
@@ -444,6 +780,41 @@ class TimingResultContracts(unittest.TestCase):
             self.assertFalse(result["license_validated"])
             self.assertEqual(result["license_validation_status"], status)
             self.assertNotIn("license_validation_job_id", result)
+
+
+class PrivateCaptureContracts(unittest.TestCase):
+    def test_only_exact_log_rpc_can_use_bounded_capture(self):
+        source = Path(__file__).with_name("broker.py")
+        if not source.is_file():
+            source = Path("/usr/local/bin/panolab-broker.py")
+        tree = ast.parse(source.read_text())
+        names = {"command", "capture_ise_log_page"}
+        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
+        env = dict(ise_proxy=ise_proxy, json=json, os=os, select=select, subprocess=subprocess, time=time)
+        exec(compile(ast.Module(body=functions, type_ignores=[]), str(source), "exec"), env)
+        command = env["command"]
+        capture = env["capture_ise_log_page"]
+        prefix = ["docker", "exec", "--user", "0:0", ise_proxy.WORKER, "python", "-c",
+                  ise_proxy.RPC_CLIENT, "build_result"]
+        request = {"job_id": JOB, "artifact": "map.log", "offset": 0}
+        with mock.patch.dict(env, {"capture_ise_log_page": mock.Mock(return_value={"ok": True})}):
+            args = prefix + [json.dumps(request)]
+            self.assertTrue(command(args, 3, ise_log_page=True)["ok"])
+            env["capture_ise_log_page"].assert_called_once_with(args, 3)
+            for bad in (dict(request, artifact="design.bit"), dict(request, artifact="design.twr"),
+                        dict(request, offset=True), dict(request, offset=1), dict(request, page_bytes=8192),
+                        dict(request, job_id="../unsafe")):
+                self.assertEqual(command(prefix + [json.dumps(bad)], 3, ise_log_page=True)["error"],
+                                 "ISE_LOG_CAPTURE_REQUEST_INVALID")
+            env["capture_ise_log_page"].assert_called_once()
+        script = "import os,sys; os.write(1, b'A'*int(sys.argv[1])); os.write(2, b'private')"
+        argv = [sys.executable, "-c", script, "66000"]
+        self.assertEqual(len(capture(argv, 3)["stdout"]), 66000)
+        self.assertEqual(len(command(argv, 3)["stdout"]), 24000)
+        self.assertEqual(capture([*argv[:-1], "73729"], 3),
+                         {"ok": False, "error": "ISE_RPC_RESPONSE_TOO_LARGE"})
+        self.assertEqual(capture([sys.executable, "-c", "import time; time.sleep(10)"], 0.1),
+                         {"ok": False, "error": "timeout"})
 
 
 if __name__=="__main__":

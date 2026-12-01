@@ -21,9 +21,15 @@ JOB=re.compile(r"^[0-9]{10,25}$")
 ARTIFACTS={"xst.log","ngdbuild.log","map.log","par.log","trce.log","bitgen.log","design.bit","design.twr"}
 TIMING_ARTIFACT = "design.twr"
 CHUNK_BYTES = 8192
+LOG_PAGE_BYTES = 49152
 MAX_REPORT = 1024 * 1024
+STAGES = ("xst", "ngdbuild", "map", "par", "trce", "bitgen")
+LOG_ARTIFACTS = {stage + ".log" for stage in STAGES}
+MAX_REPORT_BYTES = 4 * MAX_REPORT
+MAX_REPORT_PAGES = 192
 MAX_EVIDENCE = 24000
 MAX_RPC_OUTPUT = 24000
+MAX_LOG_RPC_OUTPUT = 73728
 REQUEST_SECONDS = 110
 STATES = {"running", "succeeded", "failed", "cancelled", "interrupted"}
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -33,13 +39,55 @@ LOG_MARKERS = (
     ("constraint", "CONSTRAINT"), ("timing", "TIMING"),
     ("placed", "PLACEMENT"), ("route", "ROUTING"),
 )
+
+
+def is_log_page(name, args):
+    return (name == "build_result" and isinstance(args, dict) and
+            set(args) == {"job_id", "artifact", "offset"} and
+            isinstance(args["job_id"], str) and JOB.fullmatch(args["job_id"]) is not None and
+            isinstance(args["artifact"], str) and args["artifact"] in LOG_ARTIFACTS and
+            type(args["offset"]) == int and 0 <= args["offset"] < MAX_REPORT and
+            args["offset"] % LOG_PAGE_BYTES == 0)
+
+
 # Python 2.6-compatible: the worker container uses the CentOS 6 runtime.
 # Never print bearer, worker environment, raw user input, or raw errors.
 RPC_CLIENT=r'''
-import json,sys,urllib2
+import json,re,sys,urllib2
+def unique(pairs):
+ data={}
+ for key,value in pairs:
+  if key in data: raise ValueError("duplicate response field")
+  data[key]=value
+ return data
+def strict_loads(raw):
+ try:
+  return json.loads(raw,object_pairs_hook=unique)
+ except TypeError:
+  # The stock Python 2.6 decoder lacks object_pairs_hook. Validate the
+  # document first, then check decoded keys in each object.
+  if isinstance(raw,bytes): raw=raw.decode("utf-8")
+  data=json.loads(raw)
+  containers=[]
+  for match in re.finditer(r'"[^"\\]*(?:\\.[^"\\]*)*"|[{}\[\]]',raw):
+   token=match.group()
+   if token=="{": containers.append(set())
+   elif token=="[": containers.append(None)
+   elif token in ("}","]"): containers.pop()
+   elif key_colon.match(raw,match.end()):
+    key=json.loads(token)
+    if key in containers[-1]: raise ValueError("duplicate response field")
+    containers[-1].add(key)
+  return data
+key_colon=re.compile(r'\s*:')
 try:
  name=sys.argv[1]
  arguments=json.loads(sys.argv[2])
+ log_page=(name=="build_result" and set(arguments)==set(("job_id","artifact","offset"))
+           and arguments["artifact"] in ''' + repr(tuple(sorted(LOG_ARTIFACTS))) + r''')
+ # MCP can carry both structuredContent and a text copy of the same page.
+ wire_limit=147456 if log_page else 524288
+ output_limit=''' + repr(MAX_LOG_RPC_OUTPUT) + r''' if log_page else ''' + repr(MAX_RPC_OUTPUT) + r'''
  token=open("/run/secrets/ise-worker-token","rb").read().strip()
  if not token.startswith(b"Bearer "): token=b"Bearer "+token
  if not isinstance(token,str): token=token.decode("ascii")
@@ -49,10 +97,13 @@ try:
     headers={"Authorization":token,"Content-Type":"application/json",
              "Accept":"application/json, text/event-stream",
              "MCP-Protocol-Version":"2025-06-18"})
- raw=urllib2.urlopen(req,timeout=20).read(524289)
- if len(raw)>524288:
+ raw=urllib2.urlopen(req,timeout=20).read(wire_limit+1)
+ if len(raw)>wire_limit:
   print(json.dumps({"ok":False,"category":"ISE_RPC_RESPONSE_TOO_LARGE"}));sys.exit(4)
- res=json.loads(raw)
+ try:
+  res=strict_loads(raw)
+ except ValueError:
+  print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
  if not isinstance(res,dict) or res.get("jsonrpc")!="2.0" or type(res.get("id"))!=int or res["id"]!=1:
   print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
  if res.get("error") or res.get("result",{}).get("isError"):
@@ -86,17 +137,17 @@ try:
   text=result.get("content",[])
   if len(text)!=1 or text[0].get("type")!="text":
    print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
-  data=json.loads(text[0]["text"])
+  data=strict_loads(text[0]["text"])
  if not isinstance(data,dict):
   print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
  if name=="build_result":
   tail=data.pop("log_tail","")
-  if not isinstance(tail,basestring):
+  if not isinstance(tail,basestring) or (log_page and tail):
    print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
   lower=tail.lower()
   data["log_categories"]=[category for word,category in ''' + repr(LOG_MARKERS) + r''' if word in lower]
  output=json.dumps({"ok":True,"data":data},sort_keys=True)
- if len(output)>=24000:
+ if len(output)+1>=output_limit:
   print(json.dumps({"ok":False,"category":"ISE_RPC_RESPONSE_TOO_LARGE"}));sys.exit(4)
  print(output)
 except urllib2.HTTPError as e:
@@ -298,27 +349,97 @@ def valid_job_result(data):
             (data["state"] != "succeeded" or data["exit_code"] == 0))
 
 
+def report_page_size(artifact):
+    return CHUNK_BYTES if artifact == TIMING_ARTIFACT else LOG_PAGE_BYTES
+
+
 def timing_result(metadata, identity, command, deadline):
     if (not isinstance(identity.get("project"), str) or not NAME.fullmatch(identity["project"]) or
             identity.get("profile") != "ise14-implementation"):
         return fail("ISE_RESULT_INVALID")
     if metadata["state"] == "running":
         return fail("ISE_TIMING_JOB_NOT_COMPLETE")
-    artifact = next((item for item in metadata["artifacts"]
-                     if item["name"] == TIMING_ARTIFACT), None)
+    artifacts = {item["name"]: item for item in metadata["artifacts"]}
+    artifact = artifacts.get(TIMING_ARTIFACT)
     if artifact is None:
         return fail("ISE_TIMING_ARTIFACT_MISSING")
-    size = artifact["bytes"]
-    if not 0 < size <= MAX_REPORT:
+    reports = [artifact] + [artifacts[stage + ".log"] for stage in STAGES
+                            if stage + ".log" in artifacts]
+    if not artifact["bytes"] or any(report["bytes"] > MAX_REPORT for report in reports):
         return fail("ISE_TIMING_ARTIFACT_SIZE_INVALID")
+    if (sum(report["bytes"] for report in reports) > MAX_REPORT_BYTES or
+            sum((report["bytes"] + report_page_size(report["name"]) - 1) //
+                report_page_size(report["name"]) for report in reports) > MAX_REPORT_PAGES):
+        return fail("ISE_REPORT_BUDGET_EXCEEDED")
+    content = verified_report(artifact, metadata, identity, command, deadline)
+    if isinstance(content, dict):
+        return content
+    try:
+        evidence = parse_timing_report(content)
+    except ValueError:
+        return fail("ISE_TIMING_REPORT_UNRECOGNIZED")
+    answer = dict(metadata, timing={"artifact": artifact, "schema_version": 1, **evidence})
+    resources = {}
+    stages = dict.fromkeys(STAGES)
+    for stage in STAGES:
+        report = artifacts.get(stage + ".log")
+        if report is None:
+            continue
+        content = verified_report(report, metadata, identity, command, deadline)
+        if isinstance(content, dict):
+            return content
+        try:
+            facts = parse_implementation_report(content, stage)
+        except ValueError:
+            return fail("ISE_UTILIZATION_REPORT_UNRECOGNIZED")
+        if stage in ("map", "par"):
+            resources[stage] = {"artifact": report, "utilization": facts.pop("utilization"),
+                                "warning_count": facts["observed_counts"]["warning"]}
+        stages[stage] = {"artifact": report, **facts}
+    answer["implementation_resources"] = resources
+    answer["implementation_stages"] = stages
+    answer["implementation_evidence_status"] = (
+        "complete" if all(stage is not None and stage["artifact"]["bytes"] and
+                          not stage["diagnostic_ids_truncated"] for stage in stages.values())
+        and all(stage in resources and resources[stage]["utilization"] for stage in ("map", "par"))
+        else "incomplete"
+    )
+    if time.monotonic() >= deadline:
+        return fail("ISE_RPC_DEADLINE")
+    if len(json.dumps(answer)) > MAX_EVIDENCE:
+        for stage in stages.values():
+            if stage is None:
+                continue
+            context = stage["diagnostic_context"]
+            if context["samples"]:
+                context["sample_truncated_count"] += sum(
+                    sample["count"] for group in context["samples"].values() for sample in group
+                )
+                context["samples"] = {}
+                context["status"] = "incomplete"
+        if len(json.dumps(answer)) > MAX_EVIDENCE:
+            return fail("ISE_TIMING_EVIDENCE_TOO_LARGE")
+    return answer
+
+
+PAGE_FIELDS = {
+    "job_id", "state", "exit_code", "project", "profile", "artifacts",
+    "chunk_offset", "next_offset", "chunk_eof", "chunk_base64",
+    "logs_truncated", "log_categories",
+}
+
+
+def verified_report(artifact, metadata, identity, command, deadline):
+    size = artifact["bytes"]
     content = bytearray()
-    for offset in range(0, size, CHUNK_BYTES):
-        reply = worker_rpc("build_result", {"job_id": metadata["job_id"],
-                           "artifact": TIMING_ARTIFACT, "offset": offset}, command, deadline)
+    args = {"job_id": metadata["job_id"], "artifact": artifact["name"]}
+    page_size = report_page_size(artifact["name"])
+    for offset in range(0, size, page_size):
+        reply = worker_rpc("build_result", dict(args, offset=offset), command, deadline)
         if not reply["ok"]:
             return reply
         page = reply["data"]
-        end = min(offset + CHUNK_BYTES, size)
+        end = min(offset + page_size, size)
         # Go omits the first zero offset and false EOF. The worker does not
         # echo the name. Each correlated request pins it, and the final digest
         # binds all returned bytes to that exact named metadata entry.
@@ -326,7 +447,8 @@ def timing_result(metadata, identity, command, deadline):
         next_offset = page.get("next_offset")
         eof = page.get("chunk_eof", False)
         encoded = page.get("chunk_base64")
-        if (not valid_job_result(page) or
+        if (page.keys() - PAGE_FIELDS or page.get("logs_truncated", False) is not False or
+                page.get("log_categories") != [] or not valid_job_result(page) or
                 any(page.get(key) != identity.get(key)
                     for key in ("job_id", "state", "exit_code", "project", "profile")) or
                 page.get("artifacts") != [] or
@@ -344,31 +466,260 @@ def timing_result(metadata, identity, command, deadline):
         content.extend(decoded)
     if len(content) != size or hashlib.sha256(content).hexdigest() != artifact["sha256"]:
         return fail("ISE_TIMING_ARTIFACT_INTEGRITY_FAILED")
-    try:
-        evidence = parse_timing_report(content)
-    except ValueError:
-        return fail("ISE_TIMING_REPORT_UNRECOGNIZED")
-    answer = dict(metadata, timing={"artifact": artifact, "schema_version": 1, **evidence})
-    if len(json.dumps(answer)) > MAX_EVIDENCE:
-        return fail("ISE_TIMING_EVIDENCE_TOO_LARGE")
-    return answer
+    return content
 
 
-# TRACE -v reports contain per-constraint details followed by an overall
-# summary. Match fixed labels and bounded numeric values only. Constraint
-# ordinals preserve order without disclosing clock/net names or UCF text.
+RESOURCE_NAMES = {
+    "Slice Registers": "slice_registers",
+    "Slice LUTs": "slice_luts",
+    "LUT Flip Flop pairs used": "lut_flip_flop_pairs",
+    "BUFG/BUFGMUXs": "bufg_bufgmux",
+    "DSP48A1s": "dsp48a1",
+    "RAMB16BWERs": "ramb16bwer",
+    "RAMB8BWERs": "ramb8bwer",
+    "Occupied Slices": "occupied_slices",
+    "bonded IOBs": "bonded_iobs",
+    "DCM/DCM_CLKGENs": "dcm_dcm_clkgen",
+    "PLLs": "plls",
+    "BUFIO2/BUFIO2_2CLKs": "bufio2",
+    "BUFPLL/BUFPLL_MCBs": "bufpll",
+    "BSCANs": "bscan",
+    "ICAPs": "icap",
+    "MCBs": "mcb",
+    "IODELAY2s": "iodelay2",
+    "OSERDES2s": "oserdes2",
+    "ISERDES2s": "iserdes2",
+}
+RESOURCE_COUNT = r"(?:[0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3})"
+RESOURCE_ROW = re.compile(
+    rf"({RESOURCE_COUNT})(?:[ 	]+out of[ 	]+({RESOURCE_COUNT})[ 	]+([0-9]{{1,3}})%)?"
+)
+
+
+DIAGNOSTIC = re.compile(
+    r"^(WARNING|ERROR):[ \t]*(?:(HDLCompiler|Xst|NgdBuild|Map|Par|Route|Place|Timing|"
+    r"PhysDesignRules|Bitgen|ConstraintSystem):([0-9]{1,6})(?=[ \t:-]|$))?"
+)
+DIAGNOSTIC_TOTAL = re.compile(
+    r"Number of (errors|warnings)[ \t]*:[ \t]*([0-9]{1,10})[ \t]+"
+    r"\([ \t]*([0-9]{1,10}) filtered\)"
+)
+SECURITY_NOTICE = re.compile(
+    r"WARNING:Security:(?=([0-9]{2}))(?:42[ \t]+- Your software subscription period has lapsed\."
+    r"|43[ \t]+- No license file was found in the standard Xilinx license\b"
+    r"|44[ \t]+- Since no license file was found,)"
+)
+XST_PROPERTY_NOTICE = re.compile(
+    r'WARNING:Xst - Value "[^"\r\n]*" of property "[^"\r\n]*" is not applicable\. '
+    r'List of valid values is "[^"\r\n]*"'
+)
+ROUTING_PHASE = re.compile(r"Phase[ \t]+([0-9]{1,3})[ \t]*:[ \t]*([0-9]{1,10}) unrouted;.*")
+MAX_DIAGNOSTIC_IDS = 32
+
+
+
+# Match the verified first-line forms only. Captures other than the
+# explicit numeric sample fields are never copied into the response.
+OBJECT = r'[^ \t\r\n]{1,256}'
+SOURCE_LINE = r'"[^"\r\n]{1,512}" Line [0-9]{1,7}: '
+TIMING_PATH = r'Timing constraint PATH "[^"\r\n]{1,256}"'
+FF_CONSTANT = r' has a constant value of [01] in block ' + OBJECT + r'\. This FF/Latch will be trimmed during the optimization process\.'
+DIAGNOSTIC_FORMS = {
+    "xst": {
+        ("HDLCompiler", "1016"): ("hdl_port_unconnected", SOURCE_LINE + r'Port CLKFBDCM is not connected to this instance'),
+        ("HDLCompiler", "1127"): ("hdl_unused_assignment", SOURCE_LINE + rf'Assignment to {OBJECT} ignored, since the identifier is never used'),
+        ("HDLCompiler", "413"): ("hdl_width_truncation", SOURCE_LINE + r'Result of (?P<expression_bits>[0-9]{1,7})-bit expression is truncated to fit in (?P<target_bits>[0-9]{1,7})-bit target\.'),
+        ("HDLCompiler", "634"): ("hdl_net_undriven", SOURCE_LINE + rf'Net {OBJECT} does not have a driver\.'),
+        ("HDLCompiler", "872"): ("hdl_initial_value_used", SOURCE_LINE + rf'Using initial value of {OBJECT} since it is never assigned'),
+        ("Xst", "1293"): ("xst_constant_trim", rf'FF/Latch {OBJECT}' + FF_CONSTANT),
+        ("Xst", "1426"): ("xst_init_hinders_cleanup", rf'The value init of the FF/Latch {OBJECT} hinder the constant cleaning in the block {OBJECT}\.'),
+        ("Xst", "1710"): ("xst_uninitialized_constant_trim", rf'FF/Latch {OBJECT} \(without init value\)' + FF_CONSTANT),
+        ("Xst", "1895"): ("xst_dependent_constant_trim", rf'Due to other FF/Latch trimming, FF/Latch {OBJECT} \(without init value\)' + FF_CONSTANT),
+        ("Xst", "2404"): ("xst_grouped_uninitialized_constant", rf'FFs/Latches {OBJECT} \(without init value\) have a constant value of 0 in block {OBJECT}\.'),
+        ("Xst", "2677"): ("xst_unconnected_sequential_node", rf'Node {OBJECT} of sequential type is unconnected in block {OBJECT}\.'),
+        ("Xst", "2848"): ("xst_property_ignored_on_primary_port", r'User-defined property "[^"\r\n]{1,256}"true"[^"\r\n]{1,256}" for signal' + OBJECT + rf' in unit {OBJECT} is ignored: not applicable to primary ports'),
+        ("Xst", "2999"): ("xst_unconnected_signal_tied_to_init", r"Signal '[^'\r\n]{1,256}', unconnected in block '[^'\r\n]{1,256}', is tied to its initial value\."),
+        ("Xst", "3035"): ("xst_index_range_mismatch", rf'Index value\(s\) does not match array range for signal {OBJECT}, simulation mismatch\.'),
+        ("Xst", "647"): ("xst_unused_input", rf'Input {OBJECT} is never used\. This port will be preserved and left unconnected if it belongs to a top-level block or it belongs to a sub-block and the hierarchy of this sub-block is preserved\.'),
+        ("Xst", "653"): ("xst_undriven_signal_tied_to_ground", rf'Signal {OBJECT} is used but never assigned\. This sourceless signal will be automatically connected to value GND\.'),
+    },
+    "map": {
+        ("Timing", "3223"): ("timing_path_tig_ignored", TIMING_PATH + r' TIG ignored during timing analysis\.'),
+    },
+    "par": {
+        ("Timing", "3223"): ("timing_path_tig_ignored", TIMING_PATH + r' TIG; ignored during timing analysis\.'),
+        ("Par", "283"): ("par_loadless_signal_summary", r'There are (?P<loadless_signals>[0-9]{1,7}) loadless signals in this design\. This design will cause Bitgen to issue DRC warnings\.'),
+        ("Par", "288"): ("par_signal_without_load", rf'The signal {OBJECT} has no load\.  PAR will not attempt to route this signal\.'),
+    },
+    "trce": {
+        ("Timing", "3223"): ("timing_path_diagnostic_header", TIMING_PATH),
+    },
+    "bitgen": {
+        ("PhysDesignRules", "1441"): ("drc_pin_configuration_header", r'Issue with pin connections and/or configuration'),
+        ("PhysDesignRules", "2410"): ("drc_bram_9k_header", r'This design is using one or more 9K Block RAMs'),
+        ("PhysDesignRules", "367"): ("drc_signal_header", rf'The signal {OBJECT} is'),
+    },
+}
+DIAGNOSTIC_FORMS = {
+    stage: {key: (name, re.compile(r'[ \t]+-[ \t]+' + pattern))
+            for key, (name, pattern) in forms.items()}
+    for stage, forms in DIAGNOSTIC_FORMS.items()
+}
+MAX_CONTEXT_SAMPLES_PER_FORM = 2
+MAX_CONTEXT_LINE = 1024
+
+
+def parse_implementation_report(content, stage):
+    if (content and not content.endswith(b"\n")) or b"\0" in content:
+        raise ValueError("incomplete stage report")
+    utilization = {}
+    totals = {}
+    counts = dict.fromkeys(("warning", "error"), 0)
+    unidentified = counts.copy()
+    categories = {}
+    identifiers = {}
+    identifiers_truncated = False
+    context = {}
+    context_missing = counts.copy()
+    detail_missing = counts.copy()
+    samples = {}
+    samples_truncated = 0
+    verified_forms = DIAGNOSTIC_FORMS.get(stage, {})
+    phases = {}
+    fully_routed = False
+    for line in content.decode("utf-8", errors="replace").split("\n"):
+        line = line.strip()
+        if match := DIAGNOSTIC.match(line):
+            severity, category, code = match.groups()
+            severity = severity.lower()
+            counts[severity] += 1
+            form = None
+            if stage in ("map", "par", "bitgen") and (notice := SECURITY_NOTICE.match(line)):
+                category, code = "Security", notice[1]
+                form = "security_notice_" + code
+                detail_missing[severity] += 1
+            elif stage == "xst" and XST_PROPERTY_NOTICE.fullmatch(line):
+                form = "xst_property_value_not_applicable"
+                detail_missing[severity] += 1
+            elif (severity == "warning" and len(line) <= MAX_CONTEXT_LINE and
+                  (rule := verified_forms.get((category, code))) and
+                  (details := rule[1].fullmatch(line, match.end()))):
+                form = rule[0]
+                if form != "par_loadless_signal_summary":
+                    detail_missing[severity] += 1
+                if fields := details.groupdict():
+                    values = tuple(int(value) for value in fields.values())
+                    group = samples.setdefault(form, {})
+                    if values in group:
+                        group[values]["count"] += 1
+                    elif len(group) < MAX_CONTEXT_SAMPLES_PER_FORM:
+                        group[values] = {**dict(zip(fields, values)), "count": 1}
+                    else:
+                        samples_truncated += 1
+            if form is None:
+                context_missing[severity] += 1
+            else:
+                context[form] = context.get(form, 0) + 1
+            if category is None:
+                unidentified[severity] += 1
+            else:
+                category_key = (severity, category)
+                categories[category_key] = categories.get(category_key, 0) + 1
+                key = (severity, category, int(code))
+                if key in identifiers or len(identifiers) < MAX_DIAGNOSTIC_IDS:
+                    identifiers[key] = identifiers.get(key, 0) + 1
+                else:
+                    identifiers_truncated = True
+        if match := DIAGNOSTIC_TOTAL.fullmatch(line):
+            severity, total, filtered = match.groups()
+            record_fact(totals, severity[:-1], {"total": int(total), "filtered": int(filtered)})
+        if stage == "par":
+            if match := ROUTING_PHASE.fullmatch(line):
+                phase, unrouted = map(int, match.groups())
+                record_fact(phases, phase, unrouted)
+            if line == "Updating file: design.ncd with current fully routed design.":
+                fully_routed = True
+        if stage not in ("map", "par"):
+            continue
+        label, _, value = line.partition(":")
+        key = RESOURCE_NAMES.get(label.removeprefix("Number of "))
+        if key is None or not label.startswith("Number of "):
+            continue
+        match = RESOURCE_ROW.fullmatch(value.strip())
+        if match is None:
+            raise ValueError("invalid utilization row")
+        used, total, percent = (int(field.replace(",", "")) if field is not None else None
+                                for field in match.groups())
+        row = {"used": used}
+        if total is not None:
+            if not total or used > total or percent > 100:
+                raise ValueError("inconsistent utilization row")
+            row.update(available=total, percent=percent)
+        record_fact(utilization, key, row)
+    context_incomplete = (not content or any(context_missing.values()) or
+                          any(detail_missing.values()) or samples_truncated or
+                          any(totals[key]["total"] != counts[key] for key in totals))
+    facts = {
+        "observed_counts": counts if content else dict.fromkeys(counts),
+        "unidentified_counts": unidentified if content else dict.fromkeys(counts),
+        "reported_counts": {severity: totals.get(severity) for severity in counts},
+        "diagnostic_categories": [{"severity": severity, "category": category, "count": count}
+                                  for (severity, category), count in sorted(categories.items())],
+        "diagnostic_ids": [{"severity": severity, "category": category, "id": code, "count": count}
+                           for (severity, category, code), count in sorted(identifiers.items())],
+        "diagnostic_ids_truncated": identifiers_truncated,
+        "diagnostic_context": {
+            "status": "incomplete" if context_incomplete else "complete",
+            "form_counts": context,
+            "missing_counts": context_missing if content else dict.fromkeys(counts),
+            "detail_missing_counts": detail_missing if content else dict.fromkeys(counts),
+            "samples": {form: list(group.values()) for form, group in samples.items()},
+            "sample_truncated_count": samples_truncated if content else None,
+        },
+    }
+    if stage in ("map", "par"):
+        facts["utilization"] = utilization
+    if stage == "par":
+        last_phase = max(phases, default=None)
+        unrouted = phases.get(last_phase)
+        # The message can describe an intermediate saved design. Require
+        # corroborating final-phase evidence before reporting full routing.
+        status = ("unrouted" if unrouted else
+                  "fully_routed" if unrouted == 0 and fully_routed else "unknown")
+        facts["routing"] = {"status": status, "last_reported_phase": last_phase,
+                            "last_reported_unrouted": unrouted}
+    return facts
+
+
+# TRACE -v reports contain per-constraint details followed by an overall summary.
 COUNT = r"([0-9]{1,10})"
 TIME = r"([+-]?[0-9]{1,9}(?:\.[0-9]{1,9})?)\s*(ns|ps)"
 ERRORS = re.compile(
     rf"{COUNT} timing errors? detected\.?(?:\s*\(\s*{COUNT} setup errors?\s*,"
     rf"\s*{COUNT} hold errors?(?:\s*,\s*{COUNT} component switching limit errors?)?\s*\))?\.?$", re.I)
+COMPONENT_ERRORS = re.compile(
+    rf"{COUNT} timing errors? detected\. \({COUNT} component switching limit errors?\)", re.I)
 ANALYZED = re.compile(
     rf"{COUNT} paths? analyzed,\s*{COUNT} endpoints? analyzed,\s*{COUNT} failing endpoints?\.?", re.I)
 CONSTRAINT = re.compile(
     r"Timing constraint:\s*(?:[^=]{1,256}=\s*)?"
     r"(PERIOD|OFFSET|FROM|MAXDELAY|TIG)\b(.*)", re.I)
+TIMESPEC = r"TS[A-Za-z0-9_]{1,62}"
+CLOCK_GROUP = r"(?:PRD[A-Za-z0-9_]{1,61}|crg_clkout)"
+NAMED_PERIOD = re.compile(
+    rf'Timing constraint:[ \t]+({TIMESPEC})[ \t]*=[ \t]*PERIOD[ \t]+TIMEGRP[ \t]+"({CLOCK_GROUP})"[ \t]+(.{{1,100}})'
+)
+DERIVED_PERIOD = re.compile(rf"({TIMESPEC})[ \t]*/[ \t]*([0-9]{{1,9}}(?:\.[0-9]{{1,9}})?);?")
+PATH_TIG = re.compile(rf'Timing constraint:[ \t]+PATH[ \t]+"({TIMESPEC}_path)"[ \t]+TIG;')
 CONSTRAINT_TIME = re.compile(rf"(?<![\w.]){TIME}(?=[\s;]|$)", re.I)
 SLACK = re.compile(rf"Slack\s*\((setup|hold) path\)\s*:\s*{TIME}(?=\s|$)", re.I)
+UNTYPED_SLACK = re.compile(rf"Slack:[ \t]*{TIME}[ \t]+\((.*)\)")
+SLACK_FORM_KEYS = {
+    "requirement - (data path - clock path skew + uncertainty)": "worst_reported_data_path_slack_ns",
+    "period - (min low pulse limit / (low pulse / period))": "worst_reported_component_low_pulse_slack_ns",
+    "period - (min high pulse limit / (high pulse / period))": "worst_reported_component_high_pulse_slack_ns",
+    "period - min period limit": "worst_reported_component_period_slack_ns",
+}
 MAXIMUM_FREQUENCY = re.compile(
     r"\(Maximum frequency:\s*([0-9]{1,9}(?:\.[0-9]{1,9})?)\s*MHz\)", re.I)
 MINIMUM_PERIOD = re.compile(rf"Minimum period(?:\s+is\s+|\s*:\s*){TIME}(?=\s|[.(\x7b]|$)", re.I)
@@ -431,6 +782,9 @@ def parse_timing_report(content):
             saw_header = True
         if re.fullmatch(r"(?:Timing\s+)?Summary(?:\s+of\s+Timing\s+Analysis)?\s*[:.]*", line, re.I):
             # TRACE can put a Data Sheet report between its conclusion and summary.
+            if line.lower() == "timing summary:":
+                for preceding_conclusion in preceding_conclusions:
+                    record_fact(overall, "vendor_reported_all_constraints_met", preceding_conclusion)
             if in_summary or (re.fullmatch(r"Timing\s+summary:", line, re.I) and
                               (data_sheet_lines is None or (data_sheet_valid and data_sheet_has_row))):
                 for preceding_conclusion in preceding_conclusions:
@@ -469,6 +823,7 @@ def parse_timing_report(content):
         else:
             preceding_conclusions.add(conclusion)
         if line.lower().startswith("timing constraint:"):
+            preceding_conclusions.clear()
             in_summary = False
             if len(constraints) == 64:
                 raise ValueError()
@@ -476,8 +831,20 @@ def parse_timing_report(content):
             kind = match[1].lower() if match else "other"
             if re.match(r"Timing constraint:\s*Default period analysis\b", line, re.I):
                 kind = "default_period"
+            path = PATH_TIG.fullmatch(line)
+            if path:
+                kind = "tig"
             current = {"index": len(constraints) + 1, "type": kind}
             constraints.append(current)
+            if path:
+                current["path_group"] = path[1]
+            if period := NAMED_PERIOD.fullmatch(line):
+                current.update(timespec=period[1], clock_group=period[2])
+                if relation := DERIVED_PERIOD.fullmatch(period[3]):
+                    divisor = Decimal(relation[2])
+                    if divisor <= 0:
+                        raise ValueError("invalid period divisor")
+                    current.update(reference_timespec=relation[1], frequency_ratio=divisor)
             if kind in ("period", "offset"):
                 # Ignore quoted clock/group names when finding the target.
                 value = CONSTRAINT_TIME.search(re.sub(r'"[^"]*"', '""', match[2]))
@@ -491,13 +858,21 @@ def parse_timing_report(content):
                 if value is None:
                     continue
                 record_fact(target, key, int(value))
+        if (match := COMPONENT_ERRORS.fullmatch(line)) and (current is not None or in_summary):
+            record_fact(target, "timing_errors", int(match[1]))
+            record_fact(target, "component_switching_limit_errors", int(match[2]))
         if (match := ANALYZED.fullmatch(line)) and (current is not None or in_summary):
             for key, value in zip(("paths_analyzed", "endpoints_analyzed", "failing_endpoints"), match.groups()):
                 record_fact(target, key, int(value))
         if current is not None:
+            key = None
             if match := SLACK.match(line):
                 key = "worst_reported_" + match[1].lower() + "_slack_ns"
                 value = ns(*match.groups()[1:])
+            elif len(line) <= 160 and (match := UNTYPED_SLACK.fullmatch(line)):
+                key = SLACK_FORM_KEYS.get(match[3])
+                value = ns(match[1], match[2])
+            if key is not None:
                 current[key] = min(current.get(key, value), value)
         if (match := MINIMUM_PERIOD.match(line)) and (current is not None or in_summary):
             value = ns(*match.groups())
@@ -525,8 +900,23 @@ def parse_timing_report(content):
     if in_summary:
         for preceding_conclusion in preceding_conclusions:
             record_fact(overall, "all_constraints_met", preceding_conclusion)
-    if not saw_header or "timing_errors" not in overall or not content.endswith(b"\n"):
+    if (not saw_header or "timing_errors" not in overall or
+            not content.endswith(b"\n") or b"\0" in content):
         raise ValueError("incomplete TRACE report")
+    named = {}
+    for constraint in constraints:
+        if "timespec" in constraint:
+            name = constraint["timespec"]
+            if name in named:
+                raise ValueError("duplicate timespec")
+            named[name] = constraint
+    absolute_periods = {name: constraint["requested_period_ns"]
+                        for name, constraint in named.items()
+                        if "requested_period_ns" in constraint and "reference_timespec" not in constraint}
+    for constraint in constraints:
+        reference = absolute_periods.get(constraint.get("reference_timespec"))
+        if reference is not None and reference > 0:
+            constraint["requested_period_ns"] = reference / constraint["frequency_ratio"]
     explicit = [c for c in constraints if c["type"] not in ("default_period", "tig")]
     if not explicit:
         state = ("unconstrained" if saw_no_constraints or constraints or
@@ -541,11 +931,12 @@ def parse_timing_report(content):
     else:
         state = "constrained"
     conclusion = overall.pop("all_constraints_met", None)
+    if conclusion is not None:
+        record_fact(overall, "vendor_reported_all_constraints_met", conclusion)
     if state == "constrained":
         observed_violation = any(
             c["timing_errors"] > 0 or c.get("failing_endpoints", 0) > 0 or
-            any(c.get(key, 0) < 0 for key in
-                ("worst_reported_setup_slack_ns", "worst_reported_hold_slack_ns"))
+            any(value < 0 for key, value in c.items() if key.endswith("_slack_ns"))
             for c in explicit
         )
         if conclusion != (overall["timing_errors"] == 0 and overall["timing_score"] == 0) or (
@@ -578,13 +969,17 @@ def worker_rpc(name, args, command, deadline):
         return fail("ISE_RPC_DEADLINE")
     docker = ["docker","exec","--user","0:0",WORKER,"python","-c",
               RPC_CLIENT,name,json.dumps(args,sort_keys=True)]
-    run = command(docker, min(45, remaining))
+    log_page = is_log_page(name, args)
+    timeout = min(45, remaining)
+    run = command(docker, timeout, ise_log_page=True) if log_page else command(docker, timeout)
     if time.monotonic() >= deadline:
         return fail("ISE_RPC_DEADLINE")
     if run.get("error") == "timeout":
         return fail("ISE_RPC_TIMEOUT")
+    if run.get("error") == "ISE_RPC_RESPONSE_TOO_LARGE":
+        return fail("ISE_RPC_RESPONSE_TOO_LARGE")
     raw = run.get("stdout") or ""
-    if len(raw) >= MAX_RPC_OUTPUT:
+    if len(raw.encode("utf-8")) >= (MAX_LOG_RPC_OUTPUT if log_page else MAX_RPC_OUTPUT):
         return fail("ISE_RPC_RESPONSE_TOO_LARGE")
     try:
         reply = json.loads(raw, object_pairs_hook=unique_keys)
@@ -607,11 +1002,11 @@ def call_worker(request,command):
         name,args=validate_tool(request)
         deadline = time.monotonic() + REQUEST_SECONDS
 
-        def bounded_command(argv, timeout):
+        def bounded_command(argv, timeout, **options):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ValueError("ISE_RPC_DEADLINE")
-            return command(argv, min(timeout, remaining))
+            return command(argv, min(timeout, remaining), **options)
 
         validate_worker(bounded_command)
         if name=="diagnose":

@@ -4,6 +4,8 @@
 The MCP manager communicates through private RPC, not via direct Docker access.
 """
 import json, os, socket, subprocess, threading, importlib, uuid
+import select
+import time
 from pathlib import Path
 import dev_source
 import ise_proxy
@@ -28,8 +30,36 @@ NAMES=(DEV,"panolab-direct-connect-setup-1","panolab-direct-connect-tunnel-1")
 IMAGES=("panolab-direct-modern:local","python:3.12-slim","ubuntu:24.04")
 lock=threading.Lock()
 
-def command(args,timeout=120):
+def capture_ise_log_page(args, timeout):
+    deadline = time.monotonic() + timeout
+    limit = ise_proxy.MAX_LOG_RPC_OUTPUT
+    output = bytearray()
+    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        try:
+            while len(output) < limit:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([process.stdout], [], [], remaining)[0]:
+                    return dict(ok=False, error="timeout")
+                chunk = os.read(process.stdout.fileno(), limit - len(output))
+                if not chunk:
+                    remaining = deadline - time.monotonic()
+                    status = process.wait(timeout=max(0, remaining))
+                    return dict(ok=status == 0, stdout=output.decode("ascii"))
+                output.extend(chunk)
+            return dict(ok=False, error="ISE_RPC_RESPONSE_TOO_LARGE")
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
+def command(args,timeout=120,*,ise_log_page=False):
     try:
+        if ise_log_page:
+            if (len(args) != 10 or args[:8] != ["docker","exec","--user","0:0",
+                    ise_proxy.WORKER,"python","-c",ise_proxy.RPC_CLIENT] or
+                    not ise_proxy.is_log_page(args[8], json.loads(args[9]))):
+                return dict(ok=False, error="ISE_LOG_CAPTURE_REQUEST_INVALID")
+            return capture_ise_log_page(args, timeout)
         p=subprocess.run(args,text=True,capture_output=True,timeout=timeout)
         return dict(ok=p.returncode==0,exit_code=p.returncode,stdout=p.stdout[-24000:],stderr=p.stderr[-12000:])
     except subprocess.TimeoutExpired:
