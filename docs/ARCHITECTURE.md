@@ -40,7 +40,7 @@ ISE installation/build/cleanup path has passed twice through normal MCP
 ([evidence](EVIDENCE.md#disposable-ise-installation)); it does not establish
 full host provisioning. The development container continues to use
 approved source mounts and a private Codex bind with
-**2 CPUs, 4 GiB memory, 256 PIDs**. The normal manager and developer
+**No container-imposed CPU or memory quota; 256 PIDs**. The normal manager and developer
 container have no Docker socket; the broker and, **temporarily**, the
 owner-approved trusted-maintenance sidecar do. That temporary sidecar
 has broad user-rootless Docker authority and must be retired before
@@ -255,7 +255,7 @@ public Etherbone or vendor listeners, and automatic FPGA programming.
 - Rootless container UID 0 maps to the ordinary laptop owner's
   host UID, **not host root**. It can still read/write that owner's
   accessible files if a mount is granted.
-- `dev` has a 2-CPU, 4-GiB, 256-PID quota and approved source/workspace
+- `dev` has unrestricted CPU and memory allocation, a 256-PID limit and approved source/workspace
   mounts; its auth mount belongs to the owner's private directory.
 - `tunnel` connects out to the platform and uses private on-disk
   credentials. The internal MCP endpoint is bearer-protected; a

@@ -62,10 +62,12 @@ print(kind)
   old_running="$(r inspect -f '{{.State.Running}}' "$dev")"
 fi
 label="$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' "$image" 2>/dev/null || true)"
-if [[ "$label" != "$recipe" ]]; then
+if [[ "$label" != "$recipe" || "${PANOLAB_REBUILD_DEV:-0}" == 1 ]]; then
   say "Building the SAME modern development image with the unified toolchain."
   r buildx version >/dev/null || die "Buildx CLI missing; run --finalize-maintenance first."
-  r buildx build --builder default --load -t "$image" "$root/docker/modern" || die "Build failed; old dev untouched."
+  r buildx inspect default | grep -Eq '^Driver:[[:space:]]+docker$' ||
+    die "Default embedded Docker builder required."
+  r buildx build --builder default --platform linux/amd64 --load -t "$image" "$root/docker/modern" || die "Build failed; old dev untouched."
 fi
 new_id="$(r image inspect -f '{{.Id}}' "$image")"
 [[ "$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' "$image")" == "$recipe" ]] ||
@@ -85,7 +87,8 @@ same_image=false
 if (( old_present )); then
   if [[ "$(r inspect -f '{{.Image}}' "$dev")" == "$new_id" ]]; then
     same_image=true
-    if [[ "$old_layout" == canonical ]]; then
+    if [[ "$old_layout" == canonical ]] &&
+       [[ "$(r inspect -f '{{.HostConfig.Memory}}:{{.HostConfig.NanoCpus}}:{{.HostConfig.MemorySwap}}' "$dev")" == "0:0:0" ]]; then
       r exec "$dev" /bin/sh -ec "$source_probe"
       say "DEV_IMAGE_AND_SOURCE_MOUNTS_ALREADY_CURRENT=1; no container replacement."
       exit 0
@@ -134,7 +137,7 @@ fi
 cmd=(run -d --name "$dev" --restart unless-stopped --label panolab.managed=true
   --user 0:0 --workdir /workspace --cap-drop ALL
   --security-opt no-new-privileges:true
-  --memory 4g --cpus 2 --pids-limit 256
+  --pids-limit 256
   --tmpfs /tmp:rw,nosuid,nodev,size=256m
   --tmpfs /home:rw,nosuid,nodev,size=64m
   --mount "type=bind,src=$workspace,dst=/workspace"
@@ -155,7 +158,7 @@ command -v yosys; command -v iverilog; command -v verilator
 command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja
 test -x /usr/local/bin/codex; test -s /opt/panolab/litex/env.sh'
 r exec "$dev" /usr/local/bin/codex login status >/dev/null
-for pair in 'cpu.max:200000 100000' 'memory.max:4294967296' 'pids.max:256'; do
+for pair in 'cpu.max:max 100000' 'memory.max:max' 'pids.max:256'; do
   key="${pair%%:*}"; expect="${pair#*:}"
   [[ "$(r exec "$dev" cat "/sys/fs/cgroup/$key" | tr -d '\r')" == "$expect" ]]
 done

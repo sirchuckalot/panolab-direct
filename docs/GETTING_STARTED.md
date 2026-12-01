@@ -234,6 +234,11 @@ and checksum validation.
    `bash ./panolab-install.sh --upgrade-dev`. The helper checks rootless
    preconditions, exact mounts and the recipe label, then smoke-tests the
    reviewed modern image offline before swapping the running dev.
+   To explicitly rebuild the current recipe using the embedded BuildKit
+   builder, the owner runs locally:
+   `PANOLAB_REBUILD_DEV=1 bash ./panolab-install.sh --upgrade-dev`.
+   The development container uses all available CPU and memory without
+   artificial Docker quotas.
 3. Confirm the same dev name, workspace, private login, limits and read-only
    source with its Git mask. Verify live tool health and the relevant source
    checks. Keep the exact old container stopped for rollback. The helper

@@ -92,7 +92,7 @@ def launch_dev(name,image,restart="unless-stopped"):
         return {"ok": False, "error": "Canonical source admission failed"}
     cmd=["docker","run","-d","--name",name,"--label","panolab.managed=true",
          "--restart",restart,"--user",CONTAINER_DEV_USER,"--workdir","/workspace","--cap-drop","ALL",
-         "--security-opt","no-new-privileges:true","--memory","4g","--cpus","2",
+         "--security-opt","no-new-privileges:true",
          "--pids-limit","256","--tmpfs","/tmp:rw,nosuid,nodev,size=256m",
          "--tmpfs","/home:rw,nosuid,nodev,size=64m",
          "--mount","type=bind,src="+W+",dst=/workspace",

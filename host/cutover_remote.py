@@ -256,7 +256,7 @@ class Cutover:
         self.docker("create", "--name", api.DEV, "--restart", "no", "--label", self.labels,
                     "--label", "panolab.managed=true", "--user", "0:0", "--workdir", "/workspace",
                     "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
-                    "--memory", "4g", "--cpus", "2", "--pids-limit", "256",
+                    "--pids-limit", "256",
                     "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
                     "--tmpfs", "/home:rw,nosuid,nodev,size=64m",
                     "--mount", f"type=bind,src={self.data / 'agent-workspace'},dst=/workspace",

@@ -260,7 +260,7 @@ if ! new_exists "$dev"; then
   cmd=(run -d --name "$dev" --restart unless-stopped --label panolab.managed=true
     --user 0:0 --workdir /workspace --cap-drop ALL
     --security-opt no-new-privileges:true
-    --memory 4g --cpus 2 --pids-limit 256
+    --pids-limit 256
     --tmpfs /tmp:rw,nosuid,nodev,size=256m
     --tmpfs /home:rw,nosuid,nodev,size=64m
     --mount "type=bind,src=$PANOLAB_WORKSPACE_HOST,dst=/workspace"
@@ -300,14 +300,14 @@ r exec "$dev" /bin/sh -ec "$probe" >/dev/null ||
   fail "Rootless canonical source probe failed."
 r exec "$dev" /bin/sh -ec 'command -v yosys && command -v iverilog && command -v verilator && test -x /usr/local/bin/codex' >/dev/null ||
   fail "Rootless development tools failed."
-for pair in 'cpu.max:200000 100000' 'memory.max:4294967296' 'pids.max:256'; do
+for pair in 'cpu.max:max 100000' 'memory.max:max' 'pids.max:256'; do
   key="${pair%%:*}"; expect="${pair#*:}"
   actual="$(r exec "$dev" cat "/sys/fs/cgroup/$key" | tr -d '\r')"
   [[ "$actual" == "$expect" ]] || fail "Kernel resource quota $key differs from expected."
 done
 r exec "$dev" /usr/local/bin/codex login status >/dev/null ||
   fail "Codex login unavailable; authenticate inside the rootless dev container and rerun."
-say "PASS: tools, 2 CPU, 4 GiB, 256 PIDs, Codex credentials."
+say "PASS: tools, unrestricted CPU and memory, 256 PIDs, Codex credentials."
 # Authenticated MCP test from an ephemeral container on the PRIVATE bridge.
 # Never print credentials, publish MCP ports or use system Docker.
 probe="$(cat "$root/host/probe-management.py")"
