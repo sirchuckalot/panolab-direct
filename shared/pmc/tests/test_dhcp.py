@@ -2,7 +2,7 @@
 import unittest
 from migen import Module, Signal
 from migen.sim import run_simulation
-from shared.pmc_dhcp import DHCPLease, DHCPAddress
+from shared.pmc.dhcp import DHCPLease, DHCPAddress
 from liteeth.core.udp import LiteEthUDPCrossbar
 
 FREQ = 8
