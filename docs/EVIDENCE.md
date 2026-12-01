@@ -134,6 +134,19 @@ See [PMC component evidence](../shared/pmc/README.md). Full-stack lease
 turnover, buffer consolidation/resource qualification, B3 and later gates,
 and Codex audit remain open. No hardware operation or ISE implementation.
 
+2026-12-01 UTC — Provisional Gate B2b lease-turnover isolation checkpoint:
+[39e090e](https://github.com/sirchuckalot/panolab-direct/commit/39e090ebf0aa483e583016e988d5eca68779c7ea)
+drains an admitted bounded bus cycle and resets only the management network
+before DHCP reacquisition; preserves the physical PHY, identity, XID sequence
+and application timeout quarantine. No new third-party changes. The prior
+baseline reproduced failure to discover promptly with ARP outstanding at
+expiry. Canonical laptop regression: 24/24 in 18.196 s, including changed-IP
+and same-IP turnover, queued command discard, app timeout/late ACK, unequal
+clock reset handshake, PHY boundary and Rev B elaboration. See
+[PMC component evidence](../shared/pmc/README.md). Buffer optimization,
+B3, vendor CDC/timing/resources, physical qualification and Codex audit
+remain open. No vendor build or hardware operation.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
