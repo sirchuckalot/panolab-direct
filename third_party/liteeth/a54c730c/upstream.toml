@@ -5,9 +5,9 @@ snapshot = "a54c730c"
 license = "BSD-2-Clause"
 license_file = "LICENSE"
 file_count = 111
-file_manifest_sha256 = "b2d39ec68df2c05e050aff2ab0b6e30a5dc3cc479246aa1b8f444436090e0775"
+file_manifest_sha256 = "18f45ea6b5e2dc3b8e2a566800480d66e3c439ea16bb3218d96930462f26b339"
 paths = ["liteeth"]
 license_sha256 = "701f2befb45f458277139405ed395fe33aeac788ad5da3d7ce78f87b2ac0c9ac"
 
 # Local PMC work-branch changes; upstream submission and independent audit pending.
-local_changes = ["liteeth/mac/__init__.py and liteeth/core/__init__.py: optional caller-owned sys-domain RX admission hook; default unchanged", "liteeth/core/dhcp.py: optional strict BOOTREPLY and selected server/address ACK validation and XID sequence retained across timeouts; default unchanged", "liteeth/frontend/etherbone.py: opt-in strict local bus byte-address alignment and write range overflow rejection before execution", "liteeth/mac/core.py, liteeth/mac/__init__.py and liteeth/core/__init__.py: optional TX packet FIFO depth in PHY words, independent of RX MTU; default unchanged", "liteeth/mac/__init__.py and liteeth/core/__init__.py: optional caller-owned L2 TX arbitration hook; default unchanged"]
+local_changes = ["liteeth/mac/__init__.py and liteeth/core/__init__.py: optional caller-owned sys-domain RX admission hook; default unchanged", "liteeth/core/dhcp.py: optional strict BOOTREPLY and selected server/address ACK validation and XID sequence retained across timeouts; default unchanged", "liteeth/frontend/etherbone.py: opt-in strict local bus byte-address alignment and write range overflow rejection before execution", "liteeth/mac/core.py, liteeth/mac/__init__.py and liteeth/core/__init__.py: optional TX packet FIFO depth in PHY words, independent of RX MTU; default unchanged", "liteeth/mac/__init__.py and liteeth/core/__init__.py: optional caller-owned L2 TX arbitration hook; default unchanged", "liteeth/core/ip.py and liteeth/core/__init__.py: opt-in compact one-word-per-cycle IPv4 checksum, default unchanged"]

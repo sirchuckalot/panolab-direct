@@ -49,12 +49,37 @@ class LiteEthIPV4Crossbar(LiteEthCrossbar):
 @ResetInserter()
 @CEInserter()
 class LiteEthIPV4Checksum(LiteXModule):
-    def __init__(self, words_per_clock_cycle=1, skip_checksum=False, with_parallel=False):
+    def __init__(self, words_per_clock_cycle=1, skip_checksum=False, with_parallel=False, compact=False):
         self.header = Signal(ipv4_header.length*8)
         self.value  = Signal(16)
         self.done   = Signal()
 
         # # #
+
+        if compact:
+            if with_parallel or words_per_clock_cycle != 1:
+                raise ValueError("compact checksum requires one word per cycle")
+            # Narrow packet paths hold the complete header until done.
+            # Reuse a single one's-complement accumulator instead of a
+            # pipeline of adders. Preserve the existing done cycle count.
+            words = [self.header[i*16:(i+1)*16]
+                     for i in range(ipv4_header.length//2)
+                     if not (skip_checksum and i == ipv4_header.fields["checksum"].byte//2)]
+            cycles = len(words) + int(not skip_checksum)
+            counter = Signal(max=cycles+1)
+            word = Signal(16)
+            acc = Signal(16)
+            total = Signal(17)
+            self.comb += [
+                Case(counter, {i:word.eq(w) for i,w in enumerate(words)}),
+                total.eq(acc + word),
+                self.value.eq(~Cat(acc[8:16], acc[:8])),
+                self.done.eq(counter == cycles),
+            ]
+            self.sync += If(~self.done,
+                acc.eq(total[:16] + total[16]),
+                counter.eq(counter+1))
+            return
 
         if with_parallel:
             # Wide packet paths can receive an entire IP header in one beat. Sum it with a
@@ -129,6 +154,7 @@ class LiteEthIPTX(LiteXModule):
     def __init__(self, mac_address, ip_address, arp_table, dw=8, with_buffer=True,
         gateway_ip = None,
         netmask    = None,
+        compact_checksum = False,
     ):
         ip_address = convert_ip(ip_address)
         assert (gateway_ip is None) == (netmask is None)
@@ -149,7 +175,7 @@ class LiteEthIPTX(LiteXModule):
             sink = buffer.source
 
         # Checksum.
-        self.checksum = checksum = LiteEthIPV4Checksum(skip_checksum=True, with_parallel=dw > 64)
+        self.checksum = checksum = LiteEthIPV4Checksum(skip_checksum=True, with_parallel=dw > 64, compact=compact_checksum)
         self.comb += checksum.ce.eq(sink.valid)
 
         # Packetizer.
@@ -267,7 +293,7 @@ class LiteEthIPRX(LiteXModule):
     default ``True`` bypasses destination-IP filtering entirely, including multicast and DHCP
     replies addressed to an offered IP. It is not a broadcast-only address filter.
     """
-    def __init__(self, mac_address, ip_address, with_broadcast=True, dw=8):
+    def __init__(self, mac_address, ip_address, with_broadcast=True, dw=8, compact_checksum=False):
         self.sink   = sink   = stream.Endpoint(eth_mac_description(dw))
         self.source = source = stream.Endpoint(eth_ipv4_user_description(dw))
 
@@ -278,7 +304,7 @@ class LiteEthIPRX(LiteXModule):
         self.comb += sink.connect(depacketizer.sink)
 
         # Checksum.
-        self.checksum = checksum = LiteEthIPV4Checksum(skip_checksum=False, with_parallel=dw > 64)
+        self.checksum = checksum = LiteEthIPV4Checksum(skip_checksum=False, with_parallel=dw > 64, compact=compact_checksum)
         self.comb += [
             checksum.header.eq(depacketizer.header),
             checksum.reset.eq(~depacketizer.source.valid),
@@ -347,6 +373,7 @@ class LiteEthIP(LiteXModule):
     def __init__(self, mac, mac_address, ip_address, arp_table, with_broadcast=True, dw=8,
         gateway_ip = None,
         netmask    = None,
+        compact_checksum = False,
     ):
         self.tx = tx = LiteEthIPTX(
             mac_address = mac_address,
@@ -355,8 +382,9 @@ class LiteEthIP(LiteXModule):
             dw          = dw,
             gateway_ip  = gateway_ip,
             netmask     = netmask,
+            compact_checksum = compact_checksum,
         )
-        self.rx = rx = LiteEthIPRX(mac_address, ip_address, with_broadcast, dw=dw)
+        self.rx = rx = LiteEthIPRX(mac_address, ip_address, with_broadcast, dw=dw, compact_checksum=compact_checksum)
         mac_port = mac.crossbar.get_port(ethernet_type_ip, dw)
         self.comb += [
             tx.source.connect(mac_port.sink),

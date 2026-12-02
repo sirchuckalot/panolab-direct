@@ -37,6 +37,7 @@ class LiteEthIPCore(LiteXModule):
         rx_admission           = None,
         tx_packet_fifo_depth   = None,
         tx_arbitration         = None,
+        compact_checksum       = False,
     ):
         # Parameters.
         # -----------
@@ -86,6 +87,7 @@ class LiteEthIPCore(LiteXModule):
             dw             = dw,
             gateway_ip     = gateway_ip,
             netmask        = netmask,
+            compact_checksum = compact_checksum,
         )
         # ICMP (Optional).
         # ----------------
@@ -137,6 +139,7 @@ class LiteEthUDPIPCore(LiteEthIPCore):
         rx_admission           = None,
         tx_packet_fifo_depth   = None,
         tx_arbitration         = None,
+        compact_checksum       = False,
     ):
         # Parameters.
         # -----------
@@ -172,6 +175,7 @@ class LiteEthUDPIPCore(LiteEthIPCore):
             rx_admission           = rx_admission,
             tx_packet_fifo_depth   = tx_packet_fifo_depth,
             tx_arbitration         = tx_arbitration,
+            compact_checksum       = compact_checksum,
         )
         # UDP.
         # ----
