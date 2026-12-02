@@ -118,20 +118,19 @@ ordering, mode and command isolation across different image identities.
 
 ### Board reconfiguration (Gate C)
 
-Pinned LiteX `litex/soc/cores/icap.py` provides the architectural pattern,
-but instantiates ICAPE2/ICAPE3, not Spartan-6. Do not instantiate it on
-this FPGA. Read-only historical provenance: Rescue iteration-15
-`icap/spartan6_icap.v` and its stub/testbench demonstrate an ICAP_SPARTAN6
-16-bit warm-boot sequence with explicit target/fallback/opcode and per-byte
-bit reversal. That fixed-destination one-shot logic is not a drop-in
-logical-slot controller. Adapt only the needed sequence into the BSP with
-qualified build-time destination lookup, correct Spartan-6 clock and
-configuration format, CDC/handshake where needed, one-shot behavior and
-invalid-slot rejection. Verify emitted words/clock/reset and actual
-physical recovery separately. Do not depend at build time on frozen Rescue.
-No actual flash addresses/opcodes or board slot map are approved by this
-contract. Slot 0 is a logical label, not physical address zero. Physical
-programming remains a separate owner approval.
+Owner-directed source selection: use the upstream LiteX
+`litex/soc/cores/icap.py` architectural template, independently adapt it
+to Spartan-6 using Xilinx UG380 and UG615, and do not derive the adapter
+from Rescue's historical ICAP implementation. LiteX's ICAPE2/ICAPE3
+primitive and 32-bit configuration format are incompatible with this part.
+The BSP shall own the ICAP_SPARTAN6 16-bit adaptation, qualified build-time
+logical slot lookup, clock and configuration format, per-byte bit reversal,
+one-shot behavior and invalid-slot rejection. Verify actual emitted words,
+clock/reset behavior and physical recovery separately. No actual flash
+addresses/opcodes or board slot map are approved by this contract. Slot 0
+is a logical label, not physical address zero. Synthetic source/simulation
+fixtures must not be deployed. Physical programming remains a separate
+owner approval.
 
 ### Optional application Ethernet (Gate D)
 

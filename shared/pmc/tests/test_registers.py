@@ -110,5 +110,119 @@ class RegistersTest(unittest.TestCase):
             PMCRegisters(MAC, 1<<32, 2, 2, (0, 2))
 
 
+class Spartan6ICAPTest(unittest.TestCase):
+    # Synthetic addresses/opcode: not a board-qualified flash layout.
+    SLOTS = {0:0x123456, 2:0x654321, 7:0xabcdef}
+
+    def test_exact_slot_words_and_one_shot(self):
+        from boards.pano_g2_rev_b.bsp import Spartan6ICAP
+        from migen import Module
+        from migen.sim import passive
+
+        for slot,address in self.SLOTS.items():
+            top = Module()
+            top.submodules.icap = d = Spartan6ICAP(self.SLOTS, 0x0b, 125_000_000,
+                                                   simulation=True)
+            top.submodules.regs = r = PMCRegisters(MAC, 1, 2, 2, tuple(self.SLOTS))
+            top.comb += [d.request.eq(r.request), d.slot.eq(r.request_slot),
+                         r.ready.eq(d.ready)]
+            observed=[]
+            def monitor():
+                previous=0
+                while True:
+                    clock=(yield d.clock)
+                    if clock and not previous and not (yield d.ce):
+                        observed.append((yield d.wire_data))
+                    previous=clock
+                    yield
+            def access(addr,data,sel=15):
+                yield r.bus.adr.eq(addr)
+                yield r.bus.dat_w.eq(data)
+                yield r.bus.we.eq(1)
+                yield r.bus.sel.eq(sel)
+                yield r.bus.cyc.eq(1)
+                yield r.bus.stb.eq(1)
+                for _ in range(10):
+                    yield
+                    if (yield r.bus.ack): break
+                else: raise AssertionError("missing Wishbone ACK")
+                yield r.bus.cyc.eq(0)
+                yield r.bus.stb.eq(0)
+                yield
+            def proc():
+                yield from access(6, 99)
+                yield from access(6, slot, 1)
+                yield from access(0x200006, slot)
+                for _ in range(32): yield
+                self.assertEqual(observed,[])
+                self.assertTrue((yield d.ready))
+                yield from access(6,slot)
+                yield from access(6,7 if slot!=7 else 0)
+                for _ in range(300):
+                    if (yield d.done):break
+                    yield
+                else:raise AssertionError("ICAP sequence did not terminate")
+                self.assertFalse((yield d.ready))
+                self.assertTrue((yield d.ce))
+                yield from access(6,0)
+                for _ in range(64): yield
+                expected=[0xffff,0xaa99,0x5566,0x3261,address&0xffff,
+                    0x3281,0x0b00|(address>>16),0x32a1,0x3456,
+                    0x32c1,0x0b12,0x30a1,0x000e,0x2000]
+                def reverse_byte(b): return int(format(b,"08b")[::-1],2)
+                expected_wire=[reverse_byte(w>>8)*256+reverse_byte(w&255)
+                               for w in expected]
+                self.assertEqual(observed,expected_wire)
+            run_simulation(top,[proc(),passive(monitor)()])
+
+    def test_clock_phase_and_adapter_rejects_invalid_request(self):
+        from boards.pano_g2_rev_b.bsp import Spartan6ICAP
+        d = Spartan6ICAP(self.SLOTS, 0x0b, 125_000_000, simulation=True)
+        def proc():
+            # Direct adapter validation, independent of PMC CSR filtering.
+            yield d.slot.eq(0xffffffff)
+            yield d.request.eq(1)
+            for _ in range(32):
+                yield
+                self.assertTrue((yield d.ready))
+                self.assertTrue((yield d.ce))
+            yield d.slot.eq(2)
+            yield
+            yield d.request.eq(0)
+            previous = (yield d.clock)
+            last_rise = None
+            last_change = 0
+            previous_data = ((yield d.ce), (yield d.wire_data))
+            active_edges = 0
+            for cycle in range(300):
+                yield
+                data = ((yield d.ce), (yield d.wire_data))
+                if data != previous_data:
+                    self.assertFalse((yield d.clock))
+                    last_change = cycle
+                clock=(yield d.clock)
+                if clock and not previous:
+                    if last_rise is not None:
+                        self.assertEqual(cycle-last_rise,16)
+                    last_rise=cycle
+                    if not data[0]:
+                        self.assertGreaterEqual(cycle-last_change,8)
+                        active_edges += 1
+                previous=clock
+                previous_data=data
+            self.assertEqual(active_edges,14)
+            self.assertTrue((yield d.done))
+            self.assertFalse((yield d.ready))
+        run_simulation(d,proc())
+
+    def test_invalid_slot_configuration(self):
+        from boards.pano_g2_rev_b.bsp import Spartan6ICAP
+        for slots in ({}, {1:0}, {0:-1}, {0:1<<24}, {0:1,2:1},
+                      {0:1,-1:2}, {0:1,True:2}):
+            with self.assertRaises(ValueError):
+                Spartan6ICAP(slots,0x0b,125_000_000,simulation=True)
+        with self.assertRaises(ValueError):
+            Spartan6ICAP(self.SLOTS,0,125_000_000,simulation=True)
+
 if __name__ == "__main__":
     unittest.main()

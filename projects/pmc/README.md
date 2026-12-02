@@ -11,7 +11,7 @@ fixture identity and artifact set. The central source registry verifies
 all snapshot file bytes and licenses before launching the project.
 The fixture MAC, board/image IDs and logical slot are development
 values only, not allocated production identities. Physical reconfiguration
-is deliberately disabled (ready held low) pending Gate C. Application
+is deliberately disabled in the ordinary source build (ready held low). Application
 Ethernet and the optional application bus are absent from this target.
 
 From the repository root in the existing modern development container:
@@ -46,7 +46,48 @@ vendor synthesis/resource/timing and physical recovery remain unqualified.
 
 This is the provisional Gate B3 source-level checkpoint under
 the [PMC implementation contract](../../specs/PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md).
-Gate C logical-slot-to-ICAP integration, Gate D optional Ethernet,
+Gate C source-level ICAP adaptation is described below; Gate D optional Ethernet,
 Gate E licensed implementation and worker staging, Gate F physical tests
 and independent Codex review remain required. No hardware programming
 or vendor implementation is part of this project entry point.
+
+## Gate C — Spartan-6 ICAP source qualification
+
+The board-specific `Spartan6ICAP` adapter in `boards/pano_g2_rev_b/bsp.py`
+uses the architectural template of
+[upstream LiteX ICAP](https://github.com/enjoy-digital/litex/blob/afed66238638fac1d1e13c3edd6568cdccea5356/litex/soc/cores/icap.py)
+and Xilinx [UG380](https://docs.amd.com/v/u/en-US/ug380), v2.5 tables 4-2
+and 7-1. At the owner's direction this adaptation does not use the earlier
+Rescue ICAP implementation. No upstream source changes. The target is
+XC6SLX150-2-FGG484. Native ICAP_SPARTAN6 is 16-bit; the sequencer writes
+GENERAL1/2, GENERAL3/4 and CMD/IPROG, with LiteX-style per-byte bit reversal.
+A 125 MHz sys clock divided by 16 produces 7.8125 MHz (128 ns). The
+single sys-domain FSM registers CE and data at the falling phase of the
+divided clock, avoiding asynchronous command crossing. No TIG is added
+to exempt ICAP command paths from timing. A one-shot command latches the
+qualified destination, uses slot 0 as fallback, and never auto-retries.
+The terminal done state means words were emitted, not that reboot succeeded.
+Only the existing PMC logical command is exposed.
+
+The actual board flash slot allocation and read opcode remain unqualified.
+The explicit source-only test flag uses synthetic fixture addresses and
+must never be treated as a deployable image:
+
+```sh
+python3 -B shared/source_registry.py run --project projects/pmc/project.toml -- python3 projects/pmc/qualification.py build --icap-fixture --output /workspace/panolab-projects/pmc-icap-fixture
+```
+
+The ordinary source build still holds reconfiguration ready low and
+does not instantiate ICAP. No physical address zero assumption is made.
+The adapter accepts only a compile-time map of distinct 24-bit destinations
+including recovery, and an explicitly supplied SPI read opcode. Slot 0,
+current slot and another slot were simulated through the real CSR bank;
+tests verify exact wire words, bit reversal, invalid and partial writes,
+one-shot behavior, direct adapter validation and divider phase. An isolated
+source tree containing only declared project/shared/BSP/registry/snapshots
+passed all 31 tests in 19.051 s. The source fixture generated ICAP_SPARTAN6
+and its explicit 128 ns UCF constraint. The initial check expected an
+unprefixed signal name and was corrected to match the generated net.
+No ISE execution or FPGA programming. Reset interruption of a command,
+primitive startup behavior, implementation timing and real recovery need
+vendor/physical qualification. Independent Codex audit remains mandatory.

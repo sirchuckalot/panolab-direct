@@ -1,6 +1,6 @@
 schema = "panolab-project-v1"
 name = "pmc"
-version = "1.0-gate-b3-development"
+version = "1.0-gate-c-development"
 description = "CPU-less PanoLab Management Core qualification target"
 board = "pano_g2_rev_b"
 fpga = "xc6slx150-2-fgg484"
@@ -13,15 +13,18 @@ platform_inputs = ["shared/source_registry.py", "third_party/registry.toml"]
 license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
 license_files = ["LICENSE", "LICENSES/README.md"]
 artifacts = ["gateware/pmc.v", "gateware/pmc.ucf", "gateware/pmc.prj", "gateware/pmc.xst", "gateware/build_pmc.sh", "csr.csv", "source-evidence.json"]
-acceptance = "Pinned source verification, complete shared PMC regression, isolated source-only build; ICAP, optional Ethernet, ISE and physical qualification pending"
+acceptance = "Pinned source verification, complete shared PMC regression, isolated source-only build; ICAP source fixture and sequence simulation; optional Ethernet, ISE and physical qualification pending"
 
 [fixture]
 management_mac = 0x020000000001
 board_id = 1
 image_id = 1
-image_slot = 0
-qualified_slots = [0]
+image_slot = 2
+qualified_slots = [0, 2, 7]
 sys_clk_freq = 125000000
+# Synthetic configuration test only, NOT approved flash destinations.
+icap_spi_read_opcode = 0x0b
+icap_slot_addresses = { "0" = 0x123456, "2" = 0x654321, "7" = 0xabcdef }
 
 [[dependencies]]
 name = "migen"

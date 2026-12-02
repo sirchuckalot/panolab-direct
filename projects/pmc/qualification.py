@@ -30,11 +30,11 @@ def audit_imports(paths):
             if not any(p.is_relative_to(x) for x in allowed):
                 raise ValueError(f"undeclared PanoLab source: {name}: {p}")
 
-def build(cfg, paths, out):
+def build(cfg, paths, out, *, icap_fixture=False):
     from litex.gen import LiteXModule
     from litex_boards.platforms.pano_logic_g2 import Platform
     from liteeth.phy import LiteEthPHY
-    from boards.pano_g2_rev_b.bsp import RescueClock
+    from boards.pano_g2_rev_b.bsp import RescueClock, Spartan6ICAP
     from shared.pmc.core import PanoLabManagementCore
     if cfg["board"] != "pano_g2_rev_b" or cfg["fpga"] != "xc6slx150-2-fgg484":
         raise ValueError("unsupported PMC qualification target")
@@ -59,7 +59,18 @@ def build(cfg, paths, out):
     top.pmc = PanoLabManagementCore(top.phy, freq, fixture["management_mac"],
         fixture["board_id"], fixture["image_id"], fixture["image_slot"],
         tuple(fixture["qualified_slots"]))
-    top.comb += top.pmc.reconfigure_ready.eq(0)
+    if icap_fixture:
+        slots = {int(k): v for k,v in fixture["icap_slot_addresses"].items()}
+        if set(slots) != set(fixture["qualified_slots"]):
+            raise ValueError("fixture slot map differs from PMC allowlist")
+        top.icap = Spartan6ICAP(slots, fixture["icap_spi_read_opcode"], freq)
+        top.icap.add_timing_constraints(platform, freq)
+        top.comb += [
+            top.icap.request.eq(top.pmc.reconfigure_request),
+            top.icap.slot.eq(top.pmc.reconfigure_slot),
+            top.pmc.reconfigure_ready.eq(top.icap.ready)]
+    else:
+        top.comb += top.pmc.reconfigure_ready.eq(0)
     (out/"csr.csv").write_text(top.pmc.csr_csv())
     platform.build(top, build_dir=str(out/"gateware"), build_name="pmc", run=False)
     audit_imports(paths)
@@ -68,6 +79,14 @@ def build(cfg, paths, out):
     for name,period in (("clk125",8.0),("eth_clocks_rx",8.0),("eth_clocks_tx",40.0)):
         if f'PERIOD "PRD{name}" {period} ns' not in ucf:
             raise ValueError(f"missing generated clock period: {name}")
+    rtl = (out/"gateware/pmc.v").read_text()
+    if icap_fixture:
+        if "ICAP_SPARTAN6" not in rtl or "ICAPE2" in rtl or "ICAPE3" in rtl:
+            raise ValueError("incorrect Spartan-6 ICAP primitive")
+        if 'PERIOD "PRDspartan6icap_pmc_icap_clk" 128.0 ns' not in ucf:
+            raise ValueError("missing ICAP clock period")
+    elif "ICAP_SPARTAN6" in rtl:
+        raise ValueError("ICAP must be absent from ordinary source fixture")
     # Only local source generation; never invoke ISE or a programmer here.
     artifacts = {}
     for rel in cfg["artifacts"]:
@@ -89,7 +108,7 @@ def build(cfg, paths, out):
             if f.is_file() and "__pycache__" not in f.parts:
                 inputs[f.relative_to(ROOT).as_posix()] = digest(f)
     evidence = {"status":"source-only-unqualified", "project":cfg["name"],
-        "fpga":platform.device, "fixture":fixture,
+        "fpga":platform.device, "fixture":fixture, "icap_fixture":icap_fixture,
         "python":sys.version.split()[0], "inputs":inputs,
         "snapshots":{name:{"revision":tomllib.loads((p.parent/"upstream.toml").read_text())["revision"],
                           "manifest_sha256":digest(p.parent/"files.sha256")}
@@ -102,6 +121,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode", choices=("build","test"))
     p.add_argument("--output",type=Path)
+    p.add_argument("--icap-fixture",action="store_true",help="non-deployable synthetic ICAP slot map")
     args=p.parse_args()
     if os.environ.get("PANOLAB_SOURCE_VERIFIED")!="1":
         p.error("invoke via shared/source_registry.py")
@@ -110,10 +130,10 @@ def main():
     if args.mode=="build":
         if args.output is None:
             p.error("build requires --output")
-        build(cfg,paths,args.output)
+        build(cfg,paths,args.output,icap_fixture=args.icap_fixture)
         return 0
-    if args.output is not None:
-        p.error("test does not use --output")
+    if args.output is not None or args.icap_fixture:
+        p.error("test does not use build options")
     class ProjectAdmissionTest(unittest.TestCase):
         def test_exact_dependency_set(self):
             self.assertEqual(set(paths), {"migen","litex","liteeth","litex-boards"})

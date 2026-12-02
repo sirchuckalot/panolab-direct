@@ -61,3 +61,92 @@ class RescueButton(LiteXModule, AutoCSR):
             self.held_latched.status.eq(held),
             self.sampled.status.eq(done),
         ]
+
+
+class Spartan6ICAP(LiteXModule):
+    """One-shot board-qualified MultiBoot writer for XC6SLX150-2.
+
+    Architecture adapted from LiteX soc/cores/icap.py,
+    afed66238638fac1d1e13c3edd6568cdccea5356.
+    Copyright (c) 2019-2023 Florent Kermarrec <florent@enjoy-digital.fr>
+    Upstream template: BSD-2-Clause (retained snapshot LICENSE).
+    PanoLab adaptation: GPL-3.0-or-later.
+    UG380 v2.5 table 4-2, table 7-1: 16-bit ICAP, GENERAL1-4, IPROG.
+    No generic read/write or runtime flash address interface.
+    """
+    def __init__(self, slot_addresses, spi_read_opcode, sys_clk_freq,
+                 *, simulation=False):
+        from migen import Cat, Case, Constant, FSM, Instance, NextState, NextValue
+        if (not isinstance(slot_addresses, dict) or 0 not in slot_addresses or
+            any(type(k) is not int or not 0 <= k < 2**32 or
+                type(v) is not int or not 0 <= v < FLASH_BYTES
+                for k,v in slot_addresses.items()) or
+            len(set(slot_addresses.values())) != len(slot_addresses)):
+            raise ValueError("unique qualified slots/24-bit addresses including recovery required")
+        if type(spi_read_opcode) is not int or spi_read_opcode not in (0x0b,0x3b,0x6b):
+            raise ValueError("explicit supported SPI read opcode required")
+        if type(sys_clk_freq) is not int or not 0 < sys_clk_freq <= 16*35_000_000:
+            raise ValueError("ICAP clock outside XC6SLX150 limit")
+        self.request = Signal()
+        self.slot = Signal(32)
+        self.ready = Signal()
+        self.done = Signal()
+        self.clock = Signal(name="pmc_icap_clk")
+        self.ce = Signal(reset=1)
+        self.word = Signal(16, reset=0xffff)
+        self.wire_data = Signal(16)
+        self.comb += self.wire_data.eq(Cat(*[self.word[8*i:8*(i+1)][::-1]
+                                             for i in range(2)]))
+        # Same divide-by-16 principle as LiteX. Keep the sequencer in sys;
+        # register data and CE at the falling phase, eight sys clocks before
+        # the ICAP rising edge. No asynchronous multi-bit command crossing.
+        phase = Signal(4)
+        self.sync += phase.eq(phase+1)
+        if simulation:
+            self.comb += self.clock.eq(phase[-1])
+        else:
+            self.specials += Instance("BUFG", i_I=phase[-1], o_O=self.clock)
+        selected = Signal(24)
+        allowed = Signal()
+        self.comb += Case(self.slot, {
+            k: [selected.eq(v), allowed.eq(1)]
+            for k,v in slot_addresses.items()})
+        destination = Signal(24)
+        # LiteX-style bounded word-index FSM; UG380's 16-bit Type 1 packet
+        # headers and IPROG differ from the 7-series constants.
+        fallback = slot_addresses[0]
+        words = [0xffff, 0xaa99, 0x5566,
+                 0x3261, destination[:16],
+                 0x3281, Cat(destination[16:24], Constant(spi_read_opcode, 8)),
+                 0x32a1, fallback & 0xffff,
+                 0x32c1, (spi_read_opcode << 8) | (fallback >> 16),
+                 0x30a1, 0x000e, 0x2000]
+        count = Signal(max=len(words)+1)
+        self.fsm = fsm = FSM(reset_state="WAIT")
+        fsm.act("WAIT",
+            self.ready.eq(1),
+            If(self.request & allowed,
+                NextValue(destination, selected),
+                NextValue(count, 0),
+                NextState("WRITE")))
+        fsm.act("WRITE",
+            If(phase == 15,
+                If(count == len(words),
+                    NextValue(self.ce, 1),
+                    NextState("DONE")
+                ).Else(
+                    NextValue(self.ce, 0),
+                    Case(count, {i: NextValue(self.word, w) for i,w in enumerate(words)}),
+                    NextValue(count, count+1))))
+        # IPROG normally destroys this fabric. Never automatically retry or
+        # accept another request if configuration did not restart.
+        fsm.act("DONE", self.done.eq(1))
+        if not simulation:
+            self.specials += Instance("ICAP_SPARTAN6", i_CLK=self.clock,
+                i_CE=self.ce, i_WRITE=0, i_I=self.wire_data,
+                o_BUSY=Signal(), o_O=Signal(16))
+
+    def add_timing_constraints(self, platform, sys_clk_freq):
+        # This is a derived clock, not an asynchronous domain. Do not TIG
+        # the command/data paths; routed timing remains a separate gate.
+        platform.add_period_constraint(self.clock, 16*1e9/sys_clk_freq)
