@@ -186,3 +186,56 @@ specification sections 4 and 24: optimize unnecessary features, buffers,
 redundant datapaths/storage and CDC before considering any replacement.
 Resource targets remain unchanged. Independent Codex audit and physical
 qualification remain outstanding.
+
+
+## Gate E2 — Compact IPv4 checksum (measured optimization, not qualified)
+
+PMC selects the opt-in compact one-word-per-cycle checksum in the pinned
+LiteEth IPv4 component. The original default remains unchanged. The narrow
+datapath holds the header stable through completion; a shared one's-complement
+accumulator replaces the redundant arithmetic pipeline without changing the
+completion cycle count. Clock enable and reset are preserved. Regression
+compares 262 TX/RX cases against both the original implementation and software,
+including stalls, reset interruption and completion stability. Full-stack
+tests check transmitted IPv4 checksums and reject a corrupted IPv4 header
+with valid Ethernet FCS. Isolated regression 37/37 (27.735 s); canonical
+37/37 (27.625 s). Both fixture source inputs and snapshot manifests match
+the reviewed canonical files before this documentation update.
+
+| Measurement | Management | Application enabled |
+| --- | ---: | ---: |
+| ISE job | 1796177660479378876 | 1796180071481414849 |
+| LUTs before/after | 5156 / 4870 | 5596 / 5006 |
+| Registers before/after | 3386 / 3140 | 3551 / 3295 |
+| BRAM18 equivalents | 3.5 | 7.5 |
+| DSP | 0 | 0 |
+| System worst slack (8 ns) | -1.056 ns | -1.218 ns |
+| System setup errors | 280 | 177 |
+| RX worst slack (8 ns) | -0.165 ns | +0.714 ns |
+| MII TX input constraint (40 ns) slack | +28.040 ns | +27.911 ns |
+
+Both fully routed, all six vendor stages completed. Management synthesis
+arithmetic macros fell from 103 to 75 (17-bit adders 35 to 5).
+Management system timing improved, but RX now has one failing endpoint.
+Enabled system worst slack worsened 0.021 ns despite fewer failing endpoints.
+Management worst system path: Etherbone probe state to IP RX buffer
+ready/valid; RX failing path: CRC register to packet RAM. Enabled worst
+system path: MultiReg output to storage_11_dat1_1; identify exact CDC/stream
+relationship before correction. Warnings Xst:3035 and PhysDesignRules:2410
+remain. Clock/CDC coverage remains incomplete. No timing exceptions added,
+no clock changes, no buffer reduction, no changed CSR ABI. This is a
+provisional resource improvement, not a closed timing or resource gate.
+
+Staged content SHA-256 (management/application):
+`fca31d5a2e23d2bdb099a853a742727bc38f23368a886828c0f90313ff86d7e2` /
+`ea31c2401a96f0d62195df62661b175699df206f7075515fef8346b53a9eda74`.
+TRACE SHA-256:
+`efc142bb180b97e1ddb9578408e73cb5d73dc5aaee929e999899900f9c3b06fe` /
+`7b7c9a40d6bf2c76dcb66ced572644d054a573a518d028b6ebc5b45af80e421c`.
+Bitstream SHA-256 (NON-DEPLOYABLE):
+`e9635d97435d7e0b357dce818b2a8da17d2983c771df30f23de13945e930962b` /
+`4b4169bf137e7ffa43ef7f2754c19e0f1f64a9a38bc8f68ff490d502be54ad33`.
+Next optimization: investigate redundant per-byte packet-buffer metadata
+and whole-frame storage using native packet FIFOs, preserving loss and
+isolation semantics. Further timing closure and Codex audit required.
+No programming or infrastructure modification.

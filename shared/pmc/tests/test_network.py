@@ -115,6 +115,8 @@ class NetworkTest(unittest.TestCase):
                         self.assertLessEqual(len(raw),512)
                         self.assertEqual(raw[:8],PREAMBLE)
                         self.assertEqual(raw[-4:],zlib.crc32(raw[8:-4]).to_bytes(4,"little"))
+                        if raw[20:22] == bytes.fromhex("0800"):
+                            self.assertEqual(checksum(raw[22:42]),0)
                         sent.append(raw[8:-4])
                 yield
         def commands():
@@ -166,6 +168,9 @@ class NetworkTest(unittest.TestCase):
             yield from send(ipv4(read_packet(),target=IP+1))
             yield from send(ipv4(read_packet(),dest=PEER))
             yield from send(ipv4(read_packet()),bad_crc=True)
+            bad_ip=bytearray(ipv4(read_packet()))
+            bad_ip[24] ^= 1 # valid Ethernet FCS, invalid IPv4 checksum
+            yield from send(bad_ip)
             for _ in range(500):yield
             self.assertEqual(sent,[])
             if scenario.startswith('arp'):
@@ -388,6 +393,8 @@ class ApplicationEthernetTest(unittest.TestCase):
                         raw=bytes(buf);buf.clear()
                         self.assertEqual(raw[:8],PREAMBLE)
                         self.assertEqual(raw[-4:],zlib.crc32(raw[8:-4]).to_bytes(4,"little"))
+                        if raw[20:22] == bytes.fromhex("0800"):
+                            self.assertEqual(checksum(raw[22:42]),0)
                         sent.append(raw[8:-4])
                 yield
         def app_monitor():
@@ -573,3 +580,44 @@ class ApplicationEthernetTest(unittest.TestCase):
             for _ in range(100):yield
             self.assertEqual(out_tx,[frames[1],frames[2]])
         run_simulation(top,[proc(),passive(watch)(r.app_rx,out_rx),passive(watch)(t.source,out_tx)])
+
+
+class CompactChecksumTest(unittest.TestCase):
+    def test_native_equivalence_with_ce_and_reset(self):
+        import random
+        from liteeth.core.ip import LiteEthIPV4Checksum
+        rng=random.Random(0x504d43)
+        headers=[bytes(20),bytes([255])*20,bytes(range(20))]
+        headers += [bytes(rng.randrange(256) for _ in range(20)) for _ in range(128)]
+        for skip in (False,True):
+            top=Module()
+            top.submodules.reference=a=LiteEthIPV4Checksum(skip_checksum=skip)
+            top.submodules.compact=b=LiteEthIPV4Checksum(skip_checksum=skip,compact=True)
+            top.comb += [b.header.eq(a.header),b.ce.eq(a.ce),b.reset.eq(a.reset)]
+            def proc():
+                # Abort a partially accumulated header before starting another.
+                yield a.header.eq((1<<160)-1)
+                yield a.ce.eq(1)
+                for _ in range(4): yield
+                self.assertFalse((yield b.done))
+                for index,raw in enumerate(headers):
+                    yield a.reset.eq(1)
+                    yield a.ce.eq(1)
+                    yield a.header.eq(int.from_bytes(raw,"little"))
+                    yield
+                    yield a.reset.eq(0)
+                    for cycle in range(40):
+                        yield a.ce.eq((cycle+index)%4!=0)
+                        yield
+                        self.assertEqual((yield a.done),(yield b.done))
+                        if (yield a.done):break
+                    else:raise AssertionError("checksum did not finish")
+                    expected=bytearray(raw)
+                    if skip:expected[10:12]=bytes(2)
+                    self.assertEqual((yield b.value),checksum(expected))
+                    self.assertEqual((yield a.value),(yield b.value))
+                    for _ in range(3):
+                        yield
+                        self.assertTrue((yield b.done))
+                        self.assertEqual((yield b.value),checksum(expected))
+            run_simulation(top,proc())

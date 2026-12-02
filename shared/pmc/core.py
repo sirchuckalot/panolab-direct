@@ -213,7 +213,7 @@ class PanoLabManagementCore(LiteXModule):
         # Gate D must restore full-MTU TX storage for application frames.
         self.network = ClockDomainsRenamer({"sys":"pmc_net", "eth_rx":"pmc_rx", "eth_tx":"pmc_tx"})(LiteEthUDPIPCore(self.boundary, management_mac, ip, sys_clk_freq,
             arp_entries=1, dw=8, with_icmp=False, with_igmp=False,
-            with_ip_broadcast=True, with_store_and_forward=True,
+            with_ip_broadcast=True, with_store_and_forward=True, compact_checksum=True,
             rx_admission=rx_path, tx_arbitration=tx_path,
             tx_packet_fifo_depth=512 if application_mac is None else None))
         self.dhcp = DHCPAddress(self.network.udp, management_mac, sys_clk_freq)
