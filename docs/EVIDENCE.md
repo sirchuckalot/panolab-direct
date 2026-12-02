@@ -231,6 +231,20 @@ worsened 0.021 ns. See [project evidence](../projects/pmc/README.md).
 Buffer consolidation, timing/CDC closure, diagnostic review, Codex audit
 and physical qualification remain open. No programming.
 
+2026-12-02 UTC — Gate E2 measured compact packet memory:
+[aed9c8a](https://github.com/sirchuckalot/panolab-direct/commit/aed9c8a30cc38e74e952d82c0a156719f97c0d63)
+adds opt-in nine-bit committed byte storage and TX backpressure;
+[779e3fa](https://github.com/sirchuckalot/panolab-direct/commit/779e3fa863eefd9a4b640cd80fbed3608b8f979f)
+selects it for PMC with unchanged frame capacities and 39/39 isolated
+and canonical tests. Verified ISE jobs 1796181083697581890 and
+1796181989802589141 measure 4882/5009 LUTs, 3138/3289 registers,
+2.5/5 BRAM18 equivalents (previously 3.5/7.5), zero DSP. Both fully
+routed and meet the BRAM target; both fail LUT and timing targets.
+System slack -1.978/-1.067 ns, management RX -0.046 ns. See
+[project evidence](../projects/pmc/README.md). Timing/CDC closure,
+common logic optimization, diagnostic review, Codex audit and physical
+qualification remain open. No programming.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
