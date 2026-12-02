@@ -16,9 +16,13 @@ class PacketDropFIFO(LiteXModule):
     """Store complete packets, dropping overflowed or explicitly discarded packets.
 
     Assert ``discard`` with any valid input beat to reject its whole packet. The input remains ready
-    through ``last``; no part of a rejected packet is exposed at the output.
+    through ``last`` by default; no part of a rejected packet is exposed.
+    compact_bytes stores only data and last, rejecting any byte with
+    error or be != 1 and regenerating first at committed packet boundaries.
+    backpressure waits for storage rather than dropping on congestion;
+    the producer must bound each packet to payload_depth words.
     """
-    def __init__(self, layout, payload_depth, param_depth=4):
+    def __init__(self, layout, payload_depth, param_depth=4, *, compact_bytes=False, backpressure=False):
         self.sink   = sink   = stream.Endpoint(layout)
         self.source = source = stream.Endpoint(layout)
         self.discard = Signal() # Reject the current packet.
@@ -35,8 +39,17 @@ class PacketDropFIFO(LiteXModule):
         self.param_fifo = param_fifo = stream.SyncFIFO(
             stream.EndpointDescription(param_layout=param_layout), param_depth)
 
-        data_bits = len(sink.payload.raw_bits())
-        mem     = Memory(data_bits + 2, payload_depth)
+        if compact_bytes:
+            if sink.description.payload_layout != [("data", 8), ("be", 1), ("error", 1)]:
+                raise ValueError("compact FIFO requires byte data/be/error layout")
+            data_bits = 8
+            stored = Cat(sink.data, sink.last)
+            discard = self.discard | sink.error | ~sink.be
+        else:
+            data_bits = len(sink.payload.raw_bits())
+            stored = Cat(sink.payload.raw_bits(), sink.first, sink.last)
+            discard = self.discard
+        mem = Memory(data_bits + (1 if compact_bytes else 2), payload_depth)
         wr_port = mem.get_port(write_capable=True)
         rd_port = mem.get_port(has_re=True)
         self.specials += mem, wr_port, rd_port
@@ -55,26 +68,28 @@ class PacketDropFIFO(LiteXModule):
         self.comb += [
             used.eq(wr_ptr - (rd_ptr - out_valid)),
             full.eq(used == payload_depth),
-            sink.ready.eq(1), # Cannot backpressure!
+            sink.ready.eq((~full & param_fifo.sink.ready) if backpressure else 1),
         ]
+
+        accepted = sink.valid & sink.ready
 
         # Write side
         # ----------
         self.comb += [
             wr_port.adr.eq(wr_ptr[:addr_bits]),
-            wr_port.dat_w.eq(Cat(sink.payload.raw_bits(), sink.first, sink.last)),
-            wr_port.we.eq(sink.valid & ~overflow & ~full),
+            wr_port.dat_w.eq(stored),
+            wr_port.we.eq(accepted & ~overflow & ~full),
             # Keep the packet only if every word of it was stored with parameters.
-            commit.eq(sink.valid & sink.last & ~overflow & ~full &
-                ~invalid & ~self.discard & param_fifo.sink.ready),
+            commit.eq(accepted & sink.last & ~overflow & ~full &
+                ~invalid & ~discard & param_fifo.sink.ready),
             sink.connect(param_fifo.sink, keep=set([e[0] for e in param_layout])),
             param_fifo.sink.valid.eq(commit),
             param_fifo.sink.last.eq(1),
-            self.drop.eq(sink.valid & sink.last & ~commit),
+            self.drop.eq(accepted & sink.last & ~commit),
         ]
         self.sync += [
-            If(sink.valid,
-                invalid.eq(invalid | self.discard),
+            If(accepted,
+                invalid.eq(invalid | discard),
                 If(~overflow & ~full,
                     wr_ptr.eq(wr_ptr + 1),
                 ).Else(
@@ -100,9 +115,6 @@ class PacketDropFIFO(LiteXModule):
             rd_port.adr.eq(rd_ptr[:addr_bits]),
             rd_port.re.eq(fetch),
             param_fifo.source.connect(source, omit={"valid", "ready", "first", "last", "dummy"}),
-            source.payload.raw_bits().eq(rd_port.dat_r[:data_bits]),
-            source.first.eq(rd_port.dat_r[data_bits + 0]),
-            source.last.eq( rd_port.dat_r[data_bits + 1]),
             source.valid.eq(out_valid & param_fifo.source.valid),
             param_fifo.source.ready.eq(source.valid & source.last & source.ready),
         ]
@@ -114,3 +126,16 @@ class PacketDropFIFO(LiteXModule):
                 out_valid.eq(0),
             ),
         ]
+
+        if compact_bytes:
+            first = Signal(reset=1)
+            self.comb += [source.data.eq(rd_port.dat_r[:8]),
+                          source.be.eq(1), source.error.eq(0),
+                          source.first.eq(first), source.last.eq(rd_port.dat_r[8])]
+            self.sync += If(source.valid & source.ready, first.eq(source.last))
+        else:
+            self.comb += [
+                source.payload.raw_bits().eq(rd_port.dat_r[:data_bits]),
+                source.first.eq(rd_port.dat_r[data_bits]),
+                source.last.eq(rd_port.dat_r[data_bits + 1]),
+            ]

@@ -78,6 +78,7 @@ class LiteEthMAC(LiteXModule):
         sys_clk_freq           = None,
         rx_admission           = None, # Optional sys-domain L2 stream filter.
         tx_packet_fifo_depth   = None,
+        compact_packet_fifo    = False,
         tx_arbitration         = None, # Caller-owned L2 TX stream. 
     ):
         assert dw%8 == 0
@@ -102,6 +103,7 @@ class LiteEthMAC(LiteXModule):
             with_store_and_forward = with_store_and_forward,
             sys_clk_freq           = sys_clk_freq,
             tx_packet_fifo_depth   = tx_packet_fifo_depth,
+            compact_packet_fifo    = compact_packet_fifo,
         )
         self.csrs = []
 

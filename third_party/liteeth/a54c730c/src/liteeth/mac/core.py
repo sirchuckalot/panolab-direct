@@ -97,6 +97,7 @@ class LiteEthMACCore(LiteXModule):
         with_store_and_forward = "auto",
         sys_clk_freq           = None,
         tx_packet_fifo_depth   = None,
+        compact_packet_fifo    = False,
         ):
 
         # Endpoints.
@@ -136,6 +137,9 @@ class LiteEthMACCore(LiteXModule):
                 sys_clk_freq = getattr(LiteXContext.top, "sys_clk_freq", None)
             with_store_and_forward = getattr(phy, "with_store_and_forward",
                 eth_needs_store_and_forward(phy, dw=dw, sys_clk_freq=sys_clk_freq))
+        if compact_packet_fifo and (dw != 8 or phy_dw != 8 or with_sys_datapath
+                or not with_store_and_forward or not with_preamble_crc):
+            raise ValueError("compact packet FIFO requires validated 8-bit PHY-domain framing")
         self.with_store_and_forward = with_store_and_forward
         # Optional bound in PHY words, including formatting overhead.
         # The caller must guarantee that every transmitted frame fits.
@@ -229,11 +233,13 @@ class LiteEthMACCore(LiteXModule):
                     self.submodules += tx_buffer
                     self.pipeline.append(tx_buffer)
 
-                tx_packet_fifo = PacketFIFO(eth_phy_description(phy_dw),
-                    payload_depth = tx_packet_fifo_depth,
-                    param_depth   = 4,
-                    buffered      = True,
-                )
+                if compact_packet_fifo:
+                    tx_packet_fifo = PacketDropFIFO(eth_phy_description(phy_dw),
+                        payload_depth=tx_packet_fifo_depth, param_depth=5,
+                        compact_bytes=True, backpressure=True)
+                else:
+                    tx_packet_fifo = PacketFIFO(eth_phy_description(phy_dw),
+                        payload_depth=tx_packet_fifo_depth, param_depth=4, buffered=True)
                 tx_packet_fifo = self.to_cd(tx_packet_fifo, "eth_tx")
                 self.submodules += tx_packet_fifo
                 self.pipeline.append(tx_packet_fifo)
@@ -363,6 +369,7 @@ class LiteEthMACCore(LiteXModule):
 
                 rx_packet_fifo = PacketDropFIFO(eth_phy_description(dw),
                     payload_depth = eth_packet_fifo_depth(eth_mtu, dw),
+                    compact_bytes = compact_packet_fifo,
                 )
                 rx_packet_fifo = ClockDomainsRenamer("eth_rx")(rx_packet_fifo)
                 self.submodules += rx_packet_fifo

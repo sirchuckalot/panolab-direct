@@ -36,6 +36,7 @@ class LiteEthIPCore(LiteXModule):
         with_store_and_forward = "auto",
         rx_admission           = None,
         tx_packet_fifo_depth   = None,
+        compact_packet_fifo    = False,
         tx_arbitration         = None,
         compact_checksum       = False,
     ):
@@ -62,6 +63,7 @@ class LiteEthIPCore(LiteXModule):
             sys_clk_freq           = clk_freq,
             rx_admission           = rx_admission,
             tx_packet_fifo_depth   = tx_packet_fifo_depth,
+            compact_packet_fifo    = compact_packet_fifo,
             tx_arbitration         = tx_arbitration,
         )
 
@@ -138,6 +140,7 @@ class LiteEthUDPIPCore(LiteEthIPCore):
         with_store_and_forward = "auto",
         rx_admission           = None,
         tx_packet_fifo_depth   = None,
+        compact_packet_fifo    = False,
         tx_arbitration         = None,
         compact_checksum       = False,
     ):
@@ -174,6 +177,7 @@ class LiteEthUDPIPCore(LiteEthIPCore):
             with_store_and_forward = with_store_and_forward,
             rx_admission           = rx_admission,
             tx_packet_fifo_depth   = tx_packet_fifo_depth,
+            compact_packet_fifo    = compact_packet_fifo,
             tx_arbitration         = tx_arbitration,
             compact_checksum       = compact_checksum,
         )
