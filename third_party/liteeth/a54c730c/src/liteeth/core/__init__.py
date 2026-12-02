@@ -36,6 +36,7 @@ class LiteEthIPCore(LiteXModule):
         with_store_and_forward = "auto",
         rx_admission           = None,
         tx_packet_fifo_depth   = None,
+        tx_arbitration         = None,
     ):
         # Parameters.
         # -----------
@@ -60,6 +61,7 @@ class LiteEthIPCore(LiteXModule):
             sys_clk_freq           = clk_freq,
             rx_admission           = rx_admission,
             tx_packet_fifo_depth   = tx_packet_fifo_depth,
+            tx_arbitration         = tx_arbitration,
         )
 
         # ARP.
@@ -134,6 +136,7 @@ class LiteEthUDPIPCore(LiteEthIPCore):
         with_store_and_forward = "auto",
         rx_admission           = None,
         tx_packet_fifo_depth   = None,
+        tx_arbitration         = None,
     ):
         # Parameters.
         # -----------
@@ -168,6 +171,7 @@ class LiteEthUDPIPCore(LiteEthIPCore):
             with_store_and_forward = with_store_and_forward,
             rx_admission           = rx_admission,
             tx_packet_fifo_depth   = tx_packet_fifo_depth,
+            tx_arbitration         = tx_arbitration,
         )
         # UDP.
         # ----

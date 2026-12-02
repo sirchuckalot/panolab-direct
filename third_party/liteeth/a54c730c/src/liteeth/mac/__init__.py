@@ -78,13 +78,14 @@ class LiteEthMAC(LiteXModule):
         sys_clk_freq           = None,
         rx_admission           = None, # Optional sys-domain L2 stream filter.
         tx_packet_fifo_depth   = None,
+        tx_arbitration         = None, # Caller-owned L2 TX stream. 
     ):
         assert dw%8 == 0
         assert interface  in ["crossbar", "wishbone", "hybrid"]
         assert endianness in ["big", "little"]
 
-        if rx_admission is not None and interface != "crossbar":
-            raise ValueError("RX admission requires crossbar mode")
+        if (rx_admission is not None or tx_arbitration is not None) and interface != "crossbar":
+            raise ValueError("L2 stream hooks require crossbar mode")
 
         # Core.
         # -----
@@ -113,8 +114,12 @@ class LiteEthMAC(LiteXModule):
             self.depacketizer = LiteEthMACDepacketizer(dw)
             self.comb += [
                 self.crossbar.master.source.connect(self.packetizer.sink),
-                self.packetizer.source.connect(self.core.sink),
             ]
+            if tx_arbitration is None:
+                self.comb += self.packetizer.source.connect(self.core.sink)
+            else:
+                self.comb += [self.packetizer.source.connect(tx_arbitration.sink),
+                              tx_arbitration.source.connect(self.core.sink)]
             if rx_admission is None:
                 self.comb += self.core.source.connect(self.depacketizer.sink)
             else:
