@@ -217,6 +217,20 @@ targets; optional variant also fails BRAM target. See
 Further optimization, complete clock/CDC coverage, diagnostic review,
 independent audit and physical qualification remain open. No programming.
 
+2026-12-02 UTC — Gate E2 measured compact IPv4 checksum:
+[c18e53f](https://github.com/sirchuckalot/panolab-direct/commit/c18e53f7d4b63560d8d2f86204cd3217a9499bf2)
+adds optional accumulator mode without changing the default;
+[3d60372](https://github.com/sirchuckalot/panolab-direct/commit/3d603724e79a8378e52da439334d843138fab8de)
+selects it for PMC, with 262 checksum comparisons and isolated/canonical
+37/37 tests. Verified ISE jobs 1796177660479378876 and 1796180071481414849
+measure 4870/5006 LUTs (286/590 saved), 3140/3295 registers
+(246/256 saved), unchanged 3.5/7.5 BRAM18 and zero DSP. Both fully
+routed but fail timing and LUT targets; enabled also exceeds BRAM.
+Management RX now has one timing violation; enabled worst system slack
+worsened 0.021 ns. See [project evidence](../projects/pmc/README.md).
+Buffer consolidation, timing/CDC closure, diagnostic review, Codex audit
+and physical qualification remain open. No programming.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
