@@ -187,6 +187,22 @@ Actual flash destinations/read opcode, reset interruption and primitive
 behavior, vendor timing/resources, physical recovery and Codex audit
 remain unqualified. No hardware operation or vendor implementation.
 
+2026-12-02 UTC — Provisional Gate D optional application Ethernet source qualification:
+[bd08912](https://github.com/sirchuckalot/panolab-direct/commit/bd089122260ba532ad1dcbc64586a9db2e4a27fc)
+adds an opt-in raw L2 TX hook to native LiteEth; 
+[6400817](https://github.com/sirchuckalot/panolab-direct/commit/64008176c64e9405decdc152266c37e86dccf291)
+implements independent application packet queues and management-priority
+frame selection, with no optional hardware when disabled. Isolated 36/36
+(26.796 s), canonical 36/36 (26.732 s); both Rev B source fixtures built
+with ICAP, unchanged CSR ABI, checked source integrity. Application
+RX overflow, incomplete TX, simultaneous continuous TX and identity
+read, destination routing, FCS, lease turnover and queue reset tests pass.
+Logical memory 57,225 bits disabled and 124,833 enabled; enabled resource
+budget is a significant open risk, not accepted. See
+[PMC component evidence](../shared/pmc/README.md). Gate E immutable staging,
+vendor utilization/timing and buffer optimization, physical recovery and
+independent Codex audit remain open. No ISE execution or hardware operation.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
