@@ -173,6 +173,20 @@ staging, generated clock/CDC timing, licensed implementation, ICAP,
 application Ethernet, physical qualification and Codex audit remain open.
 No third-party changes, vendor execution or programming.
 
+2026-12-01 UTC — Provisional Gate C Spartan-6 ICAP source qualification:
+[6131ef3](https://github.com/sirchuckalot/panolab-direct/commit/6131ef3ca947a5751d879386aecb43431fabee3b)
+adapts the upstream LiteX ICAP architecture independently of the frozen
+Rescue ICAP work, using the XC6SLX150-2 native 16-bit primitive and UG380
+MultiBoot sequence. Board-qualified logical-slot interface, one-shot
+sequencer and 7.8125 MHz divided clock; no upstream changes. Laptop
+canonical regression 31/31 in 18.990 s; isolated declared-source
+regression 31/31 in 19.051 s. Both disabled ordinary build and explicit
+synthetic ICAP source fixture built, with unchanged host CSR rows and
+verified 128 ns constraint. See [qualification project](../projects/pmc/README.md).
+Actual flash destinations/read opcode, reset interruption and primitive
+behavior, vendor timing/resources, physical recovery and Codex audit
+remain unqualified. No hardware operation or vendor implementation.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
