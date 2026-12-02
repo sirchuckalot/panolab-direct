@@ -48,7 +48,9 @@ def build(cfg, paths, out, *, icap_fixture=False, application_fixture=False):
     if platform.device != cfg["fpga"] or freq != 125_000_000:
         raise ValueError("unexpected device/clock")
     top = LiteXModule()
-    top.crg = RescueClock(platform, freq)
+    # PLL input and output are related clocks. Do not inherit Rescue's
+    # legacy TIG on the synthesized-away clkin alias.
+    top.crg = RescueClock(platform, freq, legacy_pll_false_path=False)
     platform.add_period_constraint(platform.lookup_request("clk125"), 8.0)
     clocks = platform.request("eth_clocks")
     top.phy = LiteEthPHY(clocks, platform.request("eth"), clk_freq=freq,
@@ -84,6 +86,8 @@ def build(cfg, paths, out, *, icap_fixture=False, application_fixture=False):
     for name,period in (("clk125",8.0),("eth_clocks_rx",8.0),("eth_clocks_tx",40.0)):
         if f'PERIOD "PRD{name}" {period} ns' not in ucf:
             raise ValueError(f"missing generated clock period: {name}")
+    if "crg_clkin_signal" in ucf or 'TIGsys_clk' in ucf:
+        raise ValueError("unexpected legacy PLL false-path constraint")
     rtl = (out/"gateware/pmc.v").read_text()
     if icap_fixture:
         if "ICAP_SPARTAN6" not in rtl or "ICAPE2" in rtl or "ICAPE3" in rtl:

@@ -19,7 +19,7 @@ class RescueClock(LiteXModule):
     observing a button held while power is applied. Use dedicated board
     reset input here. Real PHY startup/clock sequencing needs bench proof.
     """
-    def __init__(self, platform, clk_freq):
+    def __init__(self, platform, clk_freq, *, legacy_pll_false_path=True):
         self.rst = Signal()
         self.cd_sys = ClockDomain()
         self.pll = pll = S6PLL(speedgrade=-2)
@@ -27,7 +27,8 @@ class RescueClock(LiteXModule):
         self.comb += pll.reset.eq(~reset_n | self.rst)
         pll.register_clkin(platform.request("clk125"), 125e6)
         pll.create_clkout(self.cd_sys, clk_freq)
-        platform.add_false_path_constraints(self.cd_sys.clk, pll.clkin)
+        if legacy_pll_false_path:
+            platform.add_false_path_constraints(self.cd_sys.clk, pll.clkin)
 
 
 class RescueButton(LiteXModule, AutoCSR):

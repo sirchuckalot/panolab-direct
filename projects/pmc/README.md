@@ -113,3 +113,76 @@ See [PMC component evidence](../../shared/pmc/README.md) for traffic
 isolation tests and memory inventory. Gate E must measure and optimize
 both variants with ISE before acceptance; no timing or resource acceptance
 is implied by this source-only result.
+
+
+## Gate E — First licensed implementation baseline (not qualified)
+
+The baseline was generated from clean `030253491796343e9633290d97e7285326b7cb4c`.
+Both configurations included the synthetic ICAP fixture; application mode
+also included the stream loopback fixture. The approved existing broker
+stages only native generated Verilog, UCF and a four-field build.json
+(top pmc, part xc6slx150-fgg484-2, verilog ["pmc.v"], ucf "pmc.ucf").
+Input and output hashes were checked against source-evidence.json, and
+the staged content digest independently matched the broker response.
+No container changes, vendor script in dev, or hardware operation.
+
+Initial management job 1796176593575042473 failed NGDBuild (exit 2):
+the inherited RescueClock TIG targeted an optimized-away PLL input alias
+`crg_clkin_signal`. Verified ngdbuild.log SHA-256
+`6e22d2350695ae10df34d78aafa4322abdd694452ca2b3c82b9bf90bdc7e5c16`.
+The PMC qualification target now disables that legacy exception; other
+BSP consumers retain the existing default. The related PLL input/output
+clock paths are not excluded. The physical reference and PHY input periods
+and ICAP period are preserved. Both corrected private-candidate designs
+completed all six ISE stages and fully routed, with zero unrouted connections.
+Candidate and canonical declared build inputs and four snapshot manifests
+were verified byte-for-byte before publication. Isolated regression 36/36
+(27.614 s), canonical 36/36 (27.432 s). No protocol-engine changes.
+
+| Fixture | Management | Application enabled |
+| --- | ---: | ---: |
+| ISE job | 1796176706746333051 | 1796176866925699646 |
+| Slice LUTs (target 1843) | 5156 | 5596 |
+| Slice registers (target 3686) | 3386 | 3551 |
+| RAMB16BWER | 2 | 5 |
+| RAMB8BWER | 3 | 5 |
+| BRAM18 equivalents (target 5) | 3.5 | 7.5 |
+| DSP48A1 (target 0) | 0 | 0 |
+| BUFG/BUFGMUX | 5 | 5 |
+| BUFIO2 | 1 | 1 |
+| ICAP | 1 | 1 |
+| System period target | 8 ns | 8 ns |
+| Worst system slack | -1.258 ns | -1.197 ns |
+| Setup errors | 477 | 354 |
+| System minimum period | 9.258 ns | 9.197 ns |
+| RX worst slack (8 ns) | +0.431 ns | +0.342 ns |
+| MII TX input constraint (40 ns) slack | +26.177 ns | +26.736 ns |
+
+MAP and PAR utilization agree. Management staged project
+`pmc-management-clockfix-b08be3b47bc2`, content SHA-256
+`b08be3b47bc25382fbd02e74bc01228029ca40264bc302e3af72f90756ea3f18`;
+application staged project `pmc-application-clockfix-444f049ab11b`,
+content SHA-256 `444f049ab11b1e7d5b74b50ffafb8fd139cec3840c3fedca0a3db685b570a743`.
+TRACE digests respectively
+`eaf2ae17ef5d553fae437533af02f06768b403408f552aa8b8119620a7ade19c`
+and `df6f5aed4d8a765417bda81911e70d9b87566acb2388bcff40c67c7205983e19`.
+Bitstreams respectively 4,221,137 and 4,221,689 bytes, SHA-256
+`30cbc2621d8aa89529efdae2c06d27541aec982f04a21528d9f5c1c92fbc19b4`
+and `0f4493f6c0fd5dab3e6bdf94cae00d42a48ef696906fdad61da9072811c10560`.
+These are NON-DEPLOYABLE, failed timing/resource qualification fixtures.
+
+Gate E remains open. Both variants exceed LUT target, enabled also exceeds
+BRAM. Worst management system path is Etherbone response length arithmetic
+through UDP/IP transmit packetization; enabled worst path is Etherbone
+probe state to IP RX buffer ready/valid. TRACE's ICAP 128 ns period shows
+component switching compliance but zero analyzed register paths; derived
+clock relationships, GMII TX and CDC coverage still require qualification.
+No interpretation of the report's 83.333 ns ICAP switching limit as the
+system minimum period. XST warnings include width truncation and an array
+index-range simulation mismatch (Xst:3035); BitGen reports RAMB8BWER
+initialization caution (PhysDesignRules:2410). Those require review, not
+suppression. No timing exceptions added to conceal failures. Follow PMC
+specification sections 4 and 24: optimize unnecessary features, buffers,
+redundant datapaths/storage and CDC before considering any replacement.
+Resource targets remain unchanged. Independent Codex audit and physical
+qualification remain outstanding.
