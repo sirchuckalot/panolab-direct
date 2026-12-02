@@ -203,6 +203,20 @@ budget is a significant open risk, not accepted. See
 vendor utilization/timing and buffer optimization, physical recovery and
 independent Codex audit remain open. No ISE execution or hardware operation.
 
+2026-12-02 UTC — Gate E first routed PMC implementation baseline (not qualified):
+[a56de32](https://github.com/sirchuckalot/panolab-direct/commit/a56de32be8811e6ec1eab4cb2d75dc131820f18b)
+removes the legacy PLL TIG from the PMC fixture only, after NGDBuild
+rejected an optimized-away net. Isolated and canonical 36/36 regressions,
+verified source equivalence and immutable staging. ISE jobs
+1796176706746333051 and 1796176866925699646 completed all six stages.
+Management/optional Ethernet respectively: 5156/5596 LUTs,
+3386/3551 registers, 3.5/7.5 BRAM18 equivalents, 0/0 DSP;
+125 MHz system slack -1.258/-1.197 ns. Both fail timing and LUT
+targets; optional variant also fails BRAM target. See
+[project baseline and exact report digests](../projects/pmc/README.md).
+Further optimization, complete clock/CDC coverage, diagnostic review,
+independent audit and physical qualification remain open. No programming.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
