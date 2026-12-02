@@ -108,7 +108,7 @@ class ApplicationReceive(LiteXModule):
     def __init__(self, admission, mac, flush):
         self.sink = sink = stream.Endpoint(eth_phy_description(8))
         self.source = admission.source
-        self.fifo = fifo = PacketDropFIFO(eth_phy_description(8), 2048)
+        self.fifo = fifo = PacketDropFIFO(eth_phy_description(8), 2048, compact_bytes=True)
         self.app_rx = fifo.source
         count = Signal(max=eth_mtu_default+2)
         dest = Signal(48)
@@ -140,7 +140,7 @@ class ApplicationTransmit(LiteXModule):
         self.sink = sink = stream.Endpoint(desc) # management TX
         self.source = source = stream.Endpoint(desc)
         self.app_tx = app = stream.Endpoint(desc)
-        self.fifo = fifo = PacketDropFIFO(desc, 2048)
+        self.fifo = fifo = PacketDropFIFO(desc, 2048, compact_bytes=True)
         count = Signal(max=eth_mtu_default+2)
         self.comb += [
             app.connect(fifo.sink, omit={"first"}),
@@ -213,7 +213,7 @@ class PanoLabManagementCore(LiteXModule):
         # Gate D must restore full-MTU TX storage for application frames.
         self.network = ClockDomainsRenamer({"sys":"pmc_net", "eth_rx":"pmc_rx", "eth_tx":"pmc_tx"})(LiteEthUDPIPCore(self.boundary, management_mac, ip, sys_clk_freq,
             arp_entries=1, dw=8, with_icmp=False, with_igmp=False,
-            with_ip_broadcast=True, with_store_and_forward=True, compact_checksum=True,
+            with_ip_broadcast=True, with_store_and_forward=True, compact_checksum=True, compact_packet_fifo=True,
             rx_admission=rx_path, tx_arbitration=tx_path,
             tx_packet_fifo_depth=512 if application_mac is None else None))
         self.dhcp = DHCPAddress(self.network.udp, management_mac, sys_clk_freq)

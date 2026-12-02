@@ -33,7 +33,7 @@ class ManagementAdmission(LiteXModule):
         self.comb += current_generation.eq(generation ^ (was_valid & ~address_valid))
         description = stream.EndpointDescription(eth_phy_description(8).payload_layout,
             [("lease",1),("generation",1)])
-        self.fifo = fifo = PacketDropFIFO(description, depth)
+        self.fifo = fifo = PacketDropFIFO(description, depth, compact_bytes=True)
         self.comb += [sink.connect(fifo.sink), fifo.sink.lease.eq(address_valid),
                       fifo.sink.generation.eq(current_generation)]
         # Select once per packet. Complete a packet already presented to

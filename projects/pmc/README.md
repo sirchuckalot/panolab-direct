@@ -239,3 +239,71 @@ Next optimization: investigate redundant per-byte packet-buffer metadata
 and whole-frame storage using native packet FIFOs, preserving loss and
 isolation semantics. Further timing closure and Codex audit required.
 No programming or infrastructure modification.
+
+
+## Gate E2 — Compact committed-byte packet storage (measured optimization)
+
+The PMC selects opt-in nine-bit packet storage in native LiteEth
+PacketDropFIFO: eight data bits plus last. Valid byte enables and zero
+error are reconstructed only after whole-packet validation; first is
+reconstructed from accepted packet boundaries. Per-packet parameters,
+commit/rollback, full-depth storage, RX drop behavior and TX congestion
+backpressure are retained. The formatted TX path uses the same FIFO in
+backpressure mode instead of the generic twelve-bit PacketFIFO. The TX
+producer must bound each complete packet to its configured capacity.
+Other LiteEth consumers retain the original defaults. No CDC or clock
+constraint changes.
+
+The private candidate was derived from `ebe8b7ee77b60905630d82adcf68d4d26f2d5dce`.
+The isolated regression passed 39/39 (27.421 s); canonical regression
+passed 39/39 (27.384 s). Tests include full-depth admission, congestion,
+invalid byte/error/discard positions, packet-boundary reconstruction,
+wraparound, and existing connected networking/isolation tests. Both
+source fixtures built and their declared inputs and snapshot manifests
+were verified against the canonical source before this documentation
+update. Logical memory shrank from 57225 to 43401 bits (management)
+and 124833 to 94113 bits (application enabled).
+
+| Measurement | Management | Application enabled |
+| --- | ---: | ---: |
+| ISE job | 1796181083697581890 | 1796181989802589141 |
+| LUTs before/after | 4870 / 4882 | 5006 / 5009 |
+| Registers before/after | 3140 / 3138 | 3295 / 3289 |
+| RAMB16BWER | 2 | 5 |
+| RAMB8BWER | 1 | 0 |
+| BRAM18 equivalents before/after | 3.5 / 2.5 | 7.5 / 5 |
+| DSP | 0 | 0 |
+| System worst slack (8 ns) | -1.978 ns | -1.067 ns |
+| System setup errors | 553 | 65 |
+| RX worst slack (8 ns) | -0.046 ns | +0.355 ns |
+| MII TX input constraint (40 ns) slack | +26.246 ns | +22.827 ns |
+
+Both ISE jobs completed all six stages and fully routed. The application
+fixture meets the BRAM target exactly; management uses 2.5 equivalents.
+The small LUT increase is accepted provisionally for the measured BRAM
+benefit, not as final qualification. Both remain above the LUT target
+and fail 125 MHz system timing; management also has four RX setup
+violations. Management worst system path is DHCP option_word_8 to type;
+enabled worst system path is storage_10_dat1_6 to IP TX data register.
+Management RX worst path is the CRC input buffer to RX FIFO commit
+pointer. The management TX minimum period is 13.754 ns and enabled TX
+17.173 ns under the current 40 ns constraint; GMII TX clock coverage
+and all remaining CDC/derived-clock coverage still need qualification.
+Do not interpret these reports as 125 MHz GMII TX closure.
+Xst:3035, Xst:1896 and PhysDesignRules:2410 diagnostic review remains open.
+
+Staged content SHA-256 (management/application):
+`8efd18ba6724bb0fc68e883ac6353be58ff8f9e9ac6b79101afb9b092dd031b9` /
+`59216809184d295b87763f7f90441f22a6304574d67340e1bbc8d4798ea0a639`.
+TRACE SHA-256:
+`61bd0642067cb2cc2fbb78be51a0be4b9dafd99c471d962dcbf114edf244a2d3` /
+`c49c893ef741fbd501b9f49804e1faeba202af3c6afade5765c277e6756becf6`.
+Bitstream SHA-256 (NON-DEPLOYABLE):
+`7a86c6b0b06032e897f97895980d71c0d2d689e2619bd1e3af7a971c171eee62` /
+`b7eedbd153e3e2878a6e4661f73fd8a6fa06c0111299218a56c6b6e958b1a530`.
+
+Gate E remains open. Next focus is the DHCP option decode and common
+network datapath resource/timing cost, followed by full clock/CDC
+constraint and diagnostic qualification. No resource target change,
+physical programming, or integration into development. Independent
+Codex review remains mandatory.

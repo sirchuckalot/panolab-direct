@@ -98,9 +98,9 @@ class SourceAdmissionTest(unittest.TestCase):
         top.pmc = PanoLabManagementCore(top.phy, FREQUENCY, MAC, 1, 1, 0, (0,))
         memories = [(m.width, m.depth) for m in top.get_fragment().specials
                     if isinstance(m, Memory)]
-        self.assertEqual(memories.count((12,2048)),2)
-        self.assertEqual(memories.count((12,512)),1)
-        self.assertLessEqual(sum(w*d for w,d in memories),57225)
+        self.assertEqual(memories.count((9,2048)),2)
+        self.assertEqual(memories.count((9,512)),1)
+        self.assertLessEqual(sum(w*d for w,d in memories),43401)
 
     def test_application_buffer_inventory(self):
         platform = Platform(revision="b")
@@ -114,9 +114,9 @@ class SourceAdmissionTest(unittest.TestCase):
         top.comb += top.pmc.app_rx.connect(top.pmc.app_tx)
         fragment = top.get_fragment()
         memories = [(m.width,m.depth) for m in fragment.specials if isinstance(m,Memory)]
-        self.assertEqual(memories.count((12,2048)),5)
-        self.assertEqual(memories.count((12,512)),0)
-        self.assertLessEqual(sum(w*d for w,d in memories),124833)
+        self.assertEqual(memories.count((9,2048)),5)
+        self.assertEqual(memories.count((9,512)),0)
+        self.assertLessEqual(sum(w*d for w,d in memories),94113)
         rtl = platform.get_verilog(fragment,name="pmc_application_smoke").main_source
         self.assertIn("module pmc_application_smoke",rtl)
         self.assertIn("PLL_ADV",rtl)
