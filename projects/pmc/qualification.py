@@ -30,7 +30,7 @@ def audit_imports(paths):
             if not any(p.is_relative_to(x) for x in allowed):
                 raise ValueError(f"undeclared PanoLab source: {name}: {p}")
 
-def build(cfg, paths, out, *, icap_fixture=False):
+def build(cfg, paths, out, *, icap_fixture=False, application_fixture=False):
     from litex.gen import LiteXModule
     from litex_boards.platforms.pano_logic_g2 import Platform
     from liteeth.phy import LiteEthPHY
@@ -58,7 +58,12 @@ def build(cfg, paths, out, *, icap_fixture=False):
     platform.add_period_constraint(clocks.tx, 40.0)
     top.pmc = PanoLabManagementCore(top.phy, freq, fixture["management_mac"],
         fixture["board_id"], fixture["image_id"], fixture["image_slot"],
-        tuple(fixture["qualified_slots"]))
+        tuple(fixture["qualified_slots"]),
+        application_mac=fixture["application_mac"] if application_fixture else None)
+    if application_fixture:
+        # Source-only fixture keeps both frame paths live for implementation
+        # measurement. It is NOT an application or deployable network device.
+        top.comb += top.pmc.app_rx.connect(top.pmc.app_tx)
     if icap_fixture:
         slots = {int(k): v for k,v in fixture["icap_slot_addresses"].items()}
         if set(slots) != set(fixture["qualified_slots"]):
@@ -109,6 +114,7 @@ def build(cfg, paths, out, *, icap_fixture=False):
                 inputs[f.relative_to(ROOT).as_posix()] = digest(f)
     evidence = {"status":"source-only-unqualified", "project":cfg["name"],
         "fpga":platform.device, "fixture":fixture, "icap_fixture":icap_fixture,
+        "application_fixture":application_fixture,
         "python":sys.version.split()[0], "inputs":inputs,
         "snapshots":{name:{"revision":tomllib.loads((p.parent/"upstream.toml").read_text())["revision"],
                           "manifest_sha256":digest(p.parent/"files.sha256")}
@@ -121,6 +127,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode", choices=("build","test"))
     p.add_argument("--output",type=Path)
+    p.add_argument("--application-fixture",action="store_true",help="non-deployable L2 stream loopback fixture")
     p.add_argument("--icap-fixture",action="store_true",help="non-deployable synthetic ICAP slot map")
     args=p.parse_args()
     if os.environ.get("PANOLAB_SOURCE_VERIFIED")!="1":
@@ -130,9 +137,10 @@ def main():
     if args.mode=="build":
         if args.output is None:
             p.error("build requires --output")
-        build(cfg,paths,args.output,icap_fixture=args.icap_fixture)
+        build(cfg,paths,args.output,icap_fixture=args.icap_fixture,
+              application_fixture=args.application_fixture)
         return 0
-    if args.output is not None or args.icap_fixture:
+    if args.output is not None or args.icap_fixture or args.application_fixture:
         p.error("test does not use build options")
     class ProjectAdmissionTest(unittest.TestCase):
         def test_exact_dependency_set(self):

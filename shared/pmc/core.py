@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Management-only PMC network assembly using the native LiteEth components."""
-from migen import Signal, FSM, If, NextState, ClockDomain, ClockSignal, ResetSignal, ClockDomainsRenamer, ResetInserter
+from migen import Signal, FSM, If, NextState, Cat, ClockDomain, ClockSignal, ResetSignal, ClockDomainsRenamer, ResetInserter
 from migen.genlib.cdc import MultiReg
 from litex.soc.interconnect import stream
-from liteeth.common import eth_phy_description
+from liteeth.common import eth_phy_description, eth_mtu_default
+from liteeth.fifo import PacketDropFIFO
+from .registers import validate_mac
 from litex.gen import LiteXModule
 from liteeth.core import LiteEthUDPIPCore
 from .admission import ManagementAdmission
@@ -101,8 +103,79 @@ class PHYBoundary(LiteXModule):
             If(phy.source.last, rx_partial.eq(0)).Elif(rx_block, rx_partial.eq(1)))
 
 
+class ApplicationReceive(LiteXModule):
+    """Copy addressed complete L2 frames without backpressuring management."""
+    def __init__(self, admission, mac, flush):
+        self.sink = sink = stream.Endpoint(eth_phy_description(8))
+        self.source = admission.source
+        self.fifo = fifo = PacketDropFIFO(eth_phy_description(8), 2048)
+        self.app_rx = fifo.source
+        count = Signal(max=eth_mtu_default+2)
+        dest = Signal(48)
+        partial = Signal()
+        self.comb += [
+            sink.connect(admission.sink, omit={"valid","ready"}),
+            admission.sink.valid.eq(sink.valid & ~flush),
+            sink.ready.eq(admission.sink.ready | flush),
+            sink.connect(fifo.sink, omit={"valid","ready","last","first"}),
+            fifo.sink.valid.eq((sink.valid & sink.ready & ~flush) | (flush & partial)),
+            fifo.sink.last.eq(sink.last | flush),
+            fifo.sink.first.eq(~partial),
+            fifo.discard.eq(flush | (sink.error != 0) | (sink.be != 1) |
+                (count >= eth_mtu_default) |
+                (sink.last & ((count < 13) | ~((dest == mac) | dest[40])))),
+        ]
+        self.sync += If(flush,
+            partial.eq(0), count.eq(0)
+        ).Elif(sink.valid & sink.ready,
+            If(count < 6, dest.eq(Cat(sink.data, dest[:40]))),
+            partial.eq(~sink.last),
+            If(sink.last, count.eq(0)).Elif(count < eth_mtu_default+1, count.eq(count+1)))
+
+
+class ApplicationTransmit(LiteXModule):
+    """Only a committed application packet can win the shared TX path."""
+    def __init__(self, flush):
+        desc = eth_phy_description(8)
+        self.sink = sink = stream.Endpoint(desc) # management TX
+        self.source = source = stream.Endpoint(desc)
+        self.app_tx = app = stream.Endpoint(desc)
+        self.fifo = fifo = PacketDropFIFO(desc, 2048)
+        count = Signal(max=eth_mtu_default+2)
+        self.comb += [
+            app.connect(fifo.sink, omit={"first"}),
+            fifo.sink.first.eq(count == 0),
+            fifo.discard.eq((app.error != 0) | (app.be != 1) |
+                (count >= eth_mtu_default) | (app.last & (count < 13))),
+        ]
+        self.sync += If(app.valid & app.ready,
+            If(app.last, count.eq(0)).Elif(count < eth_mtu_default+1, count.eq(count+1)))
+        self.fsm = fsm = FSM(reset_state="IDLE")
+        fsm.act("IDLE",
+            If(~flush,
+                If(sink.valid, NextState("MANAGEMENT"))
+                .Elif(fifo.source.valid, NextState("APPLICATION"))))
+        fsm.act("MANAGEMENT",
+            If(flush, NextState("IDLE")).Else(
+                sink.connect(source),
+                If(source.valid & source.ready & source.last, NextState("IDLE"))))
+        fsm.act("APPLICATION",
+            If(flush,
+                # MAC is about to reset: discard only the interrupted
+                # frame suffix. Preserve subsequent committed packets.
+                fifo.source.ready.eq(1),
+                If(fifo.source.valid & fifo.source.last, NextState("IDLE"))
+                .Else(NextState("DISCARD"))
+            ).Else(
+                fifo.source.connect(source),
+                If(source.valid & source.ready & source.last, NextState("IDLE"))))
+        fsm.act("DISCARD",
+            fifo.source.ready.eq(1),
+            If(fifo.source.valid & fifo.source.last, NextState("IDLE")))
+
+
 class PanoLabManagementCore(LiteXModule):
-    """Gate B2 management-only integration; no application Ethernet yet.
+    """Single shared MAC with compile-time optional application Ethernet.
 
     Board supplies PHY, immutable identity, logical slot list and the
     reconfiguration handshake. The optional app bus is independent of L2.
@@ -111,7 +184,9 @@ class PanoLabManagementCore(LiteXModule):
                  image_slot, qualified_slots, *, application_mac=None,
                  app_bus=None, app_base=None, app_size=None, timeout_cycles=1024):
         if application_mac is not None:
-            raise NotImplementedError("application Ethernet belongs to Gate D")
+            validate_mac(application_mac)
+            if application_mac == management_mac:
+                raise ValueError("application and management MACs must differ")
         if type(sys_clk_freq) is not int or sys_clk_freq <= 0:
             raise ValueError("invalid system clock")
         self.ip_address = ip = Signal(32)
@@ -123,6 +198,15 @@ class PanoLabManagementCore(LiteXModule):
         self.restart = LeaseRestart(valid, drained)
         self.boundary = PHYBoundary(phy, self.restart.flush)
         self.admission = ClockDomainsRenamer("pmc_net")(ManagementAdmission(management_mac, ip, valid))
+        rx_path = self.admission
+        tx_path = None
+        if application_mac is not None:
+            self.application_rx = ApplicationReceive(self.admission, application_mac, self.restart.flush)
+            self.application_tx = ApplicationTransmit(self.restart.flush)
+            self.app_rx = self.application_rx.app_rx
+            self.app_tx = self.application_tx.app_tx
+            rx_path = self.application_rx
+            tx_path = self.application_tx
         # Management TX is bounded: DHCP REQUEST is the longest frame
         # (268-byte UDP payload + 42-byte L2/IP/UDP headers + 12-byte
         # preamble/FCS). Keep full-frame RX capacity for server replies.
@@ -130,7 +214,8 @@ class PanoLabManagementCore(LiteXModule):
         self.network = ClockDomainsRenamer({"sys":"pmc_net", "eth_rx":"pmc_rx", "eth_tx":"pmc_tx"})(LiteEthUDPIPCore(self.boundary, management_mac, ip, sys_clk_freq,
             arp_entries=1, dw=8, with_icmp=False, with_igmp=False,
             with_ip_broadcast=True, with_store_and_forward=True,
-            rx_admission=self.admission, tx_packet_fifo_depth=512))
+            rx_admission=rx_path, tx_arbitration=tx_path,
+            tx_packet_fifo_depth=512 if application_mac is None else None))
         self.dhcp = DHCPAddress(self.network.udp, management_mac, sys_clk_freq)
         # Clear partial parser/transmitter state, preserving the acquisition
         # FSM and its transaction ID sequence in the parent DHCP engine.
@@ -154,6 +239,6 @@ class PanoLabManagementCore(LiteXModule):
             ip.eq(self.dhcp.ip_address), valid.eq(self.dhcp.address_valid),
             self.identity.ready.eq(self.reconfigure_ready & valid),
         ]
-        # No runtime PHY register exposure or application network logic.
+        # No runtime PHY register exposure or application protocol stack.
     def csr_csv(self):
         return self.identity.csr_csv()

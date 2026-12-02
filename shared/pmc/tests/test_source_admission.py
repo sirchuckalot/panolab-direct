@@ -81,6 +81,8 @@ class SourceAdmissionTest(unittest.TestCase):
         self.assertFalse(hasattr(top.pmc.network, "igmp"))
         self.assertFalse(hasattr(top.pmc, "app_tx"))
         self.assertFalse(hasattr(top.pmc, "app_rx"))
+        self.assertFalse(hasattr(top.pmc, "application_rx"))
+        self.assertFalse(hasattr(top.pmc, "application_tx"))
         self.assertFalse(hasattr(top.pmc.management.router, "timeout"))
         rtl = platform.get_verilog(top, name="pmc_network_smoke").main_source
         self.assertIn("module pmc_network_smoke", rtl)
@@ -99,6 +101,25 @@ class SourceAdmissionTest(unittest.TestCase):
         self.assertEqual(memories.count((12,2048)),2)
         self.assertEqual(memories.count((12,512)),1)
         self.assertLessEqual(sum(w*d for w,d in memories),57225)
+
+    def test_application_buffer_inventory(self):
+        platform = Platform(revision="b")
+        top = LiteXModule()
+        top.crg = RescueClock(platform, FREQUENCY)
+        top.phy = LiteEthPHY(platform.request("eth_clocks"),
+                             platform.request("eth"), clk_freq=FREQUENCY,
+                             with_hw_init_reset=False)
+        top.pmc = PanoLabManagementCore(top.phy, FREQUENCY, MAC, 1, 1, 0, (0,),
+                                        application_mac=0x020000000003)
+        top.comb += top.pmc.app_rx.connect(top.pmc.app_tx)
+        fragment = top.get_fragment()
+        memories = [(m.width,m.depth) for m in fragment.specials if isinstance(m,Memory)]
+        self.assertEqual(memories.count((12,2048)),5)
+        self.assertEqual(memories.count((12,512)),0)
+        self.assertLessEqual(sum(w*d for w,d in memories),124833)
+        rtl = platform.get_verilog(fragment,name="pmc_application_smoke").main_source
+        self.assertIn("module pmc_application_smoke",rtl)
+        self.assertIn("PLL_ADV",rtl)
 
 if __name__ == "__main__":
     unittest.main()

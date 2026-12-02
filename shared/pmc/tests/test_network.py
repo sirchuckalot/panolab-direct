@@ -8,7 +8,7 @@ from litex.gen.sim import run_simulation, passive
 from litex.soc.interconnect import stream, wishbone
 from liteeth.common import eth_phy_description
 from litex.tools.remote.etherbone import EtherbonePacket, EtherboneRecord, EtherboneReads, EtherboneWrites
-from shared.pmc.core import PanoLabManagementCore, LeaseRestart, PHYBoundary
+from shared.pmc.core import PanoLabManagementCore, LeaseRestart, PHYBoundary, ApplicationTransmit, ApplicationReceive
 
 MAC=0x020000000001
 PEER=0x020000000002
@@ -80,6 +80,9 @@ class NetworkTest(unittest.TestCase):
     def test_lease_turnover_with_stalled_application(self):
         self.exercise('app')
 
+    def test_lease_turnover_with_application_ethernet(self):
+        self.exercise('arp-app-eth')
+
     def exercise(self, scenario):
         turnover = scenario != 'normal'
         top=Module()
@@ -91,7 +94,8 @@ class NetworkTest(unittest.TestCase):
             top.submodules.pmc=PanoLabManagementCore(top.phy,8192,MAC,1,0x12345678,0,(0,),
                 app_bus=app, app_base=0x4000, app_size=64, timeout_cycles=4096)
         else:
-            top.submodules.pmc=PanoLabManagementCore(top.phy,8192,MAC,1,0x12345678,0,(0,))
+            top.submodules.pmc=PanoLabManagementCore(top.phy,8192,MAC,1,0x12345678,0,(0,),
+                application_mac=0x020000000003 if scenario=='arp-app-eth' else None)
         d=top.pmc; rx=top.phy.source; tx=top.phy.sink
         waiting_arp=d.network.ip.tx.fsm.ongoing('WAIT_MAC_ADDRESS_RESPONSE')
         sent=[]
@@ -164,7 +168,7 @@ class NetworkTest(unittest.TestCase):
             yield from send(ipv4(read_packet()),bad_crc=True)
             for _ in range(500):yield
             self.assertEqual(sent,[])
-            if scenario=='arp':
+            if scenario.startswith('arp'):
                 # Start resolution within one ARP retry interval of expiry.
                 while len(lease_cycles)<7500: yield
             yield from send(ipv4(read_packet()))
@@ -191,7 +195,7 @@ class NetworkTest(unittest.TestCase):
                 while (yield d.address_valid):
                     yield
                 self.assertEqual((yield d.ip_address),0)
-                if scenario=='arp':
+                if scenario.startswith('arp'):
                     # Prove the old IP TX request really is outstanding at expiry.
                     self.assertTrue((yield waiting_arp))
                 if scenario == 'app':
@@ -231,6 +235,9 @@ class NetworkTest(unittest.TestCase):
                     yield
                 else:raise AssertionError("no new lease")
                 self.assertEqual((yield d.ip_address),new_ip)
+                if scenario=='arp-app-eth':
+                    # The application's blocked receive queue survived the network reset.
+                    self.assertTrue((yield d.app_rx.valid))
                 if new_ip != IP:
                     yield from send(ipv4(write_packet(0x18,0),target=IP))
                 addrs=(0x4000,0x10) if scenario=='app' else (0,4,8,0x10)
@@ -352,3 +359,217 @@ class RestartTest(unittest.TestCase):
             self.assertEqual(observed,[1,4])
         run_simulation(top,{"sys":proc(),"eth_rx":passive(rx_watch)()},
             clocks={"sys":10,"eth_rx":10,"eth_tx":10})
+
+
+class ApplicationEthernetTest(unittest.TestCase):
+    APP = 0x020000000003
+    TYPE = 0x88b5
+
+    def test_shared_mac_full_stack(self):
+        top=Module()
+        top.submodules.phy=PHY()
+        top.submodules.pmc=d=PanoLabManagementCore(top.phy,8192,MAC,1,0x12345678,0,(0,),
+                                                     application_mac=self.APP)
+        rx,tx=top.phy.source,top.phy.sink
+        app_tx,app_rx=d.app_tx,d.app_rx
+        sent, received, commands = [], [], []
+        busy=Signal()
+        traffic=l2((bytes(range(256))*6)[:1516],self.TYPE,PEER)
+        traffic=traffic[:6]+self.APP.to_bytes(6,"big")+traffic[12:]
+        def wire_monitor():
+            buf=bytearray()
+            yield tx.ready.eq(1)
+            while True:
+                if buf:
+                    self.assertTrue((yield tx.valid),"TX underrun")
+                if (yield tx.valid) and (yield tx.ready):
+                    buf.append((yield tx.data))
+                    if (yield tx.last):
+                        raw=bytes(buf);buf.clear()
+                        self.assertEqual(raw[:8],PREAMBLE)
+                        self.assertEqual(raw[-4:],zlib.crc32(raw[8:-4]).to_bytes(4,"little"))
+                        sent.append(raw[8:-4])
+                yield
+        def app_monitor():
+            buf=bytearray()
+            while True:
+                if (yield app_rx.valid) and (yield app_rx.ready):
+                    self.assertEqual((yield app_rx.first),not buf)
+                    self.assertEqual((yield app_rx.error),0)
+                    self.assertEqual((yield app_rx.be),1)
+                    buf.append((yield app_rx.data))
+                    if (yield app_rx.last):
+                        received.append(bytes(buf));buf.clear()
+                if (yield d.reconfigure_request):
+                    commands.append((yield d.reconfigure_slot))
+                yield
+        def feed(frame,bad_crc=False):
+            frame=frame.ljust(60,b"\0")
+            raw=PREAMBLE+frame+(zlib.crc32(frame)^int(bad_crc)).to_bytes(4,"little")
+            for i,b in enumerate(raw):
+                yield rx.valid.eq(1);yield rx.data.eq(b);yield rx.be.eq(1)
+                yield rx.first.eq(i==0);yield rx.last.eq(i==len(raw)-1)
+                yield
+                self.assertTrue((yield rx.ready))
+            yield rx.valid.eq(0)
+            for _ in range(12):yield
+        def app_send(frame,complete=True):
+            for i,b in enumerate(frame):
+                yield app_tx.valid.eq(1);yield app_tx.data.eq(b);yield app_tx.be.eq(1)
+                yield app_tx.first.eq(i==0);yield app_tx.last.eq(complete and i==len(frame)-1)
+                yield
+                self.assertTrue((yield app_tx.ready))
+            yield app_tx.valid.eq(0)
+            yield
+        def wait_wire(typ,limit=12000):
+            for _ in range(limit):
+                if sent:
+                    f=sent.pop(0)
+                    if int.from_bytes(f[12:14],"big")==typ:
+                        return f
+                    self.assertEqual(f,traffic)
+                yield
+            raise AssertionError("missing management response")
+        def proc():
+            yield app_rx.ready.eq(1)
+            discover=yield from wait_wire(0x0800)
+            xid=discover[46:50]
+            offer=dhcp(xid,2)
+            yield from feed(offer)
+            request=yield from wait_wire(0x0800)
+            self.assertEqual(request[46:50],xid)
+            ack=dhcp(xid,5,lease=30)
+            yield from feed(ack)
+            for _ in range(2000):
+                if (yield d.address_valid):break
+                yield
+            else:raise AssertionError("no lease")
+            self.assertEqual((yield d.ip_address),IP)
+            # Broadcast DHCP is copied to application, management unicast is not.
+            for _ in range(700):yield
+            self.assertEqual(received,[offer,ack])
+            received.clear()
+            a=l2(b"a"*46,self.TYPE,self.APP)
+            b=l2(b"b"*46,self.TYPE,BCAST)
+            m=l2(b"m"*46,self.TYPE,0x01005e010203)
+            for frame in (a,b,m,l2(b"x"*46,self.TYPE,PEER),l2(b"y"*46,self.TYPE,MAC)):
+                yield from feed(frame)
+            yield from feed(a,bad_crc=True)
+            for _ in range(800):yield
+            self.assertEqual(received,[a,b,m])
+            received.clear()
+            # Saturate app RX; it must not throttle DHCP/ARP/Etherbone.
+            yield app_rx.ready.eq(0)
+            large=l2(b"r"*1500,self.TYPE,self.APP)
+            yield from feed(large)
+            yield from feed(large)
+            yield from feed(large)
+            app_command=ipv4(write_packet(0x18,0),dest=self.APP).ljust(60,b"\0")
+            yield d.reconfigure_ready.eq(1)
+            yield from feed(app_command)
+            # Start a partial application TX and leave it stalled indefinitely.
+            yield from app_send(traffic[:30],complete=False)
+            yield from feed(ipv4(read_packet()))
+            yield from wait_wire(0x0806)
+            yield from feed(arp(2))
+            reply=yield from wait_wire(0x0800)
+            p=EtherbonePacket(32,reply[42:42+int.from_bytes(reply[38:40],"big")-8]);p.decode()
+            self.assertEqual(p.records[0].writes.get_datas(),[0x10000,0x0200,1,0x12345678])
+            self.assertEqual(commands,[])
+            # Complete the partial TX (with a valid final byte); it is allowed
+            # to transmit only after last. Drain it before continuous traffic.
+            yield app_tx.valid.eq(1);yield app_tx.last.eq(1)
+            yield app_tx.data.eq(0x99);yield
+            yield app_tx.valid.eq(0);yield app_tx.last.eq(0)
+            for _ in range(400):
+                if sent:break
+                yield
+            self.assertEqual(sent.pop(0),(traffic[:30]+b"\x99").ljust(60,b"\0"))
+            yield app_rx.ready.eq(1)
+            for _ in range(2500):yield
+            self.assertEqual(received,[large,app_command])
+            # Reuse the same queue after overflow.
+            yield from feed(a)
+            for _ in range(300):yield
+            self.assertEqual(received,[large,app_command,a])
+            # Continuous complete application TX, with management demand
+            # injected concurrently. At least one app frame must exit intact.
+            yield busy.eq(1)
+            for _ in range(2200):yield
+            yield from feed(ipv4(read_packet(tag=0x4567)))
+            reply=yield from wait_wire(0x0800)
+            p=EtherbonePacket(32,reply[42:42+int.from_bytes(reply[38:40],"big")-8]);p.decode()
+            self.assertEqual(p.records[0].writes.base_addr,0x4567)
+            yield busy.eq(0)
+            for _ in range(6000):yield
+            self.assertTrue(sent)
+            self.assertTrue(all(f==traffic for f in sent))
+            self.assertEqual(commands,[])
+        def app_traffic():
+            while True:
+                if (yield busy):
+                    yield from app_send(traffic)
+                else:yield
+        run_simulation(top,{"sys":[proc(),passive(app_monitor)(),passive(app_traffic)()],
+            "eth_tx":passive(wire_monitor)()},clocks={"sys":10,"eth_tx":10,"eth_rx":10,
+            "pmc_net":10,"pmc_rx":10,"pmc_tx":10})
+
+    def test_invalid_application_mac(self):
+        for mac in (MAC,0,0xffffffffffff,0x010000000000):
+            with self.assertRaises(ValueError):
+                PanoLabManagementCore(PHY(),8192,MAC,1,1,0,(0,),application_mac=mac)
+
+
+    def test_application_queues_at_restart(self):
+        from shared.pmc.admission import ManagementAdmission
+        top=Module()
+        flush=Signal()
+        top.submodules.admission=ManagementAdmission(MAC,Signal(32),Signal())
+        top.submodules.receiver=r=ApplicationReceive(top.admission,self.APP,flush)
+        top.submodules.transmitter=t=ApplicationTransmit(flush)
+        frames=[l2(bytes([i])*46,self.TYPE,self.APP) for i in (1,2,3)]
+        out_rx,out_tx=[],[]
+        def watch(ep,output):
+            packet=bytearray()
+            while True:
+                if (yield ep.valid) and (yield ep.ready):
+                    packet.append((yield ep.data))
+                    if (yield ep.last):
+                        output.append(bytes(packet));packet.clear()
+                yield
+        def feed(ep,data,last=True):
+            for i,b in enumerate(data):
+                yield ep.valid.eq(1);yield ep.data.eq(b);yield ep.be.eq(1)
+                yield ep.last.eq(last and i==len(data)-1);yield ep.first.eq(i==0)
+                yield
+                self.assertTrue((yield ep.ready))
+            yield ep.valid.eq(0);yield
+        def proc():
+            yield r.app_rx.ready.eq(0)
+            yield t.source.ready.eq(0)
+            yield from feed(r.sink,frames[0])
+            yield from feed(r.sink,frames[1][:25],False)
+            yield from feed(t.app_tx,frames[0])
+            yield from feed(t.app_tx,frames[1])
+            for _ in range(10):yield
+            self.assertTrue((yield t.source.valid))
+            # Simulate a MAC restart while the selected TX is blocked,
+            # and the native RX stream has an uncommitted partial frame.
+            yield flush.eq(1)
+            for _ in range(100):yield
+            self.assertFalse((yield t.source.valid))
+            self.assertTrue((yield r.app_rx.valid))
+            yield flush.eq(0)
+            yield t.source.ready.eq(1)
+            yield r.app_rx.ready.eq(1)
+            yield from feed(r.sink,frames[2])
+            for _ in range(200):yield
+            self.assertEqual(out_rx,[frames[0],frames[2]])
+            self.assertEqual(out_tx,[frames[1]])
+            # Malformed oversized TX is dropped through last, and the
+            # queue can accept a following valid frame.
+            yield from feed(t.app_tx,bytes(1531))
+            yield from feed(t.app_tx,frames[2])
+            for _ in range(100):yield
+            self.assertEqual(out_tx,[frames[1],frames[2]])
+        run_simulation(top,[proc(),passive(watch)(r.app_rx,out_rx),passive(watch)(t.source,out_tx)])

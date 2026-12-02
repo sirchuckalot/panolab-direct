@@ -12,7 +12,7 @@ all snapshot file bytes and licenses before launching the project.
 The fixture MAC, board/image IDs and logical slot are development
 values only, not allocated production identities. Physical reconfiguration
 is deliberately disabled in the ordinary source build (ready held low). Application
-Ethernet and the optional application bus are absent from this target.
+Ethernet is absent by default; the optional application bus remains absent.
 
 From the repository root in the existing modern development container:
 
@@ -46,7 +46,7 @@ vendor synthesis/resource/timing and physical recovery remain unqualified.
 
 This is the provisional Gate B3 source-level checkpoint under
 the [PMC implementation contract](../../specs/PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md).
-Gate C source-level ICAP adaptation is described below; Gate D optional Ethernet,
+Gate C source-level ICAP adaptation is described below; Gate D optional Ethernet source qualification is described below;
 Gate E licensed implementation and worker staging, Gate F physical tests
 and independent Codex review remain required. No hardware programming
 or vendor implementation is part of this project entry point.
@@ -91,3 +91,25 @@ unprefixed signal name and was corrected to match the generated net.
 No ISE execution or FPGA programming. Reset interruption of a command,
 primitive startup behavior, implementation timing and real recovery need
 vendor/physical qualification. Independent Codex audit remains mandatory.
+
+
+## Gate D — Application Ethernet source qualification
+
+The default source build retains management-only behavior. To keep both
+application paths live for source and later vendor resource measurement,
+use the explicit source-only fixture with the ICAP fixture:
+
+```sh
+python3 -B shared/source_registry.py run --project projects/pmc/project.toml -- python3 projects/pmc/qualification.py build --application-fixture --icap-fixture --output /workspace/panolab-projects/pmc-app-fixture
+```
+
+The synthetic fixture simply connects the native application RX stream to
+TX. It is not a functional application or safe deployable network image;
+it exists to prevent optimizing away the optional frame paths. Do not
+program it. The shared PMC contains no loopback when used by a real
+application. Source evidence records the selected fixture options.
+Independent declared-source build succeeded and 36/36 tests passed.
+See [PMC component evidence](../../shared/pmc/README.md) for traffic
+isolation tests and memory inventory. Gate E must measure and optimize
+both variants with ISE before acceptance; no timing or resource acceptance
+is implied by this source-only result.

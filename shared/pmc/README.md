@@ -277,3 +277,53 @@ resource/timing and physical qualification remain open.
 Use the [PMC qualification project](../../projects/pmc/README.md) for the
 manifest-driven CPU-less build and complete regression. The reusable core
 remains here; board and project integration are not duplicated.
+
+
+## Gate D — Optional application Ethernet
+
+`PanoLabManagementCore(..., application_mac=None)` still elaborates no
+application RX/TX endpoints, queues or arbitration; its memory inventory
+is unchanged. A distinct, nonzero unicast application MAC enables exactly
+the native 8-bit sys-domain `app_tx` and `app_rx` streams, carrying L2
+frames without preamble/FCS. No application IP stack or additional MAC.
+The application owns its source MAC usage; this is not a security or
+authentication boundary.
+
+The existing native MAC RX admission hook is shared with an application
+copy filter (destination application MAC or any group/broadcast MAC).
+Management admission remains unchanged and only accepts its supported
+protocols. Application receive uses an independent PacketDropFIFO with
+2048 byte-stream entries; overflow and errors discard a complete packet,
+never backpressure management. Application transmit uses another native
+PacketDropFIFO; only a complete validated frame can obtain MAC ownership.
+Management has priority when selecting a new packet. A selected frame
+finishes before the next grant, except on a network restart. Restore the
+native full-size TX packet FIFO in this configuration. Frame limits use
+the pinned LiteEth eth_mtu_default (1530 L2 bytes). The native MAC adds
+padding/preamble/FCS and owns physical timing. The only new upstream
+extension is an optional caller-owned TX L2 stream hook, analogous to
+the existing RX admission hook; other callers' defaults are unchanged.
+
+Application queues and selection FSM are in sys, not reset by the DHCP
+lease restart. At flush, discard an unfinished RX copy and drain a
+selected application TX suffix without passing it to the resetting MAC.
+Previously committed application RX packets and later committed TX packets
+remain queued. In-flight wire traffic may be lost during the shared
+network restart; this does not reset application logic. Congestion may
+drop application packets, as permitted by the PMC architecture. No
+lossless or line-rate claim and no application traffic authentication.
+
+Isolated laptop regression: 36/36 in 26.796 s. Directed full-stack tests
+cover application unicast, broadcast DHCP, arbitrary multicast, foreign
+unicast and bad FCS, full-size 1530-byte TX with FCS/no simulated underrun,
+blocked RX overflow and recovery, incomplete TX, continuous TX concurrent
+with management identity read, application-addressed Etherbone command
+isolation, lease turnover with application Ethernet enabled, and queue
+flush with oversized TX rejection. Both Rev B configurations elaborate.
+Logical memory inventory: disabled 57,225 bits (unchanged), enabled
+124,833 bits (five 12x2048 frame memories plus 1,953 other bits).
+The enabled configuration is not resource-qualified: this inventory
+indicates a significant risk of exceeding the five BRAM18 target.
+Actual ISE mapping and safe buffer consolidation must be assessed at
+Gate E. No upstream protocol engine changes, hardware operation, vendor
+build or independent Codex audit in this milestone.
