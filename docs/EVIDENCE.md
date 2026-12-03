@@ -286,6 +286,23 @@ performance disposition acceptance, R7, independent Codex review and
 physical qualification remain pending. No hardware programming.
 
 
+
+2026-12-03 UTC — Owner accepted R6 resource/performance and R7 preliminary
+engineering acceptance:
+[qualification and audit handoff](https://github.com/sirchuckalot/panolab-direct/commit/1640c04c70bfc200a59084df26323e513d75c0a2).
+The owner directed retention of the R5 production implementation. Isolated
+management and application qualification each passed 50/50 tests, all four
+snapshot manifests matched R5, and both configurations built twice. Original
+R5 generated Verilog and CSR hashes were recovered by restoring only generated
+comment timestamps; UCF, XST and build-script hashes match exactly.
+Original licensed ISE results were retrieved and match recorded artifact
+hashes and routed reference timing. No production source, dependency,
+constraint or ABI change; no vendor reroute or hardware programming.
+See [R7 evidence and independent audit boundary](../projects/pmc/README.md#r7-preliminary-engineering-acceptance).
+Preliminary ChatGPT acceptance only; independent Codex review, final engineering
+acceptance and separately authorized physical qualification remain pending.
+
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
