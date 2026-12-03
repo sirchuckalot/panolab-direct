@@ -1,0 +1,41 @@
+schema = "panolab-project-v1"
+name = "pmc_loopback"
+version = "1.0-r5-baseline"
+description = "Non-deployable PMC L2 loopback qualification application"
+board = "pano_g2_rev_b"
+fpga = "xc6slx150-2-fgg484"
+toolchain = "modern-source-build"
+vendor_implementation = "ISE 14.7; R5 reference timing baseline, physical qualification pending"
+build_entry = "projects/pmc_loopback/qualification.py"
+test_entry = "projects/pmc_loopback/qualification.py"
+source_roots = ["projects/pmc_loopback", "projects/pmc", "shared/pmc", "boards/pano_g2_rev_b"]
+platform_inputs = ["shared/source_registry.py", "third_party/registry.toml"]
+license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
+license_files = ["LICENSE", "LICENSES/README.md"]
+artifacts = ["gateware/pmc.v", "gateware/pmc.ucf", "gateware/pmc.prj", "gateware/pmc.xst", "gateware/build_pmc.sh", "csr.csv", "source-evidence.json"]
+acceptance = "Pinned source integrity, complete functional regression, isolated application-enabled build, synthetic ICAP sequence qualification; optional app interface regression; R5 reference timing baseline documented; no deployment authorization"
+
+[fixture]
+management_mac = 0x020000000001
+application_mac = 0x020000000003
+board_id = 1
+image_id = 1
+image_slot = 2
+qualified_slots = [0, 2, 7]
+sys_clk_freq = 125000000
+# Synthetic configuration test only, NOT approved flash destinations.
+icap_spi_read_opcode = 0x0b
+icap_slot_addresses = { "0" = 0x123456, "2" = 0x654321, "7" = 0xabcdef }
+
+[[dependencies]]
+name = "migen"
+revision = "22514969"
+[[dependencies]]
+name = "litex"
+revision = "afed6623-pristine"
+[[dependencies]]
+name = "liteeth"
+revision = "a54c730c-pristine"
+[[dependencies]]
+name = "litex-boards"
+revision = "2ccda127"

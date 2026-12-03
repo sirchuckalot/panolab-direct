@@ -18,7 +18,9 @@ worker. The reference target is the Pano Logic G2 Rev B (XC6SLX150-2-FGG484).
 The [PMC qualification project](projects/pmc/README.md) is the CPU-less
 source-build and single functional regression entry point for the reusable
 [management core](shared/pmc/README.md), including the owner-approved R5
-reference timing checkpoint and qualification limits.
+reference timing checkpoint and qualification limits. The separate
+[loopback qualification application](projects/pmc_loopback/README.md)
+consumes the PMC without becoming a dependency of it.
 
 The [system specification](specs/PANOLAB_DIRECT_v1_0.txt) covers the CPU-less
 application. The [boot and recovery standard](specs/PANOLAB_RESCUE_V1.md)
