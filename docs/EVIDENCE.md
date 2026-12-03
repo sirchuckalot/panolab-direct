@@ -268,6 +268,24 @@ electrical limits, clock switching, actual ICAP/recovery, R6 and independent
 Codex review are unqualified. No hardware programming, generated artifact
 publication, new upstream patches, or integration into development/main.
 
+
+2026-12-03 UTC — R6 resource/performance qualification evidence published:
+[verified R6 tests and documentation](https://github.com/sirchuckalot/panolab-direct/commit/a867e845aaee0f090e32ceec32a7b8cb45f245ac).
+Both retained licensed MAP/PAR reports agree with the R5 resource record;
+the application-enabled fixture adds 386 LUTs, 203 registers and three
+18-Kibit BRAM capacity equivalents. The 1,016-file candidate comparison
+identified only the network regression and qualification README changes.
+The prepublication laptop regression passed 50/50 (35.710 s), with all
+four pinned dependency selections verified. Performance samples and
+limitations, including small run-to-run cycle variations, are documented
+in the [PMC qualification record](../projects/pmc/README.md#r6-resource-and-performance-qualification).
+No worthwhile low-risk production optimization was identified; the R5
+gateware, BSP, dependency selection and routed evidence remain unchanged.
+Owner authorized this bounded publication and reconciliation; resource/
+performance disposition acceptance, R7, independent Codex review and
+physical qualification remain pending. No hardware programming.
+
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
