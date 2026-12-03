@@ -245,6 +245,29 @@ System slack -1.978/-1.067 ns, management RX -0.046 ns. See
 common logic optimization, diagnostic review, Codex audit and physical
 qualification remain open. No programming.
 
+2026-12-03 UTC — Owner-approved R5 reference-timing checkpoint and PMC consolidation:
+[pristine upstream import](https://github.com/sirchuckalot/panolab-direct/commit/b0e3553f34ab77df2bd479ed9cd5d7eb669a3255)
+preserves legacy snapshots while making the exact 980-file pristine
+selection available; [PMC foundation](https://github.com/sirchuckalot/panolab-direct/commit/c4d081c96c3f17f2d76ecd9e749279b3f07ccdc3)
+consolidates the reusable Migen/LiteX integration and one 50-test
+qualification entry point; [separate loopback fixture](https://github.com/sirchuckalot/panolab-direct/commit/3569852cd5f2e477a9104618e5974294d05f23f8)
+consumes the PMC without a reverse dependency. The owner stopped R5
+development and authorized these two publication milestones. Isolated
+50/50 tests (35.210 s), published PMC 50/50 (35.960 s), separate loopback
+entry 50/50 (35.188 s), and legacy registry 6/6 pass. Both published
+source builds match the frozen R5 generated functional RTL (excluding
+two timestamp comments), exact UCF and common register ABI; original
+production Python and BSP bytes are unchanged. Both licensed ISE 14.7
+designs fully routed; system slack +0.324/+0.201 ns, 5226/5612 LUTs.
+Same-routed NCD alternate TRACE verified all five MII paths in each
+configuration, with original GMII reference skew 0.084/0.085 ns and zero
+violations in the analyzed reference views, including historical duty
+assumptions. See [complete qualification and immutable evidence](../projects/pmc/README.md).
+R5 is frozen at the owner-approved reference envelope; physical PHY/PCB
+electrical limits, clock switching, actual ICAP/recovery, R6 and independent
+Codex review are unqualified. No hardware programming, generated artifact
+publication, new upstream patches, or integration into development/main.
+
 ## G2 engineering handoff
 
 The handoff records the owner-laptop baseline, source and configuration
