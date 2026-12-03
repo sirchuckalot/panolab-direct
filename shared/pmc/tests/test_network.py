@@ -110,6 +110,7 @@ class NetworkTest(unittest.TestCase):
         requests=[]
         lease_cycles=[]
         application_cycles=[]
+        ticks=[0]
         def monitor():
             buf=bytearray()
             while True:
@@ -128,6 +129,7 @@ class NetworkTest(unittest.TestCase):
                 yield
         def commands():
             while True:
+                ticks[0]+=1
                 if (yield d.address_valid): lease_cycles.append(1)
                 if scenario == 'app' and (yield app.cyc): application_cycles.append(1)
                 if (yield d.reconfigure_request):
@@ -299,6 +301,29 @@ class NetworkTest(unittest.TestCase):
             p=EtherbonePacket(32,reply[42:42+length]);p.decode()
             self.assertEqual(p.records[0].writes.base_addr,0x1234)
             self.assertEqual(p.records[0].writes.get_datas(),[0x10000,0x0200,1,0x12345678])
+            # R6: warm-cache sequential four-word reads, no host/network delay.
+            if not poison_packet_ram:
+                samples=[]
+                begin=ticks[0]
+                for i in range(16):
+                    start=ticks[0]
+                    yield from send(ipv4(read_packet(tag=0x7000+i)))
+                    reply=yield from wait_frame(0x0800)
+                    packet=EtherbonePacket(32,reply[42:42+int.from_bytes(reply[38:40],"big")-8])
+                    packet.decode()
+                    self.assertEqual(packet.records[0].writes.base_addr,0x7000+i)
+                    self.assertEqual(packet.records[0].writes.get_datas(),[0x10000,0x0200,1,0x12345678])
+                    samples.append(ticks[0]-start)
+                print("R6 warm-read sys_cycles",samples,"total",ticks[0]-begin,"words",64)
+                yield d.reconfigure_ready.eq(1)
+                yield
+                start=ticks[0]
+                yield from send(ipv4(write_packet(0x18,0)))
+                for _ in range(600):
+                    if requests: break
+                    yield
+                self.assertEqual(requests,[0])
+                print("R6 write-observed-by-test sys_cycles",ticks[0]-start)
         dut=top
         if poison_packet_ram:
             from migen import Memory
@@ -423,6 +448,7 @@ class ApplicationEthernetTest(unittest.TestCase):
         app_tx,app_rx=d.app_tx,d.app_rx
         sent, received, commands = [], [], []
         busy=Signal()
+        ticks=[0]
         traffic=l2((bytes(range(256))*6)[:1516],self.TYPE,PEER)
         traffic=traffic[:6]+self.APP.to_bytes(6,"big")+traffic[12:]
         def wire_monitor():
@@ -444,6 +470,7 @@ class ApplicationEthernetTest(unittest.TestCase):
         def app_monitor():
             buf=bytearray()
             while True:
+                ticks[0]+=1
                 if (yield app_rx.valid) and (yield app_rx.ready):
                     self.assertEqual((yield app_rx.first),not buf)
                     self.assertEqual((yield app_rx.error),0)
@@ -528,6 +555,7 @@ class ApplicationEthernetTest(unittest.TestCase):
             yield from feed(app_command)
             # Start a partial application TX and leave it stalled indefinitely.
             yield from app_send(traffic[:32],complete=False)
+            start=ticks[0]
             yield from feed(ipv4(read_packet()))
             yield from wait_wire(0x0806)
             yield from feed(arp(2))
@@ -535,6 +563,7 @@ class ApplicationEthernetTest(unittest.TestCase):
             p=EtherbonePacket(32,reply[42:42+int.from_bytes(reply[38:40],"big")-8]);p.decode()
             self.assertEqual(p.records[0].writes.get_datas(),[0x10000,0x0200,1,0x12345678])
             self.assertEqual(commands,[])
+            print("R6 stalled-app cold-ARP read sys_cycles",ticks[0]-start)
             # Complete the partial TX (with a valid final byte); it is allowed
             # to transmit only after last. Drain it before continuous traffic.
             yield app_tx.valid.eq(1);yield app_tx.last.eq(1)
@@ -551,14 +580,17 @@ class ApplicationEthernetTest(unittest.TestCase):
             yield from feed(a)
             for _ in range(300):yield
             self.assertEqual(received,[large,app_command,a])
+            print("R6 stalled-RX large frames accepted 1/3; recovery frame accepted 1/1")
             # Continuous complete application TX, with management demand
             # injected concurrently. At least one app frame must exit intact.
             yield busy.eq(1)
             for _ in range(2200):yield
+            start=ticks[0]
             yield from feed(ipv4(read_packet(tag=0x4567)))
             reply=yield from wait_wire(0x0800)
             p=EtherbonePacket(32,reply[42:42+int.from_bytes(reply[38:40],"big")-8]);p.decode()
             self.assertEqual(p.records[0].writes.base_addr,0x4567)
+            print("R6 continuous-app warm-read sys_cycles",ticks[0]-start)
             yield busy.eq(0)
             for _ in range(6000):yield
             self.assertTrue(sent)
@@ -579,7 +611,8 @@ class ApplicationEthernetTest(unittest.TestCase):
     def test_full_duplex_independent_phy_clocks(self):
         # Deliberately unequal rates stress CDC; not a claim of
         # electrical GMII/MII mode-change qualification.
-        self.exercise_paced_full_duplex(11,13)
+        # Native simulator truncates odd periods (period//2 per half-cycle).
+        self.exercise_paced_full_duplex(12,14)
 
     def exercise_paced_full_duplex(self, rx_period, tx_period):
         top=Module()
@@ -594,8 +627,10 @@ class ApplicationEthernetTest(unittest.TestCase):
                   bytes((i+17*j)&255 for i in range(n-14))
                   for j,n in enumerate(lengths)]
         received=[];sent=[];finished=[False,False]
+        tick=[0]; starts={}; ends={}
         phy_rx,phy_tx=top.phy.source,top.phy.sink
         def wire_input():
+            starts["rx"]=tick[0]
             for j,frame in enumerate(incoming):
                 # Interleave foreign unicast and corrupt frames with valid RX.
                 frames=[(frame,False)]
@@ -613,6 +648,7 @@ class ApplicationEthernetTest(unittest.TestCase):
                     for _ in range(12):yield
             finished[0]=True
         def app_input():
+            starts["tx"]=tick[0]
             for f in outgoing:
                 for k in range(0,len(f),4):
                     b=f[k:k+4]
@@ -639,6 +675,7 @@ class ApplicationEthernetTest(unittest.TestCase):
                         self.assertEqual(packet[-4:],zlib.crc32(packet[8:-4]).to_bytes(4,'little'))
                         if packet[20:22]==self.TYPE.to_bytes(2,'big'):
                             sent.append(packet[8:-4])
+                            if len(sent)==len(outgoing): ends["tx"]=tick[0]
                 yield
         def app_output():
             cycle=0;frame=bytearray()
@@ -655,15 +692,18 @@ class ApplicationEthernetTest(unittest.TestCase):
                     frame.extend(word[k] for k in range(4) if mask&(1<<k))
                     if (yield d.app_rx.last):
                         received.append(bytes(frame));frame.clear()
+                        if len(received)==len(incoming): ends["rx"]=tick[0]
                 cycle+=1
         def bench():
             for _ in range(30000):
+                tick[0]+=1
                 if all(finished) and len(sent)==len(outgoing) and len(received)==len(incoming):
                     break
                 yield
             else:raise AssertionError(("full-duplex completion",finished,len(sent),len(received)))
             self.assertEqual(sent,outgoing)
             self.assertEqual(received,incoming)
+            print("R6 full-duplex periods",rx_period,tx_period,"frame_bytes",sum(lengths),"sys_cycles",{k:ends[k]-starts[k] for k in starts})
         # Exercise packet RAM with arbitrary initial contents, including
         # the two application queues (Spartan-6 RAMB8BWER AR 39999).
         from migen import Memory

@@ -1,11 +1,11 @@
 # PMC qualification project — Pano Logic G2 Rev B
 
-**Status:** owner-approved R5 engineering checkpoint. The frozen implementation
+**Status:** owner-approved R5 implementation, with R6 resource/performance
+qualification evidence prepared for owner acceptance. The frozen implementation
 passes functional regression and routed steady-state timing against established
-G2 board-reference constraints. The owner stopped R5 development and approved
-consolidation/publication on the PMC branch. This is not a hardware release,
-unconditional external electrical qualification, R6 resource/performance
-acceptance, or independent Codex acceptance.
+G2 board-reference constraints. R6 changes only tests and documentation.
+This is not a hardware release, unconditional external electrical qualification,
+owner R6 acceptance, or independent Codex acceptance.
 
 The project is the independent CPU-less management-only build/qualification
 owner for [shared/pmc](../../shared/pmc/README.md). It includes an optional
@@ -209,5 +209,154 @@ stable speeds and digital receive recovery were tested, not physical
 switching safety. No FPGA was programmed. This is a bounded
 owner-approved preliminary baseline, not an unconditional claim that
 all R5.2/R5.8 physical questions are settled. Independent Codex review
-and R6 resource/performance work remain pending; do not merge into
+and owner R6 resource/performance acceptance remain pending; do not merge into
 development or promote main without review and approval.
+
+## R6 resource and performance qualification
+
+**Disposition:** engineering evidence complete for owner review; R6 acceptance
+requires the owner's explicit resource/performance decision. No production
+gateware changes, upstream patches, vendor reruns or physical programming.
+The baseline is `9dcdf169f76de570dda21f84c092bc482c4e7bc8`.
+
+### Routed resource consumption and incremental fixture cost
+
+Both retained ISE 14.7 jobs were retrieved again; MAP/PAR utilization agrees,
+PAR reports zero unrouted connections, and original TRACE and bitstream
+hashes match the R5 record above. The application-enabled build includes the
+separately owned loopback consumer; the delta is a measured fixture difference,
+not a standalone hierarchical resource attribution.
+
+| Resource | Management only | Application enabled | Delta |
+| --- | ---: | ---: | ---: |
+| Slice LUTs (92,152) | 5,226 (5.67%) | 5,612 (6.09%) | 386 |
+| Slice registers (184,304) | 4,311 (2.34%) | 4,514 (2.45%) | 203 |
+| RAMB16BWER | 3 | 5 | 2 |
+| RAMB8BWER | 9 | 11 | 2 |
+| BRAM capacity equivalents (268 x 18 Kibit) | 7.5 (2.80%) | 10.5 (3.92%) | 3 |
+| DSP48A1 (180) | 0 | 0 | 0 |
+| BUFG/BUFGMUX (16) | 5 | 5 | 0 |
+| BUFIO2 (32) | 1 | 1 | 0 |
+| DCM/DCM_CLKGEN (12) | 0 | 0 | 0 |
+| Bonded IOB (338) | 30 | 30 | 0 |
+| ICAP (1) | 1 | 1 | 0 |
+
+BRAM equivalents express storage capacity, not physical site occupancy.
+The BSP instantiates one S6PLL; the sanitized vendor resource result does not
+separately expose routed PLL utilization. The source-declared PLL count is
+not presented as an independently retrieved MAP count. Interface margins
+remain those in the R5 table; original TRACE has zero errors, while the
+published same-route alternate MII and historical-duty results retain their
+documented scope. Physical AC margins and native clock switching are not
+established by static timing.
+
+### Resource justification and bounded optimization review
+
+The original 1,843 LUT/3,686 FF/5 BRAM18 targets are exceeded. Relative to the
+5,000 LUT engineering reference, the two fixtures are 226 and 612 LUTs
+higher. The target is an objective, not a release threshold. The retained
+vendor summary gives total mapped resources, not exact per-subsystem LUT
+counts. The following attribution is source/elaboration-based, qualitative,
+and is not an independently measured hierarchy partition.
+
+| Subsystem | Justification |
+| --- | --- |
+| Physical PHY/clock/CDC | One native GMII/MII PHY, board PLL, RX pin capture/error alignment, TX output packing and required clock/reset handshakes. |
+| MAC | One native MAC with byte-wide PHY-domain CRC/formatting, native conversion to the 32-bit system interface, full-frame buffering and boundary timing pipelines. |
+| ARP/IPv4/UDP | One management stack; one ARP entry; broadcast admission for DHCP, required checksums, length/port/address filtering and native crossbar pipeline. ICMP/IGMP/routing absent. |
+| DHCP | Native TX/RX, bounded transaction validation, lease ownership, expiry/reacquisition and reset coordination; no second protocol engine. |
+| Etherbone | One native master, buffer_depth=4, whole-record address guard, native CSR/Wishbone transport and lease gate. |
+| Packet storage | Management admission and native store/forward/CDC buffering retain packet boundaries, error rejection and forward progress. Management inventory includes two 42x512 memories and one 12x2048 memory; not the complete memory list. |
+| Optional application Ethernet | Two additional 42x512 memories, each with 2,048 payload bytes capacity, and frame selection/arbitration/skid buffering. Both queues omitted in management-only elaboration. The added memories provide 43,008 bits of raw modeled storage, excluding ancillary state. |
+| Management isolation | Fixed two-endpoint routing; whole-frame admission and drop, management priority at frame boundaries, independently bounded designated Wishbone access. Optional app-bus timeout logic absent from the base fixture. |
+| Identity/ICAP | One private common CSR bank, immutable constants and one board-specific logical-slot reconfiguration controller; no flash controller, CPU, BIOS, inventory or watchdog. |
+
+Review of unused functionality, component duplication, buffering,
+conversions, clock domains and glue found no demonstrated worthwhile,
+low-risk optional production change. Removing the retained packet storage
+or R5 timing stages would risk full-frame integrity or the measured timing
+margin. No optimization or new placement/routing iteration is proposed.
+Keep R5 gateware unchanged.
+
+### Simulation performance
+
+The reusable network tests report cycle counts. The PHY model transfers
+bytes through a native 8-bit MAC interface; the equal-clock case uses one
+simulated PHY byte cycle per system cycle, normalized to 8 ns at 125 MHz.
+DHCP timers are deliberately accelerated in this test fixture, and these
+numbers exclude physical PHY/PCB behavior, switch/host latency and actual
+network software. Read latency is test stimulus start through observation
+of the complete response. Write latency is stimulus start to observation of
+the synthetic reconfiguration request, not a host acknowledgement or proof
+of physical reconfiguration.
+
+| Measurement | Observed cycles | Normalized value |
+| --- | ---: | ---: |
+| Warm ARP, sequential four-word management read (16 samples) | 384–385 each | 3.072–3.080 us |
+| 16 serial four-word reads / 64 words | 6,144–6,160 | 324.7–325.5k transactions/s; 1.299–1.302M words/s |
+| Valid synthetic logical-slot write to request observation | 147 | 1.176 us |
+| Management read with stalled app RX/incomplete TX, cold ARP | 859–861 | 6.872–6.888 us |
+| Management read with continuous application TX, warm ARP | 2,931–2,932 | 23.448–23.456 us |
+| Equal clock full-duplex app TX | 8,783–8,784 | 716.76–716.84 Mbit/s |
+| Equal clock full-duplex app RX | 9,184 | 685.54 Mbit/s |
+| Distinct 10/12/14 sys/RX/TX periods, app TX | 12,146 | 518.36 Mbit/s |
+| Distinct 10/12/14 sys/RX/TX periods, app RX | 10,912 | 576.98 Mbit/s |
+
+Ranges report the observed spread across two complete candidate runs;
+small cycle-count variations are not physical performance bounds.
+Application rates count 6,296 delivered complete L2 bytes (excluding
+preamble/FCS) in each direction across eight frames of 60, 61, 62, 63,
+1511, 1512, 1513 and 1514 bytes. Time runs from source stimulus start to
+last received frame in that direction; includes finite-workload startup
+and pacing, deliberate foreign/corrupt RX traffic and app RX backpressure.
+All eight expected frames in each direction matched byte for byte, without
+wire TX underrun or CRC errors. Rates are not peak or physical line-rate
+claims. The 32-bit stream has a theoretical raw beat capacity of 4 Gbit/s
+at 125 MHz, not an end-to-end throughput guarantee.
+
+The stalled-RX test retained one of three large frames and the following
+valid application command frame, discarded two large frames under congestion,
+and received a subsequent recovery frame. Common management responded despite
+stalled application RX/TX; a later read also completed during ongoing app TX.
+The bounded Wishbone regression tests an eight-cycle timeout with completion
+within ten observed cycles, quarantine of the stalled slave and immunity to
+late ACK, followed by successful common access. Production default timeout
+is 1,024 cycles, not a measured end-to-end response time.
+
+| Physical mode | Existing evidence | Physical throughput |
+| --- | --- | --- |
+| 10 Mbit/s | 2.5 MHz native mode detector, digital receive recovery, 50:1 reset handshake tested | Not measured |
+| 100 Mbit/s | 25 MHz native mode detector and digital receive transition tests | Not measured |
+| 1000 Mbit/s | 125 MHz mode detector and digital frame tests; equal-clock synthetic MAC throughput above | Not measured |
+
+Fresh native mode detector transition fixture observed 5,103 system cycles
+to GMII-to-MII mode change and 3,065 to return to GMII after the stopped-clock
+case; previous MII mode retained throughout the 4,096-cycle stopped RX
+observation. These are digital observations, not evidence of physical
+glitchless clock switching. No full-stack 10/100 Mbit/s throughput benchmark
+is supported by the existing byte-stream PHY model.
+
+### Test-only correction and preservation
+
+The pinned Migen simulator's TimeManager uses integer period//2 for each
+half-cycle. The old 11/13 period independent-clock test therefore actually
+exercised 10/12 (RX equal to sys). The corrected test uses 12/14 with
+sys=10 and passes byte-exact full duplex. No hardware or upstream code is
+changed. The instrumentation reuses the existing benches, does not add
+hardware counters or a new project, and preserves the ordinary complete
+regression entry point. The pristine R5 source passed 50/50 in 35.762 s;
+the test-only candidate passed 50/50 in 36.748 s, after four focused tests
+passed in 11.837 s. The prepublication repeat passed 50/50 in 35.710 s;
+all functional checks passed with small performance sample variations
+reported above. Native dependency verification passed in all final runs.
+The temporary selector used only during focused testing is not retained
+in the candidate or intended for publication.
+
+Only `shared/pmc/tests/test_network.py` differs in the candidate source
+before adding this documentation. Production PMC modules, board support,
+manifest, builder and selected upstream files remain unchanged. R5
+implementation evidence is retained; final R7 reproducibility and independent
+Codex audit remain required. The R5 physical limitations remain unchanged,
+including external electrical timing, clock switching on speed/link
+changes, actual startup, ICAP/recovery and RAMB8BWER erratum behavior.
+No FPGA was programmed.
