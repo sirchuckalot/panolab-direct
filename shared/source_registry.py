@@ -36,6 +36,8 @@ def resolve(cfg):
     for dep in declared:
         item=catalog["snapshots"].get(dep["name"])
         if item is None or item["revision"]!=dep["revision"]:
+            item=catalog.get("additional_snapshots",{}).get(dep["name"],{}).get(dep["revision"])
+        if item is None or item["revision"]!=dep["revision"]:
             raise ValueError(f"unapproved source revision {dep}")
         target=(ROOT/"third_party"/item["path"]).resolve()
         if not target.is_relative_to(ROOT/"third_party") or not target.is_dir():
@@ -72,7 +74,7 @@ def resolve(cfg):
         result[dep["name"]]=src
     if cfg["name"]=="rescue" and set(result)!=set(COMPONENTS):
         raise ValueError("Rescue source closure incomplete: "+repr(set(COMPONENTS)-set(result)))
-    if cfg["name"]=="pmc" and set(result)!=set(PMC_COMPONENTS):
+    if cfg["name"] in ("pmc","pmc_loopback") and set(result)!=set(PMC_COMPONENTS):
         raise ValueError("PMC source closure incomplete or excessive")
     return result
 def launch(cfg,paths,cmd):
@@ -81,7 +83,7 @@ def launch(cfg,paths,cmd):
     binpath=prefix/"venv/bin"
     if not site.is_dir() or not binpath.is_dir():
         raise ValueError("pinned development image unavailable")
-    if cfg["name"]=="pmc":
+    if cfg["name"] in ("pmc","pmc_loopback"):
         # No firmware, overlay, compiler or Rescue dependency.
         allowed=[["python3",cfg["build_entry"]],["python3",cfg["test_entry"]]]
         if not any(cmd[:2]==entry for entry in allowed):

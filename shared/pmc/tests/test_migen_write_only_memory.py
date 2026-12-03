@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Regression for write-only memory ports in the pinned Migen simulator."""
+"""Native memory byte-write regression with the selected upstream Migen."""
 import unittest
 from migen import Module, Memory
 from migen.fhdl.specials import WRITE_FIRST, READ_FIRST, NO_CHANGE
 from migen.sim import run_simulation
 
 
-class WriteOnlyMemoryTest(unittest.TestCase):
-    def test_write_only_memory_modes(self):
+class NativeMemoryTest(unittest.TestCase):
+    def test_native_memory_write_modes(self):
         for mode in (WRITE_FIRST, READ_FIRST, NO_CHANGE):
             with self.subTest(mode=mode):
                 top = Module()
                 mem = Memory(16, 4, init=[0x1234, 0, 0, 0])
-                wr = mem.get_port(write_capable=True, read_capable=False,
+                wr = mem.get_port(write_capable=True,
                                   we_granularity=8, mode=mode)
                 rd = mem.get_port(has_re=True)
                 top.specials += mem, wr, rd
-                self.assertIsNone(wr.dat_r)
+                self.assertIsNotNone(wr.dat_r)
                 def proc():
                     yield wr.adr.eq(0)
                     yield wr.dat_w.eq(0xabcd)

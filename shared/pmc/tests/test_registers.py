@@ -215,6 +215,12 @@ class Spartan6ICAPTest(unittest.TestCase):
             self.assertFalse((yield d.ready))
         run_simulation(d,proc())
 
+    def test_conservative_icap_clock_bound(self):
+        from boards.pano_g2_rev_b.bsp import Spartan6ICAP
+        Spartan6ICAP(self.SLOTS,0x0b,192_000_000,simulation=True)
+        with self.assertRaisesRegex(ValueError,"12 MHz"):
+            Spartan6ICAP(self.SLOTS,0x0b,192_000_001,simulation=True)
+
     def test_invalid_slot_configuration(self):
         from boards.pano_g2_rev_b.bsp import Spartan6ICAP
         for slots in ({}, {1:0}, {0:-1}, {0:1<<24}, {0:1,2:1},

@@ -1,13 +1,12 @@
-# PMC v1.0 implementation contract — Gate A
+# PMC v1.0 implementation contract — trusted-component rebaseline
 
-Status: owner-authorized provisional engineering baseline on `pmc`;
-independent Codex audit and integrated qualification remain mandatory.
+Status: owner-approved R5 engineering checkpoint; trusted-component directive supersedes the original width and resource-selection policies. Routed reference timing and functional results are documented in [PMC qualification](../projects/pmc/README.md). Independent Codex review, R6 and physical qualification remain pending.
 
 ## Controlling inputs and boundary
 
 This contract implements, not revises, the owner-provided PMC Minimal Hardware
 Architecture v1.0 FINAL (sections 4–8, 10–15, 17–23), Application Minimal
-Integration Architecture v1.0 FINAL (sections 8–10), and Host Interface
+Integration Architecture v1.0 FINAL (sections 8–11), and Host Interface
 Minimal Software Architecture v1.0 FINAL (sections 11–16). The Virtual I/O
 architecture is an application-side consumer; Anchor is a separate paused
 application, not part of PMC. The PanoLab Direct platform is the engineering
@@ -26,29 +25,43 @@ identity, bounded reconfiguration, and the compile-time optional L2
 application stream. No CPU, firmware, SPI/flash controller, debug, or new
 protocol. Common hardware lives under [shared/pmc](../shared/pmc/README.md),
 physical adaptation under `boards/pano_g2_rev_b/`, and the independent
-complete qualification target will live in `projects/pmc/` when implemented.
+complete qualification target lives in `projects/pmc/`.
+
+## Joint PMC / Application Ethernet interface amendment
+
+The trusted-component directive supersedes the fixed 8-bit width in PMC
+architecture §18 and Application architecture §11 together. The one
+standardized application-facing frame stream is now
+`stream.Endpoint(eth_phy_description(32))`, in the PMC system clock
+domain, for both `app_tx` and `app_rx`. This also supersedes the
+corresponding 8-bit endpoint reference in the Virtual I/O architecture;
+it does not add Virtual I/O to PMC. Native low-byte-first data uses a
+contiguous low-lane `be` mask (all four lanes on non-final beats) and
+native valid/ready/first/last/error semantics. A fresh `first` after
+an abandoned application transmit prefix discards that prefix before
+accepting the new frame. Application reset does not reset the PMC.
+The physical PHY remains 8-bit GMII/MII. No second interface type or
+host ABI change. The width selection remains subject to routed timing
+and performance qualification; change both controlling contracts together.
 
 ## Source adoption and integration decisions
 
 All source paths below are relative to each pinned snapshot's `src/`.
 The central registry, upstream.toml and files.sha256 remain the source
-authority. No upstream changes or additional imports are required by the
-Gate A component smoke.
+authority. The selected upstream files are byte-identical to immutable official commits; upstream patches are prohibited by the directive.
 
 | Pinned snapshot | Direct reuse and required integration |
 | --- | --- |
-| Migen e19524c9 | Module/FSM/Signal, simulation and native clock/CDC mechanisms |
-| LiteX afed6623 | LiteXModule, stream.Endpoint, stream conversions/buffering, CSRStatus, CSR, CSRBank, Wishbone2CSR, Wishbone isolation/timeout, S6PLL, CSR export, CommUDP and CSRBuilder |
-| LiteEth a54c730c | `liteeth/phy/parallel/gmii_mii.py`, `mac/core.py`, `mac/__init__.py`, `mac/packet.py`, `core/__init__.py`, `core/arp.py`, `core/ip.py`, `core/udp.py`, `core/dhcp.py`, `frontend/etherbone.py`, `fifo.py`, native endpoint layouts and crossbars |
+| Migen 22514969 | Module/FSM/Signal, simulation and native clock/CDC mechanisms |
+| LiteX afed6623-pristine | LiteXModule, stream.Endpoint, stream conversions/buffering, CSRStatus, CSR, CSRBank, Wishbone2CSR, Wishbone isolation/timeout, S6PLL, CSR export, CommUDP and CSRBuilder |
+| LiteEth a54c730c-pristine | `liteeth/phy/parallel/gmii_mii.py`, `mac/core.py`, `mac/__init__.py`, `mac/packet.py`, `core/__init__.py`, `core/arp.py`, `core/ip.py`, `core/udp.py`, `core/dhcp.py`, `frontend/etherbone.py`, `fifo.py`, native endpoint layouts and crossbars |
 | LiteX-Boards 2ccda127 | `litex_boards/platforms/pano_logic_g2.py`, reference `targets/pano_logic_g2.py`; explicit revision b, xc6slx150-2-fgg484, ISE 14.7 |
 
-Start with 125 MHz sys, 8-bit datapath, one ARP entry, default Etherbone
-UDP port 1234 and buffer_depth=4. This follows the upstream Etherbone
-target clock and GMII/MII mode detector's clock assumption; it avoids
-choosing a 50 MHz x 8-bit core for a 1 Gb/s PHY. Automatic store-and-forward
-selection is retained rather than suppressing necessary buffering. ICMP,
-IGMP and routing are disabled. The selection is a starting point, not a
-routed timing or resource result. Board-owned clock/reset must use the
+Use 125 MHz sys, native 32-bit system datapath, one ARP entry, UDP port 1234
+and buffer_depth=4. Retain full-MTU native store-and-forward buffering.
+Native 8-, 32- and 64-bit frame tests passed; 32-bit matches DHCP/Etherbone.
+Official current Migen resolves the previous simulation failure without a patch. ICMP,
+IGMP and routing are disabled. The measured routed timing and utilization are in the qualification README; R6 is not accepted. Board-owned clock/reset must use the
 125 MHz PHY-derived reference without requiring an application CPU or
 holding the user button; the existing BSP's RescueClock is a clock-only
 reuse candidate (no Rescue project dependency). The stock board target uses
@@ -58,8 +71,10 @@ before physical acceptance. Never expose PHY/MDIO CSRs on the common bus.
 
 ### Management-only datapath (Gate B)
 
-Reuse LiteEthUDPIPCore and its single MAC; LiteEthDHCP on UDP 68, 32-bit
-user port, existing width converter. The implemented DHCPAddress controls
+Compose native MACCore, packetizer/depacketizer/crossbar, ARP, IPv4 and UDP
+around PMC-owned admission. Reuse native DHCP TX/RX on UDP 68; the small
+PMC controller owns persistent XID and offer/ACK matching. The native decoder
+view normalizes BOOTP siaddr to distinguish DHCP option 54, without wire edits. The implemented DHCPAddress controls
 validity and dynamic IPv4 address. Retain expiry/reacquisition and no fixed
 fallback. Confirm actual transaction/ACK/server matching and malformed
 packet behavior before accepting the integrated DHCP path.
@@ -71,8 +86,8 @@ admission at the existing MAC/IP/UDP interfaces: management unicast and
 required broadcast/multicast, DHCP while acquiring, Etherbone only to a
 currently valid management address. Reject foreign unicast, wrong IP and
 non-DHCP traffic while invalid. Preserve packet boundaries and avoid
-deadlocking a discarded stream. Reuse protocol parsers; narrowly extend
-pinned code only if existing interfaces cannot satisfy the checks.
+deadlocking a discarded stream. Reuse protocol parsers unchanged. PMC-owned UDP whole-datagram admission
+rejects unaligned or overflowing local Etherbone addresses before decoding.
 Wire the Etherbone Wishbone master to the common bank. Its pinned master
 waits for ACK, not ERR alone. Invalid cycles must terminate without effects.
 Optional app bus access is separately designated and bounded, with full
@@ -137,13 +152,13 @@ owner approval.
 When application_mac=None, elaborate no app ports, storage, arbitration,
 distribution or app MAC logic. When supplied, validate separate nonzero
 unicast address; expose exactly app_tx/app_rx, native
-eth_phy_description(8), sys domain, complete L2 frames excluding
+eth_phy_description(32), sys domain, complete L2 frames excluding
 preamble/FCS. Reuse the MAC core, packetizer/depacketizer, stream
 arbitration and existing packet FIFOs. Pinned stock hybrid uses Wishbone
 MAC storage, allows both sinks to throttle broadcasts and prioritizes
 application TX while retaining ownership until last: not acceptable as-is.
-Use bounded whole-packet buffering/drop admission where required (existing
-PacketDropFIFO is a candidate, not accepted yet), so a blocked RX cannot
+Use bounded whole-packet buffering/drop admission where required (native
+PacketDropFIFO is used unchanged), so a blocked RX cannot
 propagate backpressure and an incomplete TX cannot seize the physical MAC.
 Management arbitration must be starvation-free under continuous app TX;
 no indefinite ownership, no partial-frame delivery when dropping.
@@ -152,6 +167,11 @@ extra stack. Verify behavior and resource impact before accepting sizes;
 do not guarantee line rate or lossless delivery.
 
 ## Gate sequence and verification
+
+The owner directive Gates R0–R7 supersedes the historical A–F sequence:
+R0 pristine source, R1 native qualification, R2 management, R3 application,
+R4 functional qualification, R5 timing, R6 resources/performance, R7 review.
+The old labels below retain requirement mapping, not current acceptance. R5 development was stopped by the owner after same-route reference timing verification. No physical electrical or clock-switch guarantee is implied.
 
 A: source selection, integrity, source-level elaboration, common CSR
 implementation/host contract, board/optional path adoption decisions.
@@ -163,20 +183,16 @@ Rescue-specific; extend only as required for the CPU-less qualification
 target, with no BIOS dependency or separate toolchain.
 C: board ICAP simulation and qualified slot integration.
 D: optional application Ethernet and isolation stress.
-E: both configurations ISE implementation, clock/CDC, routed timing
-and complete resource reporting (<=1843 LUT, <=3686 FF, <=5 BRAM18,
-0 DSP targets). Do not remove required behavior or inflate budgets.
+E (R5/R6): both configurations ISE implementation, complete clock/CDC,
+routed timing and resource reporting. Original 1843 LUT / 3686 FF / 5 BRAM18 /
+0 DSP targets remain references. The owner sets ~2000 LUT stretch,
+~3000–3500 desirable, ~5000 potentially reasonable if justified.
+Stabilize first; optimize only meaningful native settings.
 F: separately authorized physical operation and end-to-end qualification.
 
-Gate A's local source smoke uses the actual Rev B platform, clock, PHY,
-MAC/IP/UDP, DHCP, Etherbone and identity components to generate RTL;
-these are not yet the connected management datapath. It verifies the
-snapshot manifest/checksum/license integrity and actual loaded FPGA library
-module paths. The common register simulation proves immutable values,
-address/byte-enable isolation, permitted logical command requests and
-native host CSV consumption. See [component regression](../shared/pmc/README.md).
-Full transitive source closure of the final connected qualification
-project and vendor staging is required in B/E, not inferred from this
-smoke. No physical operation or FPGA resource result is claimed.
-All implementation and this Gate A baseline remain provisional pending
-Codex audit; do not merge to development before review.
+The complete regression command, source-build procedure, measured R5
+results and limitations are maintained in [PMC qualification](../projects/pmc/README.md).
+The independent qualification application consumes the standardized interface
+without becoming a dependency of the PMC. All implementation remains
+provisional pending independent Codex audit. Do not merge into development
+before review or deploy synthetic qualification fixtures.

@@ -2,7 +2,7 @@
 """Actual pinned Etherbone packet path and bounded management bus tests."""
 import unittest
 from migen import Module, Signal, If
-from migen.sim import run_simulation
+from litex.gen.sim import run_simulation
 from litex.soc.interconnect import wishbone
 from liteeth.core.udp import LiteEthUDPCrossbar
 from litex.tools.remote.etherbone import EtherbonePacket, EtherboneRecord, EtherboneReads, EtherboneWrites
@@ -77,7 +77,7 @@ class ManagementTest(unittest.TestCase):
             self.assertEqual((yield writes),0)
             yield valid.eq(1)
             yield respond.eq(0)
-            yield master.adr.eq(0)
+            yield master.adr.eq(0x1234567)
             yield master.dat_w.eq(1)
             yield master.sel.eq(15)
             yield master.we.eq(1)
@@ -87,9 +87,11 @@ class ManagementTest(unittest.TestCase):
                 if (yield slave.cyc): break
                 yield
             else: raise AssertionError("admitted transaction not forwarded")
+            self.assertEqual((yield slave.adr),0x1234567)
             yield valid.eq(0)
             yield
             self.assertTrue((yield slave.cyc))
+            self.assertEqual((yield slave.adr),0x1234567)
             yield respond.eq(1)
             yield
             self.assertTrue((yield master.ack))
@@ -102,6 +104,7 @@ class ManagementTest(unittest.TestCase):
             self.assertEqual((yield writes),1)
             yield valid.eq(1)
             self.assertEqual((yield from access(master,0))[0],0x12345678)
+            self.assertEqual((yield from access(master,0x10018))[0],0x12345678)
         run_simulation(d,proc())
 
     def test_no_app_elaboration(self):
@@ -150,7 +153,7 @@ class ManagementTest(unittest.TestCase):
         top = Module()
         class UDP(Module):
             def __init__(self):
-                self.submodules.crossbar = LiteEthUDPCrossbar(dw=8)
+                self.submodules.crossbar = LiteEthUDPCrossbar(dw=32)
         top.submodules.udp = UDP()
         top.app = wishbone.Interface(adr_width=4)
         top.app_respond = Signal()
@@ -178,25 +181,31 @@ class ManagementTest(unittest.TestCase):
                     self.assertEqual((yield tx.src_port), 1234)
                     self.assertEqual((yield tx.dst_port), 1234)
                     self.assertEqual((yield tx.ip_address), PEER)
-                    buf.append((yield tx.data))
+                    word = (yield tx.data).to_bytes(4, 'little')
+                    mask = (yield tx.be)
+                    buf.extend(word[i] for i in range(4) if mask & (1 << i))
                     if (yield tx.last):
+                        self.assertEqual(len(buf),(yield tx.length))
                         replies.append(bytes(buf))
                         buf.clear()
                 yield
 
         def send(packet, padding=b''):
             packet.encode()
-            payload = packet.bytes + padding
+            yield from send_payload(packet.bytes + padding)
+
+        def send_payload(payload):
             yield rx.ip_address.eq(PEER)
             yield rx.src_port.eq(1234)
             yield rx.dst_port.eq(1234)
             yield rx.length.eq(len(payload))
-            yield rx.be.eq(1)
-            for i,b in enumerate(payload):
+            for i in range(0, len(payload), 4):
+                word = payload[i:i+4]
                 yield rx.valid.eq(1)
-                yield rx.data.eq(b)
+                yield rx.data.eq(int.from_bytes(word, 'little'))
+                yield rx.be.eq((1 << len(word))-1)
                 yield rx.first.eq(i==0)
-                yield rx.last.eq(i==len(payload)-1)
+                yield rx.last.eq(i+4>=len(payload))
                 yield
                 for _ in range(1000):
                     if (yield rx.ready):
@@ -252,7 +261,23 @@ class ManagementTest(unittest.TestCase):
             response.decode()
             self.assertEqual(response.pr, 1)
             self.assertEqual(response.pf, 0)
+            # The native TX buffer must hold complete response metadata
+            # and the presented first word during downstream backpressure.
+            yield tx.ready.eq(0)
             yield from send(read_packet([0,4,8,0x10],0x103))
+            for _ in range(1200):
+                if (yield tx.valid): break
+                yield
+            else: raise AssertionError("no buffered response")
+            fields=(tx.data,tx.be,tx.last,tx.length,tx.ip_address,tx.src_port,tx.dst_port)
+            snapshot=[]
+            for field in fields: snapshot.append((yield field))
+            for _ in range(32):
+                yield
+                self.assertTrue((yield tx.valid))
+                for field,value in zip(fields,snapshot):
+                    self.assertEqual((yield field),value)
+            yield tx.ready.eq(1)
             yield from expect_reply(0x103,[0x10000,0x0200,1,0x12345678])
             yield from send(write_packet(0x10,0))
             yield from send(write_packet(0x18,99))
@@ -263,6 +288,17 @@ class ManagementTest(unittest.TestCase):
                 yield from send(write_packet(address,2))
             yield from send(write_packet(0xfffffffc,[0,0]))
             yield from send(read_packet([0,0x11],0x101))
+            # The registered word count must never leak across a truncated
+            # record. Exercise all header cut points, an excessive count,
+            # and a valid frame immediately after the rejected prefix.
+            short=write_packet(0x18,2)
+            short.encode()
+            for n in (4,8,12,16):
+                yield from send_payload(short.bytes[:n])
+            oversized=bytearray(short.bytes)
+            oversized[10]=255
+            yield from send_payload(oversized)
+            yield from send_payload(short.bytes+b'\x00'*4)
             # A mixed record must be rejected atomically, including its
             # valid reconfiguration write, when a later read is unaligned.
             mixed=write_packet(0x18,2)
@@ -274,6 +310,8 @@ class ManagementTest(unittest.TestCase):
             self.assertEqual(requests,[])
             self.assertEqual(replies,[])
             self.assertEqual(bus_cycles,before)
+            yield from send(read_packet([0],0x115))
+            yield from expect_reply(0x115,[0x10000])
             yield from send(write_packet(0x18,2))
             for _ in range(200): yield
             self.assertEqual(requests,[2])
@@ -287,7 +325,7 @@ class ManagementTest(unittest.TestCase):
             yield top.app_late.eq(1)
             yield from send(read_packet([BASE,0x10],0x10c))
             yield from expect_reply(0x10c,[0xffffffff,0x12345678])
-        from migen.sim import passive
+        from litex.gen.sim import passive
         run_simulation(top,[proc(),passive(monitor)()])
 
 

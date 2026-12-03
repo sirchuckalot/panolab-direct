@@ -12,10 +12,10 @@ from shared.source_registry import ROOT, resolve, load_project, digest, launch
 
 MANIFEST = ROOT / "projects/pmc/project.toml"
 
-def audit_imports(paths):
+def audit_imports(paths, cfg):
     packages = {"migen":"migen", "litex":"litex", "liteeth":"liteeth",
                 "litex_boards":"litex-boards"}
-    allowed = (ROOT/"shared/pmc", ROOT/"boards/pano_g2_rev_b")
+    allowed = tuple(ROOT / root for root in cfg["source_roots"])
     for name, module in list(sys.modules.items()):
         file = getattr(module, "__file__", None)
         if not file:
@@ -30,11 +30,12 @@ def audit_imports(paths):
             if not any(p.is_relative_to(x) for x in allowed):
                 raise ValueError(f"undeclared PanoLab source: {name}: {p}")
 
-def build(cfg, paths, out, *, icap_fixture=False, application_fixture=False):
+def build(cfg, paths, out, *, icap_fixture=False, application_hook=None):
+    application_fixture = application_hook is not None
     from litex.gen import LiteXModule
     from litex_boards.platforms.pano_logic_g2 import Platform
     from liteeth.phy import LiteEthPHY
-    from boards.pano_g2_rev_b.bsp import RescueClock, Spartan6ICAP
+    from boards.pano_g2_rev_b.bsp import RescueClock, Spartan6ICAP, PanoG2ReceiveError, PanoG2ReceiveCapture, add_g2_reference_rx_timing, add_g2_reference_tx_timing
     from shared.pmc.core import PanoLabManagementCore
     if cfg["board"] != "pano_g2_rev_b" or cfg["fpga"] != "xc6slx150-2-fgg484":
         raise ValueError("unsupported PMC qualification target")
@@ -53,19 +54,26 @@ def build(cfg, paths, out, *, icap_fixture=False, application_fixture=False):
     top.crg = RescueClock(platform, freq, legacy_pll_false_path=False)
     platform.add_period_constraint(platform.lookup_request("clk125"), 8.0)
     clocks = platform.request("eth_clocks")
-    top.phy = LiteEthPHY(clocks, platform.request("eth"), clk_freq=freq,
+    eth_pads = platform.request("eth")
+    top.rx_capture = PanoG2ReceiveCapture(eth_pads)
+    top.phy = LiteEthPHY(clocks, top.rx_capture.pads, clk_freq=freq,
                          with_hw_init_reset=False)
-    # Physical input clocks; full generated clock/CDC timing is Gate E.
+    top.phy_receive = PanoG2ReceiveError(top.phy, top.rx_capture.pads)
+    # Physical input clocks; routed reference analysis is documented in README.
     platform.add_period_constraint(clocks.rx, 8.0)
     platform.add_period_constraint(clocks.tx, 40.0)
-    top.pmc = PanoLabManagementCore(top.phy, freq, fixture["management_mac"],
+    add_g2_reference_rx_timing(platform, clocks, eth_pads)
+    add_g2_reference_tx_timing(platform, clocks, eth_pads)
+    # The native GMII/MII mux may select the 125 MHz RX clock. Constrain
+    # its generated TX domain at the fastest real mode, not just the
+    # 25 MHz MII input pad. No false-path waiver or clock reduction.
+    platform.add_period_constraint(top.phy.crg.cd_eth_tx.clk, 8.0)
+    top.pmc = PanoLabManagementCore(top.phy_receive, freq, fixture["management_mac"],
         fixture["board_id"], fixture["image_id"], fixture["image_slot"],
         tuple(fixture["qualified_slots"]),
         application_mac=fixture["application_mac"] if application_fixture else None)
     if application_fixture:
-        # Source-only fixture keeps both frame paths live for implementation
-        # measurement. It is NOT an application or deployable network device.
-        top.comb += top.pmc.app_rx.connect(top.pmc.app_tx)
+        application_hook(top)
     if icap_fixture:
         slots = {int(k): v for k,v in fixture["icap_slot_addresses"].items()}
         if set(slots) != set(fixture["qualified_slots"]):
@@ -80,12 +88,23 @@ def build(cfg, paths, out, *, icap_fixture=False, application_fixture=False):
         top.comb += top.pmc.reconfigure_ready.eq(0)
     (out/"csr.csv").write_text(top.pmc.csr_csv())
     platform.build(top, build_dir=str(out/"gateware"), build_name="pmc", run=False)
-    audit_imports(paths)
+    audit_imports(paths, cfg)
     # Verify the intended reference/PHY clock targets actually reached UCF.
     ucf = (out/"gateware/pmc.ucf").read_text()
-    for name,period in (("clk125",8.0),("eth_clocks_rx",8.0),("eth_clocks_tx",40.0)):
+    for name,period in (("clk125",8.0),("eth_clocks_rx",8.0),("eth_clocks_tx",40.0),("eth_tx_clk",8.0)):
         if f'PERIOD "PRD{name}" {period} ns' not in ucf:
             raise ValueError(f"missing generated clock period: {name}")
+    if ucf.count('TNM = "pmc_g2_rx_inputs";') != 10 or 'OFFSET = IN 2 ns VALID 2 ns BEFORE "eth_clocks_rx" RISING;' not in ucf:
+        raise ValueError("missing G2 reference receive timing constraint")
+    for group, count in (("pmc_g2_mii_outputs",5),("pmc_g2_gmii_upper",4),("pmc_g2_gtx_ref",1)):
+        if ucf.count(f'TNM = "{group}";') != count:
+            raise ValueError("missing G2 transmit pin group")
+    for constraint in (
+            'TIMEGRP "pmc_g2_gmii_outputs" = "pmc_g2_mii_outputs" "pmc_g2_gmii_upper" "pmc_g2_gtx_ref";',
+            'TIMEGRP "pmc_g2_mii_outputs" OFFSET = OUT 25 ns AFTER "eth_clocks_tx" RISING;',
+            'TIMEGRP "pmc_g2_gmii_outputs" OFFSET = OUT AFTER "eth_clocks_rx" REFERENCE_PIN "eth_clocks_gtx" RISING;'):
+        if constraint not in ucf:
+            raise ValueError("missing G2 reference transmit timing statement")
     if "crg_clkin_signal" in ucf or 'TIGsys_clk' in ucf:
         raise ValueError("unexpected legacy PLL false-path constraint")
     rtl = (out/"gateware/pmc.v").read_text()
@@ -94,6 +113,19 @@ def build(cfg, paths, out, *, icap_fixture=False, application_fixture=False):
             raise ValueError("incorrect Spartan-6 ICAP primitive")
         if 'PERIOD "PRDspartan6icap_pmc_icap_clk" 128.0 ns' not in ucf:
             raise ValueError("missing ICAP clock period")
+        for i in range(16):
+            if f'NET "spartan6icap_word({i})" MAXDELAY = 2 ns;' not in ucf:
+                raise ValueError("missing ICAP data route constraint")
+        if 'NET "spartan6icap_ce" MAXDELAY = 2 ns;' not in ucf:
+            raise ValueError("missing ICAP CE route constraint")
+        for constraint in (
+                'INST "spartan6icap_word*" AREA_GROUP = "pmc_icap_launch";',
+                'INST "spartan6icap_ce*" AREA_GROUP = "pmc_icap_launch";',
+                'AREA_GROUP "pmc_icap_launch" RANGE = SLICE_X120Y2:SLICE_X127Y15;'):
+            if constraint not in ucf:
+                raise ValueError("missing ICAP launch placement constraint")
+
+
     elif "ICAP_SPARTAN6" in rtl:
         raise ValueError("ICAP must be absent from ordinary source fixture")
     # Only local source generation; never invoke ISE or a programmer here.
@@ -127,24 +159,23 @@ def build(cfg, paths, out, *, icap_fixture=False, application_fixture=False):
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print("PMC_SOURCE_BUILD=PASS", out)
 
-def main():
+def main(manifest=MANIFEST, *, application_hook=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode", choices=("build","test"))
     p.add_argument("--output",type=Path)
-    p.add_argument("--application-fixture",action="store_true",help="non-deployable L2 stream loopback fixture")
     p.add_argument("--icap-fixture",action="store_true",help="non-deployable synthetic ICAP slot map")
     args=p.parse_args()
     if os.environ.get("PANOLAB_SOURCE_VERIFIED")!="1":
         p.error("invoke via shared/source_registry.py")
-    cfg=load_project(MANIFEST)
+    cfg=load_project(manifest)
     paths=resolve(cfg)
     if args.mode=="build":
         if args.output is None:
             p.error("build requires --output")
         build(cfg,paths,args.output,icap_fixture=args.icap_fixture,
-              application_fixture=args.application_fixture)
+              application_hook=application_hook)
         return 0
-    if args.output is not None or args.icap_fixture or args.application_fixture:
+    if args.output is not None or args.icap_fixture:
         p.error("test does not use build options")
     class ProjectAdmissionTest(unittest.TestCase):
         def test_exact_dependency_set(self):
@@ -163,7 +194,7 @@ def main():
     suite=unittest.defaultTestLoader.discover(str(ROOT/"shared/pmc/tests"))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ProjectAdmissionTest))
     result=unittest.TextTestRunner(verbosity=2).run(suite)
-    audit_imports(paths)
+    audit_imports(paths, cfg)
     return int(not result.wasSuccessful())
 
 if __name__=="__main__":

@@ -36,3 +36,15 @@ path = "pythondata-cpu-vexriscv/1.0.1.post407"
 [snapshots."pythondata-software-compiler-rt"]
 revision = "0.0.post6206"
 path = "pythondata-software-compiler-rt/0.0.post6206"
+
+[additional_snapshots."migen"."22514969"]
+revision = "22514969"
+path = "migen/22514969"
+
+[additional_snapshots."litex"."afed6623-pristine"]
+revision = "afed6623-pristine"
+path = "litex/afed6623-pristine"
+
+[additional_snapshots."liteeth"."a54c730c-pristine"]
+revision = "a54c730c-pristine"
+path = "liteeth/a54c730c-pristine"

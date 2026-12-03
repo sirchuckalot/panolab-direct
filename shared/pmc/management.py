@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Bounded Etherbone management endpoint, independent of the application bus."""
-from migen import If, Signal, FSM, NextState
+from migen import If, Signal, FSM, NextState, Cat, Constant, Mux
 from litex.gen import LiteXModule
-from litex.soc.interconnect import wishbone
+from litex.soc.interconnect import wishbone, stream
 from liteeth.frontend.etherbone import LiteEthEtherbone
+from liteeth.core.udp import LiteEthUDPUserPort
+from liteeth.common import eth_udp_user_description
+from liteeth.fifo import PacketDropFIFO
+from types import SimpleNamespace
 from .registers import PMCRegisters, CSR_BASE, CSR_PAGE_BYTES, ETHERBONE_PORT
 
 
@@ -87,13 +91,21 @@ class LeaseBusGate(LiteXModule):
         self.fsm = fsm = FSM(reset_state="IDLE")
         self.drained = Signal()
         self.comb += self.drained.eq(~fsm.ongoing("FORWARD"))
+        # R5 TRACE: Etherbone address addition through common CSR decode
+        # feeds native transaction ready. Capture the full word address
+        # on the existing admission cycle, before presenting the cycle.
+        # All other Wishbone fields remain stable until completion.
+        admitted_address = Signal.like(master.adr)
+        self.sync += If(fsm.ongoing("IDLE") & master.cyc & master.stb & lease_valid,
+            admitted_address.eq(master.adr))
         fsm.act("IDLE",
             If(master.cyc & master.stb,
                 If(lease_valid, NextState("FORWARD")).Else(NextState("DENY"))
             )
         )
         fsm.act("FORWARD",
-            master.connect(downstream),
+            master.connect(downstream, omit={"adr"}),
+            downstream.adr.eq(admitted_address),
             If(~master.cyc | (master.stb & master.ack), NextState("IDLE"))
         )
         fsm.act("DENY",
@@ -102,6 +114,74 @@ class LeaseBusGate(LiteXModule):
             NextState("IDLE")
         )
 
+
+class EtherboneAddressAdmission(LiteXModule):
+    """Whole-datagram guard before the native Etherbone word-address decoder.
+
+    Native Etherbone validates packet/record format, but truncates the low
+    address bits and wraps incrementing writes. Reject such records before
+    any part reaches that decoder. Probe metadata is not a bus address.
+    """
+    def __init__(self, udp, port_number, buffer_depth):
+        assert udp.crossbar.dw == 32
+        port = udp.crossbar.get_port(port_number, dw=32)
+        view = LiteEthUDPUserPort(32)
+        self.view = SimpleNamespace(crossbar=SimpleNamespace(
+            dw=32, get_port=lambda number, dw=32, cd="sys": view))
+        # Two maximum-sized native records, with whole-frame discard.
+        self.fifo = fifo = PacketDropFIFO(eth_udp_user_description(32), 16)
+        sink = port.source
+        # R5 TRACE: record sender length arithmetic through Etherbone TX
+        # and UDP TX to IPv4 input register. Break at the native UDP port.
+        # This buffer shares the management admission reset domain.
+        self.tx_buffer = stream.Buffer(eth_udp_user_description(32),
+                                       pipe_valid=True, pipe_ready=True)
+        # TRACE: committed guard RAM read -> native record discard/busy.
+        # Only the forward data path was implicated; avoid an extra
+        # ready skid stage and its wide register/mux fanout.
+        self.rx_buffer = stream.Buffer(eth_udp_user_description(32),
+                                       pipe_valid=True, pipe_ready=False)
+        self.comb += [
+            view.sink.connect(self.tx_buffer.sink),
+            self.tx_buffer.source.connect(port.sink),
+            sink.connect(fifo.sink),
+            fifo.source.connect(self.rx_buffer.sink),
+            self.rx_buffer.source.connect(view.source),
+        ]
+        index = Signal(max=17)
+        probe = Signal()
+        wcount = Signal(8)
+        rcount = Signal(8)
+        # Register the expected record length one beat after header capture.
+        # Non-probe records have at least five words, so no valid record
+        # can terminate before this registered value is available.
+        words = Signal(10)
+        self.sync += If(sink.valid & sink.ready,
+            If(index == 3,
+                words.eq(3 + wcount + rcount + (wcount != 0) + (rcount != 0))),
+            If(index == 0, probe.eq(sink.data[16])),
+            If(index == 2, wcount.eq(sink.data[16:24]), rcount.eq(sink.data[24:32])),
+            If(sink.last, index.eq(0)).Elif(index < 16, index.eq(index+1)))
+        address = Cat(sink.data[24:32], sink.data[16:24],
+                      sink.data[8:16], sink.data[:8])
+        end = Signal(33)
+        self.comb += end.eq(Cat(address, Constant(0,1)) + ((wcount-1) << 2))
+        write_base = ~probe & (index == 3) & (wcount != 0)
+        read_address = ~probe & (rcount != 0) & (
+            index > Mux(wcount != 0, 4+wcount, 3))
+        # Bounds and exact record length also prevent truncated/oversized
+        # probes reaching the native one-word probe FIFO.
+        self.comb += fifo.discard.eq(
+            (sink.be != 15) | (sink.error != 0) |
+            (index >= 3 + buffer_depth + 1) |
+            (write_base & ((address[:2] != 0) | end[32])) |
+            (read_address & (address[:2] != 0)) |
+            (sink.last & ((sink.length != 4*(index+1)) |
+                Mux(probe, index != 2,
+                    (index < 4) | (words != index+1) |
+                    (words > 3+buffer_depth+1) |
+                    ((wcount == 0) & (rcount == 0))))))
+    
 
 class PMCManagementEndpoint(LiteXModule):
     """Bind the existing Etherbone engine to the isolated management bank.
@@ -114,8 +194,9 @@ class PMCManagementEndpoint(LiteXModule):
                  app_size=None, timeout_cycles=1024, lease_valid=None):
         self.identity = PMCRegisters(management_mac, board_id, image_id,
                                      image_slot, qualified_slots)
-        self.etherbone = LiteEthEtherbone(udp, ETHERBONE_PORT, mode="master",
-                                          buffer_depth=4, strict_address=True)
+        self.admission = EtherboneAddressAdmission(udp, ETHERBONE_PORT, 4)
+        self.etherbone = LiteEthEtherbone(self.admission.view, ETHERBONE_PORT,
+                                         mode="master", buffer_depth=4)
         master = self.etherbone.wishbone.bus
         if lease_valid is not None:
             gated = wishbone.Interface.like(master)

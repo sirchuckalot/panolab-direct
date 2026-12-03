@@ -83,7 +83,13 @@ class NetworkTest(unittest.TestCase):
     def test_lease_turnover_with_application_ethernet(self):
         self.exercise('arp-app-eth')
 
-    def exercise(self, scenario):
+    def test_lease_turnover_with_blocked_wire_tx(self):
+        self.exercise('arp-tx-stall')
+
+    def test_nonzero_initial_packet_ram(self):
+        self.exercise('normal', poison_packet_ram=True)
+
+    def exercise(self, scenario, poison_packet_ram=False):
         turnover = scenario != 'normal'
         top=Module()
         top.submodules.phy=PHY()
@@ -98,13 +104,14 @@ class NetworkTest(unittest.TestCase):
                 application_mac=0x020000000003 if scenario=='arp-app-eth' else None)
         d=top.pmc; rx=top.phy.source; tx=top.phy.sink
         waiting_arp=d.network.ip.tx.fsm.ongoing('WAIT_MAC_ADDRESS_RESPONSE')
+        wire_ready=Signal(reset=1)
+        top.comb += tx.ready.eq(wire_ready)
         sent=[]
         requests=[]
         lease_cycles=[]
         application_cycles=[]
         def monitor():
             buf=bytearray()
-            yield tx.ready.eq(1)
             while True:
                 if buf:
                     self.assertTrue((yield tx.valid), 'TX underrun within a frame')
@@ -180,6 +187,16 @@ class NetworkTest(unittest.TestCase):
             req=yield from wait_frame(0x0806)
             self.assertEqual(req[20:22],bytes([0,1]))
             if turnover:
+                if scenario == 'arp-tx-stall':
+                    # Old Etherbone reply is now fully queued toward a
+                    # nonaccepting physical TX. No prefix has gone on wire.
+                    yield wire_ready.eq(0)
+                    yield from send(arp(2))
+                    for _ in range(300):
+                        if (yield tx.valid): break
+                        yield
+                    else: raise AssertionError("old reply did not reach blocked TX")
+                    self.assertTrue((yield d.address_valid))
                 if scenario == 'app':
                     # Populate the old ARP cache, then start a stalled app
                     # access late enough that expiry occurs mid-transaction.
@@ -200,7 +217,15 @@ class NetworkTest(unittest.TestCase):
                 while (yield d.address_valid):
                     yield
                 self.assertEqual((yield d.ip_address),0)
-                if scenario.startswith('arp'):
+                if scenario == 'arp-tx-stall':
+                    for _ in range(300):
+                        if (yield d.restart.acquire_enable): break
+                        yield
+                    else: raise AssertionError("blocked TX prevented restart")
+                    self.assertFalse((yield tx.valid))
+                    self.assertEqual(sent,[])
+                    yield wire_ready.eq(1)
+                elif scenario.startswith('arp'):
                     # Prove the old IP TX request really is outstanding at expiry.
                     self.assertTrue((yield waiting_arp))
                 if scenario == 'app':
@@ -274,11 +299,30 @@ class NetworkTest(unittest.TestCase):
             p=EtherbonePacket(32,reply[42:42+length]);p.decode()
             self.assertEqual(p.records[0].writes.base_addr,0x1234)
             self.assertEqual(p.records[0].writes.get_datas(),[0x10000,0x0200,1,0x12345678])
-        run_simulation(top,{"sys":[proc(),passive(commands)()],"eth_tx":passive(monitor)()},clocks={"sys":10,"eth_tx":10,"eth_rx":10,"pmc_net":10,"pmc_tx":10,"pmc_rx":10})
+        dut=top
+        if poison_packet_ram:
+            from migen import Memory
+            import random
+            rng=random.Random(0x39999)
+            dut=top.get_fragment()
+            memories=[m for m in dut.specials if isinstance(m,Memory) and m.depth>=256]
+            self.assertTrue(memories)
+            for mem in memories:
+                self.assertIsNone(mem.init, "packet memory must not require initial values")
+                mem.init=[rng.randrange(1,1<<mem.width) for _ in range(mem.depth)]
+        run_simulation(dut,{"sys":[proc(),passive(commands)()],"eth_tx":passive(monitor)()},clocks={"sys":10,"eth_tx":10,"eth_rx":10,"pmc_net":10,"pmc_tx":10,"pmc_rx":10})
 
 
 class RestartTest(unittest.TestCase):
     def test_independent_clock_reset_handshake(self):
+        self.exercise_reset_handshake(22,50)
+
+    def test_reset_handshake_10mbps_clock_ratio(self):
+        # 125 MHz system, 2.5 MHz 10BASE-T MII clock: 50:1 ratio.
+        # The distinct phases/rates are deliberately not lockstep.
+        self.exercise_reset_handshake(500,502)
+
+    def exercise_reset_handshake(self, rx_period, tx_period):
         top=Module()
         valid=Signal()
         drained=Signal()
@@ -300,7 +344,7 @@ class RestartTest(unittest.TestCase):
                 self.assertTrue((yield d.flush))
                 self.assertFalse((yield d.acquire_enable))
             yield drained.eq(1)
-            for _ in range(250):
+            for _ in range(40 * max(rx_period, tx_period)//10 + 100):
                 if (yield d.acquire_enable): break
                 yield
                 if (yield d.hold):
@@ -314,7 +358,7 @@ class RestartTest(unittest.TestCase):
             self.assertFalse((yield d.flush))
         run_simulation(top,{"sys":proc(),"eth_rx":passive(watch)("rx",d.cd_pmc_rx),
             "eth_tx":passive(watch)("tx",d.cd_pmc_tx)},
-            clocks={"sys":10,"pmc_net":10,"eth_rx":22,"pmc_rx":22,"eth_tx":50,"pmc_tx":50})
+            clocks={"sys":10,"pmc_net":10,"eth_rx":rx_period,"pmc_rx":rx_period,"eth_tx":tx_period,"pmc_tx":tx_period})
 
     def test_boundary_discards_partial_rx_and_stale_tx(self):
         top=Module()
@@ -403,8 +447,11 @@ class ApplicationEthernetTest(unittest.TestCase):
                 if (yield app_rx.valid) and (yield app_rx.ready):
                     self.assertEqual((yield app_rx.first),not buf)
                     self.assertEqual((yield app_rx.error),0)
-                    self.assertEqual((yield app_rx.be),1)
-                    buf.append((yield app_rx.data))
+                    mask=(yield app_rx.be)
+                    self.assertIn(mask,(1,3,7,15))
+                    if not (yield app_rx.last): self.assertEqual(mask,15)
+                    word=(yield app_rx.data).to_bytes(4,'little')
+                    buf.extend(word[i] for i in range(4) if mask & (1<<i))
                     if (yield app_rx.last):
                         received.append(bytes(buf));buf.clear()
                 if (yield d.reconfigure_request):
@@ -421,11 +468,16 @@ class ApplicationEthernetTest(unittest.TestCase):
             yield rx.valid.eq(0)
             for _ in range(12):yield
         def app_send(frame,complete=True):
-            for i,b in enumerate(frame):
-                yield app_tx.valid.eq(1);yield app_tx.data.eq(b);yield app_tx.be.eq(1)
-                yield app_tx.first.eq(i==0);yield app_tx.last.eq(complete and i==len(frame)-1)
+            for i in range(0,len(frame),4):
+                word=frame[i:i+4]
+                yield app_tx.valid.eq(1);yield app_tx.data.eq(int.from_bytes(word,'little'))
+                yield app_tx.be.eq((1<<len(word))-1)
+                yield app_tx.first.eq(i==0);yield app_tx.last.eq(complete and i+4>=len(frame))
                 yield
-                self.assertTrue((yield app_tx.ready))
+                for _ in range(4):
+                    if (yield app_tx.ready): break
+                    yield
+                else: raise AssertionError("app TX did not accept beat")
             yield app_tx.valid.eq(0)
             yield
         def wait_wire(typ,limit=12000):
@@ -475,7 +527,7 @@ class ApplicationEthernetTest(unittest.TestCase):
             yield d.reconfigure_ready.eq(1)
             yield from feed(app_command)
             # Start a partial application TX and leave it stalled indefinitely.
-            yield from app_send(traffic[:30],complete=False)
+            yield from app_send(traffic[:32],complete=False)
             yield from feed(ipv4(read_packet()))
             yield from wait_wire(0x0806)
             yield from feed(arp(2))
@@ -486,12 +538,12 @@ class ApplicationEthernetTest(unittest.TestCase):
             # Complete the partial TX (with a valid final byte); it is allowed
             # to transmit only after last. Drain it before continuous traffic.
             yield app_tx.valid.eq(1);yield app_tx.last.eq(1)
-            yield app_tx.data.eq(0x99);yield
+            yield app_tx.data.eq(0x99);yield app_tx.be.eq(1);yield app_tx.first.eq(0);yield
             yield app_tx.valid.eq(0);yield app_tx.last.eq(0)
             for _ in range(400):
                 if sent:break
                 yield
-            self.assertEqual(sent.pop(0),(traffic[:30]+b"\x99").ljust(60,b"\0"))
+            self.assertEqual(sent.pop(0),(traffic[:32]+b"\x99").ljust(60,b"\0"))
             yield app_rx.ready.eq(1)
             for _ in range(2500):yield
             self.assertEqual(received,[large,app_command])
@@ -521,6 +573,113 @@ class ApplicationEthernetTest(unittest.TestCase):
             "eth_tx":passive(wire_monitor)()},clocks={"sys":10,"eth_tx":10,"eth_rx":10,
             "pmc_net":10,"pmc_rx":10,"pmc_tx":10})
 
+    def test_paced_full_duplex_all_final_lanes(self):
+        self.exercise_paced_full_duplex(10,10)
+
+    def test_full_duplex_independent_phy_clocks(self):
+        # Deliberately unequal rates stress CDC; not a claim of
+        # electrical GMII/MII mode-change qualification.
+        self.exercise_paced_full_duplex(11,13)
+
+    def exercise_paced_full_duplex(self, rx_period, tx_period):
+        top=Module()
+        top.submodules.phy=PHY()
+        top.submodules.pmc=d=PanoLabManagementCore(top.phy,8192,MAC,1,1,0,(0,),
+                                                     application_mac=self.APP)
+        lengths=(60,61,62,63,1511,1512,1513,1514)
+        incoming=[l2(bytes((i+j)&255 for i in range(n-14)),self.TYPE,self.APP)
+                  for j,n in enumerate(lengths)]
+        outgoing=[PEER.to_bytes(6,'big')+self.APP.to_bytes(6,'big')+
+                  self.TYPE.to_bytes(2,'big')+
+                  bytes((i+17*j)&255 for i in range(n-14))
+                  for j,n in enumerate(lengths)]
+        received=[];sent=[];finished=[False,False]
+        phy_rx,phy_tx=top.phy.source,top.phy.sink
+        def wire_input():
+            for j,frame in enumerate(incoming):
+                # Interleave foreign unicast and corrupt frames with valid RX.
+                frames=[(frame,False)]
+                if j in (1,4):
+                    frames += [(l2(b'x'*46,self.TYPE,PEER),False),(frame,True)]
+                for f,bad in frames:
+                    raw=PREAMBLE+f+(zlib.crc32(f)^int(bad)).to_bytes(4,'little')
+                    for k,b in enumerate(raw):
+                        yield phy_rx.valid.eq(1);yield phy_rx.data.eq(b)
+                        yield phy_rx.be.eq(1);yield phy_rx.first.eq(k==0)
+                        yield phy_rx.last.eq(k==len(raw)-1)
+                        yield
+                        self.assertTrue((yield phy_rx.ready))
+                    yield phy_rx.valid.eq(0)
+                    for _ in range(12):yield
+            finished[0]=True
+        def app_input():
+            for f in outgoing:
+                for k in range(0,len(f),4):
+                    b=f[k:k+4]
+                    yield d.app_tx.valid.eq(1)
+                    yield d.app_tx.data.eq(int.from_bytes(b,'little'))
+                    yield d.app_tx.be.eq((1<<len(b))-1)
+                    yield d.app_tx.first.eq(k==0);yield d.app_tx.last.eq(k+4>=len(f))
+                    yield
+                    self.assertTrue((yield d.app_tx.ready))
+                yield d.app_tx.valid.eq(0)
+                # Pace near wire capacity without assuming zero latency.
+                for _ in range(((len(f)+80)*tx_period+9)//10-(len(f)+3)//4):yield
+            finished[1]=True
+        def wire_output():
+            yield phy_tx.ready.eq(1)
+            raw=bytearray()
+            while True:
+                if raw:self.assertTrue((yield phy_tx.valid),"wire TX underrun")
+                if (yield phy_tx.valid) and (yield phy_tx.ready):
+                    raw.append((yield phy_tx.data))
+                    if (yield phy_tx.last):
+                        packet=bytes(raw);raw.clear()
+                        self.assertEqual(packet[:8],PREAMBLE)
+                        self.assertEqual(packet[-4:],zlib.crc32(packet[8:-4]).to_bytes(4,'little'))
+                        if packet[20:22]==self.TYPE.to_bytes(2,'big'):
+                            sent.append(packet[8:-4])
+                yield
+        def app_output():
+            cycle=0;frame=bytearray()
+            while True:
+                yield d.app_rx.ready.eq(cycle%7 not in (0,1))
+                yield
+                if (yield d.app_rx.valid) and (yield d.app_rx.ready):
+                    self.assertEqual((yield d.app_rx.first),not frame)
+                    self.assertEqual((yield d.app_rx.error),0)
+                    mask=(yield d.app_rx.be)
+                    self.assertIn(mask,(1,3,7,15))
+                    if not (yield d.app_rx.last):self.assertEqual(mask,15)
+                    word=(yield d.app_rx.data).to_bytes(4,'little')
+                    frame.extend(word[k] for k in range(4) if mask&(1<<k))
+                    if (yield d.app_rx.last):
+                        received.append(bytes(frame));frame.clear()
+                cycle+=1
+        def bench():
+            for _ in range(30000):
+                if all(finished) and len(sent)==len(outgoing) and len(received)==len(incoming):
+                    break
+                yield
+            else:raise AssertionError(("full-duplex completion",finished,len(sent),len(received)))
+            self.assertEqual(sent,outgoing)
+            self.assertEqual(received,incoming)
+        # Exercise packet RAM with arbitrary initial contents, including
+        # the two application queues (Spartan-6 RAMB8BWER AR 39999).
+        from migen import Memory
+        import random
+        rng=random.Random(0x39999)
+        fragment=top.get_fragment()
+        memories=[m for m in fragment.specials if isinstance(m,Memory) and m.depth>=256]
+        self.assertGreaterEqual(len(memories),5)
+        for mem in memories:
+            self.assertIsNone(mem.init)
+            mem.init=[rng.randrange(1,1<<mem.width) for _ in range(mem.depth)]
+        run_simulation(fragment,{"sys":[bench(),passive(app_input)(),passive(app_output)()],
+            "eth_rx":passive(wire_input)(),"eth_tx":passive(wire_output)()},
+            clocks={"sys":10,"eth_tx":tx_period,"eth_rx":rx_period,
+                    "pmc_net":10,"pmc_tx":tx_period,"pmc_rx":rx_period})
+
     def test_invalid_application_mac(self):
         for mac in (MAC,0,0xffffffffffff,0x010000000000):
             with self.assertRaises(ValueError):
@@ -540,22 +699,27 @@ class ApplicationEthernetTest(unittest.TestCase):
             packet=bytearray()
             while True:
                 if (yield ep.valid) and (yield ep.ready):
-                    packet.append((yield ep.data))
+                    word=(yield ep.data).to_bytes(4,'little'); mask=(yield ep.be)
+                    packet.extend(word[i] for i in range(4) if mask & (1<<i))
                     if (yield ep.last):
                         output.append(bytes(packet));packet.clear()
                 yield
         def feed(ep,data,last=True):
-            for i,b in enumerate(data):
-                yield ep.valid.eq(1);yield ep.data.eq(b);yield ep.be.eq(1)
-                yield ep.last.eq(last and i==len(data)-1);yield ep.first.eq(i==0)
+            for i in range(0,len(data),4):
+                word=data[i:i+4]
+                yield ep.valid.eq(1);yield ep.data.eq(int.from_bytes(word,'little'));yield ep.be.eq((1<<len(word))-1)
+                yield ep.last.eq(last and i+4>=len(data));yield ep.first.eq(i==0)
                 yield
-                self.assertTrue((yield ep.ready))
+                for _ in range(4):
+                    if (yield ep.ready): break
+                    yield
+                else: raise AssertionError("endpoint stalled")
             yield ep.valid.eq(0);yield
         def proc():
             yield r.app_rx.ready.eq(0)
             yield t.source.ready.eq(0)
             yield from feed(r.sink,frames[0])
-            yield from feed(r.sink,frames[1][:25],False)
+            yield from feed(r.sink,frames[1][:24],False)
             yield from feed(t.app_tx,frames[0])
             yield from feed(t.app_tx,frames[1])
             for _ in range(10):yield
@@ -579,11 +743,29 @@ class ApplicationEthernetTest(unittest.TestCase):
             yield from feed(t.app_tx,frames[2])
             for _ in range(100):yield
             self.assertEqual(out_tx,[frames[1],frames[2]])
+            # Application restart with an abandoned prefix: a new first
+            # must discard that prefix and preserve the next complete frame.
+            yield from feed(t.app_tx,frames[0][:24],False)
+            yield from feed(t.app_tx,frames[0])
+            for _ in range(100):yield
+            self.assertEqual(out_tx,[frames[1],frames[2],frames[0]])
+            # Exact frame-length boundaries at both native app queues.
+            # Exercise every final mask around the minimum and maximum.
+            out_rx.clear();out_tx.clear()
+            for n in (*range(11,19),*range(1527,1535)):
+                frame=l2(bytes(max(0,n-14)),self.TYPE,self.APP)[:n]
+                yield from feed(r.sink,frame)
+                yield from feed(t.app_tx,frame)
+                for _ in range((n+3)//4+30): yield
+            expected=[l2(bytes(n-14),self.TYPE,self.APP) for n in
+                      (*range(14,19),*range(1527,1531))]
+            self.assertEqual(out_rx,expected)
+            self.assertEqual(out_tx,expected)
         run_simulation(top,[proc(),passive(watch)(r.app_rx,out_rx),passive(watch)(t.source,out_tx)])
 
 
-class CompactChecksumTest(unittest.TestCase):
-    def test_native_equivalence_with_ce_and_reset(self):
+class NativeChecksumTest(unittest.TestCase):
+    def test_native_checksum_with_ce_and_reset(self):
         import random
         from liteeth.core.ip import LiteEthIPV4Checksum
         rng=random.Random(0x504d43)
@@ -592,14 +774,12 @@ class CompactChecksumTest(unittest.TestCase):
         for skip in (False,True):
             top=Module()
             top.submodules.reference=a=LiteEthIPV4Checksum(skip_checksum=skip)
-            top.submodules.compact=b=LiteEthIPV4Checksum(skip_checksum=skip,compact=True)
-            top.comb += [b.header.eq(a.header),b.ce.eq(a.ce),b.reset.eq(a.reset)]
             def proc():
                 # Abort a partially accumulated header before starting another.
                 yield a.header.eq((1<<160)-1)
                 yield a.ce.eq(1)
                 for _ in range(4): yield
-                self.assertFalse((yield b.done))
+                self.assertFalse((yield a.done))
                 for index,raw in enumerate(headers):
                     yield a.reset.eq(1)
                     yield a.ce.eq(1)
@@ -609,15 +789,14 @@ class CompactChecksumTest(unittest.TestCase):
                     for cycle in range(40):
                         yield a.ce.eq((cycle+index)%4!=0)
                         yield
-                        self.assertEqual((yield a.done),(yield b.done))
                         if (yield a.done):break
                     else:raise AssertionError("checksum did not finish")
                     expected=bytearray(raw)
                     if skip:expected[10:12]=bytes(2)
-                    self.assertEqual((yield b.value),checksum(expected))
-                    self.assertEqual((yield a.value),(yield b.value))
+                    self.assertEqual((yield a.value),checksum(expected))
+                    self.assertEqual((yield a.value),(yield a.value))
                     for _ in range(3):
                         yield
-                        self.assertTrue((yield b.done))
-                        self.assertEqual((yield b.value),checksum(expected))
+                        self.assertTrue((yield a.done))
+                        self.assertEqual((yield a.value),checksum(expected))
             run_simulation(top,proc())

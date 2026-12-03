@@ -1,8 +1,8 @@
 """Directed simulation of the PMC DHCP ownership controller."""
 import unittest
 from migen import Module, Signal
-from migen.sim import run_simulation
-from shared.pmc.dhcp import DHCPLease, DHCPAddress
+from litex.gen.sim import run_simulation
+from shared.pmc.dhcp import DHCPLease, DHCPAddress, DHCPExchange
 from liteeth.core.udp import LiteEthUDPCrossbar
 
 FREQ = 8
@@ -102,20 +102,19 @@ class LeaseTests(unittest.TestCase):
     def test_existing_engine_integration_elaborates(self):
         class UDP(Module):
             def __init__(self):
-                self.submodules.crossbar = LiteEthUDPCrossbar(dw=8)
+                self.submodules.crossbar = LiteEthUDPCrossbar(dw=32)
         top = Module()
         top.submodules.udp = UDP()
         top.submodules.dhcp = DHCPAddress(top.udp, 0x020000000001, 50_000_000)
         top.get_fragment()
 
     def test_real_engine_packet_exchange(self):
-        from liteeth.core.dhcp import LiteEthDHCP
         from liteeth.core.udp import LiteEthUDPUserPort
         top = Module()
         port = LiteEthUDPUserPort(32)
         freq = 4096
         mac = 0x020000000001
-        top.submodules.engine = LiteEthDHCP(port, freq, strict_reply=True)
+        top.submodules.engine = DHCPExchange(port, freq)
         top.submodules.lease = DHCPLease(top.engine, freq)
         top.comb += top.engine.mac_address.eq(mac)
 

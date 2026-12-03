@@ -1,13 +1,19 @@
 # Pano Logic G2 Rev B — Board Support
 
-**Hardware:** Pano Logic G2 Rev B, Spartan-6 XC6SLX150-2-FGG484.
-**Status:** Source/simulation-level validation; physical clock, PHY, flash and recovery remain unqualified.
+Hardware: Spartan-6 XC6SLX150-2-FGG484. The exact upstream
+[platform](../../third_party/litex-boards/2ccda127/src/litex_boards/platforms/pano_logic_g2.py)
+and [reference target](../../third_party/litex-boards/2ccda127/src/litex_boards/targets/pano_logic_g2.py)
+retain their original BSD license and provenance.
 
-`bsp.py` owns the Rev B-specific clock/reset and synchronized recovery-button CSR integration.
-The **original upstream board definitions** are preserved, with provenance and BSD licensing, at:
-- `../../third_party/litex-boards/2ccda127/src/litex_boards/platforms/pano_logic_g2.py`
-- `../../third_party/litex-boards/2ccda127/src/litex_boards/targets/pano_logic_g2.py`
+`bsp.py` owns physical board adaptation: PHY-reference clock and reset
+(`RescueClock` is the existing clock helper, not a Rescue project dependency),
+synchronized recovery button, aligned ten-pin receive capture and RX_ER
+propagation, historical Ethernet timing groups, existing transmit I/O
+register packing, and Spartan-6 ICAP adaptation. The board owns the logical
+slot lookup and approved physical mapping. The shared PMC contains no
+Spartan-6-specific primitives.
 
-The upstream G2 target is a reference and does not implement PanoLab Rescue's update policy.
-The Rescue project lives at [projects/rescue](../../projects/rescue/README.md).
-Do not infer that a generated source build is a hardware-qualified FPGA image.
+The [PMC qualification project](../../projects/pmc/README.md) records the
+verified routed reference baseline. Physical startup, link transitions,
+external electrical margins, flash and recovery are not qualified. The
+frozen [Rescue project](../../projects/rescue/README.md) remains unchanged.
