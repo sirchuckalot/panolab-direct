@@ -1,6 +1,6 @@
 # PMC v1.0 implementation contract — trusted-component rebaseline
 
-Status: owner-approved R5 engineering checkpoint; trusted-component directive supersedes the original width and resource-selection policies. Routed reference timing and functional results are documented in [PMC qualification](../projects/pmc/README.md). Independent Codex review, R6 and physical qualification remain pending.
+Status: owner-approved R5 engineering checkpoint and R6 resource/performance disposition; R7 preliminary engineering acceptance under the owner-authorized PMC fallback. Trusted-component directive supersedes the original width and resource-selection policies. Routed reference timing, functional results and R7 reproducibility are documented in [PMC qualification](../projects/pmc/README.md). Independent Codex review and physical qualification remain pending.
 
 ## Controlling inputs and boundary
 
@@ -61,7 +61,7 @@ Use 125 MHz sys, native 32-bit system datapath, one ARP entry, UDP port 1234
 and buffer_depth=4. Retain full-MTU native store-and-forward buffering.
 Native 8-, 32- and 64-bit frame tests passed; 32-bit matches DHCP/Etherbone.
 Official current Migen resolves the previous simulation failure without a patch. ICMP,
-IGMP and routing are disabled. The measured routed timing and utilization are in the qualification README; R6 is not accepted. Board-owned clock/reset must use the
+IGMP and routing are disabled. The measured routed timing and utilization are in the qualification README; the owner accepted R6 without changing the R5 implementation. Board-owned clock/reset must use the
 125 MHz PHY-derived reference without requiring an application CPU or
 holding the user button; the existing BSP's RescueClock is a clock-only
 reuse candidate (no Rescue project dependency). The stock board target uses

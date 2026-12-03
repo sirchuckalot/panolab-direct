@@ -5,7 +5,9 @@ component. The production source here is Python/Migen/LiteX integration around
 pinned, unmodified native LiteEth components. It is not a standalone application
 or an FPGA programming tool.
 
-**Baseline:** owner-approved R5 engineering stopping point, December 2026.
+**Baseline:** owner-approved R5 hardware and R6 disposition; R7 preliminary
+engineering acceptance, December 2026. Independent Codex audit and physical
+qualification remain pending.
 See [qualification and measured results](../../projects/pmc/README.md) for the
 single regression command, source build, timing evidence and limitations.
 See the [implementation contract](../../specs/PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md)

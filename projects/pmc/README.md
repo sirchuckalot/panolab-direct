@@ -1,11 +1,12 @@
 # PMC qualification project — Pano Logic G2 Rev B
 
-**Status:** owner-approved R5 implementation, with R6 resource/performance
-qualification evidence prepared for owner acceptance. The frozen implementation
-passes functional regression and routed steady-state timing against established
-G2 board-reference constraints. R6 changes only tests and documentation.
-This is not a hardware release, unconditional external electrical qualification,
-owner R6 acceptance, or independent Codex acceptance.
+**Status:** owner-approved R5 implementation and R6 resource/performance
+disposition; R7 preliminary engineering acceptance completed by ChatGPT under
+the owner-authorized PMC fallback. The frozen implementation passes functional
+regression and routed steady-state timing against established G2 board-reference
+constraints. R6 changed only tests and documentation. R7 changes only documentation.
+Independent Codex audit and separately authorized physical qualification remain
+pending. This is not a deployable hardware release or final engineering acceptance.
 
 The project is the independent CPU-less management-only build/qualification
 owner for [shared/pmc](../../shared/pmc/README.md). It includes an optional
@@ -209,13 +210,13 @@ stable speeds and digital receive recovery were tested, not physical
 switching safety. No FPGA was programmed. This is a bounded
 owner-approved preliminary baseline, not an unconditional claim that
 all R5.2/R5.8 physical questions are settled. Independent Codex review
-and owner R6 resource/performance acceptance remain pending; do not merge into
+remains pending; do not merge into
 development or promote main without review and approval.
 
 ## R6 resource and performance qualification
 
-**Disposition:** engineering evidence complete for owner review; R6 acceptance
-requires the owner's explicit resource/performance decision. No production
+**Disposition:** accepted and closed by the owner on 2026-12-03. Preserve the
+existing R5 production implementation and conclude optimization. No production
 gateware changes, upstream patches, vendor reruns or physical programming.
 The baseline is `9dcdf169f76de570dda21f84c092bc482c4e7bc8`.
 
@@ -355,8 +356,92 @@ in the candidate or intended for publication.
 Only `shared/pmc/tests/test_network.py` differs in the candidate source
 before adding this documentation. Production PMC modules, board support,
 manifest, builder and selected upstream files remain unchanged. R5
-implementation evidence is retained; final R7 reproducibility and independent
-Codex audit remain required. The R5 physical limitations remain unchanged,
+implementation evidence is retained; R7 reproducibility is recorded below.
+Independent Codex audit remains required. The R5 physical limitations remain unchanged,
 including external electrical timing, clock switching on speed/link
 changes, actual startup, ICAP/recovery and RAMB8BWER erratum behavior.
 No FPGA was programmed.
+
+## R7 preliminary engineering acceptance
+
+Owner decision, 2026-12-03: accept R6 resource/performance, preserve the
+production implementation and proceed through R7. Audited source revision:
+[`428833a80d7f9718170b01d3b0ac1608922f76d8`](https://github.com/sirchuckalot/panolab-direct/commit/428833a80d7f9718170b01d3b0ac1608922f76d8).
+R7 is preliminary ChatGPT engineering acceptance under the PMC fallback,
+not the subsequent independent Codex audit or a physical release.
+
+| Review | Verified disposition |
+| --- | --- |
+| Requirements and boundaries (R7.1) | The shared Python/Migen core composes one native MAC, hardware ARP/IP/UDP, DHCP lease ownership, Etherbone, fixed identity and bounded logical-slot commands. Application L2 and designated Wishbone access remain optional and isolated; 32-bit native frame contract, no CPU/BIOS or flash controller. The [implementation contract](../../specs/PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) governs the reviewed interface. |
+| Source integrity (R7.2) | All four exact pinned snapshot manifests match the retained R5 evidence. The normal resolver verifies 980 selected source files and four licenses; no upstream change since the verified pristine import. |
+| Source ownership and reuse (R7.3) | One reusable shared PMC, one board BSP, separate management qualification target and loopback consumer. No reverse dependency on the loopback, Rescue or Anchor. Native protocol engines and existing stream, CSR and Wishbone infrastructure retained. |
+| Functional and implementation verification (R7.4) | Fresh isolated regressions and repeated source builds pass as detailed below; retained licensed R5 job results independently retrieved again. No changed synthesis inputs or timing constraints. |
+| Evidence consolidation (R7.5) | The owning README retains qualification, reproducibility, actual resources, limits and immutable vendor artifact identities. The existing ledger records the milestone; raw evidence remains private. |
+| Obsolete source (R7.6) | No obsolete competing active PMC implementation identified. Redundant R6 candidate already removed; older snapshots and frozen unrelated source remain for their existing owners. R7 audit copies are disposable, never build dependencies. |
+| Publication and audit handoff (R7.7–R7.8) | This record and corresponding ledger are published on pmc; the source-build recipe, regression suite, exact pins and known limits are the independent audit entry points. Do not integrate into development or main before review and approval. |
+
+### Fresh isolated source qualification
+
+Executed on the provisioned owner laptop in the existing development
+container. Two independent, manifest-selected source trees contained only
+the declared project/BSP/shared/platform inputs, the four exact snapshot
+trees and license files, plus the canonical policy. Both excluded Rescue
+and Anchor; the management-only tree also excluded the loopback project.
+The supported registry launcher and project entry points were used.
+
+| Verification | Management only | Application-enabled fixture |
+| --- | ---: | ---: |
+| Isolated source files (including policy) | 1,016 | 1,019 |
+| Complete regression | 50/50 | 50/50 |
+| Regression time | 35.472 s | 35.661 s |
+| Isolated source builds | 2/2 | 2/2 |
+| R5 input manifest differences | R6 README and network test only | Same |
+| R5 generated Verilog SHA recovered | Yes | Yes |
+| R5 native CSR CSV SHA recovered | Yes | Yes |
+| R5 UCF, XST and build script SHA | Exact match | Exact match |
+| Original licensed ISE result | Fully routed, zero original TRACE timing errors | Fully routed, zero original TRACE timing errors |
+
+The second source build differed only in generated timestamp comments
+and the absolute output path in the project file. The project file
+references its own generated Verilog in both runs. Reproducibility was
+tested without modifying production code or vendor output: the old CSR
+timestamp was recovered by matching its retained SHA-256, then historical
+Verilog header/footer comment timestamps were checked against the retained
+Verilog SHA-256. The management CSR and Verilog were generated one second
+apart; using the CSR timestamp for the Verilog initially did not match.
+Restoring only the two historical comment timestamps recovered the exact
+original generated Verilog hashes for both configurations. This verifies
+content equivalence to the retained R5 consolidated source-build manifests,
+not bit-for-bit reproduction of an independently rerouted vendor bitstream.
+
+| SHA-256 of repeated source artifacts with generated timestamps replaced by a fixed marker | Management only | Application enabled |
+| --- | --- | --- |
+| Verilog | `fd038825f48bdfa0fb02e29a2c7830a44d2ce69c12846d0aa71ad8f0838b7d28` | `9be12ac00060ca69a96d53de7a0db0f76a60395630414382bf19a99af71b08f9` |
+| Native CSR CSV | `81e27233952c8f1b5b7d18f1243f64e373fd1c728fd0c413d957dbf15dd91e72` | Same |
+| Exact UCF (unmodified) | `7bba2ff0edea96501992fe8550b3a964b61e8cd9d77e412cb3594e6cfb9dd66e` | Same |
+
+The two original ISE jobs and artifact hashes match the recorded R5
+baseline. No additional vendor implementation was launched because the
+functional generated hardware and constraints are unchanged. The original
+TRACE results were independently retrieved; the previously accepted
+alternate MII and historical-duty analyses remain historical evidence,
+not fresh R7 reruns. R5's board-reference electrical envelope and physical
+limitations are unchanged; the sanitized vendor result does not expose
+all original warning details or exact hierarchical resource counts.
+
+### Independent audit boundary
+
+The next independent Codex audit must review the published implementation
+against the owner-approved architecture and this evidence, reproduce the
+supported tests and builds, and identify any demonstrated blocking defects.
+The owner and both agents must review and resolve audit findings before final
+engineering acceptance and integration. Do not retry Codex merely to test
+capacity. Physical startup, external PHY/PCB AC margins, link-speed clock
+switching, physical throughput, ICAP and recovery, and RAMB8BWER erratum
+qualification remain separately unverified. Synthetic fixture images are
+not deployable. No physical FPGA operation was performed.
+
+The resource disposition is closed; further production changes require a
+demonstrated defect, not speculative optimization. The existing manifest
+version describes the R5 hardware baseline and is deliberately retained;
+this milestone does not create a new hardware release or compatibility ABI.
