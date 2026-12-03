@@ -1,0 +1,10 @@
+name = "migen"
+origin = "https://git.m-labs.hk/M-Labs/migen.git"
+revision = "22514969d921d4d9fc22ff9fb1497ca2a11eda37"
+snapshot = "22514969"
+license = "BSD-2-Clause"
+license_file = "LICENSE"
+file_count = 137
+file_manifest_sha256 = "e0d16cab99ae0801a0375a67a7ec44c3e0263d6185cb11e269676b2681004245"
+paths = ["migen"]
+license_sha256 = "840ba5d26bc3fa98e5da50c4288c17565823db8d11518c2a63cc28d372b1bb71"

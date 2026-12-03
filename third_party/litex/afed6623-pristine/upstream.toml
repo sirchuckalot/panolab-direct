@@ -1,0 +1,10 @@
+name = "litex"
+origin = "https://github.com/enjoy-digital/litex.git"
+revision = "afed66238638fac1d1e13c3edd6568cdccea5356"
+snapshot = "afed6623-pristine"
+license = "BSD-2-Clause"
+license_file = "LICENSE"
+file_count = 727
+file_manifest_sha256 = "766bc80da712e8b3048d9a714d73e7a2c03775ff7882b42a39cabb7434cd040d"
+paths = ["litex"]
+license_sha256 = "8371c1e1e72db0c21eba5acfec4f4f8597dc8555bd282b2a35ccbbde992675c5"
