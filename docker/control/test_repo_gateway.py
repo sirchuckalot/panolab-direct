@@ -108,6 +108,19 @@ class BranchWorkflow(unittest.TestCase):
             gateway.switch_branch("pmc")
         self.assertEqual(gateway.status()["branch"], "development")
 
+    def test_prp_published_admission(self):
+        with self.assertRaisesRegex(ValueError, "owner-approved PMC revision"):
+            gateway.create_branch("prp")
+        gateway.switch_branch("pmc")
+        with self.assertRaisesRegex(ValueError, "owner-approved PMC revision"):
+            gateway.create_branch("prp")
+        self.remote["prp"] = self.base
+        self.assertEqual(gateway.switch_branch("prp")["head"], self.base)
+        self.assertEqual(gateway.status()["branch"], "prp")
+        self.assertTrue(gateway.push()["ok"])
+        self.assertIn(("push", "origin", "HEAD:refs/heads/prp"), self.commands)
+        self.assertEqual(gateway.switch_branch("pmc")["head"], self.base)
+
     def test_list_approved(self):
         result = gateway.branches()
         self.assertEqual(result["current"], "development")

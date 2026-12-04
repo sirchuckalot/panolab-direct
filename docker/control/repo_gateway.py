@@ -27,7 +27,7 @@ CONFIG_FILES = ("docker/compose.setup.yaml", "docker/compose.manage.yaml",
 SENSITIVE_SUFFIXES = (".key", ".pem", ".p12", ".pfx", ".lic")
 MAX_FILE = 1024 * 1024
 MAX_MESSAGE = 160
-WORK_BRANCHES = ("development", "pmc", "applications", "anchor")
+WORK_BRANCHES = ("development", "pmc", "applications", "anchor", "prp")
 APPROVED_BRANCHES = ("main",) + WORK_BRANCHES
 mutex = threading.Lock()
 
@@ -134,6 +134,8 @@ def branches():
 
 def create_branch(branch):
     approved_target(branch, writable=True)
+    if branch == "prp":
+        raise ValueError("PRP must be established from the owner-approved PMC revision; use branch switch")
     current, head = require_published()
     if current != "development" or branch == "development":
         raise ValueError("new work branches must start at synchronized development")

@@ -163,6 +163,14 @@ project changes, not a collection of unrelated experiments. Focused work uses
 resumed. Merge only the necessary reviewed changes and dependencies into
 `development`; promote to `main` only with explicit owner approval. Further
 work branches require owner approval and an explicit gateway allowlist update.
+
+Owner-directed PRP branch admission (2026-12-04): the published `prp`
+branch inherits PMC revision `c1216032cc4bbb9a7807cdfcb8cb871548cd61d6`
+directly. Admit it as a writable work branch and select it through the
+normal published-branch switch. The normal development-based branch
+creation operation shall not create PRP. Preserve PMC separately; no
+merge or promotion is implied. PMC-specific fallback and supervision
+authorizations do not transfer to PRP.
 Use one existing checkout and the normal authenticated repository gateway.
 Before switching branches, ensure no active work is writing to the checkout,
 commit/push selected work and verify the clean current HEAD equals the live
