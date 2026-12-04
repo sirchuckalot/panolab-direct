@@ -511,3 +511,18 @@ complete; PRP-2 through PRP-9 remain open. Codex executable and input path
 availability are verified, but managed execution and provider capacity are not
 re-established; the PMC-specific fallback and supervision do not transfer.
 No physical FPGA operation was authorized or performed.
+
+## Reusable BSP engineering policy — 2026-12-04 UTC
+
+Owner-directed [policy and G2 board knowledge baseline](https://github.com/sirchuckalot/panolab-direct/commit/5a273e6ccdcc844c8633ae5f7eb3064ac6595390)
+establish reuse of board-specific PMC integration, qualified constraints and
+placement guidance before each new application build. The board documentation
+distinguishes private experimental evidence from published implementation.
+Both Slot 0 fixtures and the initial combined Slot 1 fixture met the four
+applicable reference TRACE views; the retained RX region carried forward to
+Slot 1 without a new placement iteration. Source-level consolidation in the
+private PRP candidate regenerated both Slot 0 variants with timestamp-only
+differences and Slot 1 with timestamp and generated hierarchy-name differences
+only. This is not physical placement equivalence or acceptance of a newly
+routed artifact. No product source or incomplete PRP gate is published here.
+Physical qualification and independent Codex review remain open.
