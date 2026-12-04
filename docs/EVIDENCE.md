@@ -490,3 +490,24 @@ The [accepted migration baseline](ARCHITECTURE.md#accepted-external-storage-and-
 records the live cutover. The original owner-local procedure preserves all
 transaction-specific paths, commands, inventory and rollback sequencing.
 [Original cutover and rollback runbook](https://github.com/sirchuckalot/panolab-direct/blob/2ab466ce9977dd8880eba4fbb5ce2906caa0b7c6/docs/EXTERNAL_STORAGE_CUTOVER.md)
+
+## PRP branch establishment — 2026-12-04 UTC
+
+Owner-directed PRP launch inherited the unchanged PMC preliminary R7 revision
+[`c1216032`](https://github.com/sirchuckalot/panolab-direct/commit/c1216032cc4bbb9a7807cdfcb8cb871548cd61d6).
+The initial local and published PRP revisions were identical at that commit.
+The scoped repository gateway admission correction
+[`590abb7`](https://github.com/sirchuckalot/panolab-direct/commit/590abb70116edf4efa01bcb426726abb3812d157)
+passed seven laptop regression tests and owner-local deployment; normal MCP
+branch switching, committing and non-force publication were independently
+verified. The source-input milestone
+[`aa98656`](https://github.com/sirchuckalot/panolab-direct/commit/aa98656f1b2a25cc0da7d9779b927535faa0352f)
+preserves the [PRP specification](../specs/PANOLAB_REFERENCE_PLATFORM_V1_0.txt)
+and six governing owner inputs byte-for-byte (SHA-256 verified), alongside the
+inherited PMC implementation contract and source architecture. The existing
+concise Direct baseline is retained separately. No PMC production source was
+modified and no branch was merged. PRP-1 source and branch establishment is
+complete; PRP-2 through PRP-9 remain open. Codex executable and input path
+availability are verified, but managed execution and provider capacity are not
+re-established; the PMC-specific fallback and supervision do not transfer.
+No physical FPGA operation was authorized or performed.
