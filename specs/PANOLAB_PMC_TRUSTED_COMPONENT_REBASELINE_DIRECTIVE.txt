@@ -1,0 +1,404 @@
+PANOLAB MANAGEMENT CORE (PMC)
+TRUSTED-COMPONENT REBASELINE
+ENGINEERING EXECUTION DIRECTIVE
+
+OBJECTIVE
+
+Reconstruct, stabilize, and qualify the PMC using original,
+unmodified upstream components and their supported native
+datapath architectures.
+
+Preserve the CPU-less PMC architecture and required functionality
+while minimizing custom implementation, unnecessary complexity,
+and divergence from the LiteX ecosystem.
+
+ChatGPT is authorized to execute all gates and subgates within
+this directive while Codex remains unavailable. Independent
+Codex review will occur later under a separately defined
+engineering audit plan.
+
+============================================================
+ENGINEERING PRINCIPLES
+============================================================
+
+1. Trust the components; scrutinize the integration.
+
+2. Restore original, unmodified upstream components.
+   Do not automatically retain previous local modifications,
+   optimizations, or component-level corrections.
+
+3. Review current upstream revisions for relevant improvements,
+   compatibility, and resolved defects. Select a compatible,
+   immutable, verified set of upstream revisions.
+
+4. Disregard the previous mandatory 8-bit internal and
+   application-facing datapath restrictions.
+
+   Select datapath widths based on native component architecture,
+   supported configurations, integration efficiency, throughput,
+   resource utilization, and measured timing.
+
+   Consider 32-bit operation first, but do not impose an
+   arbitrary width where another native configuration is
+   demonstrably more appropriate.
+
+5. Perform implementation through Python, Migen, LiteX,
+   and native component configuration.
+
+   Do not write or inject handwritten RTL.
+
+6. Concentrate engineering corrections at component integration
+   boundaries, including clocking, reset, stream handshaking,
+   buffering, arbitration, isolation, and interface adaptation.
+
+7. Do not modify upstream component internals during the
+   rebaseline. If an apparent upstream defect prevents progress,
+   establish reproducible evidence, investigate upstream fixes,
+   and identify an integration-level solution before escalating
+   the issue for an explicit engineering decision.
+
+8. Stabilize functionality and timing before aggressively
+   optimizing resource utilization.
+
+9. Use actual ISE synthesis, mapping, placement, routing,
+   constraint, and timing reports to guide engineering decisions.
+
+10. Preserve practical operating performance. Do not arbitrarily
+    reduce FIFO capacity, buffer sizes, or throughput merely
+    to improve reported utilization.
+
+11. Avoid unnecessary abstractions, custom protocol engines,
+    duplicated components, and speculative optimizations.
+
+12. Recognize diminishing returns and establish a reasonable
+    engineering stopping point.
+
+============================================================
+PRESERVED PRODUCT REQUIREMENTS
+============================================================
+
+- CPU-less, firmware-less hardware management core.
+- One physical Ethernet PHY.
+- One shared Ethernet MAC.
+- Native hardware ARP, IPv4, UDP, DHCP, and Etherbone.
+- Immutable management identity.
+- Stable common management register interface.
+- Bounded and isolated Wishbone access.
+- Board-specific ICAP reconfiguration.
+- Optional application-facing Layer 2 Ethernet interface.
+- Management independence from application congestion,
+  failures, and resets.
+- Existing host-interface compatibility.
+- No unnecessary application-specific functionality in PMC.
+
+Revise the PMC and Application integration width contracts
+together to maintain one coherent, standardized interface.
+
+============================================================
+GATE R0 — TRUSTED SOURCE RECOVERY
+============================================================
+
+R0.1  Preserve the existing implementation, Git history,
+      qualification evidence, and useful regression tests.
+
+R0.2  Inventory all modifications to upstream components
+      and identify their original purpose.
+
+R0.3  Compare original source archives, pinned revisions,
+      and current official upstream repositories.
+
+R0.4  Select a compatible set of immutable upstream revisions.
+
+R0.5  Restore pristine upstream component sources.
+
+R0.6  Verify source integrity, provenance, licensing,
+      dependency closure, and isolation from obsolete sources.
+
+R0.7  Identify obsolete custom modifications and files
+      for retirement from the active implementation.
+
+ACCEPTANCE:
+All selected upstream components are original, unmodified,
+verified, and reproducibly identifiable.
+
+============================================================
+GATE R1 — NATIVE COMPONENT QUALIFICATION
+============================================================
+
+R1.1  Qualify native Spartan-6 board clocking and Ethernet PHY.
+
+R1.2  Qualify native LiteEth MAC configurations.
+
+R1.3  Qualify native ARP, IPv4, and UDP components.
+
+R1.4  Qualify native hardware DHCP.
+
+R1.5  Qualify native Etherbone and Wishbone interfaces.
+
+R1.6  Evaluate supported native datapath widths and associated
+      clock-domain architectures.
+
+R1.7  Select the simplest coherent native configuration
+      appropriate for the Pano Logic G2.
+
+R1.8  Run applicable upstream tests and focused component
+      qualification tests.
+
+ACCEPTANCE:
+The selected native components operate correctly without
+local component modifications. The selected datapath
+architecture has a documented engineering justification.
+
+============================================================
+GATE R2 — MANAGEMENT INTEGRATION
+============================================================
+
+R2.1  Assemble the native Ethernet protocol stack.
+
+R2.2  Integrate hardware DHCP acquisition, lease handling,
+      expiry, reset, and reacquisition.
+
+R2.3  Integrate Etherbone with the common management registers.
+
+R2.4  Implement necessary management address filtering
+      and packet admission through integration mechanisms.
+
+R2.5  Establish bounded Wishbone access, command protection,
+      malformed-record handling, and application isolation.
+
+R2.6  Qualify packet boundaries, byte enables, endianness,
+      backpressure, and reset recovery.
+
+R2.7  Verify complete CPU-less management networking.
+
+ACCEPTANCE:
+The management-only PMC satisfies its functional requirements
+using pristine upstream components and minimal integration.
+
+============================================================
+GATE R3 — APPLICATION INTEGRATION
+============================================================
+
+R3.1  Establish the standardized native application-facing
+      Layer 2 stream interface.
+
+R3.2  Integrate receive-frame distribution.
+
+R3.3  Integrate transmit arbitration.
+
+R3.4  Select appropriate native FIFO and buffering mechanisms.
+
+R3.5  Verify complete-frame integrity, all byte lanes,
+      flow control, and sustained traffic behavior.
+
+R3.6  Verify management access during application congestion,
+      continuous transmission, stalled reception, and reset.
+
+R3.7  Verify that disabling application Ethernet removes
+      unnecessary application logic and storage.
+
+ACCEPTANCE:
+One shared physical Ethernet interface supports independent
+management and optional application networking without
+compromising management reliability.
+
+============================================================
+GATE R4 — COMPLETE PMC FUNCTIONAL QUALIFICATION
+============================================================
+
+R4.1  Verify identity and management register compatibility.
+
+R4.2  Integrate and simulate board-specific ICAP operation.
+
+R4.3  Verify existing host communication compatibility.
+
+R4.4  Qualify the complete management-only configuration.
+
+R4.5  Qualify the complete application-enabled configuration.
+
+R4.6  Perform sustained, full-duplex, mixed-frame,
+      congestion, malformed-packet, and reset stress tests.
+
+R4.7  Execute the complete requirement-based regression suite.
+
+R4.8  Independently verify source integrity and confirm
+      that no upstream component modifications remain.
+
+ACCEPTANCE:
+Both complete PMC configurations satisfy their functional
+requirements in simulation and remain entirely CPU-less.
+
+============================================================
+GATE R5 — TIMING AND SYSTEM STABILIZATION
+============================================================
+
+R5.1  Audit physical, generated, and internal clock constraints.
+
+R5.2  Audit clock-domain crossings and reset sequencing.
+
+R5.3  Execute licensed Xilinx ISE implementation for both
+      complete PMC configurations.
+
+R5.4  Analyze actual synthesis, mapping, placement,
+      routing, critical paths, and timing reports.
+
+R5.5  Distinguish logic delay, routing delay, excessive
+      fanout, incorrect constraints, and integration paths.
+
+R5.6  Correct demonstrated integration-level timing problems
+      using native configuration and established mechanisms.
+
+R5.7  Rerun affected functional regressions and vendor builds
+      following each material correction.
+
+R5.8  Verify complete applicable setup, hold, clock-domain,
+      and external-interface timing requirements.
+
+ACCEPTANCE:
+Both configurations achieve verified timing closure under
+correct operating constraints without compromising
+functional behavior or upstream source integrity.
+
+Do not conceal failures through arbitrary timing exceptions,
+unjustified clock reductions, or relaxed constraints.
+
+============================================================
+GATE R6 — RESOURCE AND PERFORMANCE QUALIFICATION
+============================================================
+
+R6.1  Establish actual routed utilization of LUTs, registers,
+      block RAM, DSPs, and clock resources.
+
+R6.2  Identify significant resource consumers using vendor
+      synthesis and implementation evidence.
+
+R6.3  Evaluate native configuration choices, redundant
+      buffering, unnecessary conversions, and genuinely
+      unnecessary functionality.
+
+R6.4  Measure throughput, latency, congestion behavior,
+      and management responsiveness.
+
+R6.5  Pursue only meaningful optimizations that preserve
+      functional stability, timing, and practical performance.
+
+R6.6  Repeat affected qualification tests after any
+      retained optimization.
+
+R6.7  Establish the final engineering stopping point.
+
+RESOURCE OBJECTIVES:
+
+- Approximately 2,000 LUTs: aggressive stretch objective.
+- Approximately 3,000–3,500 LUTs: desirable outcome.
+- Approximately 5,000 LUTs: potentially reasonable stable
+  implementation if justified by measured requirements.
+
+Retain the original resource targets as reference objectives
+and transparently report any deviations.
+
+Do not compromise reliability, timing, throughput, or
+trusted-component integrity to achieve an arbitrary number.
+
+ACCEPTANCE:
+A stable, timing-qualified implementation with justified
+resource consumption and no remaining worthwhile,
+low-risk optimization opportunities.
+
+============================================================
+GATE R7 — PRELIMINARY ENGINEERING ACCEPTANCE
+============================================================
+
+R7.1  Review the complete implementation against the
+      controlling architecture and product requirements.
+
+R7.2  Verify pristine upstream source integrity.
+
+R7.3  Review integration ownership, complexity, duplication,
+      obsolete source, and unnecessary dependencies.
+
+R7.4  Perform final independent source, regression,
+      implementation, timing, and resource verification.
+
+R7.5  Consolidate meaningful engineering evidence.
+
+R7.6  Retire obsolete active source through normal Git
+      history-preserving changes.
+
+R7.7  Publish the coherent, verified rebaseline milestone
+      on the PMC branch.
+
+R7.8  Prepare the implementation and qualification evidence
+      for a subsequent independent Codex audit.
+
+ACCEPTANCE:
+ChatGPT has completed and verified the authorized preliminary
+rebaseline objective.
+
+Final engineering acceptance remains subject to independent
+Codex review and separately authorized physical qualification.
+
+============================================================
+REPOSITORY DISCIPLINE
+============================================================
+
+- Work on the existing PMC branch.
+- Preserve existing Git history.
+- Keep experiments, rejected candidates, temporary files,
+  generated artifacts, and detailed diagnostics private.
+- Do not publish individual experiments or incidental fixes.
+- Publish only coherent, meaningful, independently verified
+  engineering milestones.
+- Push each approved milestone promptly after committing it.
+- Retire obsolete files through normal commits.
+- Do not rewrite history or force-push.
+- Preserve source required by unrelated projects.
+- Do not merge into development or promote main before
+  the required independent review and approval.
+
+============================================================
+EXECUTION AND CONTINUITY
+============================================================
+
+ChatGPT shall execute Gates R0 through R7, including every
+applicable subgate, in dependency order.
+
+Do not merely prepare plans or recommendations. Perform the
+authorized engineering work, tests, vendor implementation,
+analysis, corrections, and independent verification.
+
+Continue through routine engineering findings without
+requiring additional owner prompts or approvals.
+
+Recover existing managed jobs and retrieve their actual
+terminal results before launching dependent work.
+
+Maintain durable private engineering state and use the
+existing authorized supervision mechanism.
+
+Preserve all established infrastructure hard stops,
+security boundaries, source ownership, and physical-operation
+approval requirements.
+
+Report meaningful milestones, significant findings,
+genuine blockers, and reserved decisions.
+
+Do not claim completed timing, functional, or physical
+qualification without supporting evidence.
+
+Do not program physical hardware under this directive.
+
+Do not resume or circumvent unavailable Codex capacity.
+
+The present objective is to complete the trusted-component
+PMC rebaseline through preliminary engineering acceptance.
+A separate independent Codex audit plan will be established
+when Codex becomes available.
+
+FINAL GUIDING PRINCIPLE
+
+Trust the components.
+Challenge the integration.
+Verify the complete system.
+Stabilize before optimizing.
+Stop when further complexity is no longer justified.

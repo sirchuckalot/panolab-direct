@@ -1,0 +1,1562 @@
+================================================================
+PANOLAB HOST INTERFACE
+MINIMAL SOFTWARE ARCHITECTURE
+VERSION 1.0 FINAL
+================================================================
+
+
+================================================================
+1. PURPOSE
+================================================================
+
+The PanoLab Host Interface provides a minimal, reusable
+Python interface to physical FPGA devices incorporating
+the PanoLab Management Core (PMC).
+
+The governing architectural specifications are:
+
+    PANOLAB MANAGEMENT CORE (PMC)
+    MINIMAL HARDWARE ARCHITECTURE
+    VERSION 1.0 FINAL
+
+    PANOLAB APPLICATION
+    MINIMAL INTEGRATION ARCHITECTURE
+    VERSION 1.0 FINAL
+
+The Host Interface SHALL conform to both specifications.
+
+This specification SHALL NOT modify, extend or replace
+either governing specification.
+
+The Host Interface provides the common software entry
+point into any compatible PanoLab FPGA configuration.
+
+The Host Interface SHALL remain independent of:
+
+    - Application functionality.
+    - Application operating system.
+    - Application processor architecture.
+    - FPGA development environment.
+    - Host execution environment.
+
+The Host Interface is NOT a development framework.
+The Host Interface is NOT an application framework.
+The Host Interface is NOT a deployment manager.
+The Host Interface is NOT a hardware resource manager.
+
+
+================================================================
+2. PRIMARY DESIGN DIRECTIVE
+================================================================
+
+    REUSE EVERYTHING POSSIBLE.
+    IMPLEMENT ONLY WHAT IS REQUIRED.
+    ELIMINATE EVERYTHING ELSE.
+
+Reuse the existing LiteX Python communication
+infrastructure wherever technically appropriate.
+
+Do not duplicate functionality already provided by
+LiteX or its existing communication tools.
+
+Introduce only the minimum PanoLab-specific software
+necessary to interpret and operate the common PMC
+interface.
+
+Do not introduce speculative functionality.
+
+Do not introduce additional FPGA hardware requirements.
+
+Do not introduce additional PMC resource consumption.
+
+Do not introduce a replacement communication protocol.
+
+All application-specific and higher-level functionality
+SHALL remain outside the common Host Interface.
+
+
+================================================================
+3. COMPLETE COMMUNICATION ARCHITECTURE
+================================================================
+
+
+    +----------------------------------------------------+
+    |                  HOST ENVIRONMENT                  |
+    |                                                    |
+    |    Python scripts                                  |
+    |    Application-specific programs                   |
+    |    Optional development tools                      |
+    |                       |                            |
+    |                       |                            |
+    |    +------------------------------------------+    |
+    |    |       PANOLAB HOST INTERFACE             |    |
+    |    |                                          |    |
+    |    |       Discovery                          |    |
+    |    |       Identity                           |    |
+    |    |       Reconfiguration                    |    |
+    |    |       Reconnection                       |    |
+    |    |       Designated application access      |    |
+    |    +--------------------+---------------------+    |
+    |                         |                          |
+    |    +--------------------+---------------------+    |
+    |    |   EXISTING LITEX PYTHON INFRASTRUCTURE   |    |
+    |    |                                          |    |
+    |    |       CommUDP                            |    |
+    |    |       Etherbone                          |    |
+    |    |       CSRBuilder                         |    |
+    |    +--------------------+---------------------+    |
+    |                         |                          |
+    +-------------------------+--------------------------+
+                              |
+                       ETHERNET / UDP
+                         ETHERBONE
+                              |
+    +-------------------------+--------------------------+
+    |                    FPGA DEVICE                     |
+    |                                                    |
+    |    +------------------------------------------+    |
+    |    |             PMC v1.0 FINAL               |    |
+    |    |                                          |    |
+    |    |       Physical Ethernet                  |    |
+    |    |       Hardware DHCP                      |    |
+    |    |       Hardware ARP / IPv4 / UDP          |    |
+    |    |       Etherbone                          |    |
+    |    |       Identity                           |    |
+    |    |       Reconfiguration                    |    |
+    |    +--------------------+---------------------+    |
+    |                         |                          |
+    |              OPTIONAL MANAGEMENT ACCESS            |
+    |                         |                          |
+    |    +--------------------+---------------------+    |
+    |    |           APPLICATION v1.0 FINAL        |    |
+    |    |                                          |    |
+    |    |       Application-specific registers    |    |
+    |    |       Application-specific hardware      |    |
+    |    |       Optional instrumentation           |    |
+    |    +------------------------------------------+    |
+    |                                                    |
+    +----------------------------------------------------+
+
+
+The PMC is the common hardware-management entry point
+into every compatible FPGA design.
+
+The Host Interface communicates with the PMC using
+the existing LiteX Etherbone protocol.
+
+Application-specific communication MAY use explicitly
+exposed application management interfaces.
+
+The optional PMC application Ethernet frame port is
+independent of the common Host Interface.
+
+Ordinary application network traffic is outside the
+common Host Interface architecture.
+
+
+================================================================
+4. EXISTING COMPONENT REUSE
+================================================================
+
+Reuse the existing project-pinned LiteX Python
+communication infrastructure.
+
+Primary components include:
+
+    litex.tools.remote.comm_udp.CommUDP
+
+    Existing Etherbone packet implementations.
+
+    Existing CSRBuilder infrastructure.
+
+    Existing LiteX-generated CSR descriptions.
+
+    Existing LiteX register-access mechanisms.
+
+    Existing LiteX host communication utilities.
+
+Reuse existing Python standard-library functionality
+where necessary.
+
+Do not independently implement:
+
+    - Etherbone packet encoding.
+    - Etherbone packet decoding.
+    - Etherbone transport.
+    - General-purpose register-access protocols.
+    - General-purpose network communication frameworks.
+    - General-purpose CSR parsing infrastructure.
+
+Extensions SHALL be narrowly scoped to the missing
+PanoLab-specific integration requirements.
+
+Preserve compatibility with existing LiteX tools.
+
+The Host Interface SHALL NOT require modifications to
+existing LiteX tools unless a documented technical
+blocker requires a controlled change.
+
+
+================================================================
+5. HOST SOFTWARE ORGANIZATION
+================================================================
+
+The common Host Interface SHALL be implemented as a
+small, importable Python library.
+
+The software architecture consists of:
+
+    1. Existing LiteX communication infrastructure.
+
+    2. Minimal PanoLab-specific PMC integration.
+
+    3. Independent application-specific Python programs.
+
+Only the second component constitutes new common
+PanoLab Host Interface functionality.
+
+Do not introduce a mandatory application base class.
+
+Do not introduce a mandatory host application wrapper.
+
+Do not introduce a mandatory service process.
+
+Do not introduce an application lifecycle framework.
+
+Do not introduce a plugin framework.
+
+Do not introduce a dependency-injection framework.
+
+Do not introduce a separate network service.
+
+The common Host Interface SHALL be directly usable
+from ordinary Python programs.
+
+
+================================================================
+6. COMMUNICATION TRANSPORT
+================================================================
+
+The primary direct communication transport SHALL be:
+
+    CommUDP
+
+from:
+
+    litex.tools.remote.comm_udp
+
+Use the existing LiteX implementation of Etherbone
+over UDP.
+
+Use the Etherbone endpoint defined by the implemented
+PMC.
+
+Do not introduce another transport protocol.
+
+Do not introduce another packet format.
+
+Do not introduce another command-encoding mechanism.
+
+The Host Interface SHALL reuse existing LiteX transport
+operations for:
+
+    Opening communication.
+    Closing communication.
+    Etherbone probing.
+    Register reads.
+    Register writes.
+    CSR-based register access.
+
+Existing LiteX server-based communication transports
+MAY be used where the execution environment requires
+them.
+
+No intermediate server SHALL be mandatory.
+
+The primary architecture SHALL permit direct Python
+communication with the PMC over an appropriate network
+connection.
+
+
+================================================================
+7. COMMON HOST FUNCTIONALITY
+================================================================
+
+The common Host Interface SHALL provide only:
+
+    1. Device discovery.
+
+    2. Device connection.
+
+    3. PMC identity interpretation.
+
+    4. PMC interface compatibility checking.
+
+    5. Access to designated management interfaces.
+
+    6. Current-image reload.
+
+    7. Return to the designated recovery image.
+
+    8. Selection of another permitted image.
+
+    9. Reconnection following reconfiguration.
+
+   10. Communication cleanup.
+
+No additional common functionality is required.
+
+Application-specific functionality SHALL NOT be
+incorporated into the common Host Interface.
+
+
+================================================================
+8. MINIMAL PYTHON INTERFACE
+================================================================
+
+The common Python interface SHALL expose the minimum
+operations necessary to satisfy this specification.
+
+Conceptual public operations:
+
+    discover()
+
+    connect()
+
+    identify()
+
+    reload()
+
+    recover()
+
+    select_image()
+
+    reconnect()
+
+    close()
+
+These names establish the intended functional
+boundaries.
+
+They do not establish an implemented Python API.
+
+The final implementation SHALL follow ordinary Python
+and existing LiteX conventions.
+
+Do not create additional wrapper methods for
+functionality already adequately provided by LiteX.
+
+Do not duplicate existing LiteX register-access methods.
+
+The Host Interface SHALL permit the use of existing
+LiteX register-access functionality within the
+designated management boundaries.
+
+Application-specific libraries MAY build additional
+functionality using these interfaces.
+
+
+================================================================
+9. CONCEPTUAL PYTHON USAGE
+================================================================
+
+A conceptual common Host Interface usage is:
+
+
+    from panolab import discover, connect
+
+    devices = discover(
+        network="192.168.1.0/24"
+    )
+
+    device = connect(devices[0])
+
+    identity = device.identify()
+
+    print(identity.management_mac)
+    print(identity.board_id)
+    print(identity.image_id)
+    print(identity.image_slot)
+
+    device.close()
+
+
+The example assumes discovery has returned at least
+one compatible device.
+
+The example is illustrative.
+
+It does not establish the final package name,
+constructor signatures or implemented API.
+
+The Host Interface SHALL remain compatible with
+ordinary Python programming practices.
+
+Direct use of existing LiteX communication tools
+SHALL remain possible.
+
+
+A conceptual direct LiteX communication example is:
+
+
+    from litex.tools.remote.comm_udp import CommUDP
+
+    device = CommUDP(
+        server="192.168.1.101",
+        port=1234,
+        csr_csv="csr.csv"
+    )
+
+    device.open()
+
+    # Access designated registers using the appropriate
+    # generated CSR descriptions.
+
+    device.close()
+
+
+Network addresses, ports and CSR filenames shown
+in these examples are illustrative.
+
+The actual configuration SHALL correspond to the
+implemented PMC and running application.
+
+No PanoLab-specific replacement for CommUDP is required.
+
+
+================================================================
+10. DEVICE DISCOVERY
+================================================================
+
+Reuse existing LiteX Etherbone probing functionality.
+
+Discovery SHALL operate against explicitly authorized
+network addresses.
+
+Candidate addresses MAY originate from:
+
+    - Explicitly supplied IPv4 addresses.
+    - Explicitly supplied network address ranges.
+    - Existing LiteX scanning functionality.
+    - Available DHCP lease information.
+    - Previously known device addresses supplied
+      by the calling program.
+
+Reuse existing LiteX scan functionality within its
+supported operating limits.
+
+Do not introduce a separate discovery protocol.
+
+Do not introduce a PMC discovery service.
+
+Do not introduce mDNS or other discovery hardware
+inside the PMC.
+
+Do not require a persistent device inventory.
+
+The discovery sequence SHALL consist of:
+
+    1. Obtain candidate network addresses.
+
+    2. Probe for Etherbone availability.
+
+    3. Read the common PMC identity interface.
+
+    4. Validate PMC interface compatibility.
+
+    5. Return compatible device information.
+
+An Etherbone response alone SHALL NOT establish
+PMC compatibility.
+
+Discovery SHALL distinguish compatible PMC devices
+from unrelated Etherbone endpoints.
+
+Use bounded communication timeouts.
+
+Discovery SHALL NOT perform state-changing operations.
+
+Discovery SHALL NOT modify application registers.
+
+Discovery SHALL NOT initiate FPGA reconfiguration.
+
+
+================================================================
+11. DEVICE IDENTITY
+================================================================
+
+Use the identity information defined by:
+
+    PMC VERSION 1.0 FINAL
+
+The common identity information consists of:
+
+    PMC interface version.
+
+    Management MAC address.
+
+    Board identification.
+
+    Running-image identification.
+
+    Running logical image slot.
+
+The management MAC address is the common physical
+device identifier within the controlled development
+environment.
+
+The assigned IPv4 address is a communication address,
+not the permanent physical-device identity.
+
+The Host Interface SHALL NOT assume that an IPv4
+address permanently identifies a physical FPGA.
+
+The Host Interface SHALL NOT assume that an IPv4
+address remains unchanged following reconfiguration.
+
+The Host Interface SHALL NOT use the application MAC
+address as the common PMC device identity.
+
+The Host Interface SHALL NOT treat a MAC address
+as an authentication credential.
+
+Static PMC identity information is interpreted using
+the common PMC register contract.
+
+No additional identity registers SHALL be required.
+
+Human-readable device names and application names MAY
+be resolved by external calling programs.
+
+Do not introduce a mandatory device naming database.
+
+Do not introduce a mandatory device inventory database.
+
+
+================================================================
+12. PMC INTERFACE COMPATIBILITY
+================================================================
+
+The Host Interface SHALL verify that the detected
+PMC implements a supported interface version.
+
+Use the common PMC identity register contract.
+
+The common PMC register addresses, widths and
+interpretation SHALL remain consistent across images
+implementing the same compatible interface version.
+
+The common PMC register contract SHALL be available
+to the Host Interface independently of the running
+application's register definitions.
+
+Do not require knowledge of the running application
+to identify the common PMC.
+
+Do not independently invent PMC register addresses.
+
+The final common register definitions SHALL originate
+from the implemented PMC and its existing LiteX
+register-description infrastructure.
+
+If the detected interface is unsupported:
+
+    - Report the compatibility failure.
+    - Do not assume register compatibility.
+    - Do not perform state-changing operations.
+
+Do not modify the PMC merely to accommodate a
+host-side compatibility assumption.
+
+
+================================================================
+13. DEVICE CONNECTION
+================================================================
+
+Reuse the existing LiteX communication lifecycle.
+
+The Host Interface SHALL establish communication
+with the intended physical FPGA.
+
+Connection parameters MAY include:
+
+    IPv4 address.
+    Etherbone port.
+    Communication timeout.
+    Applicable CSR descriptions.
+    Expected physical-device identity.
+
+The Host Interface SHALL verify the intended device
+identity before performing managed state-changing
+operations.
+
+An established communication endpoint SHALL NOT
+be treated as permanent proof of device identity.
+
+DHCP reassignment and FPGA reconfiguration MAY
+change the device associated with a network address.
+
+The Host Interface SHALL support bounded failure
+handling and ordinary connection cleanup.
+
+Do not implement a persistent device session service.
+
+Do not implement a mandatory background connection
+manager.
+
+Do not require persistent network connections when
+the underlying communication transport does not
+provide them.
+
+
+================================================================
+14. COMMON REGISTER ACCESS
+================================================================
+
+Reuse the existing LiteX CSR and Wishbone access
+infrastructure through Etherbone.
+
+The common Host Interface SHALL interpret only the
+common PMC register contract.
+
+Common PMC functionality includes:
+
+    Identity.
+    Interface version.
+    Designated reconfiguration controls.
+
+Application-specific register definitions SHALL
+remain outside the common Host Interface.
+
+Reuse existing LiteX-generated register descriptions.
+
+Do not manually duplicate generated register maps
+when the existing generated descriptions are
+sufficient.
+
+Do not introduce a replacement CSR description format.
+
+Do not automatically expose:
+
+    The complete application internal bus.
+    Protected flash storage.
+    Arbitrary configuration addresses.
+    Raw FPGA configuration commands.
+    Undesignated application registers.
+
+Register accessibility SHALL remain governed by the
+implemented PMC and application interfaces.
+
+The common Host Interface SHALL NOT introduce a
+mechanism that bypasses these boundaries.
+
+
+================================================================
+15. APPLICATION REGISTER ACCESS
+================================================================
+
+Application-specific Python programs MAY access
+explicitly designated application interfaces using
+existing LiteX register-access mechanisms.
+
+The application owns:
+
+    Application register definitions.
+
+    Application register interpretation.
+
+    Application-specific control behavior.
+
+    Application-specific status interpretation.
+
+    Application-specific debugging functionality.
+
+The Host Interface provides communication access,
+not application-specific behavior.
+
+Reuse register descriptions generated for the
+applicable application image.
+
+Application-specific register descriptions SHALL
+correspond to the identified running image.
+
+Following reconfiguration, previously selected
+application register descriptions SHALL NOT be
+assumed valid.
+
+Revalidate the running-image identity before
+using application-specific register definitions.
+
+If the applicable application register descriptions
+are unavailable:
+
+    Common PMC management MAY remain available.
+
+    Application-specific register access SHALL
+    remain unavailable until the correct
+    descriptions are supplied.
+
+Do not require application-specific register
+definitions for common PMC management.
+
+Do not create a mandatory application SDK.
+
+Do not introduce a separate application-management
+protocol.
+
+
+================================================================
+16. FPGA RECONFIGURATION
+================================================================
+
+Use only the reconfiguration capabilities defined
+by:
+
+    PMC VERSION 1.0 FINAL
+
+The common Host Interface SHALL support:
+
+    Reloading the currently configured image.
+
+    Returning to the designated recovery image.
+
+    Selecting another board-qualified image slot.
+
+The designated logical recovery destination is:
+
+    Slot 0
+
+Logical Slot 0 SHALL NOT be interpreted as a
+physical flash byte address.
+
+The Host Interface SHALL use only the permitted
+logical image destinations exposed through the
+common PMC contract.
+
+Do not expose arbitrary physical configuration
+addresses.
+
+Do not expose raw ICAP command execution.
+
+Do not implement FPGA configuration primitive
+sequences in the Host Interface.
+
+Board-specific reconfiguration implementation
+belongs to the PMC and its board-specific
+integration.
+
+The Host Interface SHALL NOT implement:
+
+    Flash programming.
+    Bitstream transfer.
+    Image staging.
+    Image verification.
+    Persistent boot preferences.
+    Automatic image-selection policy.
+    Boot journals.
+    Physical power control.
+
+These functions are outside the common
+Host Interface boundary.
+
+
+================================================================
+17. RECONFIGURATION LIFECYCLE
+================================================================
+
+Full FPGA reconfiguration replaces both the
+existing PMC instance and the application.
+
+The existing communication endpoint MAY become
+temporarily unavailable.
+
+The new PMC instance MAY acquire a different
+IPv4 address through hardware DHCP.
+
+The Host Interface SHALL accommodate this
+expected interruption.
+
+The common reconfiguration lifecycle SHALL be:
+
+    1. Identify the intended physical FPGA.
+
+    2. Confirm PMC interface compatibility.
+
+    3. Determine the requested permitted logical
+       destination.
+
+    4. Submit the permitted reconfiguration request.
+
+    5. Handle temporary communication interruption.
+
+    6. Rediscover or reconnect to the intended
+       physical FPGA.
+
+    7. Read the new PMC identity.
+
+    8. Confirm the expected destination identity.
+
+    9. Report the observed result.
+
+Use bounded timeouts throughout the lifecycle.
+
+A transmitted Etherbone request SHALL NOT by
+itself establish successful reconfiguration.
+
+A subsequent Etherbone response SHALL NOT by
+itself establish successful destination selection.
+
+The observed physical-device identity and
+running-image identity SHALL match the intended
+destination before successful destination
+selection is reported.
+
+Reloading the same image presents a special
+verification limitation.
+
+Identical identity information before and after
+a reload does not independently prove that an
+actual reload occurred.
+
+Do not claim a verified reload unless sufficient
+observable evidence exists.
+
+If the available interface cannot conclusively
+establish completion, report the outcome as
+unconfirmed.
+
+Do not add mandatory PMC registers merely to
+eliminate this host-side observation limitation.
+
+Do not blindly repeat ambiguous state-changing
+operations.
+
+
+================================================================
+18. RECONNECTION
+================================================================
+
+Reconnection SHALL use the common PMC physical
+device identity rather than assuming the previous
+IPv4 address remains valid.
+
+The Host Interface MAY attempt communication
+using the previously known IPv4 address.
+
+If the expected device cannot be identified at
+that address, the Host Interface MAY use existing
+discovery functionality within the caller's
+authorized network scope.
+
+Reconnection SHALL confirm:
+
+    Expected physical-device identity.
+
+    Compatible PMC interface version.
+
+    Expected running-image identity, when known.
+
+    Expected logical image slot, when known.
+
+Use caller-configurable bounded timeouts.
+
+Do not implement indefinite reconnection loops.
+
+Do not implement a mandatory background
+monitoring service.
+
+Do not initiate another reconfiguration solely
+because reconnection has failed.
+
+Report the observed failure or uncertainty to
+the calling program.
+
+
+================================================================
+19. COMMUNICATION FAILURE HANDLING
+================================================================
+
+Provide only the minimum communication failure
+handling necessary for reliable host operation.
+
+Distinguish between:
+
+    No communication response.
+
+    Communication timeout.
+
+    Unsupported PMC interface.
+
+    Unexpected physical-device identity.
+
+    Unexpected running-image identity.
+
+    Unavailable application register descriptions.
+
+    Unconfirmed state-changing operation.
+
+    Failed or incomplete reconfiguration.
+
+Reuse existing Python and LiteX error-handling
+mechanisms wherever appropriate.
+
+Use bounded retries for operations that can be
+safely repeated.
+
+Do not automatically repeat ambiguous
+state-changing operations.
+
+Do not silently substitute another physical
+device when the intended device is unavailable.
+
+Do not report an inferred result as a verified
+hardware result.
+
+Do not implement a general-purpose fault
+management framework.
+
+Do not implement automatic recovery policies
+beyond the explicitly requested PMC operations.
+
+
+================================================================
+20. COMMUNICATION OWNERSHIP
+================================================================
+
+The Host Interface SHALL respect the socket
+ownership and communication constraints of the
+existing LiteX transport.
+
+Reuse existing communication lifecycle
+mechanisms.
+
+Release communication resources when no longer
+required.
+
+Do not assume that multiple independent host
+programs can simultaneously bind the same
+local transport endpoint.
+
+Do not assume simultaneous state-changing
+operations against one FPGA are safe.
+
+The calling environment is responsible for
+coordinating competing management operations.
+
+Do not implement:
+
+    Distributed locking.
+    Device allocation services.
+    Persistent ownership databases.
+    Multi-user scheduling.
+    Resource reservation services.
+
+These responsibilities belong to external
+development or orchestration programs when
+required.
+
+
+================================================================
+21. EXECUTION ENVIRONMENT
+================================================================
+
+The common Host Interface SHALL be an importable
+Python library.
+
+It SHALL remain independent of its execution
+environment.
+
+Supported architectural execution environments
+include:
+
+    A local development workstation.
+
+    A separate network-connected computer.
+
+    A Docker container.
+
+    A remote development environment with an
+    appropriate controlled network path.
+
+    An automated Python testing environment.
+
+    An existing development orchestration system.
+
+The Host Interface SHALL NOT require:
+
+    Docker.
+    MCP.
+    ChatGPT.
+    Codex.
+    A graphical user interface.
+    A web browser.
+    A dedicated application server.
+    A particular development workstation.
+    A cloud service.
+    A particular application operating system.
+
+The execution environment is responsible for
+providing the required Python dependencies and
+appropriate network reachability.
+
+The Host Interface SHALL NOT implement:
+
+    VPN infrastructure.
+    Network tunneling.
+    Network routing.
+    NAT traversal services.
+    Remote desktop functionality.
+    Container management.
+
+The PMC's existing networking limitations
+SHALL remain respected.
+
+Do not assume arbitrary routed-network
+reachability when the implemented PMC does
+not support the required routing behavior.
+
+Do not modify the PMC to accommodate a
+particular host execution environment.
+
+
+================================================================
+22. MANAGEMENT NETWORK BOUNDARY
+================================================================
+
+The common Host Interface operates within
+the management-network assumptions defined by
+PMC VERSION 1.0 FINAL.
+
+The baseline management network is:
+
+    Owner-controlled.
+
+    Isolated.
+
+    Restricted to authorized development resources.
+
+Etherbone is a communication transport.
+
+Etherbone is not an authentication mechanism.
+
+Physical-device identity is not proof of
+authorization.
+
+The Host Interface SHALL operate only against
+authorized device and network scopes.
+
+Do not directly expose raw Etherbone to the
+public Internet.
+
+Do not implement Internet-facing management
+services.
+
+Where remote development access is required,
+use an appropriate externally controlled
+network access mechanism.
+
+Network access protection and authorization
+infrastructure SHALL remain outside the
+common Host Interface.
+
+This specification SHALL NOT introduce
+additional mandatory PMC hardware for
+host-side network access.
+
+
+================================================================
+23. APPLICATION-SPECIFIC SOFTWARE
+================================================================
+
+Application-specific Python programs MAY use
+the common Host Interface.
+
+Such programs MAY provide:
+
+    Anchor storage management.
+
+    Flash geometry interpretation.
+
+    Authorized image deployment.
+
+    Image readback and verification.
+
+    USB controller testing.
+
+    Video-related testing.
+
+    LiteScope instrumentation.
+
+    Application-specific register control.
+
+    Application-specific status interpretation.
+
+    Application-specific hardware testing.
+
+    Custom development workflows.
+
+None of these functions SHALL become mandatory
+common Host Interface functionality.
+
+The common Host Interface SHALL remain unaware
+of the type of application currently running.
+
+Anchor-specific software is application-specific
+software.
+
+USB development software is application-specific
+software.
+
+Linux-related development software is
+application-specific software.
+
+Do not introduce application-type classifications
+into the common Host Interface.
+
+Application-specific communication and operation
+requirements SHALL remain on the application
+side of the established interfaces.
+
+Application-specific software SHALL respect
+the governing PMC, application and applicable
+storage-protection requirements.
+
+
+================================================================
+24. EXISTING DEVELOPMENT TOOL INTEGRATION
+================================================================
+
+Existing development tools MAY consume the
+common Host Interface.
+
+Examples include:
+
+    Python development scripts.
+
+    Existing LiteX host tools.
+
+    Existing LiteScope host tools.
+
+    Existing PanoLab Direct infrastructure.
+
+    Existing MCP integration.
+
+    Existing automated testing infrastructure.
+
+    Existing development agents.
+
+The Host Interface SHALL NOT depend on any
+of these higher-level integrations.
+
+Higher-level tools SHALL remain independent
+consumers of the common Python interface.
+
+Do not incorporate agent-specific behavior
+into the Host Interface.
+
+Do not incorporate orchestration-specific
+behavior into the Host Interface.
+
+Do not require PanoLab Direct infrastructure
+for ordinary direct FPGA communication.
+
+Removing all higher-level development tools
+SHALL NOT prevent ordinary Python access
+to a compatible PMC.
+
+
+================================================================
+25. STRICTLY EXCLUDED FUNCTIONALITY
+================================================================
+
+The following SHALL NOT be implemented within
+the common Host Interface:
+
+
+    FPGA DEVELOPMENT
+
+        FPGA synthesis.
+        FPGA implementation.
+        FPGA compilation.
+        Bitstream generation.
+        HDL generation.
+        Simulation management.
+        Toolchain management.
+
+
+    STORAGE MANAGEMENT
+
+        General-purpose flash programming.
+        Raw flash-address operations.
+        SPI NOR protocol implementation.
+        JEDEC discovery.
+        SFDP discovery.
+        Flash partition management.
+        Image staging.
+        Image deployment policy.
+        Persistent boot policy.
+
+
+    RESOURCE MANAGEMENT
+
+        Device inventory databases.
+        Resource allocation.
+        Device reservation services.
+        User-account management.
+        Distributed locking.
+        Multi-user scheduling.
+
+
+    APPLICATION MANAGEMENT
+
+        Application-specific drivers.
+        Application-specific register interpretation.
+        Application-specific testing frameworks.
+        Application-specific debugging frameworks.
+        Mandatory application SDKs.
+        Application lifecycle frameworks.
+
+
+    DEVELOPMENT ORCHESTRATION
+
+        Docker management.
+        MCP services.
+        ChatGPT integration.
+        Codex integration.
+        Agent orchestration.
+        Job scheduling.
+        Cloud orchestration.
+        Background monitoring services.
+
+
+    NETWORK INFRASTRUCTURE
+
+        Web servers.
+        Remote-access servers.
+        Custom communication protocols.
+        Custom Etherbone implementations.
+        General-purpose network discovery services.
+        VPN infrastructure.
+        Network tunneling.
+        Network routing.
+
+
+    USER INTERFACES
+
+        Graphical user interfaces.
+        Web interfaces.
+        Interactive management consoles.
+        Mandatory command-line frameworks.
+
+
+These exclusions apply to the common
+Host Interface.
+
+Independent higher-level programs MAY provide
+such functionality where authorized and
+appropriate.
+
+No excluded functionality SHALL introduce
+additional mandatory PMC or application
+integration requirements.
+
+
+================================================================
+26. RESOURCE AND DEPENDENCY CONSTRAINTS
+================================================================
+
+The Host Interface SHALL introduce:
+
+    ZERO additional FPGA LUT requirements.
+
+    ZERO additional FPGA flip-flop requirements.
+
+    ZERO additional FPGA block RAM requirements.
+
+    ZERO additional FPGA DSP requirements.
+
+    ZERO additional mandatory PMC registers.
+
+    ZERO additional mandatory application registers.
+
+The existing PMC resource targets SHALL remain
+unchanged.
+
+The Host Interface SHALL NOT require changes
+to the optional application Ethernet interface.
+
+Minimize host software dependencies.
+
+Prefer existing LiteX dependencies and
+Python standard-library functionality.
+
+Do not introduce heavyweight software
+frameworks for ordinary device communication.
+
+Do not impose an unnecessary host memory,
+storage or processing requirement.
+
+No specific host performance benchmark
+is mandated by this architecture.
+
+
+================================================================
+27. IMPLEMENTATION DISCIPLINE
+================================================================
+
+Before introducing new common host software:
+
+    1. Identify the existing LiteX functionality.
+
+    2. Determine whether it can be used directly.
+
+    3. Determine whether existing configuration
+       options satisfy the requirement.
+
+    4. Determine whether a minimal integration
+       function is sufficient.
+
+    5. Implement only the missing functionality.
+
+    6. Verify that the PMC architecture remains
+       unchanged.
+
+    7. Verify that the application integration
+       architecture remains unchanged.
+
+Do not introduce duplicate implementations.
+
+Do not introduce unnecessary abstraction layers.
+
+Do not introduce unnecessary wrapper classes.
+
+Do not replace existing LiteX transport
+functionality without a documented technical
+requirement.
+
+Preserve project-pinned dependency versions
+unless a documented blocker requires a
+controlled change.
+
+Every new common software component SHALL
+satisfy an explicit requirement in this
+specification.
+
+If a requirement cannot be satisfied using
+the established PMC interface, report the
+specific limitation.
+
+Do not silently expand or revise the PMC.
+
+Do not silently expand or revise the
+application integration architecture.
+
+
+================================================================
+28. QUALIFICATION
+================================================================
+
+Qualify the Host Interface against the
+implemented PMC using existing LiteX
+communication mechanisms.
+
+Demonstrate:
+
+
+    COMMUNICATION
+
+        Direct Python communication through CommUDP.
+
+        Existing Etherbone transport compatibility.
+
+        Correct communication initialization.
+
+        Correct communication cleanup.
+
+        Bounded communication timeouts.
+
+
+    DISCOVERY
+
+        Discovery within authorized address scopes.
+
+        Detection of compatible PMC devices.
+
+        Rejection of unrelated Etherbone endpoints.
+
+        Correct physical-device identification.
+
+        Correct running-image identification.
+
+
+    COMPATIBILITY
+
+        Correct PMC interface version interpretation.
+
+        Detection of unsupported interface versions.
+
+        No dependence on application-specific
+        register descriptions for common PMC access.
+
+
+    REGISTER ACCESS
+
+        Correct common PMC register interpretation.
+
+        Access to explicitly designated application
+        interfaces.
+
+        Correct application register descriptions.
+
+        Rejection of unsupported or mismatched
+        application register descriptions.
+
+
+    RECONFIGURATION
+
+        Permitted logical destination selection.
+
+        Current-image reload.
+
+        Return to the designated recovery image.
+
+        Handling of communication interruption.
+
+        Reconnection after reconfiguration.
+
+        Physical-device identity verification.
+
+        Destination-image identity verification.
+
+        Detection of failed, incomplete or
+        unconfirmed transitions.
+
+        No blind repetition of ambiguous
+        state-changing operations.
+
+
+    EXECUTION INDEPENDENCE
+
+        Operation from an ordinary Python program.
+
+        Operation without an application CPU.
+
+        Operation without application Ethernet.
+
+        Operation without application management
+        registers.
+
+        Operation independently of application
+        software execution.
+
+        No mandatory dependency on Docker,
+        MCP or development agents.
+
+
+    ARCHITECTURAL COMPLIANCE
+
+        Existing LiteX transport reused.
+
+        No replacement communication protocol.
+
+        No additional PMC hardware.
+
+        No additional mandatory application hardware.
+
+        No unnecessary software infrastructure.
+
+        No application-specific functionality
+        incorporated into the common Host Interface.
+
+
+Simulation and controlled software tests MAY be
+used during qualification.
+
+Successful simulation SHALL NOT be represented
+as successful physical hardware qualification.
+
+Physical qualification SHALL use authorized
+hardware and permitted operations.
+
+Do not perform destructive physical operations
+as part of ordinary Host Interface qualification.
+
+
+================================================================
+29. ARCHITECTURAL COMPLETION CRITERIA
+================================================================
+
+The common Host Interface is architecturally
+complete when it provides:
+
+    DEVICE DISCOVERY.
+
+    DEVICE IDENTIFICATION.
+
+    PMC INTERFACE COMPATIBILITY CHECKING.
+
+    EXISTING LITEX ETHERBONE COMMUNICATION.
+
+    DESIGNATED APPLICATION INTERFACE ACCESS.
+
+    PERMITTED FPGA RECONFIGURATION.
+
+    RECONNECTION AND RESULT VERIFICATION.
+
+    BOUNDED COMMUNICATION FAILURE HANDLING.
+
+
+The complete common PanoLab architecture is:
+
+
+    PANOLAB HOST INTERFACE v1.0 FINAL
+
+                |
+                |
+        EXISTING LITEX ETHERBONE
+                |
+                |
+    PANOLAB MANAGEMENT CORE v1.0 FINAL
+
+                |
+                |
+        OPTIONAL APPLICATION INTERFACES
+                |
+                |
+    PANOLAB APPLICATION v1.0 FINAL
+
+
+The Host Interface provides communication.
+
+The PMC provides management infrastructure.
+
+The application provides application functionality.
+
+Nothing more is required.
+
+All higher-level functionality SHALL remain
+outside the common Host Interface.
+
+The Host Interface SHALL remain a small
+Python integration library.
+
+The Host Interface SHALL NOT become another
+development framework.
+
+The Host Interface SHALL NOT become another
+application framework.
+
+The Host Interface SHALL NOT become another
+orchestration system.
+
+The governing PMC and application specifications
+SHALL remain unchanged.
+
+This specification SHALL NOT grow without an
+explicit architectural revision.
+
+
+================================================================
+END OF PANOLAB HOST INTERFACE SPECIFICATION
+VERSION 1.0 FINAL
+================================================================

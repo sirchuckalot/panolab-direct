@@ -1,0 +1,2702 @@
+================================================================
+PANOLAB VIRTUAL I/O
+MINIMAL PERIPHERAL INTEGRATION ARCHITECTURE
+VERSION 1.0 FINAL
+================================================================
+
+
+================================================================
+1. PURPOSE
+================================================================
+
+PanoLab Virtual I/O establishes the minimum architecture
+necessary to expose application input and output functionality
+to external software, independently of the application's
+physical execution location.
+
+Virtual I/O SHALL permit interaction with applications
+executing within:
+
+    Physical FPGA devices.
+    Locally connected FPGA devices.
+    Remotely connected FPGA devices.
+    Remotely hosted FPGA resources.
+    Simulated FPGA environments.
+
+Virtual I/O SHALL permit application peripherals to be
+presented to external software without requiring their
+corresponding physical peripheral devices.
+
+Virtual I/O SHALL also permit physical and virtual
+peripherals to coexist.
+
+The governing architectural specifications are:
+
+    PANOLAB MANAGEMENT CORE (PMC)
+    MINIMAL HARDWARE ARCHITECTURE
+    VERSION 1.0 FINAL
+
+    PANOLAB APPLICATION
+    MINIMAL INTEGRATION ARCHITECTURE
+    VERSION 1.0 FINAL
+
+    PANOLAB HOST INTERFACE
+    MINIMAL SOFTWARE ARCHITECTURE
+    VERSION 1.0 FINAL
+
+Virtual I/O SHALL conform to all three specifications.
+
+This specification SHALL NOT modify, extend or replace
+any governing specification.
+
+The governing specifications take precedence over this
+specification if a conflict is identified.
+
+Physical FPGA integration SHALL conform to those
+specifications. Simulation-only peripheral integrations
+MAY use equivalent software interfaces as described
+in Section 25 without claiming full PMC compatibility.
+
+Virtual I/O is NOT a mandatory peripheral subsystem.
+
+Virtual I/O is NOT a new hardware development framework.
+
+Virtual I/O is NOT a universal communication protocol.
+
+Virtual I/O is NOT a mandatory graphical workstation.
+
+
+================================================================
+2. PRIMARY DESIGN DIRECTIVE
+================================================================
+
+    REUSE EVERYTHING POSSIBLE.
+
+    IMPLEMENT ONLY WHAT IS REQUIRED.
+
+    ELIMINATE EVERYTHING ELSE.
+
+    STANDARDIZE CONNECTION POINTS.
+
+    PRESERVE IMPLEMENTATION FREEDOM.
+
+
+The architecture SHALL maximize the reuse of existing
+hardware and software infrastructure.
+
+Prefer established components, interfaces, protocols,
+libraries and operating-system abstractions over
+replacement implementations.
+
+Introduce only the minimum integration functionality
+necessary to connect existing components.
+
+Do not introduce speculative infrastructure.
+
+Do not introduce functionality merely because it may
+become useful to future applications.
+
+Do not impose implementation restrictions unrelated
+to interoperability, correctness or resource ownership.
+
+The architecture SHALL establish stable integration
+boundaries while preserving freedom of implementation
+above and below those boundaries.
+
+
+================================================================
+3. COMPLETE ARCHITECTURAL MODEL
+================================================================
+
+
+    EXTERNAL HOST SOFTWARE
+    Python / testing / agents / tools / optional workstation
+                              |
+    PANOLAB VIRTUAL I/O
+    Independently usable host-side peripheral interfaces
+                              |
+          +-------------------+------------------+
+          |                   |                  |
+    Host Interface      Application data    Other permitted
+    v1.0 FINAL          transport           application paths
+          |                   |                  |
+       Etherbone        Application frames       |
+          |                   |                  |
+          +---------+---------+                  |
+                    |                            |
+             Shared Ethernet                     |
+                    |                            |
+    +---------------+----------------------------+-------+
+    |               |   LITEX FPGA TARGET        |       |
+    |               |                            |       |
+    |    +----------+----------------+           |       |
+    |    |       PMC v1.0 FINAL      |           |       |
+    |    |     Shared PHY / MAC      |           |       |
+    |    |       |           |       |           |       |
+    |    |  Etherbone    Frame port  |           |       |
+    |    +-------+-----------+-------+           |       |
+    |            |           |                   |       |
+    |    +-------+-----------+-------------------+--+    |
+    |    |           APPLICATION v1.0 FINAL         |    |
+    |    |      Optional application-side adapters   |    |
+    |    |        Application peripheral logic       |    |
+    |    +---------------------+--------------------+    |
+    |                          |                         |
+    +--------------------------+-------------------------+
+                               |
+                    Optional physical peripherals
+
+
+Virtual I/O SHALL consist of independently usable
+peripheral integrations.
+
+Each enabled peripheral integration SHALL establish:
+
+    An application-side endpoint.
+
+    A host-side endpoint.
+
+    An appropriate communication mechanism.
+
+    A defined peripheral interaction contract.
+
+Existing components MAY directly satisfy one or more
+of these responsibilities.
+
+Do not require a new adapter when an existing component
+already provides the required interface.
+
+The diagram establishes logical responsibilities.
+
+The two Ethernet paths share one physical PHY and MAC.
+They are distinct logical paths, not independent links.
+Other permitted application paths do not replace the PMC.
+
+Simulation-only integrations MAY substitute appropriate
+software endpoints as defined in Section 25.
+
+The diagram does not require separate software processes,
+hardware modules or abstraction layers for each
+illustrated responsibility.
+
+
+================================================================
+4. LAYER OWNERSHIP
+================================================================
+
+The PMC owns common hardware-management infrastructure
+as defined by PMC VERSION 1.0 FINAL.
+
+The application owns application functionality and
+application-side virtual peripheral implementations.
+
+The Host Interface owns common Python management
+communication as defined by HOST INTERFACE VERSION 1.0 FINAL.
+
+Virtual I/O owns the optional integration between
+application peripheral functionality and corresponding
+host-side interfaces.
+
+External software owns:
+
+    User presentation.
+    Development workflows.
+    Application-specific interaction.
+    Automated testing.
+    Resource allocation.
+    Compilation management.
+    Deployment management.
+    Development orchestration.
+
+Virtual I/O SHALL NOT transfer these higher-level
+responsibilities into the PMC or common Host Interface.
+
+Virtual I/O SHALL NOT introduce another mandatory
+architectural layer between the application and PMC.
+
+
+================================================================
+5. EXISTING INFRASTRUCTURE REUSE
+================================================================
+
+Reuse existing project-pinned hardware infrastructure
+where technically appropriate.
+
+Examples include:
+
+    LiteX.
+    Migen.
+    LiteEth.
+    LiteScope.
+    LiteSPI.
+    LiteDRAM.
+
+Reuse existing peripheral components, stream interfaces,
+DMA interfaces, bus interfaces and communication tools.
+
+Additional established infrastructure MAY be used
+where supported by the application and target.
+
+Examples include:
+
+    LitePCIe.
+    Existing video-processing components.
+    Existing audio-processing components.
+    Existing hardware compression components.
+    Existing software network stacks.
+    Existing hardware network stacks.
+
+Reuse existing host operating-system infrastructure.
+
+Examples include:
+
+    Linux pseudo-terminals.
+    Existing serial communication tools.
+    Existing socket interfaces.
+    Existing shared-memory interfaces.
+    Existing operating-system input interfaces.
+    Existing virtual-device interfaces.
+    Existing media-processing infrastructure.
+    Existing GPU acceleration infrastructure.
+
+Relevant existing software includes:
+
+    GStreamer.
+    FFmpeg.
+    SDL.
+    PipeWire.
+    ALSA.
+    V4L2.
+    GTKWave.
+    Existing LiteX host tools.
+    Existing LiteScope host tools.
+
+These are examples of reusable infrastructure.
+
+None is a mandatory dependency for every Virtual I/O
+implementation.
+
+Do not introduce replacement implementations merely
+to provide PanoLab-specific branding, naming or APIs.
+
+
+================================================================
+6. OPTIONAL PERIPHERAL INSTANTIATION
+================================================================
+
+Every Virtual I/O peripheral SHALL be optional.
+
+The application designer determines which peripheral
+integrations are required.
+
+An application MAY provide:
+
+    No virtual peripherals.
+
+    One virtual peripheral.
+
+    Multiple virtual peripherals.
+
+    Physical peripherals only.
+
+    Virtual peripherals only.
+
+    Both physical and virtual peripherals.
+
+No application SHALL be required to instantiate
+Virtual I/O functionality solely to satisfy this
+specification.
+
+Unused virtual peripheral hardware SHALL be omitted.
+Prefer omission during elaboration rather than relying
+exclusively on synthesis optimization.
+
+Shared infrastructure required by other enabled functions
+MAY remain instantiated. Do not allocate additional FPGA
+resources solely for disabled virtual peripherals.
+
+Do not instantiate mandatory:
+
+    Peripheral inventories.
+    Peripheral discovery engines.
+    Peripheral management processors.
+    Peripheral communication buses.
+    Peripheral buffering subsystems.
+    Peripheral protocol engines.
+
+Instantiate only the components required by the
+specific application.
+
+
+================================================================
+7. PERIPHERAL INTERACTION CONTRACT
+================================================================
+
+Each independently usable virtual peripheral SHALL
+have a defined interaction contract.
+
+The contract SHALL identify only the information
+necessary to establish correct interoperability.
+
+Where applicable, this includes:
+
+    Peripheral functionality.
+
+    Data direction.
+
+    Data representation.
+
+    Required configuration.
+
+    Timing semantics.
+
+    Ordering requirements.
+
+    Delivery requirements.
+
+    Flow-control behavior.
+
+    Communication endpoints.
+
+    Failure behavior.
+
+    Connection lifecycle.
+
+Existing peripheral standards and protocols SHALL
+be reused wherever sufficient.
+
+The interaction contract MAY consist entirely of
+an existing standard interface.
+
+The contract SHALL identify the actual host-facing
+interface and how an independent consumer can use it.
+A generic description of peripheral semantics alone
+is not sufficient to establish interoperability.
+
+Identify the applicable protocol or interface version,
+format, units, endpoint configuration and compatible
+application build where required. Reuse existing
+definitions and version mechanisms wherever sufficient.
+
+Different implementations claiming compatibility with
+the same contract SHALL provide compatible observable
+behavior or an appropriate adapter. Do not claim that
+different transports are automatically interchangeable.
+
+Do not define another interface merely to rename
+an existing interface.
+
+Do not require one universal peripheral interface.
+
+Do not require one universal peripheral packet format.
+
+Do not require one universal peripheral class hierarchy.
+
+Do not require a mandatory peripheral registration
+mechanism.
+
+Only information necessary for the specific
+peripheral's operation SHALL be required.
+
+Future peripherals MAY define additional interaction
+contracts without modifying the common Virtual I/O
+architecture.
+
+
+================================================================
+8. PERIPHERAL SEMANTICS
+================================================================
+
+Virtual I/O SHALL preserve the meaningful behavior
+of the corresponding application peripheral.
+
+Illustrative peripheral semantics include:
+
+    UART
+
+        Ordered byte transmission and reception.
+        Optional serial configuration.
+        Explicit overflow or discontinuity behavior.
+
+    VIDEO
+
+        Images or timed pixel streams.
+        Image dimensions.
+        Pixel or encoded-media representation.
+        Frame boundaries or equivalent timing information.
+
+    AUDIO
+
+        Timed audio samples or encoded audio.
+        Sample representation.
+        Channel configuration.
+        Sample timing.
+
+    KEYBOARD
+
+        Key events.
+        Key states.
+        Appropriate input-state synchronization.
+
+    MOUSE
+
+        Relative movement or absolute position.
+        Button states.
+        Optional scroll information.
+
+    GAME CONTROLLER
+
+        Button states.
+        Axis states.
+        Application-specific controller behavior.
+
+    INSTRUMENTATION
+
+        Signal samples.
+        Capture configuration.
+        Trigger behavior.
+        Capture timing information.
+
+These examples are not an exhaustive peripheral list.
+
+The architecture SHALL permit additional peripheral
+types without introducing a mandatory universal
+peripheral representation.
+
+Peripheral semantics SHALL NOT be unnecessarily
+restricted by the selected communication mechanism.
+
+
+================================================================
+9. COMMUNICATION ARCHITECTURE
+================================================================
+
+Virtual I/O SHALL reuse existing communication
+infrastructure.
+
+Two logically distinct communication paths are available
+within the governing PMC architecture:
+
+    1. Common PMC management communication.
+
+    2. Application-owned Ethernet communication.
+
+The management communication path SHALL use the
+existing PanoLab Host Interface and designated
+application management interfaces.
+
+The application Ethernet communication path SHALL
+use the existing optional PMC application frame
+interface.
+
+These paths MAY be used independently or together.
+
+Both share the physical Ethernet resources of the PMC.
+The application data path is available only when enabled.
+The common PMC management path remains mandatory on a
+compatible physical FPGA, even if no virtual peripheral
+uses it.
+
+A peripheral MAY use whichever permitted communication
+path best satisfies its requirements.
+
+Do not require every virtual peripheral to communicate
+through Etherbone.
+
+Do not require every virtual peripheral to implement
+application Ethernet networking.
+
+Do not introduce another mandatory common
+communication protocol.
+
+Do not introduce another mandatory physical
+communication interface.
+
+
+================================================================
+10. MANAGEMENT COMMUNICATION PATH
+================================================================
+
+Reuse:
+
+    PANOLAB HOST INTERFACE VERSION 1.0 FINAL
+
+Reuse existing LiteX Etherbone, Wishbone and CSR
+functionality.
+
+Existing LiteX clients MAY directly access designated
+interfaces in accordance with the Host Interface
+specification. No additional mandatory wrapper is
+required. Respect transport socket ownership and
+coordinate competing accesses as required.
+
+The management path MAY be used for:
+
+    Peripheral configuration.
+
+    Peripheral control.
+
+    Peripheral status.
+
+    Low-bandwidth data exchange.
+
+    Virtual UART access.
+
+    Input-event delivery.
+
+    Instrumentation access.
+
+    Other explicitly designated application interfaces.
+
+These examples do not prohibit other appropriate uses
+of existing management communication.
+
+Use the existing generated application register
+descriptions.
+
+Do not introduce application-specific register
+interpretation into the common Host Interface.
+
+Do not expose unrestricted application bus access
+or protected storage resources.
+
+Peripheral communication SHALL NOT indefinitely
+block ordinary PMC management operations.
+
+Where management communication is insufficient,
+use the existing application Ethernet path or
+another permitted application-owned interface.
+
+Do not expand the PMC to accommodate an individual
+virtual peripheral.
+
+
+================================================================
+11. APPLICATION DATA COMMUNICATION PATH
+================================================================
+
+Reuse the optional application Ethernet frame interface
+defined by PMC VERSION 1.0 FINAL.
+
+The existing PMC interface remains:
+
+    app_tx
+
+    app_rx
+
+    Native 8-bit LiteEth Ethernet frame streams.
+
+Use the native stream.Endpoint(eth_phy_description(8))
+contract in the PMC system clock domain.
+
+Application transmit connects to PMC app_tx.
+PMC app_rx connects to application receive.
+
+Complete Layer 2 frames include destination and source
+MAC addresses, EtherType or length, and payload. The
+PMC retains physical signaling, preamble, CRC and
+shared-MAC arbitration responsibilities.
+
+If application_mac is None, the application Ethernet
+path and its associated hardware SHALL be omitted as
+specified by the governing specifications. Otherwise
+use the separately registered application MAC address.
+
+Any application-side clock-domain or datapath-width
+adaptation SHALL remain outside the PMC.
+
+The application owns all communication functionality
+above this frame boundary.
+
+Application-owned communication MAY include:
+
+    Hardware UDP streaming.
+
+    Application-specific network protocols.
+
+    Existing software network stacks.
+
+    Existing media transport protocols.
+
+    Existing bulk-data transport mechanisms.
+
+    Existing compression and encoding mechanisms.
+
+    Application-specific reliable communication.
+
+    Application-specific best-effort communication.
+
+The application SHALL supply its own upper-layer
+network functionality where required.
+
+Do not assume the PMC provides application IP,
+application DHCP or application protocol processing.
+
+The application MAY use existing LiteEth components
+for its own network implementation.
+
+Reuse compatible frame-level and upper-layer components.
+An existing component that instantiates its own physical
+MAC or PHY is not a direct replacement for the PMC
+frame interface. Use only the appropriate components
+and necessary application-side adaptation.
+
+Multiple virtual peripherals MAY share existing
+application-owned communication infrastructure.
+
+Do not instantiate duplicate protocol engines merely
+to provide independent virtual peripheral interfaces.
+
+The optional application MAC address SHALL be supplied
+according to the governing specifications.
+
+Do not instantiate a second physical Ethernet MAC
+or PHY to use the existing PMC connection.
+
+Application data traffic SHALL NOT indefinitely
+prevent PMC management communication.
+
+Management availability takes precedence over retaining
+all application frames. Application adapters SHALL
+tolerate the congestion, frame loss and backpressure
+behavior defined by the PMC contract.
+
+
+================================================================
+12. PHYSICAL TRANSPORT INDEPENDENCE
+================================================================
+
+Virtual I/O SHALL NOT require a particular:
+
+    Physical execution location.
+
+    Network topology.
+
+    Network transmission medium.
+
+    Network transmission speed.
+
+    Host location.
+
+    Compilation location.
+
+    FPGA device family.
+
+    Simulation engine.
+
+The existing Ethernet-based PMC architecture SHALL
+remain unchanged.
+
+Ethernet-compatible communication MAY use any
+appropriate underlying infrastructure that preserves
+the required Ethernet connectivity and reachability.
+
+Examples include:
+
+    Copper Ethernet.
+
+    Fiber Ethernet.
+
+    Existing network bridges.
+
+    Existing controlled remote-network connections.
+
+    Existing Ethernet-compatible simulation paths.
+
+Other application-owned communication interfaces
+MAY be used where permitted by the governing
+application and board specifications.
+
+Examples include:
+
+    Native PCIe.
+
+    Native USB.
+
+    DMA interfaces.
+
+    Shared-memory interfaces.
+
+    Existing simulation interfaces.
+
+Native PCIe and USB SHALL NOT be assumed to be
+equivalent to Ethernet without appropriate adaptation.
+
+Separate permitted application interfaces MAY carry
+peripheral traffic without passing through Etherbone
+or the PMC Ethernet frame port. They SHALL NOT replace
+or interfere with the required PMC management path on
+a compatible physical target.
+
+Native PCIe-only or USB-only management is outside
+PMC VERSION 1.0 FINAL. Virtual I/O does not establish
+support for those management configurations.
+
+Virtual I/O SHALL NOT redefine the existing PMC
+physical communication architecture.
+
+Future replacement or extension of the mandatory
+PMC transport SHALL require an explicit governing
+architectural revision.
+
+Do not introduce speculative transport abstraction
+infrastructure solely to anticipate future platforms.
+
+
+================================================================
+13. COMMUNICATION PERFORMANCE
+================================================================
+
+The architecture SHALL permit implementations to
+exploit the available capabilities of their
+underlying hardware and communication infrastructure.
+
+Virtual I/O SHALL NOT impose a universal:
+
+    Maximum bandwidth.
+
+    Minimum bandwidth.
+
+    Network latency requirement.
+
+    Frame rate.
+
+    Sample rate.
+
+    Buffer depth.
+
+    Hardware datapath width.
+
+    Packet size.
+
+    Compression ratio.
+
+Individual peripheral implementations MAY establish
+specific requirements appropriate to their operation.
+
+Use the actual available communication bandwidth.
+
+Respect the existing interface widths and clocking
+constraints of the governing specifications.
+
+The existing PMC application Ethernet interface
+SHALL NOT be assumed capable of arbitrary throughput.
+
+Do not claim that physical link speed alone determines
+achievable application throughput.
+
+Consider end-to-end throughput, round-trip latency,
+buffering, clock-domain crossings and competing traffic.
+Prefer batched or execution-local operations when
+individual remote transactions would dominate latency.
+
+Performance optimization MAY include:
+
+    Hardware streaming.
+
+    Batched transactions.
+
+    DMA.
+
+    Shared memory.
+
+    Existing memory-mapped buffers.
+
+    Reduced data copying.
+
+    Existing compiled software libraries.
+
+    Existing GPU acceleration.
+
+    Existing hardware acceleration.
+
+    Optional compression.
+
+    Application-specific data reduction.
+
+    Local processing near the execution resource.
+
+Reuse existing mechanisms wherever available.
+
+Do not modify stable lower-level interfaces solely
+to improve an individual benchmark.
+
+
+================================================================
+14. PROCESSING LOCATION
+================================================================
+
+Virtual I/O SHALL permit processing to occur wherever
+it is most appropriate for the specific application.
+
+Processing locations MAY include:
+
+    FPGA application logic.
+
+    An application-owned processor.
+
+    A locally connected host.
+
+    A remotely connected host.
+
+    A server located near the FPGA.
+
+    A simulation execution environment.
+
+    Existing CPU acceleration infrastructure.
+
+    Existing GPU acceleration infrastructure.
+
+The architecture SHALL NOT require all processing
+to occur inside the FPGA.
+
+The architecture SHALL NOT require all processing
+to occur on the developer's workstation.
+
+Prefer moving resource-intensive processing outside
+the FPGA when doing so reduces unnecessary FPGA
+resource consumption without violating application
+requirements.
+
+The selected processing location SHALL remain an
+implementation decision.
+
+Do not require additional PMC resources to select
+or coordinate processing locations.
+
+
+================================================================
+15. VIRTUAL UART
+================================================================
+
+Virtual UART functionality SHALL be optional.
+
+Reuse existing LiteX UART infrastructure wherever
+appropriate.
+
+Existing components MAY include:
+
+    UARTCrossover.
+
+    Existing LiteX CSR infrastructure.
+
+    Existing LiteX terminal tools.
+
+    Existing LiteX communication bridges.
+
+Reuse existing host serial abstractions where required.
+
+Examples include:
+
+    Terminal programs.
+
+    Pseudo-terminals.
+
+    Existing serial-device interfaces.
+
+    Existing byte-stream communication interfaces.
+
+Virtual UART MAY use common management communication
+or application-owned communication.
+
+The application MAY expose an existing UART data
+interface directly.
+
+Do not require physical UART pins.
+
+Do not require an additional physical UART controller
+when the existing internal application interface is
+sufficient.
+
+Do not require UART functionality inside the PMC.
+
+Preserve ordered byte delivery where required.
+
+Define buffering, flow control and overflow behavior.
+
+Do not silently represent lost bytes as successfully
+delivered bytes.
+
+UART byte-stream semantics do not necessarily reproduce
+electrical UART timing, modem signals or break behavior.
+Provide those functions only when required by the
+selected peripheral contract.
+
+Where the underlying register transport cannot prove
+byte delivery, report uncertainty or use an appropriate
+existing reliable mechanism. Do not blindly repeat a
+FIFO read or write that may already have taken effect.
+
+Physical and virtual serial interfaces MAY coexist
+where supported by the application.
+
+
+================================================================
+16. VIRTUAL VIDEO
+================================================================
+
+Virtual video functionality SHALL be optional.
+
+The application MAY expose:
+
+    An existing pixel stream.
+
+    An existing video timing interface.
+
+    An existing framebuffer.
+
+    An existing video capture interface.
+
+    An existing encoded video stream.
+
+    An application-generated image.
+
+Reuse existing video-processing and capture components
+where technically appropriate.
+
+Virtual video SHALL NOT require an FPGA framebuffer.
+
+An application that generates video directly MAY
+capture or expose its existing pixel stream without
+allocating a complete framebuffer.
+
+An application that already contains a framebuffer
+MAY reuse that framebuffer.
+
+Do not require a duplicate framebuffer solely for
+virtual video presentation.
+
+Host software MAY reconstruct images in host memory.
+
+Virtual video MAY operate:
+
+    Independently of physical video output.
+
+    As a mirror of physical video output.
+
+    Alongside physical video output.
+
+    As an independent application video output.
+
+Where physical and virtual output coexist, virtual
+capture SHALL NOT unintentionally stall or disrupt
+physical video generation.
+
+Virtual video MAY use:
+
+    Uncompressed pixel data.
+
+    Reduced-resolution pixel data.
+
+    Reduced-color-depth pixel data.
+
+    Reduced capture frame rates.
+
+    Partial image updates.
+
+    Existing compressed image formats.
+
+    Existing compressed video formats.
+
+The selected representation SHALL remain an
+implementation decision.
+
+Use existing image and video standards wherever
+appropriate.
+
+The receiving endpoint SHALL have sufficient
+information to interpret the selected representation.
+
+Where best-effort video transmission is used, missing
+or reordered data SHALL NOT permanently corrupt
+subsequent image interpretation.
+
+Use the selected format's existing positioning, frame
+identification or recovery mechanisms where available.
+Partial updates and inter-frame compression SHALL have
+a defined way to recover a usable image after loss.
+Distinguish incomplete or stale images from verified
+complete images when this matters to the consumer.
+
+A reduced capture frame rate alone does not guarantee
+that a live pixel stream can be transmitted within the
+available instantaneous bandwidth. Account for burst
+rate and buffering or discard data without stalling
+the physical video source.
+
+The implementation MAY discard video data when
+available communication or processing capacity is
+insufficient.
+
+The application SHALL NOT be required to guarantee
+lossless virtual video delivery.
+
+Do not require additional FPGA hardware merely to
+eliminate temporary remote-display artifacts.
+
+
+================================================================
+17. VIDEO COMPRESSION AND MEDIA ACCELERATION
+================================================================
+
+Media compression SHALL be optional.
+
+Virtual I/O SHALL permit:
+
+    Uncompressed transport.
+
+    Software encoding.
+
+    Software decoding.
+
+    Hardware encoding.
+
+    Hardware decoding.
+
+    Existing GPU-assisted encoding and decoding.
+
+    Existing application-owned FPGA encoding.
+
+Reuse established codecs and media libraries.
+
+Examples MAY include:
+
+    Motion JPEG.
+
+    H.264.
+
+    H.265.
+
+    Other appropriate existing video codecs.
+
+No specific codec is mandatory.
+
+No FPGA hardware encoder is mandatory.
+
+No FPGA hardware decoder is mandatory.
+
+Do not independently implement a codec when an
+appropriate existing implementation is available.
+
+The application MAY encode media before transmission.
+
+A nearby host MAY receive uncompressed media and
+encode it for further network transmission.
+
+The developer's workstation MAY decode and present
+the resulting media stream.
+
+Use existing media transport, timing and synchronization
+mechanisms wherever appropriate.
+
+Virtual I/O SHALL NOT require a particular codec
+implementation, licensing model or acceleration device.
+
+The suitability and availability of any selected codec
+SHALL be verified for the actual execution environment.
+
+The examples do not imply that a synthesizable codec
+is included in LiteX or available for every FPGA.
+Honor applicable licensing and deployment requirements.
+
+
+================================================================
+18. VIRTUAL AUDIO
+================================================================
+
+Virtual audio functionality SHALL be optional.
+
+The application MAY expose:
+
+    Existing digital audio samples.
+
+    Existing PCM sample streams.
+
+    Existing encoded audio streams.
+
+    Existing audio capture interfaces.
+
+Reuse existing audio-processing infrastructure.
+
+Reuse existing host audio libraries and
+operating-system audio mechanisms.
+
+Virtual audio MAY operate:
+
+    Independently of physical audio output.
+
+    As a mirror of physical audio output.
+
+    Alongside physical audio output.
+
+    As an independent application audio interface.
+
+The audio contract SHALL establish the representation
+and timing information required by the receiving endpoint.
+
+Where audio and video synchronization is required,
+identify the applicable timing relationship and handle
+clock drift and discontinuities using existing media
+mechanisms wherever sufficient.
+
+Use existing standard sample representations and
+audio codecs wherever appropriate.
+
+Host software MAY perform:
+
+    Audio buffering.
+
+    Audio playback.
+
+    Audio capture.
+
+    Resampling.
+
+    Volume adjustment.
+
+    Audio compression.
+
+    Audio decoding.
+
+    Audio/video synchronization.
+
+Do not require these functions inside the FPGA unless
+the specific application requires them.
+
+Audio capture SHALL NOT unintentionally stall physical
+audio generation.
+
+Where best-effort communication is used, the
+implementation SHALL handle audio discontinuities
+without indefinitely blocking application execution.
+
+Do not require lossless real-time audio delivery
+when the application does not require it.
+
+
+================================================================
+19. VIRTUAL INPUT DEVICES
+================================================================
+
+Virtual input functionality SHALL be optional.
+
+Virtual input MAY include:
+
+    Keyboard input.
+
+    Mouse input.
+
+    Game controller input.
+
+    Touch input.
+
+    MIDI input.
+
+    Application-specific control input.
+
+    Other appropriate input-device representations.
+
+Reuse existing operating-system input infrastructure
+and established input representations.
+
+Host software MAY capture input using existing
+application or operating-system interfaces.
+
+The application owns translation of virtual input
+into its required internal input representation.
+
+The application MAY consume:
+
+    Input events.
+
+    Key states.
+
+    Button states.
+
+    Relative movement.
+
+    Absolute positions.
+
+    Controller axis values.
+
+    Application-specific input data.
+
+Do not require emulation of a physical USB controller
+when direct application input is sufficient.
+
+Do not require emulation of a physical PS/2 controller
+when direct application input is sufficient.
+
+Physical input devices MAY coexist with virtual input.
+
+Input ownership, merging and arbitration SHALL remain
+application-specific.
+
+Define appropriate input-state recovery behavior.
+
+Communication loss or host disconnection SHALL NOT
+unintentionally leave input states asserted indefinitely.
+
+Use state synchronization, bounded release behavior
+or another appropriate existing mechanism.
+
+A host-issued release alone is insufficient when an
+unexpected communication failure prevents its delivery.
+Where persistent input states can become stuck, provide
+a bounded application-side or receiving-end recovery
+mechanism appropriate to the input contract.
+
+Discard or reconcile stale input events on reconnection.
+Do not introduce a common PMC watchdog or reset function
+for this purpose.
+
+Do not impose one universal input event protocol.
+
+
+================================================================
+20. VIRTUAL INSTRUMENTATION
+================================================================
+
+Virtual instrumentation SHALL be optional.
+
+Reuse existing instrumentation infrastructure
+where appropriate.
+
+Examples include:
+
+    LiteScope.
+
+    Existing LiteX CSR access.
+
+    Existing trigger mechanisms.
+
+    Existing waveform formats.
+
+    Existing waveform viewers.
+
+    Existing application counters.
+
+    Existing application diagnostic registers.
+
+The application owns instrumentation selection,
+configuration and resource consumption.
+
+Virtual I/O MAY expose existing instrumentation
+to external software.
+
+Do not introduce a mandatory logic analyzer.
+
+Do not introduce mandatory trace buffers.
+
+Do not introduce mandatory performance counters.
+
+Do not introduce mandatory debug registers.
+
+Do not add instrumentation hardware to the PMC
+solely to satisfy Virtual I/O requirements.
+
+Instrumentation MAY support:
+
+    Interactive debugging.
+
+    Automated capture.
+
+    Signal analysis.
+
+    Waveform presentation.
+
+    Application performance measurement.
+
+    Automated verification.
+
+Reuse existing host tools wherever sufficient.
+
+
+================================================================
+21. ADDITIONAL PERIPHERALS
+================================================================
+
+The peripheral types described in this specification
+are illustrative and non-exhaustive.
+
+Virtual I/O MAY support additional functionality
+including:
+
+    Storage interfaces.
+
+    Camera interfaces.
+
+    Scientific instrumentation.
+
+    Sensor interfaces.
+
+    Actuator interfaces.
+
+    MIDI devices.
+
+    Application-specific communication interfaces.
+
+    Application-specific data sources.
+
+    Application-specific data consumers.
+
+Additional peripheral types SHALL conform to the
+same ownership, integration and independence rules.
+
+Do not require modification of the PMC to support
+additional peripheral types.
+
+Do not require modification of the common Host
+Interface to interpret additional peripheral types.
+
+Do not require revision of this specification solely
+to introduce another compatible peripheral.
+
+Additional peripheral functionality SHALL preserve
+applicable authorization, resource ownership and
+operational safety boundaries.
+
+
+================================================================
+22. DELIVERY AND TIMING SEMANTICS
+================================================================
+
+Different peripheral types have different communication
+requirements.
+
+Virtual I/O SHALL NOT impose identical delivery
+guarantees on fundamentally different peripheral types.
+
+Individual peripheral contracts SHALL define appropriate
+behavior concerning:
+
+    Data ordering.
+
+    Data loss.
+
+    Data duplication.
+
+    Data corruption.
+
+    Communication latency.
+
+    Flow control.
+
+    Buffer overflow.
+
+    Timing synchronization.
+
+    Connection interruption.
+
+    State recovery.
+
+Best-effort delivery MAY be appropriate for:
+
+    Video presentation.
+
+    Audio presentation.
+
+    Non-critical monitoring.
+
+Reliable or explicitly verified delivery MAY be
+required for:
+
+    Serial data.
+
+    Control commands.
+
+    Input-state transitions.
+
+    Storage operations.
+
+    Application-specific state-changing operations.
+
+The selected delivery guarantees SHALL correspond
+to the actual peripheral requirements.
+
+Reuse existing reliability and synchronization
+mechanisms wherever appropriate.
+
+Do not introduce universal retransmission or
+acknowledgment mechanisms merely to satisfy the
+common Virtual I/O architecture.
+
+Do not claim reliable delivery where the underlying
+implementation does not provide it.
+
+A successfully transmitted UDP or Etherbone request
+does not alone establish delivery or completion.
+Reads that consume data or clear state are not
+necessarily safe to retry. The peripheral contract
+SHALL define which operations can be safely repeated
+and how ambiguous outcomes are reported or resolved.
+
+
+================================================================
+23. BUFFERING AND FLOW CONTROL
+================================================================
+
+Instantiate only buffering required by the
+specific peripheral.
+
+Prefer existing LiteX stream and FIFO components.
+
+Prefer reuse of existing application memory where
+appropriate.
+
+Prefer host memory for non-time-critical presentation
+buffering.
+
+Buffer depth SHALL be an implementation decision.
+
+Do not require:
+
+    Full-frame video buffers.
+
+    Large audio buffers.
+
+    Universal peripheral packet buffers.
+
+    Universal DMA engines.
+
+    Mandatory external memory controllers.
+
+The implementation SHALL define behavior when
+available buffering is exhausted.
+
+Where appropriate, best-effort peripheral data MAY
+be discarded.
+
+Where reliable delivery is required, use appropriate
+existing flow-control mechanisms.
+
+Virtual I/O SHALL NOT unintentionally block unrelated
+application functionality.
+
+Virtual I/O SHALL NOT indefinitely block common
+PMC management operation.
+
+Backpressure SHALL remain limited to the functionality
+that intentionally participates in it.
+
+Reuse application-owned clock-domain crossing and
+reset mechanisms when required. A stalled virtual
+consumer SHALL NOT stall a non-stallable physical
+stream or invalidate PMC clocking and reset independence.
+
+
+================================================================
+24. PHYSICAL AND VIRTUAL COEXISTENCE
+================================================================
+
+The application MAY provide any combination of
+physical and virtual peripheral interfaces.
+
+Virtual peripherals SHALL NOT require corresponding
+physical peripherals to be connected.
+
+Physical peripherals SHALL NOT require corresponding
+virtual peripherals to be enabled.
+
+An application MAY expose one internal data source
+to multiple appropriate output consumers.
+
+An application MAY accept input from multiple
+appropriate input sources.
+
+Reuse existing signal and stream integration
+mechanisms.
+
+Do not duplicate application functionality merely
+to support simultaneous physical and virtual access.
+
+Physical peripheral ownership and electrical
+requirements SHALL remain respected.
+
+Virtual peripheral integration SHALL NOT introduce
+conflicting ownership of PMC-reserved board resources.
+
+Resource arbitration between physical and virtual
+application peripherals SHALL remain application-owned.
+
+
+================================================================
+25. SIMULATION INTEROPERABILITY
+================================================================
+
+Virtual I/O SHALL permit use with simulated
+application environments.
+
+Reuse existing simulation infrastructure wherever
+appropriate.
+
+Examples include:
+
+    LiteX simulation infrastructure.
+
+    Migen simulation infrastructure.
+
+    Verilator.
+
+    Event-driven HDL simulators.
+
+    Existing simulation communication mechanisms.
+
+    Existing host-side simulation interfaces.
+
+The architecture SHALL NOT require a particular
+simulation engine.
+
+A simulated application MAY expose equivalent
+peripheral behavior through:
+
+    Simulated Ethernet communication.
+
+    Existing simulated bus interfaces.
+
+    Existing simulator communication interfaces.
+
+    Existing local software interfaces.
+
+    Appropriate host-side adapters.
+
+Where practical, the same host-side peripheral
+tools SHOULD operate with physical and simulated
+implementations.
+
+Simulation interoperability SHALL be established
+through compatible peripheral semantics.
+
+Do not require identical internal implementation,
+physical transport or execution speed.
+
+Simulated time and real-world time SHALL NOT be
+assumed equivalent.
+
+The implementation SHALL account for simulation
+execution that is:
+
+    Slower than real time.
+
+    Faster than real time.
+
+    Paused.
+
+    Stepped.
+
+    Executed in batches.
+
+Do not require physical PMC hardware functionality
+to be emulated where an appropriate simulation
+mechanism can satisfy the required interaction
+contract.
+
+Such an integration is peripheral-compatible simulation,
+not necessarily a simulation of the complete PanoLab
+hardware-management architecture. Identify the simulated
+target using the applicable simulation configuration.
+
+Use simulation time for simulated peripheral semantics
+and appropriate wall-clock bounds for host operations.
+A deliberately paused simulation SHALL NOT be mistaken
+for a confirmed physical hardware failure.
+
+An implementation claiming complete PMC simulation
+compatibility SHALL separately demonstrate compliance
+with the governing PMC and Host Interface contracts.
+
+Do not represent simulation qualification as
+physical hardware qualification.
+
+
+================================================================
+26. HOST-SIDE PERIPHERAL CONFIGURATION
+================================================================
+
+Host software SHALL obtain the information necessary
+to interact with the enabled application peripherals.
+
+Reuse existing application build information
+where sufficient.
+
+Existing information sources MAY include:
+
+    Generated LiteX CSR descriptions.
+
+    Existing application configuration.
+
+    Existing software configuration.
+
+    Application-provided documentation.
+
+    Application-specific Python configuration.
+
+    Existing protocol configuration.
+
+    Existing device-description mechanisms.
+
+The running-image identity supplied by the PMC MAY
+be used to select the appropriate host-side
+application configuration.
+
+The selected configuration SHALL correspond to the
+actual running application and compatible build.
+
+Before accessing a physical target's application-specific
+peripherals, establish the intended PMC device identity,
+compatible interface version and running-image identity
+using the common Host Interface contract. Existing LiteX
+clients MAY satisfy this contract directly. Use matching
+application build information to select the peripheral
+contract, register descriptions and data endpoints.
+
+If the running-image identity does not uniquely identify
+a compatible build, use sufficient existing build or
+protocol information to resolve the ambiguity. Otherwise
+leave the affected peripheral unavailable.
+
+For simulation-only integrations, use equivalent target
+and build association through existing simulator mechanisms.
+
+Where a data endpoint is separate from the management
+endpoint, obtain its association with the intended
+application from the applicable host-side configuration
+or established protocol. Do not assume the management IP
+address or MAC address is the application's data address.
+
+If compatibility or endpoint association cannot be
+established, report the peripheral unavailable rather
+than guessing addresses or register definitions.
+
+Identity and configuration association do not establish
+authentication or authorization.
+
+Do not introduce a mandatory hardware peripheral
+inventory inside the PMC.
+
+Do not introduce mandatory peripheral-discovery
+registers.
+
+Do not introduce a mandatory new manifest format.
+
+Do not introduce a mandatory central peripheral
+registry.
+
+Do not introduce a mandatory capability-discovery
+protocol.
+
+Individual implementations MAY provide appropriate
+descriptive information using existing mechanisms.
+
+An application SHALL NOT be assumed to provide
+a peripheral merely because a host adapter exists
+for that peripheral.
+
+Unsupported or unavailable peripherals SHALL be
+reported appropriately.
+
+
+================================================================
+27. CONNECTION LIFECYCLE
+================================================================
+
+Virtual I/O peripheral connections SHALL be
+independently manageable.
+
+Host software MAY open and close individual
+peripheral interfaces as required.
+
+Opening one peripheral SHALL NOT require opening
+all available peripherals.
+
+Closing one peripheral SHALL NOT unnecessarily
+disable unrelated peripherals.
+
+Do not require a mandatory persistent host session.
+
+Do not require a mandatory background service.
+
+Do not require a mandatory connection manager.
+
+Use existing connection and resource-lifecycle
+mechanisms.
+
+Independently usable peripheral interfaces MAY share
+transport connections, protocol engines and buffers.
+Reuse existing coordination mechanisms where necessary.
+Respect the ownership and lifetime of shared resources.
+Do not assume every consumer can operate concurrently
+without arbitration.
+
+The application SHALL define behavior when a
+virtual peripheral is disconnected.
+
+Absence of a host connection SHALL NOT unintentionally
+prevent unrelated application functionality.
+
+Host disconnection SHALL NOT disable common
+PMC management operation.
+
+Applications intentionally dependent on external
+input MAY exhibit their defined application-specific
+waiting or disconnected behavior.
+
+
+================================================================
+28. RECONFIGURATION AND STATE INVALIDATION
+================================================================
+
+Full FPGA reconfiguration replaces the running PMC
+instance and application.
+
+Previously established virtual peripheral connections
+SHALL NOT be assumed valid following reconfiguration.
+
+Previously selected application register descriptions
+SHALL NOT be assumed valid.
+
+Previously received peripheral configuration
+SHALL NOT be assumed valid.
+
+Before a known reconfiguration, stop application-specific
+operations and invalidate the corresponding host-side
+bindings. On observed or suspected reconfiguration or
+loss of target identity, suspend affected access until
+the target and applicable configuration are revalidated.
+
+Discard or isolate queued data and commands from the
+previous connection. Do not replay stale state-changing
+operations after reconnecting.
+
+Reuse the common Host Interface for applicable
+device identification and reconnection.
+
+Confirm the intended physical-device identity and
+compatible running-image identity before resuming
+application-specific peripheral interaction.
+
+Invalidate stale application-specific connections
+and state.
+
+An unchanged image identity alone does not prove that
+a reload did not occur or that old peripheral state
+survived. Respect the Host Interface's unconfirmed
+reload result and reinitialize affected peripheral
+state using the applicable interaction contract.
+
+The implementation SHALL NOT claim detection of every
+unobserved same-image reload using only static identity.
+Do not add mandatory PMC registers to eliminate this
+observation limitation.
+
+Reopen only peripheral interfaces supported by the
+newly identified application.
+
+Do not require a persistent virtual peripheral
+subsystem to survive full FPGA reconfiguration.
+
+Virtual I/O SHALL NOT implement its own independent
+FPGA reconfiguration mechanism.
+
+Virtual I/O SHALL NOT independently select or deploy
+FPGA images.
+
+
+================================================================
+29. COMMUNICATION FAILURE HANDLING
+================================================================
+
+Virtual I/O implementations SHALL define appropriate
+behavior when communication is interrupted.
+
+Possible conditions include:
+
+    Host disconnection.
+
+    Network interruption.
+
+    Data loss.
+
+    Data duplication.
+
+    Data reordering.
+
+    Buffer overflow.
+
+    Unsupported peripheral configuration.
+
+    Unexpected running-image identity.
+
+    Application reconfiguration.
+
+    Simulation interruption.
+
+Use existing error-handling mechanisms wherever
+appropriate.
+
+Do not silently represent unavailable data as
+successfully received data.
+
+Do not silently represent stale peripheral output
+as current output when that distinction matters.
+
+Use bounded communication behavior where required.
+
+Do not indefinitely retry ambiguous state-changing
+operations.
+
+Do not automatically reconfigure the FPGA merely
+because a virtual peripheral becomes unavailable.
+
+Do not introduce a universal fault-management
+framework.
+
+Failure handling SHALL remain appropriate to the
+specific peripheral and communication mechanism.
+
+
+================================================================
+30. HOST PRESENTATION
+================================================================
+
+Virtual I/O SHALL permit peripherals to be consumed
+by independent external software.
+
+Possible consumers include:
+
+    Ordinary Python programs.
+
+    Existing serial terminal programs.
+
+    Existing media players.
+
+    Existing media-processing pipelines.
+
+    Existing audio applications.
+
+    Existing waveform viewers.
+
+    Existing operating-system applications.
+
+    Automated testing programs.
+
+    Development agents.
+
+    Independent graphical applications.
+
+    Unified virtual workstations.
+
+Host software MAY present virtual peripherals as:
+
+    Individual windows.
+
+    Local virtual serial devices.
+
+    Local virtual video devices.
+
+    Local virtual audio devices.
+
+    Existing operating-system input devices.
+
+    Programmatically accessible streams.
+
+    Captured images.
+
+    Recorded audio or video.
+
+    Application-specific data interfaces.
+
+Reuse existing host presentation infrastructure.
+
+Do not require every peripheral to be presented as
+an operating-system virtual device.
+
+Do not require a graphical user interface.
+
+Do not require a particular GUI toolkit.
+
+Do not require a particular programming language.
+
+Do not require a particular host operating system.
+
+The governing common Host Interface remains the
+specified Python management library.
+
+
+================================================================
+31. PROGRAMMATIC ACCESS
+================================================================
+
+Enabled Virtual I/O capabilities SHALL be usable
+programmatically without requiring a graphical
+workstation.
+
+Programmatic access MAY use:
+
+    Existing Python interfaces.
+
+    Existing operating-system interfaces.
+
+    Existing serial interfaces.
+
+    Existing media-library interfaces.
+
+    Existing network interfaces.
+
+    Existing application-specific software interfaces.
+
+Do not require graphical interaction to access
+the underlying peripheral functionality.
+
+Do not introduce separate incompatible peripheral
+implementations for graphical and automated use.
+
+Reuse the same underlying peripheral integration
+where practical.
+
+Automated testing and interactive development MAY
+consume the same peripheral capabilities.
+
+Do not require AI agents or development orchestration
+systems for ordinary programmatic operation.
+
+
+================================================================
+32. OPTIONAL VIRTUAL WORKSTATION
+================================================================
+
+A PanoLab Virtual Workstation MAY be implemented
+as an external consumer of Virtual I/O.
+
+The workstation MAY provide:
+
+    Device selection.
+
+    Device identification.
+
+    Application identification.
+
+    Virtual UART terminals.
+
+    Virtual video presentation.
+
+    Virtual audio presentation.
+
+    Keyboard and mouse interaction.
+
+    Game controller interaction.
+
+    Instrumentation presentation.
+
+    Waveform inspection.
+
+    Existing development-tool integration.
+
+    Compilation controls.
+
+    Authorized deployment controls.
+
+    Permitted reconfiguration controls.
+
+    Recovery controls.
+
+These capabilities SHALL reuse the corresponding
+existing underlying interfaces and external tools.
+
+The workstation SHALL NOT require new mandatory
+PMC hardware.
+
+The workstation SHALL NOT require new mandatory
+application hardware.
+
+The workstation SHALL NOT become the exclusive
+means of accessing Virtual I/O.
+
+The workstation SHALL NOT define the underlying
+peripheral communication architecture.
+
+The workstation's appearance, organization,
+implementation language and presentation mechanisms
+are outside this specification.
+
+Multiple independent workstation implementations
+MAY coexist.
+
+No workstation implementation is mandatory.
+
+Virtual I/O SHALL remain independently usable
+without any workstation implementation.
+
+
+================================================================
+33. LOCATION AND EXECUTION INDEPENDENCE
+================================================================
+
+The developer's location SHALL NOT determine
+the required physical location of the application
+execution resource.
+
+The following locations MAY be independent:
+
+    Developer workstation.
+
+    Host-side peripheral processing.
+
+    FPGA compilation environment.
+
+    Physical FPGA execution environment.
+
+    Simulation execution environment.
+
+    Application-specific testing environment.
+
+The architecture SHALL permit operation across
+appropriate controlled communication infrastructure.
+
+Do not assume that every execution environment
+provides identical:
+
+    Bandwidth.
+
+    Latency.
+
+    Memory capacity.
+
+    Processing capability.
+
+    Peripheral availability.
+
+    Timing behavior.
+
+Communication and processing choices SHALL remain
+appropriate to the actual environment.
+
+Virtual I/O SHALL NOT implement a cloud resource
+allocation system.
+
+Virtual I/O SHALL NOT implement a remote compilation
+service.
+
+Virtual I/O SHALL NOT implement an FPGA hosting
+service.
+
+These systems MAY independently consume or expose
+Virtual I/O capabilities.
+
+
+================================================================
+34. AUTHORIZATION AND RESOURCE OWNERSHIP
+================================================================
+
+Virtual I/O SHALL operate within the authorization
+and resource-ownership boundaries of the governing
+specifications.
+
+Etherbone SHALL NOT be treated as an authentication
+mechanism.
+
+Device identity SHALL NOT be treated as proof
+of authorization.
+
+Do not expose raw Etherbone directly to the
+public Internet.
+
+Remote communication SHALL use appropriate
+externally controlled access mechanisms.
+
+Application-specific communication SHALL respect
+applicable access-control requirements.
+
+Third-party or shared FPGA resources SHALL remain
+subject to their provider's resource ownership,
+deployment and isolation requirements.
+
+The PMC SHALL NOT be treated as an independent
+security boundary against arbitrary application
+bitstreams.
+
+Virtual I/O SHALL NOT bypass protected storage,
+configuration or physical-resource boundaries.
+
+Apply the governing isolated, owner-controlled network
+assumptions to the management path. Protect separately
+exposed application endpoints according to their actual
+access requirements. Virtual input and other state-
+changing operations SHALL remain within the caller's
+authorized application scope.
+
+The common Virtual I/O architecture SHALL NOT
+require implementation of:
+
+    Authentication servers.
+
+    User-account databases.
+
+    Resource reservation systems.
+
+    Distributed locking.
+
+    Multi-tenant isolation infrastructure.
+
+    VPN infrastructure.
+
+    Network tunneling services.
+
+These responsibilities SHALL remain with the
+appropriate external infrastructure.
+
+
+================================================================
+35. FPGA RESOURCE CONSTRAINTS
+================================================================
+
+Virtual I/O SHALL introduce:
+
+    ZERO additional mandatory PMC functionality.
+
+    ZERO additional mandatory PMC registers.
+
+    ZERO additional mandatory FPGA LUT requirements.
+
+    ZERO additional mandatory FPGA flip-flop
+    requirements.
+
+    ZERO additional mandatory FPGA block RAM
+    requirements.
+
+    ZERO additional mandatory FPGA DSP requirements.
+
+    ZERO additional mandatory application peripherals.
+
+The existing PMC resource targets SHALL remain
+unchanged, including the optional application Ethernet
+path when enabled. That existing shared-MAC integration
+remains part of the PMC resource accounting.
+
+Enabled virtual peripheral adapters, application-owned
+protocol engines, buffering, clock-domain adaptation
+and related hardware SHALL be accounted for as
+application-owned resources.
+
+Zero additional mandatory FPGA resources does not mean
+that an enabled virtual peripheral consumes no resources.
+The combined design SHALL meet the target device's
+resource and timing constraints.
+
+No universal resource budget is imposed on
+application-owned virtual peripherals.
+
+The application designer determines the required
+tradeoffs between:
+
+    FPGA logic utilization.
+
+    Memory utilization.
+
+    Communication bandwidth.
+
+    Latency.
+
+    Media quality.
+
+    Hardware acceleration.
+
+    Software processing.
+
+    Application performance.
+
+Use the smallest appropriate implementation
+consistent with the specific peripheral requirements.
+
+Do not sacrifice required application correctness
+merely to reduce virtual peripheral resource
+consumption.
+
+Do not sacrifice PMC management availability to
+improve virtual peripheral performance.
+
+
+================================================================
+36. IMPLEMENTATION FREEDOM
+================================================================
+
+This specification establishes integration
+requirements rather than universal implementations.
+
+Implementations MAY vary according to:
+
+    FPGA device capabilities.
+
+    Application requirements.
+
+    Available physical interfaces.
+
+    Available network infrastructure.
+
+    Available memory.
+
+    Available processing resources.
+
+    Available acceleration hardware.
+
+    Existing peripheral standards.
+
+    Existing operating-system capabilities.
+
+    Simulation requirements.
+
+    Host software requirements.
+
+Different implementations MAY provide equivalent
+peripheral behavior using different internal
+architectures.
+
+Do not require a low-cost FPGA implementation
+to contain functionality intended for a
+high-performance accelerator.
+
+Do not unnecessarily restrict high-performance
+implementations to the resource limitations of
+low-cost FPGA devices.
+
+Do not require simulations to reproduce
+unnecessary physical transport behavior.
+
+Do not introduce artificial implementation
+uniformity where compatible peripheral semantics
+are sufficient.
+
+Existing governing interfaces SHALL remain
+respected.
+
+Implementation freedom SHALL NOT be interpreted
+as permission to silently revise lower-level
+architectural contracts.
+
+
+================================================================
+37. STRICTLY EXCLUDED INFRASTRUCTURE
+================================================================
+
+This specification SHALL NOT introduce mandatory:
+
+
+    HARDWARE INFRASTRUCTURE
+
+        Additional PMC functionality.
+        Additional PMC registers.
+        Virtual peripheral management processors.
+        Universal peripheral buses.
+        Universal peripheral discovery hardware.
+        Universal DMA engines.
+        Universal framebuffer memory.
+        Universal audio-processing hardware.
+        Universal hardware codecs.
+
+
+    SOFTWARE FRAMEWORKS
+
+        A new application framework.
+        A new hardware abstraction framework.
+        A new operating-system abstraction framework.
+        A new media-processing framework.
+        A new serial communication framework.
+        A new peripheral class hierarchy.
+        A mandatory peripheral SDK.
+        A mandatory plugin framework.
+
+
+    COMMUNICATION INFRASTRUCTURE
+
+        A universal peripheral transport protocol.
+        A universal peripheral packet format.
+        A replacement Etherbone protocol.
+        A replacement networking stack.
+        A mandatory network service.
+        A mandatory peripheral registry.
+        A mandatory discovery service.
+        A mandatory persistent session manager.
+
+
+    HOST PRESENTATION
+
+        A mandatory graphical interface.
+        A mandatory terminal emulator.
+        A mandatory media player.
+        A mandatory virtual-device implementation.
+        A mandatory virtual workstation.
+        A particular GUI toolkit.
+
+
+    DEVELOPMENT INFRASTRUCTURE
+
+        FPGA compilation services.
+        Simulation orchestration.
+        FPGA image deployment services.
+        Persistent boot policies.
+        FPGA resource allocation.
+        Distributed scheduling.
+        Cloud orchestration.
+        AI-agent orchestration.
+
+
+These exclusions apply to the common Virtual I/O
+architecture.
+
+They do not prohibit optional application-specific
+or higher-level implementations where appropriate.
+
+Excluded functionality SHALL NOT become an
+additional mandatory dependency of the governing
+architectural specifications.
+
+
+================================================================
+38. IMPLEMENTATION DISCIPLINE
+================================================================
+
+Before introducing any new Virtual I/O functionality:
+
+    1. Identify the existing peripheral interface.
+
+    2. Identify the existing LiteX/Migen hardware
+       components.
+
+    3. Identify the existing communication mechanisms.
+
+    4. Identify the existing host software components.
+
+    5. Determine whether direct reuse is sufficient.
+
+    6. Determine the minimum missing integration.
+
+    7. Implement only that missing functionality.
+
+    8. Verify compliance with the governing
+       architectural specifications.
+
+    9. Verify that unused peripheral functionality
+       is omitted.
+
+   10. Verify that the resulting peripheral can
+       be used independently.
+
+Do not introduce duplicate implementations.
+
+Do not introduce unnecessary adaptation layers.
+
+Do not introduce a new protocol when an existing
+protocol satisfies the requirement.
+
+Do not introduce a new device abstraction when
+an existing operating-system abstraction is sufficient.
+
+Do not introduce additional hardware solely to
+simplify a host presentation implementation.
+
+Do not introduce mandatory software solely to
+simplify one application implementation.
+
+Every new Virtual I/O component SHALL satisfy a
+specific peripheral integration requirement.
+
+Record the selected existing components, the minimum
+adaptation required and any necessary dependency
+change. Preserve project-pinned dependencies unless
+a documented technical blocker requires a controlled
+change.
+
+If a requirement cannot be satisfied within the
+governing architectural boundaries, report the
+specific limitation.
+
+Do not silently expand those boundaries.
+
+
+================================================================
+39. QUALIFICATION
+================================================================
+
+Qualify each implemented virtual peripheral
+independently.
+
+Qualification SHALL be appropriate to the
+specific peripheral and its interaction contract.
+
+
+    ARCHITECTURAL COMPLIANCE
+
+        Governing PMC architecture unchanged.
+
+        Governing application architecture unchanged.
+
+        Governing Host Interface unchanged.
+
+        Existing infrastructure reused.
+
+        No unnecessary mandatory components.
+
+        No additional mandatory FPGA resource
+        consumption.
+
+        Unused virtual peripheral hardware omitted.
+
+
+    PERIPHERAL INTEROPERABILITY
+
+        Correct application-side interaction.
+
+        Correct host-side interaction.
+
+        Correct data representation.
+
+        Correct data direction.
+
+        Correct peripheral configuration.
+
+        Correct peripheral timing semantics.
+
+        Correct communication behavior.
+
+        Independent host use of the documented interface.
+        Correct association of the peripheral endpoints
+        with the selected target and application build.
+
+
+    DELIVERY AND FAILURE BEHAVIOR
+
+        Appropriate data ordering.
+
+        Appropriate data-loss handling.
+
+        Appropriate overflow handling.
+
+        Appropriate communication interruption
+        handling.
+
+        Appropriate state recovery.
+
+        No indefinite blocking of unrelated
+        functionality.
+
+        Safe handling of ambiguous side-effecting operations.
+        Bounded input-state recovery where required.
+        Recovery of usable media following loss where
+        best-effort media delivery is supported.
+
+
+    MANAGEMENT INDEPENDENCE
+
+        PMC management remains operational.
+
+        Virtual peripheral activity does not
+        indefinitely block common management.
+
+        Virtual peripheral disconnection does
+        not disable the PMC.
+
+
+    APPLICATION INDEPENDENCE
+
+        Absence of host software does not
+        unintentionally disable unrelated
+        application functionality.
+
+        Physical and virtual peripherals
+        coexist where supported.
+
+        Virtual peripheral backpressure remains
+        within its defined operational boundary.
+
+
+    RECONFIGURATION COMPATIBILITY
+
+        Previous peripheral connections invalidated.
+
+        Correct running-image identification.
+
+        Correct application configuration selection.
+
+        No use of stale application-specific
+        register descriptions.
+
+        No replay of stale queued operations.
+        Same-image reload uncertainty handled without
+        assuming previous peripheral state is valid.
+
+
+    HOST INDEPENDENCE
+
+        Peripheral operation without a mandatory
+        graphical workstation.
+
+        Programmatic access demonstrated.
+
+        Existing host infrastructure reused.
+
+        No mandatory development orchestration
+        dependencies.
+
+
+    PERFORMANCE
+
+        Actual communication throughput.
+
+        Actual latency where relevant.
+
+        Actual buffering requirements.
+
+        Actual FPGA resource consumption.
+
+        Actual host processing requirements.
+
+        Defined behavior when available performance
+        is insufficient.
+
+        Separate PMC and application resource accounting.
+        Combined design timing and resource compliance.
+
+
+    SIMULATION COMPATIBILITY
+
+        Compatible peripheral behavior demonstrated
+        where simulation support is claimed.
+
+        Correct simulated-time interpretation.
+
+        Simulation results distinguished from
+        physical hardware results.
+
+        Peripheral-only simulation distinguished from
+        complete PMC simulation compatibility.
+
+
+Only implemented or explicitly supported capabilities
+require peripheral-specific qualification.
+
+Do not require every Virtual I/O implementation
+to support every peripheral.
+
+Do not require every Virtual I/O implementation
+to support every communication mechanism.
+
+Do not require every Virtual I/O implementation
+to support every execution environment.
+
+Do not represent software tests or simulation as
+completed physical hardware qualification.
+
+Physical qualification SHALL use authorized
+hardware and permitted operations.
+
+
+================================================================
+40. ARCHITECTURAL COMPLETION CRITERIA
+================================================================
+
+Virtual I/O is architecturally complete when it
+establishes a reusable integration model in which:
+
+    APPLICATION PERIPHERALS CAN BE EXPOSED.
+
+    HOST SOFTWARE CAN INTERACT WITH THOSE PERIPHERALS.
+
+    EXISTING HARDWARE INFRASTRUCTURE IS REUSED.
+
+    EXISTING SOFTWARE INFRASTRUCTURE IS REUSED.
+
+    MANAGEMENT AND APPLICATION DATA REMAIN SEPARATE
+    RESPONSIBILITIES.
+
+    PHYSICAL AND VIRTUAL PERIPHERALS MAY COEXIST.
+
+    PHYSICAL AND SIMULATED IMPLEMENTATIONS MAY PROVIDE
+    COMPATIBLE PERIPHERAL BEHAVIOR.
+
+    UNUSED FUNCTIONALITY IS OMITTED.
+
+    PROGRAMMATIC ACCESS IS PRESERVED.
+
+    IMPLEMENTATION FREEDOM IS PRESERVED.
+
+    GOVERNING ARCHITECTURAL SPECIFICATIONS REMAIN
+    UNCHANGED.
+
+
+The complete common PanoLab architectural foundation is:
+
+
+    PANOLAB MANAGEMENT CORE
+    VERSION 1.0 FINAL
+
+        Minimal common FPGA management hardware.
+
+
+    PANOLAB APPLICATION
+    VERSION 1.0 FINAL
+
+        Minimal application integration contract.
+
+
+    PANOLAB HOST INTERFACE
+    VERSION 1.0 FINAL
+
+        Minimal common host communication.
+
+
+    PANOLAB VIRTUAL I/O
+    VERSION 1.0 FINAL
+
+        Optional peripheral integration.
+
+
+All functionality beyond these common architectural
+boundaries MAY be independently developed.
+
+Examples include:
+
+    Virtual workstations.
+
+    Application development environments.
+
+    Automated testing environments.
+
+    Remote FPGA laboratories.
+
+    FPGA resource hosting services.
+
+    Simulation services.
+
+    Application-specific tools.
+
+    Development orchestration.
+
+    AI-assisted engineering environments.
+
+No such higher-level system SHALL become a mandatory
+dependency of the common architectural foundation.
+
+The common foundation SHALL enable innovation rather
+than prescribe the form that innovation must take.
+
+Do not expand the foundation merely because additional
+higher-level functionality becomes possible.
+
+Architectural completion is not implementation or
+qualification completion. Individual peripheral contracts
+and implementations SHALL be defined only as required
+and qualified before their supported capabilities are
+claimed.
+
+Anchor remains a specialized application governed by
+its applicable boot, recovery and deployment requirements.
+No further mandatory common layer is introduced.
+
+This specification SHALL NOT grow without an explicit
+architectural revision.
+
+
+================================================================
+END OF PANOLAB VIRTUAL I/O SPECIFICATION
+VERSION 1.0 FINAL
+================================================================

@@ -1,0 +1,1309 @@
+======================================================================
+PANOLAB DIRECT v1.0
+LOW-COST, FPGA-NATIVE DEVELOPMENT LABORATORY
+HARDWARE AND SYSTEM ARCHITECTURE BASELINE
+======================================================================
+
+STATUS: SELECTED INITIAL DEVELOPMENT BASELINE
+DATE: November 21, 2026
+PROJECT: PanoLab
+IMPLEMENTATION: DIRECT LITEX / ETHERNET
+REFERENCE BOARD: Pano Logic G2 Rev B
+FPGA: Xilinx Spartan-6 XC6SLX150
+
+======================================================================
+1. PROJECT DEFINITION
+======================================================================
+
+PanoLab Direct is a minimal-cost, FPGA-native development
+laboratory built directly into an existing FPGA board.
+
+There is no Raspberry Pi.
+There is no external Linux gateway.
+There is no separate video capture adapter.
+There is no mandatory soft-core CPU.
+
+The FPGA board connects directly to an ordinary Ethernet
+router or switch.
+
+The developer accesses the FPGA using existing LiteX
+hardware interfaces and host-side software.
+
+The FPGA provides:
+
+    - Ethernet connectivity.
+    - Etherbone remote Wishbone access.
+    - CSR register access.
+    - Internal hardware instrumentation.
+    - Memory access.
+    - Hardware-controlled video capture.
+    - Network transport of captured video data.
+    - FPGA configuration and management interfaces,
+      as supported by the implemented design.
+
+The Linux workstation provides:
+
+    - FPGA development tools.
+    - LiteX host software.
+    - Hardware control.
+    - Waveform inspection.
+    - Video display.
+    - Bitstream generation.
+    - Development automation.
+
+The primary objective is to reuse existing LiteX
+subsystems and avoid rebuilding functionality.
+
+======================================================================
+2. FUNDAMENTAL ARCHITECTURE
+======================================================================
+
+                 DEVELOPMENT WORKSTATION
+                 -----------------------
+
+                 Linux Development System
+
+                 LiteX / LiteX-Boards
+                 LiteScope
+                 LiteX RemoteClient
+                 LiteX Host Tools
+                 FPGA Build Tools
+                 Video Viewer
+                 Python Automation
+                 Optional MCP Interface
+
+                           |
+                           |
+                        ETHERNET
+                           |
+                           v
+
+                  EXISTING LAN ROUTER
+                     OR SWITCH
+
+                           |
+                           |
+                        ETHERNET
+                           |
+                           v
+
+        +-----------------------------------------+
+        |                                         |
+        |          PANO LOGIC G2 REV B            |
+        |                                         |
+        |         Spartan-6 XC6SLX150             |
+        |                                         |
+        |   +---------------------------------+   |
+        |   |        LITEETH PHY / MAC        |   |
+        |   +---------------------------------+   |
+        |                    |                    |
+        |   +---------------------------------+   |
+        |   |        ETHERBONE BRIDGE         |   |
+        |   +---------------------------------+   |
+        |                    |                    |
+        |   +---------------------------------+   |
+        |   |       WISHBONE INTERCONNECT     |   |
+        |   +---------------------------------+   |
+        |                    |                    |
+        |       +------------+------------+       |
+        |       |            |            |       |
+        |       v            v            v       |
+        |     CSR         LITESCOPE     MEMORY    |
+        |   REGISTERS     ANALYZER      ACCESS    |
+        |       |            |            |       |
+        |       +------------+------------+       |
+        |                    |                    |
+        |             USER FPGA LOGIC              |
+        |                    |                    |
+        |           VIDEO / FRAMEBUFFER           |
+        |                    |                    |
+        |           NETWORK VIDEO PATH            |
+        |                                         |
+        +-----------------------------------------+
+
+NO SOFT CPU REQUIRED.
+
+All FPGA-side control and data movement are performed
+using hardware logic.
+
+======================================================================
+3. DESIGN PRINCIPLES
+======================================================================
+
+1. LITEX-NATIVE
+
+   LiteX is the primary development framework.
+
+2. DIRECT ETHERNET CONNECTION
+
+   The FPGA plugs into the existing router or switch.
+
+3. NO EXTERNAL HOST APPLIANCE
+
+   No Raspberry Pi, gateway computer, or special
+   external hardware is required for normal operation.
+
+4. NO SOFT-CORE PROCESSOR
+
+   FPGA functions use hardware controllers, buses,
+   bridges, state machines, and DMA engines.
+
+5. REUSE EXISTING HARDWARE CORES
+
+   Use LiteX, LiteEth, LiteScope, LiteDRAM,
+   LiteSPI, LiteVideo, and established related
+   components wherever applicable.
+
+6. HOST-CONTROLLED OPERATION
+
+   The Linux workstation performs higher-level
+   software operations.
+
+7. STANDARD HARDWARE INTERFACES
+
+   Wishbone, CSR, streaming interfaces, and
+   LiteX-supported Ethernet transport.
+
+8. MINIMAL CUSTOM RTL
+
+   Write only the glue logic required to connect
+   existing components or implement unavailable
+   board-specific functionality.
+
+9. PRESERVE EXISTING TOOLCHAINS
+
+   The validated Xilinx ISE 14.7 environment
+   remains the FPGA implementation toolchain.
+
+10. MODULAR AND REUSABLE
+
+    Keep the architecture portable to other
+    LiteX-supported FPGA boards.
+
+======================================================================
+4. REFERENCE FPGA HARDWARE
+======================================================================
+
+BOARD:
+
+    Pano Logic G2
+
+REVISION:
+
+    Rev B
+
+FPGA:
+
+    Xilinx Spartan-6 XC6SLX150-2-FGG484
+
+ONBOARD RESOURCES:
+
+    - Gigabit Ethernet physical interface.
+    - DDR2 memory.
+    - SPI configuration flash.
+    - DVI/video hardware.
+    - Existing FPGA I/O and peripheral resources.
+
+The existing LiteX-Boards Pano Logic G2 definitions
+are the starting point.
+
+IMPORTANT:
+
+    Explicitly select revision B.
+
+    The existing target defaults to revision C.
+
+    Revision B uses XC6SLX150.
+    Revision C uses XC6SLX100.
+
+    Do not silently build for the wrong device.
+
+REFERENCE SOURCE:
+
+https://github.com/litex-hub/litex-boards
+
+TARGET:
+
+litex_boards/targets/pano_logic_g2.py
+
+PLATFORM:
+
+litex_boards/platforms/pano_logic_g2.py
+
+======================================================================
+5. PRIMARY LITEX HARDWARE SUBSYSTEMS
+======================================================================
+
+5.1. LiteX SoC Infrastructure
+-----------------------------
+
+Use existing LiteX SoC construction facilities:
+
+    SoCMini or suitably configured SoCCore
+    Wishbone interconnect
+    CSR infrastructure
+    Memory mapping
+    Build and integration tools
+
+CONFIGURATION:
+
+    No CPU.
+
+    No BIOS requirement.
+
+    No operating system running inside the FPGA.
+
+    No firmware execution required for normal
+    register access.
+
+The development workstation becomes the software
+controller of the hardware system.
+
+
+5.2. LiteEth
+------------
+
+FUNCTION:
+
+    Ethernet communication.
+
+COMPONENTS:
+
+    LiteEth PHY interface
+    Ethernet protocol handling
+    Etherbone bridge
+
+PRIMARY PURPOSE:
+
+    Allow the Linux workstation to access the
+    FPGA's internal Wishbone address space
+    directly over Ethernet.
+
+The existing G2 LiteX target already supports
+Etherbone instantiation.
+
+No custom Ethernet MAC is required.
+
+REFERENCE:
+
+https://github.com/enjoy-digital/liteeth
+
+
+5.3. Etherbone
+--------------
+
+FUNCTION:
+
+    Remote memory-mapped hardware access.
+
+DATA PATH:
+
+    Linux workstation
+            |
+            v
+    Ethernet
+            |
+            v
+    LiteEth / Etherbone
+            |
+            v
+    Wishbone
+            |
+            v
+    FPGA registers and memory
+
+EXPOSED HARDWARE:
+
+    - Control registers.
+    - Status registers.
+    - Memory regions.
+    - Debug instrumentation.
+    - Framebuffer memory.
+    - Supported peripherals.
+
+Use existing LiteX host tools.
+
+Do not create a proprietary replacement protocol.
+
+
+5.4. LiteScope
+--------------
+
+FUNCTION:
+
+    Internal FPGA logic analysis.
+
+CAPABILITIES:
+
+    - Sample internal signals.
+    - Configure triggers.
+    - Capture waveforms.
+    - Read captured samples remotely.
+    - Export waveform data for inspection.
+
+TRANSPORT:
+
+    Etherbone / Wishbone / CSR.
+
+REFERENCE:
+
+https://github.com/enjoy-digital/litescope
+
+LiteScope is the primary internal logic debugging
+instrument.
+
+It is not a substitute for continuous full-frame
+video capture.
+
+
+5.5. LiteDRAM
+--------------
+
+FUNCTION:
+
+    Access to onboard DDR2 memory.
+
+POTENTIAL USES:
+
+    - Framebuffers.
+    - Captured video frames.
+    - Data buffers.
+    - Experimental hardware storage.
+    - DMA source and destination memory.
+
+REFERENCE:
+
+https://github.com/enjoy-digital/litedram
+
+The G2 LiteX target does not presently provide
+a completed DDR2 integration simply by enabling
+Etherbone.
+
+DDR2 controller/PHY integration is a board-specific
+implementation task.
+
+Initial development may use FPGA block RAM where
+practical before DDR2 is enabled.
+
+
+5.6. LiteSPI
+-------------
+
+FUNCTION:
+
+    Hardware-controlled SPI access.
+
+POTENTIAL USES:
+
+    - Configuration flash access.
+    - Flash identification.
+    - Flash reads.
+    - Image backup.
+    - Managed firmware/image storage.
+
+REFERENCE:
+
+https://github.com/litex-hub/litespi
+
+The G2 platform already defines SPI flash pins.
+
+A complete flash management controller and
+host-side image lifecycle are not automatically
+provided by those pin definitions.
+
+Flash write/erase operations require appropriate
+controller integration and verification.
+
+Do not overwrite factory configuration flash
+during initial development.
+
+
+5.7. LiteVideo
+---------------
+
+FUNCTION:
+
+    Existing hardware video components and
+    framebuffer-related infrastructure.
+
+REFERENCE:
+
+https://github.com/enjoy-digital/litevideo
+
+Also reuse LiteX's integrated video framebuffer
+facilities where applicable.
+
+Potential components:
+
+    - Video timing generators.
+    - Framebuffer logic.
+    - Video PHY interfaces.
+    - Hardware streaming interfaces.
+    - DMA integration.
+
+The selected video path is described separately.
+
+======================================================================
+6. FPGA-NATIVE VIDEO CAPTURE ARCHITECTURE
+======================================================================
+
+OBJECTIVE:
+
+    Observe video generated by the FPGA remotely
+    without a physical monitor or external
+    USB capture device.
+
+DESIGN:
+
+    Use the FPGA's internal video data path.
+
+    Capture or expose video before it reaches
+    the physical DVI/video output.
+
+    Transfer video data over Ethernet to the
+    Linux workstation.
+
+    Display the result in a host-side viewer.
+
+IMPORTANT ARCHITECTURAL DISTINCTION:
+
+    The FPGA is not receiving external HDMI.
+
+    This is internal capture of video generated
+    by FPGA logic.
+
+    A generic LiteX framebuffer is not, by itself,
+    a complete Ethernet video-streaming server.
+
+    Existing LiteX video and Ethernet components
+    provide the building blocks.
+
+    A connection between video data and Ethernet
+    transfer is still required.
+
+======================================================================
+7. TWO VIDEO ACCESS MODES
+======================================================================
+
+7.1. MODE A — FRAMEBUFFER READBACK
+---------------------------------
+
+INITIAL DEVELOPMENT MODE.
+
+ARCHITECTURE:
+
+    FPGA video generator
+            |
+            v
+    Framebuffer memory
+            |
+            v
+    Wishbone memory access
+            |
+            v
+    Etherbone
+            |
+            v
+    Ethernet
+            |
+            v
+    Linux workstation
+            |
+            v
+    Framebuffer viewer
+
+The workstation reads the framebuffer through
+the existing LiteX remote-access interface.
+
+This mode requires:
+
+    - An accessible framebuffer or snapshot buffer.
+    - A known pixel format.
+    - A known framebuffer address.
+    - Host-side interpretation of the pixel data.
+
+ADVANTAGES:
+
+    - Reuses Etherbone.
+    - Reuses Wishbone.
+    - Reuses standard LiteX host software.
+    - No soft CPU.
+    - No external capture device.
+    - No separate video networking protocol needed
+      for initial still-frame capture.
+
+LIMITATIONS:
+
+    - Not intended for continuous high-frame-rate video.
+    - Large memory reads consume Ethernet bandwidth.
+    - Uncoordinated readback may show tearing.
+    - The framebuffer or snapshot logic must exist
+      in the FPGA design.
+
+INITIAL TARGET:
+
+    Still images and low-rate visual updates.
+
+This is the simplest starting point.
+
+
+7.2. MODE B — HARDWARE VIDEO STREAMING
+--------------------------------------
+
+SECOND DEVELOPMENT MODE.
+
+ARCHITECTURE:
+
+    FPGA video generator
+            |
+            v
+    Video stream / framebuffer
+            |
+            v
+    Hardware buffering / DMA
+            |
+            v
+    LiteEth packet transport
+            |
+            v
+    Ethernet
+            |
+            v
+    Linux workstation
+            |
+            v
+    Video receiver / viewer
+
+FUNCTION:
+
+    Continuous transfer of video data from FPGA
+    hardware to the Linux workstation.
+
+REUSE:
+
+    - Existing LiteX streaming infrastructure.
+    - Existing memory/DMA components.
+    - Existing LiteEth transport components.
+    - Existing video framebuffer components.
+
+NO SOFT CPU:
+
+    Data movement is performed entirely through
+    FPGA hardware.
+
+REQUIRED INTEGRATION:
+
+    Connect the selected video source or buffer
+    to an appropriate Ethernet data-transfer path.
+
+    Provide frame identification, framing,
+    buffering, and a host receiver as needed.
+
+    No assumption is made that a stock LiteX
+    target already implements the entire
+    capture-to-Ethernet streaming pipeline.
+
+DESIGN GOAL:
+
+    Keep this integration as small as possible.
+
+    Reuse standard LiteX stream endpoints and
+    supported Ethernet packet facilities.
+
+    Do not create a new general-purpose video
+    subsystem.
+
+VIDEO FORMAT:
+
+    Start with a simple native pixel representation.
+
+    Hardware video compression is not required
+    for the initial development baseline.
+
+BANDWIDTH:
+
+    Resolution and frame rate are selected according
+    to available memory, Ethernet, and logic resources.
+
+    Continuous real-time video is a later capability
+    beyond the basic framebuffer-readback milestone.
+
+======================================================================
+8. AUDIO ARCHITECTURE
+======================================================================
+
+Audio is optional for the initial direct-LiteX
+development baseline.
+
+If audio is generated internally by FPGA logic,
+its digital sample stream can be exposed through
+a LiteX-compatible hardware buffer or stream.
+
+POSSIBLE DATA PATH:
+
+    FPGA audio generator
+            |
+            v
+    Audio sample FIFO / buffer
+            |
+            v
+    LiteX hardware data path
+            |
+            v
+    Ethernet
+            |
+            v
+    Linux workstation
+
+The workstation performs audio playback.
+
+No soft-core CPU is required.
+
+No external USB audio capture hardware is required
+for internally generated audio.
+
+A complete synchronized audio/video streaming
+system is not a prerequisite for initial bring-up.
+
+======================================================================
+9. HOST-SIDE DEVELOPMENT SOFTWARE
+======================================================================
+
+OPERATING SYSTEM:
+
+    Linux
+
+FPGA DEVELOPMENT:
+
+    LiteX
+    LiteX-Boards
+    Migen
+    Existing Xilinx ISE 14.7 toolchain
+
+HARDWARE ACCESS:
+
+    LiteX RemoteClient
+    LiteX CLI tools
+    LiteX server/bridge tools where appropriate
+    Etherbone
+
+INSTRUMENTATION:
+
+    LiteScope host tools
+
+AUTOMATION:
+
+    Python
+    Existing LiteX interfaces
+    LiteX MCP where useful
+
+VIDEO:
+
+    Host-side framebuffer reader/viewer.
+    Host-side network video receiver when
+    streaming mode is implemented.
+
+The host is responsible for software-intensive
+functions.
+
+The FPGA implements only the hardware required
+to expose and transfer data.
+
+NO RASPBERRY PI SOFTWARE STACK.
+
+NO VPN CLIENT INSIDE THE FPGA.
+
+NO SOFT CPU.
+
+NO FPGA-RESIDENT LINUX.
+
+======================================================================
+10. NETWORK TOPOLOGY
+======================================================================
+
+                    LINUX WORKSTATION
+                            |
+                            |
+                     LOCAL ETHERNET
+                            |
+                            v
+                   EXISTING ROUTER
+                      OR SWITCH
+                            |
+                            |
+                       ETHERNET
+                            |
+                            v
+                    PANO LOGIC G2
+                            |
+                            v
+                   LITEETH / ETHERBONE
+                            |
+                            v
+                       WISHBONE
+                            |
+                            v
+                    FPGA HARDWARE
+
+The FPGA uses a configured Ethernet/IP address
+on the local network.
+
+Example:
+
+    Router:       192.168.1.1
+    Workstation:  192.168.1.100
+    FPGA:         192.168.1.50
+
+These addresses are illustrative.
+
+Use actual addresses appropriate to the LAN.
+
+The stock G2 LiteX target already has a default
+Etherbone IP-address configuration.
+
+No special network appliance is required.
+
+SECURITY:
+
+    Treat raw Etherbone as a trusted-LAN
+    hardware-debug interface.
+
+    Do not expose Etherbone directly to the
+    public Internet.
+
+    Normal router WAN filtering does not isolate
+    Etherbone from other devices on the same LAN.
+
+    Use ordinary LAN access controls where needed.
+
+Remote Internet access can be considered later
+using established VPN or tunneling infrastructure
+outside the FPGA.
+
+======================================================================
+11. INITIAL BUILD STRATEGY
+======================================================================
+
+START FROM:
+
+    LiteX-Boards Pano Logic G2 target.
+
+CONFIGURE:
+
+    Board revision: B
+    CPU: None
+    Ethernet/Etherbone: Enabled
+    CSR infrastructure: Enabled
+    Wishbone interconnect: Enabled
+
+AVOID:
+
+    - Soft-core CPU.
+    - BIOS.
+    - FPGA operating system.
+    - Custom Ethernet stack.
+    - New host-access protocol.
+    - Unnecessary peripheral controllers.
+
+NOTE:
+
+    Use the actual options supported by the
+    installed LiteX-Boards checkout.
+
+    Current G2 target exposes --revision and
+    --with-etherbone options and inherits
+    LiteX SoC configuration options.
+
+    Review the generated configuration before
+    building.
+
+INITIAL GATEWARE PROFILE:
+
+    Clock/reset generation
+    LiteEth PHY
+    Etherbone bridge
+    Wishbone interconnect
+    CSR infrastructure
+    Identification/status
+    Basic hardware test registers
+
+SECOND PROFILE:
+
+    Initial profile
+    +
+    LiteScope
+    +
+    Small video framebuffer/snapshot buffer
+    +
+    Host-side frame reader
+
+THIRD PROFILE:
+
+    Previous profile
+    +
+    DDR2 integration
+    +
+    Larger framebuffer
+    +
+    Hardware network video streaming
+
+The profiles are implementation milestones,
+not three mandatory permanent firmware partitions.
+
+======================================================================
+12. FPGA CONFIGURATION AND FLASH
+======================================================================
+
+The FPGA must first be configured with a working
+LiteX Ethernet/Etherbone image.
+
+The existing Pano Logic G2 hardware may already
+contain a factory configuration and bootloader.
+
+INITIAL DEVELOPMENT:
+
+    Preserve the factory configuration.
+
+    Prefer temporary/volatile loading or an
+    existing supported loading mechanism.
+
+    Use the established ISE 14.7 build environment.
+
+PERSISTENT IMAGE MANAGEMENT:
+
+    Future goal:
+
+        - Read configuration flash.
+        - Back up the complete factory image.
+        - Verify backup integrity.
+        - Install a known-good LiteX image.
+        - Support controlled updates.
+        - Support recovery/rollback.
+
+IMPORTANT:
+
+    Etherbone alone does not implement SPI flash
+    programming or automatic recovery.
+
+    Reuse LiteSPI and suitable board-specific
+    configuration infrastructure.
+
+    Persistent image management remains separate
+    from initial Ethernet development.
+
+A configuration that damages the FPGA's Ethernet
+access path may require the board's existing
+physical programming or recovery mechanism.
+
+======================================================================
+13. DEBUGGING AND INSTRUMENTATION
+======================================================================
+
+PRIMARY HARDWARE ACCESS:
+
+    Etherbone over Ethernet.
+
+INTERNAL LOGIC ANALYSIS:
+
+    LiteScope.
+
+REGISTER CONTROL:
+
+    LiteX CSR.
+
+MEMORY ACCESS:
+
+    Wishbone / supported memory bridges.
+
+VIDEO OBSERVATION:
+
+    Framebuffer readback initially.
+
+    Hardware video streaming subsequently.
+
+EXTERNAL PROGRAMMING:
+
+    Existing board-specific configuration tools
+    when required for bootstrap or recovery.
+
+The objective is to perform routine engineering
+work over Ethernet after LiteX is running.
+
+A permanently attached JTAG adapter is not
+required for normal Etherbone operation.
+
+======================================================================
+14. RELATIONSHIP TO PANOLAB NODE v1.0
+======================================================================
+
+PANOLAB DIRECT:
+
+    FPGA -> Existing Router -> Workstation
+
+    Lowest hardware cost.
+
+    No Raspberry Pi.
+
+    No external HDMI capture.
+
+    No USB expansion hardware.
+
+    No independent physical supervisor.
+
+    FPGA-native LiteX access.
+
+PANOLAB NODE:
+
+    FPGA -> Raspberry Pi Zero 2 W
+         -> Wi-Fi -> Workstation
+
+    Adds external programming, USB equipment,
+    video/audio capture, recovery, and independent
+    remote host capabilities.
+
+These are two deployment architectures for the
+same overall PanoLab development concept.
+
+They are not competing FPGA development frameworks.
+
+Both reuse LiteX as the hardware-development
+foundation.
+
+Initial implementation priority:
+
+    PANOLAB DIRECT.
+
+======================================================================
+15. INITIAL IMPLEMENTATION MILESTONES
+======================================================================
+
+MILESTONE 1 — ETHERNET ACCESS
+
+    Build CPU-less LiteX target for G2 Rev B.
+
+    Establish Ethernet link.
+
+    Read FPGA identification/status through
+    Etherbone.
+
+    Verify remote CSR and Wishbone transactions.
+
+RESULT:
+
+    FPGA accessible directly over LAN.
+
+
+MILESTONE 2 — HARDWARE DEBUGGING
+
+    Integrate LiteScope.
+
+    Capture internal hardware signals.
+
+    Retrieve traces over Etherbone.
+
+RESULT:
+
+    FPGA logic analysis through the network.
+
+
+MILESTONE 3 — VIDEO SNAPSHOT
+
+    Reuse existing framebuffer/video facilities.
+
+    Make an internally generated framebuffer
+    or snapshot buffer available over Wishbone.
+
+    Read it from the Linux workstation.
+
+    Display captured images.
+
+RESULT:
+
+    Remote video observation without a physical
+    monitor or external capture device.
+
+
+MILESTONE 4 — STREAMING VIDEO
+
+    Reuse LiteX video/stream/DMA facilities.
+
+    Connect video data to a LiteEth packet path.
+
+    Receive and display video on the workstation.
+
+RESULT:
+
+    Continuous hardware-originated video transfer.
+
+
+MILESTONE 5 — MEMORY AND IMAGE MANAGEMENT
+
+    Integrate onboard DDR2 as needed.
+
+    Add supported SPI flash access.
+
+    Establish verified image backup and recovery
+    operations.
+
+RESULT:
+
+    More capable persistent network-controlled
+    development hardware.
+
+======================================================================
+16. EXPLICIT NON-GOALS
+======================================================================
+
+PANOLAB DIRECT v1.0 DOES NOT REQUIRE:
+
+    - Raspberry Pi.
+    - External Linux host.
+    - Dedicated hardware gateway.
+    - External HDMI capture adapter.
+    - USB JTAG/UART hub.
+    - Soft-core CPU.
+    - FPGA-resident Linux.
+    - FPGA BIOS.
+    - Custom Ethernet MAC.
+    - Proprietary Ethernet protocol.
+    - Multi-user resource scheduling.
+    - Cloud laboratory server.
+    - VPN termination inside FPGA logic.
+    - High-resolution video compression.
+    - Custom media appliance.
+    - Redesign of existing LiteX components.
+
+Do not add these components without a clear
+engineering requirement.
+
+======================================================================
+17. SOURCE PROJECTS
+======================================================================
+
+PRIMARY:
+
+LiteX:
+https://github.com/enjoy-digital/litex
+
+LiteX-Boards:
+https://github.com/litex-hub/litex-boards
+
+LiteEth:
+https://github.com/enjoy-digital/liteeth
+
+LiteScope:
+https://github.com/enjoy-digital/litescope
+
+LiteDRAM:
+https://github.com/enjoy-digital/litedram
+
+LiteSPI:
+https://github.com/litex-hub/litespi
+
+LiteVideo:
+https://github.com/enjoy-digital/litevideo
+
+G2 HARDWARE REFERENCE:
+
+https://github.com/tomverbeure/panologic-g2
+
+OTHER EXISTING LITEX COMPONENTS:
+
+Use established LiteX interconnect, CSR,
+DMA, streaming, and host software facilities.
+
+Do not introduce new frameworks where existing
+LiteX functionality is sufficient.
+
+======================================================================
+18. DESIGN DECISIONS
+======================================================================
+
+DECISION 001:
+
+    PanoLab Direct is the initial development
+    implementation.
+
+DECISION 002:
+
+    Pano Logic G2 Rev B is the reference hardware.
+
+DECISION 003:
+
+    FPGA connects directly to an ordinary
+    Ethernet router or switch.
+
+DECISION 004:
+
+    LiteX is the FPGA hardware framework.
+
+DECISION 005:
+
+    LiteEth/Etherbone is the primary communication
+    interface.
+
+DECISION 006:
+
+    Wishbone and CSR provide hardware control.
+
+DECISION 007:
+
+    No soft-core CPU is instantiated.
+
+DECISION 008:
+
+    LiteScope provides internal logic instrumentation.
+
+DECISION 009:
+
+    FPGA video is observed through an internal
+    framebuffer or snapshot path.
+
+DECISION 010:
+
+    Initial video readback uses existing
+    Etherbone memory access.
+
+DECISION 011:
+
+    Continuous video streaming, when implemented,
+    uses hardware-side LiteX stream/DMA and
+    Ethernet transport components.
+
+DECISION 012:
+
+    No external HDMI capture hardware is needed
+    for internally generated video.
+
+DECISION 013:
+
+    Existing Linux LiteX tools are reused.
+
+DECISION 014:
+
+    FPGA synthesis remains in the existing
+    validated ISE 14.7 environment.
+
+DECISION 015:
+
+    Initial development preserves factory
+    configuration flash.
+
+DECISION 016:
+
+    SPI flash management and persistent recovery
+    are separate later integration tasks.
+
+DECISION 017:
+
+    No extra custom hardware is introduced for
+    the basic system.
+
+DECISION 018:
+
+    Minimize new RTL and host-side software.
+
+DECISION 019:
+
+    The system must remain modular and reusable
+    across appropriate LiteX FPGA targets.
+
+DECISION 020:
+
+    Do not confuse framebuffer output hardware
+    with a complete video capture/network streamer.
+
+    Reuse existing blocks first; implement only
+    the necessary connecting logic.
+
+======================================================================
+19. INITIAL SUCCESS CRITERIA
+======================================================================
+
+The first development baseline is successful when:
+
+    1. Pano Logic G2 Rev B runs a CPU-less
+       LiteX Etherbone image.
+
+    2. The FPGA is directly connected to the
+       existing LAN.
+
+    3. The Linux workstation can access the
+       FPGA's Wishbone/CSR address space.
+
+    4. Basic FPGA hardware operations can be
+       controlled from the workstation.
+
+    5. LiteScope can capture and return
+       internal hardware signals.
+
+    6. An internally generated video frame can
+       be read and displayed on the workstation.
+
+    7. No Raspberry Pi, external capture device,
+       or soft-core CPU is needed.
+
+Continuous real-time video and persistent flash
+management are subsequent milestones.
+
+======================================================================
+20. FINAL SYSTEM STATEMENT
+======================================================================
+
+PANOLAB DIRECT v1.0 IS:
+
+    Pano Logic G2 Rev B
+             +
+    Existing Ethernet Router/Switch
+             +
+    LiteX / LiteEth / Etherbone
+             +
+    Wishbone / CSR
+             +
+    LiteScope
+             +
+    Hardware Framebuffer Readback
+             +
+    Linux LiteX Host Tools
+             +
+    Existing FPGA Development Toolchain
+
+NO RASPBERRY PI.
+
+NO EXTERNAL HDMI CAPTURE.
+
+NO SOFT CPU.
+
+NO CUSTOM NETWORK FRAMEWORK.
+
+NO ADDITIONAL HARDWARE REQUIRED FOR
+NORMAL ETHERBONE OPERATION.
+
+The FPGA itself is the network-accessible
+hardware development laboratory.
+
+All higher-level software runs on the existing
+Linux development workstation.
+
+The immediate objective is a working,
+CPU-less LiteX Ethernet image on the
+Pano Logic G2 Rev B.
+
+Then expand that same hardware foundation
+using existing LiteX subsystems.
+
+======================================================================
+
+ONE FPGA.
+ONE ETHERNET CABLE.
+ONE EXISTING ROUTER.
+ONE LINUX WORKSTATION.
+LITEX HARDWARE ACCESS.
+NO SOFT CPU.
+MINIMUM COST.
+MAXIMUM SOFTWARE REUSE.
+
+======================================================================
+END — PANOLAB DIRECT v1.0
+LOW-COST FPGA-NATIVE HARDWARE BASELINE
+======================================================================

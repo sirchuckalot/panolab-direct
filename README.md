@@ -23,8 +23,22 @@ engineering acceptance, and independent audit/physical qualification limits. The
 [loopback qualification application](projects/pmc_loopback/README.md)
 consumes the PMC without becoming a dependency of it.
 
-The [system specification](specs/PANOLAB_DIRECT_v1_0.txt) covers the CPU-less
-application. The [boot and recovery standard](specs/PANOLAB_RESCUE_V1.md)
+The [PRP v1.0 specification](specs/PANOLAB_REFERENCE_PLATFORM_V1_0.txt) is the
+owner-directed implementation and acceptance authority for the `prp` branch,
+which inherits PMC revision `c1216032cc4bbb9a7807cdfcb8cb871548cd61d6`.
+The unchanged owner inputs are available in `specs/`: [PanoLab Direct](specs/PANOLAB_DIRECT_owner_input_v1_0.txt),
+[PMC](specs/PANOLAB_PMC_MINIMAL_HARDWARE_ARCHITECTURE_V1_0_FINAL.txt),
+[Application](specs/PANOLAB_APPLICATION_MINIMAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt),
+[Host Interface](specs/PANOLAB_HOST_INTERFACE_MINIMAL_SOFTWARE_ARCHITECTURE_V1_0_FINAL.txt),
+[Virtual I/O](specs/PANOLAB_VIRTUAL_IO_MINIMAL_PERIPHERAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt),
+and [trusted-component rebaseline](specs/PANOLAB_PMC_TRUSTED_COMPONENT_REBASELINE_DIRECTIVE.txt).
+The inherited [PMC implementation contract](specs/PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md)
+governs its implemented interfaces, including the 32-bit application frame port.
+PRP is implementation-only; the older owner inputs are retained as supplied,
+not revised or used to reopen accepted PMC integration decisions.
+
+The [system specification](specs/PANOLAB_DIRECT_v1_0.txt) is the existing
+concise CPU-less laboratory baseline, distinct from the full owner input above. The [boot and recovery standard](specs/PANOLAB_RESCUE_V1.md)
 is the normative specification for [Anchor](projects/anchor/README.md),
 the active boot, recovery and deployment product.
 [Rescue](projects/rescue/README.md) is frozen engineering history, and

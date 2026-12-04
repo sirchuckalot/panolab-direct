@@ -1,0 +1,1173 @@
+================================================================
+PANOLAB MANAGEMENT CORE (PMC)
+MINIMAL HARDWARE ARCHITECTURE
+VERSION 1.0 FINAL
+================================================================
+
+1. PURPOSE
+================================================================
+
+The PanoLab Management Core (PMC) is a minimal, reusable,
+CPU-independent FPGA network-management module.
+
+The PMC provides the foundational infrastructure through which
+a physical FPGA device can be identified, communicated with,
+reconfigured and optionally provide Ethernet connectivity to
+its application.
+
+The PMC is NOT an application.
+The PMC is NOT a processor-based system.
+The PMC is NOT a complete SoC.
+The PMC is NOT a recovery BIOS.
+The PMC is NOT a general-purpose peripheral framework.
+
+The PMC SHALL be instantiated using the existing LiteX/Migen
+module integration and build infrastructure.
+
+Initial hardware target:
+
+    Board:      Pano Logic G2 Rev B
+    FPGA:       Xilinx Spartan-6 XC6SLX150
+
+The architecture SHALL remain portable through board-specific
+adaptations without changing its common logical interfaces.
+
+
+================================================================
+2. PRIMARY DESIGN DIRECTIVE
+================================================================
+
+    REUSE EVERYTHING POSSIBLE.
+    MINIMIZE EVERYTHING REQUIRED.
+    ELIMINATE EVERYTHING ELSE.
+
+FPGA logic resources are expensive.
+
+The PMC SHALL consume the minimum possible FPGA resources
+consistent with its required functionality.
+
+Existing LiteX, LiteEth and Migen implementations SHALL be
+reused wherever technically appropriate.
+
+Existing components SHALL be extended only where required
+functionality is unavailable.
+
+Do not create replacement implementations merely to change
+coding style, naming conventions or architectural organization.
+
+Do not introduce speculative capabilities.
+
+Do not introduce functionality simply because it may become
+useful in a future application.
+
+The application owns all functionality outside the explicitly
+defined PMC boundary.
+
+
+================================================================
+3. COMPLETE FUNCTIONAL ARCHITECTURE
+================================================================
+
+
+                  EXTERNAL ETHERNET NETWORK
+                             |
+                             |
+    +----------------------------------------------------+
+    |             PANOLAB MANAGEMENT CORE                |
+    |                                                    |
+    |         Board-specific LiteEth PHY                 |
+    |                       |                            |
+    |              Shared Ethernet MAC                   |
+    |                       |                            |
+    |        Frame distribution / arbitration            |
+    |                |                 |                 |
+    |                |                 |                 |
+    |         Management path     Application path       |
+    |                |                 |                 |
+    |         ARP / IPv4 / UDP         |                 |
+    |                |                 |                 |
+    |         +------+------+          |                 |
+    |         |             |          |                 |
+    |       DHCP        Etherbone      |                 |
+    |                       |          |                 |
+    |              Management CSRs     |                 |
+    |                |        |        |                 |
+    |            Identity    ICAP      |                 |
+    |                                  |                 |
+    |                         Ethernet frame port        |
+    |                            OPTIONAL                |
+    +----------------------------------+-----------------+
+                                       |
+                                       |
+                          APPLICATION LOGIC
+
+
+The application Ethernet path SHALL be omitted when application
+networking is disabled.
+
+The management path SHALL always be present.
+
+No additional mandatory subsystem is permitted.
+
+
+================================================================
+4. RESOURCE CONSTRAINTS
+================================================================
+
+The maximum engineering resource target for the complete PMC:
+
+    LUT utilization:       2%
+    Flip-flop utilization: 2%
+    Block RAM utilization: 2%
+    DSP utilization:       0 blocks
+
+Initial XC6SLX150 resource targets:
+
+    LUTs:                  <= 1,843
+    Flip-flops:            <= 3,686
+    18-Kibit block RAMs:   <= 5
+    DSP blocks:            0
+
+Resource consumption below these limits is preferred.
+
+These are engineering targets, not measured implementation
+results.
+
+Measure the complete PMC, including:
+
+    - PHY interface logic.
+    - Required clocking and clock-domain crossings.
+    - Ethernet MAC.
+    - Frame distribution and arbitration.
+    - ARP/IPv4/UDP.
+    - DHCP.
+    - Etherbone.
+    - Identity registers.
+    - Reconfiguration controller.
+    - Optional application Ethernet path.
+
+Measure both configurations:
+
+    A. Management-only PMC.
+    B. PMC with application Ethernet enabled.
+
+The application Ethernet path remains subject to the PMC
+resource budget when enabled.
+
+Application-owned adapters and peripherals are not PMC
+resources.
+
+Minimize:
+
+    - Datapath width.
+    - FIFO depth.
+    - Packet-buffer allocation.
+    - ARP table size.
+    - Etherbone buffer depth.
+    - Register count.
+    - State-machine count.
+    - Clock-domain crossings.
+    - Protocol duplication.
+    - Redundant storage.
+    - Unnecessary synchronization logic.
+
+Use the smallest configuration that satisfies functional and
+timing requirements.
+
+Do not sacrifice correctness to achieve an artificial resource
+utilization result.
+
+If the 2% target cannot be achieved, report the measured
+utilization and identify the responsible components.
+
+Do not silently increase the resource budget.
+
+
+================================================================
+5. REQUIRED COMPONENTS
+================================================================
+
+The PMC SHALL contain only the following functional components:
+
+    1. Board-specific Ethernet PHY integration.
+    2. One shared Ethernet MAC.
+    3. Minimal Ethernet frame distribution and arbitration.
+    4. Hardware ARP/IPv4/UDP.
+    5. Hardware DHCP.
+    6. Etherbone.
+    7. Minimal identity registers.
+    8. Board-specific FPGA reconfiguration.
+    9. Optional application Ethernet frame interface.
+
+Supporting clocking, buffering and control logic SHALL exist
+only where necessary to integrate these components.
+
+
+================================================================
+6. EXISTING COMPONENT REUSE
+================================================================
+
+Reuse the pinned project implementations of:
+
+    LiteX
+    Migen
+    LiteEth
+
+Reuse existing components including:
+
+    LiteXModule
+    LiteX stream.Endpoint
+    LiteX CSR infrastructure
+    LiteX Wishbone infrastructure
+    LiteX clock-domain crossing infrastructure
+    LiteX ICAP architectural infrastructure
+
+    LiteEth board-compatible PHY
+    LiteEthMAC
+    LiteEth MAC crossbar infrastructure
+    LiteEthUDPIPCore
+    LiteEthDHCP
+    LiteEthEtherbone
+    LiteEth eth_phy_description()
+
+Reuse existing stream conversion, arbitration and buffering
+components wherever applicable.
+
+Do not independently implement:
+
+    - Ethernet framing.
+    - Ethernet CRC.
+    - ARP.
+    - IPv4.
+    - UDP.
+    - DHCP packet processing.
+    - Etherbone packet processing.
+    - General-purpose bus infrastructure.
+    - General-purpose streaming infrastructure.
+
+Extensions SHALL be narrowly scoped to missing integration
+capabilities.
+
+
+================================================================
+7. MODULE INSTANTIATION
+================================================================
+
+The PMC SHALL be implemented as a reusable LiteXModule.
+
+The surrounding LiteX target or SoC SHALL instantiate the PMC
+using the normal LiteX/Migen integration mechanisms.
+
+Required build-time configuration:
+
+    management_mac
+    board_id
+    image_id
+    image_slot
+    board-specific PHY integration
+    board-specific reconfiguration integration
+    system clock frequency
+
+Optional build-time configuration:
+
+    application_mac
+
+Conceptual module instantiation:
+
+    self.pmc = PanoLabManagementCore(
+        phy=board_phy,
+        sys_clk_freq=sys_clk_freq,
+        management_mac=device_mac,
+        application_mac=None,
+        board_id=board_id,
+        image_id=image_id,
+        image_slot=image_slot,
+        reconfiguration=board_reconfiguration
+    )
+
+This example defines the intended integration model.
+
+It is not an implemented Python API.
+
+The final constructor SHALL follow existing LiteX/Migen
+conventions and avoid unnecessary wrapper infrastructure.
+
+
+================================================================
+8. MAC ADDRESS CONFIGURATION
+================================================================
+
+The PMC SHALL receive its management MAC address as a
+build-time parameter.
+
+    management_mac:
+
+        Original vendor-assigned device MAC address.
+
+The optional application MAC address SHALL also be supplied
+as a build-time parameter.
+
+    application_mac:
+
+        Separately registered, unique application MAC address.
+
+The management MAC address SHALL be present in every PMC
+configuration.
+
+The application MAC address SHALL be optional.
+
+Both MAC addresses, when supplied, SHALL be constants within
+the synthesized bitstream.
+
+Both SHALL be valid unicast MAC addresses.
+
+When application networking is enabled, the management and
+application MAC addresses SHALL be distinct.
+
+No runtime MAC address programming interface is required.
+
+No SPI flash identity retrieval logic is permitted.
+
+No persistent MAC address storage logic is permitted.
+
+The PMC does not determine, allocate or discover MAC addresses.
+
+The origin and allocation of MAC addresses are outside the
+PMC boundary.
+
+
+================================================================
+9. APPLICATION NETWORKING CONFIGURATION
+================================================================
+
+There SHALL be exactly one compile-time configuration decision
+for application networking:
+
+    application_mac = None
+
+        Application Ethernet networking disabled.
+
+    application_mac = registered_application_mac
+
+        Application Ethernet networking enabled.
+
+When application networking is disabled:
+
+    - Do not instantiate application frame distribution.
+    - Do not instantiate application transmit arbitration.
+    - Do not instantiate application packet buffers.
+    - Do not instantiate application clock-domain crossings.
+    - Do not instantiate application network adapters.
+    - Do not instantiate an application protocol stack.
+    - Do not allocate application MAC storage.
+    - Do not allocate application-specific network CSRs.
+
+Prefer elimination during LiteX/Migen elaboration rather than
+relying exclusively on synthesis optimization.
+
+When application networking is enabled:
+
+    - Instantiate the minimum required shared-MAC integration.
+    - Expose the standardized application frame interface.
+    - Provide the supplied application MAC configuration.
+
+The management interface and its behavior SHALL remain
+unchanged in both configurations.
+
+This is one parameterized PMC implementation, not two
+independently maintained architectures.
+
+
+================================================================
+10. PHYSICAL ETHERNET
+================================================================
+
+Reuse the existing board-compatible LiteEth PHY implementation.
+
+The PMC SHALL exclusively own:
+
+    - Physical Ethernet pins.
+    - PHY initialization.
+    - PHY clocking.
+    - PHY reset.
+    - Physical Ethernet MAC.
+
+There SHALL be exactly one physical Ethernet MAC.
+
+Do not instantiate a second physical Ethernet MAC for the
+application.
+
+The application SHALL NOT be responsible for initialization
+of the board-specific Ethernet PHY.
+
+The application SHALL NOT directly control physical PHY reset
+or PHY configuration through the PMC application frame port.
+
+Board-specific physical Ethernet differences SHALL be hidden
+behind the existing LiteEth PHY abstraction.
+
+
+================================================================
+11. MANAGEMENT NETWORK STACK
+================================================================
+
+Reuse:
+
+    LiteEthUDPIPCore
+
+The management network stack SHALL implement only:
+
+    ARP
+    IPv4
+    UDP
+
+Provide the minimum required broadcast functionality for
+DHCP operation.
+
+Use the smallest qualified ARP table and buffering
+configuration.
+
+Disable unnecessary optional protocol components.
+
+Do not include:
+
+    TCP
+    IPv6
+    ICMP echo services
+    IGMP
+    HTTP
+    HTTPS
+    Telnet
+    DNS
+    mDNS
+    NAT
+    IP routing
+    File transfer protocols
+    Software network stacks
+
+Do not add a general-purpose network service framework.
+
+The management network stack exists only to support DHCP
+and Etherbone.
+
+
+================================================================
+12. HARDWARE DHCP
+================================================================
+
+Reuse:
+
+    LiteEthDHCP
+
+The existing LiteEth DHCP engine SHALL perform DHCP packet
+generation, reception and protocol processing.
+
+DHCP SHALL execute entirely in hardware.
+
+The management MAC address SHALL be supplied directly to
+the existing DHCP engine.
+
+Reuse the existing LiteEth UDP crossbar to connect DHCP.
+
+The existing DHCP engine requires a 32-bit UDP user port.
+
+Use existing LiteEth width-conversion infrastructure where
+necessary.
+
+Do not reimplement DHCP for another datapath width.
+
+Add only the minimum surrounding control required to:
+
+    - Start DHCP acquisition.
+    - Detect successful acquisition.
+    - Handle acquisition timeouts.
+    - Retry unsuccessful acquisition.
+    - Apply the acquired management IPv4 address.
+    - Maintain valid address ownership.
+
+The DHCP engine's idle/done indication alone SHALL NOT be
+interpreted as proof of successful address acquisition.
+
+Use the existing DHCP transaction mechanism for lease
+reacquisition where appropriate.
+
+Do not retain an expired management IP address as valid.
+
+Do not introduce a second DHCP implementation.
+
+Do not introduce a fixed-IP fallback.
+
+The PMC SHALL NOT require software execution to acquire
+or maintain management network connectivity.
+
+
+================================================================
+13. ETHERBONE
+================================================================
+
+Reuse:
+
+    LiteEthEtherbone
+
+Reuse existing LiteX Wishbone and CSR infrastructure.
+
+Etherbone SHALL provide the common management transport.
+
+The minimum management endpoint SHALL remain accessible
+independently of application execution.
+
+Etherbone SHALL expose:
+
+    - Common PMC identity.
+    - Common PMC reconfiguration controls.
+    - Explicitly attached application management interfaces.
+
+Application-specific register maps SHALL remain outside
+the PMC.
+
+Do not implement an alternative remote-register protocol.
+
+Do not implement an alternative host communication protocol.
+
+Do not automatically expose the application's entire internal
+bus or protected flash resources.
+
+Do not expose raw FPGA configuration commands.
+
+Application-side bus activity SHALL NOT indefinitely block
+access to the common PMC management interface.
+
+Use existing bus isolation and timeout mechanisms where
+necessary.
+
+Etherbone is a transport, not an authentication mechanism.
+
+The baseline PMC is intended for an isolated, owner-controlled
+management network.
+
+Do not introduce Internet-facing management services.
+
+
+================================================================
+14. MINIMAL IDENTITY
+================================================================
+
+Expose only the following mandatory identity information:
+
+    - PMC interface version.
+    - Management MAC address.
+    - Board identification.
+    - Running-image identification.
+    - Running logical image slot.
+
+All static identity information SHALL be build-time constants.
+
+Use compact numeric identifiers.
+
+Reuse existing LiteX CSR infrastructure.
+
+Do not allocate writable registers for immutable information.
+
+Do not implement:
+
+    - Human-readable image names.
+    - Device descriptions.
+    - Serial-number databases.
+    - Hardware inventory tables.
+    - Flash image directories.
+    - Resource allocation records.
+    - Extended diagnostic reports.
+
+Identity information SHALL be sufficient for the host to
+recognize the physical device and its running image.
+
+No independent network discovery protocol is required.
+
+
+================================================================
+15. FPGA RECONFIGURATION
+================================================================
+
+Reuse the architectural structure of the existing LiteX ICAP
+implementation.
+
+Extend the existing ICAP infrastructure only as required to
+support the Spartan-6 FPGA configuration mechanism.
+
+The Spartan-6 adaptation SHALL use the appropriate device
+primitive and configuration format.
+
+Do not assume compatibility with ICAPE2 or ICAPE3.
+
+Do not instantiate the existing incompatible primitive
+implementations.
+
+Required logical capabilities:
+
+    - Reload the currently configured image.
+    - Reconfigure to the designated recovery image.
+    - Reconfigure to another board-qualified image slot.
+
+The designated logical recovery destination is:
+
+    Slot 0
+
+Logical Slot 0 does not necessarily correspond to physical
+flash byte address zero.
+
+The board-specific integration SHALL define the permitted
+reconfiguration destinations.
+
+Only qualified logical image destinations SHALL be exposed.
+
+Do not expose arbitrary configuration-address selection or
+primitive command execution through Etherbone.
+
+Do not include:
+
+    - General-purpose ICAP register access.
+    - Bitstream parsing.
+    - Partial reconfiguration infrastructure.
+    - Flash programming.
+    - Image transfer.
+    - Image verification.
+    - Image inventory.
+    - Application staging.
+    - Persistent boot preferences.
+    - Automatic application-selection policy.
+    - Boot journals.
+
+These responsibilities are outside the PMC.
+
+The reconfiguration controller SHALL operate independently
+of application CPU execution.
+
+Full FPGA reconfiguration SHALL replace the existing PMC
+instance along with the remainder of the FPGA configuration.
+
+The next compatible image SHALL recreate the PMC.
+
+Do not assume that network connections survive reconfiguration.
+
+
+================================================================
+16. RESET
+================================================================
+
+No dedicated application reset controller SHALL be included
+in the mandatory PMC.
+
+Reloading the current image provides the baseline FPGA
+configuration restart mechanism.
+
+Do not include:
+
+    - Application reset registers.
+    - Application reset sequencers.
+    - CPU reset controllers.
+    - Peripheral reset controllers.
+    - Application watchdog timers.
+
+Application-specific reset functionality is owned by the
+application.
+
+Application reset activity SHALL NOT unintentionally reset
+the PMC.
+
+FPGA reconfiguration is not equivalent to electrical power
+cycling of external board peripherals.
+
+
+================================================================
+17. OPTIONAL APPLICATION FRAME DISTRIBUTION
+================================================================
+
+When application networking is enabled, reuse existing
+LiteEth MAC crossbar and hybrid distribution infrastructure
+wherever appropriate.
+
+Provide two logical Ethernet endpoints:
+
+    Endpoint 0:
+
+        PMC management MAC.
+
+    Endpoint 1:
+
+        Application MAC.
+
+Provide only the minimum required:
+
+    - Receive-frame distribution.
+    - Transmit-frame arbitration.
+    - Broadcast distribution.
+    - Multicast distribution.
+
+Use destination MAC addressing for ordinary unicast frame
+distribution.
+
+The application frame interface SHALL support Layer 2
+Ethernet traffic without requiring the application to use
+IPv4 or any specific upper-layer protocol.
+
+The application and management paths share the same
+physical Ethernet MAC and PHY.
+
+Do not implement:
+
+    - General-purpose Ethernet switching.
+    - MAC address learning tables.
+    - VLAN management.
+    - IP routing.
+    - NAT.
+    - Application protocol inspection.
+    - Multiple application Ethernet ports.
+    - Additional physical MAC controllers.
+
+Implement only the fixed two-endpoint distribution required
+by this architecture.
+
+Management communication SHALL NOT be indefinitely blocked
+by application Ethernet activity.
+
+Reuse existing arbitration infrastructure where possible.
+
+Make only the minimum necessary changes to ensure that:
+
+    - An inactive application receiver cannot block
+      management traffic.
+
+    - A stalled application receiver cannot block
+      management traffic indefinitely.
+
+    - Continuous application transmission cannot
+      indefinitely starve management traffic.
+
+    - A stalled application transmission cannot
+      indefinitely retain ownership of the shared MAC.
+
+Application-frame loss under congestion is acceptable.
+
+Management availability takes precedence over preserving
+every application frame.
+
+Do not allocate unnecessary packet memory to guarantee
+lossless application networking.
+
+
+================================================================
+18. STANDARD APPLICATION ETHERNET FRAME INTERFACE
+================================================================
+
+There SHALL be exactly ONE application-facing network
+interface type.
+
+Interface:
+
+    Native LiteEth Ethernet frame stream.
+
+Reuse:
+
+    LiteX stream.Endpoint
+    LiteEth eth_phy_description()
+
+Application transmit endpoint:
+
+    app_tx
+
+Application receive endpoint:
+
+    app_rx
+
+The standardized boundary SHALL use an 8-bit Ethernet frame
+stream in the PMC system clock domain.
+
+Reuse the native LiteEth endpoint definitions, including:
+
+    - Data.
+    - Valid.
+    - Ready.
+    - Packet boundaries.
+    - Final-byte information.
+    - Error information.
+
+Do not invent a new streaming protocol.
+
+The frame interface SHALL carry Layer 2 Ethernet frames,
+including:
+
+    Destination MAC address.
+    Source MAC address.
+    EtherType or length field.
+    Ethernet payload.
+
+The PMC owns:
+
+    - Physical Ethernet signaling.
+    - Preamble handling.
+    - Ethernet CRC handling.
+    - Physical transmission timing.
+    - Shared-MAC arbitration.
+
+The application owns:
+
+    - Ethernet frame generation and consumption.
+    - Application MAC address usage.
+    - Application network protocol processing.
+    - Application DHCP, if required.
+    - Application IP addressing, if required.
+    - Application-specific packet buffering.
+    - Application-specific network adapters.
+
+The PMC SHALL NOT implement:
+
+    - Virtual GMII.
+    - Virtual RGMII.
+    - Virtual PHY emulation.
+    - Linux network interfaces.
+    - NE2000 emulation.
+    - Macintosh network adapters.
+    - DOS network adapters.
+    - UART networking.
+    - SLIP.
+    - PPP.
+    - Operating-system-specific interfaces.
+
+The PMC SHALL have no knowledge of the application type.
+
+Any application-specific adapter SHALL connect to the same
+standardized LiteEth frame interface.
+
+Do not guarantee full physical Ethernet line rate at an
+application stream width and clock frequency incapable of
+supporting that rate.
+
+Measure actual application throughput.
+
+Do not widen the mandatory application interface solely to
+increase benchmark performance.
+
+
+================================================================
+19. CLOCKING AND OPERATIONAL INDEPENDENCE
+================================================================
+
+Reuse existing LiteX/Migen clocking and reset mechanisms.
+
+Use existing LiteEth clock-domain crossing components
+where required.
+
+Do not introduce unnecessary clock domains.
+
+The PMC SHALL operate without assistance from application
+logic or software.
+
+The PMC SHALL remain operational when:
+
+    - No application CPU exists.
+    - The application CPU is halted.
+    - Application software has crashed.
+    - Application network connectivity is unused.
+    - Application networking is disabled.
+    - Application packet processing is stalled.
+
+This independence applies while the required PMC clocks,
+physical network connection and FPGA configuration remain
+operational.
+
+Do not claim independence from complete FPGA hardware
+failure or full FPGA reconfiguration.
+
+
+================================================================
+20. LITEX INTEGRATION BOUNDARY
+================================================================
+
+The PMC SHALL integrate through normal LiteX/Migen mechanisms:
+
+    Module instantiation.
+    Signal connections.
+    Stream endpoints.
+    Wishbone interfaces.
+    CSR infrastructure.
+    Board platform resources.
+    Existing build infrastructure.
+
+The PMC SHALL NOT introduce:
+
+    - A new SoC framework.
+    - A new build framework.
+    - A new hardware-description framework.
+    - A new application framework.
+    - A new remote-register framework.
+    - A new device-driver framework.
+
+The surrounding design SHALL be free to instantiate existing
+LiteX peripherals or custom RTL alongside the PMC.
+
+The PMC SHALL not impose an application CPU, memory
+architecture, operating system or peripheral configuration.
+
+
+================================================================
+21. STRICTLY EXCLUDED FUNCTIONALITY
+================================================================
+
+The following SHALL NOT be implemented inside the PMC:
+
+    PROCESSORS
+        VexRiscv.
+        RISC-V processors.
+        Soft CPUs.
+        Microcontrollers.
+        Software execution engines.
+
+    FIRMWARE
+        BIOS.
+        Bootloader.
+        Operating system.
+        Interactive console.
+        UART software.
+
+    STORAGE
+        LiteSPI.
+        SPI flash controllers.
+        SPI NOR drivers.
+        JEDEC discovery.
+        SFDP discovery.
+        Flash programming.
+        Factory identity parsing.
+        Filesystems.
+        Persistent metadata.
+
+    APPLICATION MANAGEMENT
+        Application staging.
+        Bitstream transfer.
+        Image verification.
+        Slot allocation.
+        Boot policy.
+        Boot journals.
+        Application watchdogs.
+        Dedicated application reset controllers.
+
+    NETWORKING
+        Software network stacks.
+        TCP.
+        Telnet.
+        HTTP.
+        DNS.
+        Application network protocol processing.
+        Application-specific NIC adapters.
+        General-purpose Ethernet switching.
+
+    DEBUGGING
+        UART.
+        LiteScope.
+        Logic analyzers.
+        Trace buffers.
+        Extended diagnostic services.
+
+    OTHER PERIPHERALS
+        USB.
+        HDMI.
+        Video.
+        Audio.
+        DDR memory controllers.
+        GPIO management frameworks.
+        LED identification controllers.
+
+    HOST INFRASTRUCTURE
+        Device inventory.
+        Network scanning.
+        Resource allocation.
+        Compilation management.
+        Simulation management.
+        Deployment management.
+        User interfaces.
+        Agent orchestration.
+
+All excluded functionality SHALL remain outside the PMC.
+
+
+================================================================
+22. IMPLEMENTATION DISCIPLINE
+================================================================
+
+Before introducing any new RTL component:
+
+    1. Identify the relevant existing LiteX/LiteEth component.
+
+    2. Determine whether it can be directly instantiated.
+
+    3. Determine whether existing parameters satisfy the
+       requirement.
+
+    4. Determine whether existing interfaces can be connected
+       without introducing another subsystem.
+
+    5. Introduce only the minimum required integration logic.
+
+    6. Extend an existing component only when necessary.
+
+    7. Measure the resulting resource consumption.
+
+New RTL SHALL be limited to functionality that cannot
+reasonably be obtained through direct component reuse.
+
+The anticipated integration work is limited to:
+
+    - Minimal DHCP lifecycle control.
+    - Management and application frame integration.
+    - Minimal common identity registers.
+    - Board-specific ICAP adaptation.
+    - Necessary management-interface isolation.
+    - Necessary clocking and reset integration.
+
+Do not introduce duplicate implementations.
+
+Do not add optional features merely because the framework
+supports them.
+
+Disable unnecessary existing component functionality where
+supported.
+
+Preserve pinned dependency versions unless a documented
+technical blocker requires a controlled change.
+
+Every extension SHALL have a specific PMC requirement
+justifying its existence.
+
+
+================================================================
+23. QUALIFICATION
+================================================================
+
+Qualify the PMC independently of Anchor and user applications.
+
+Demonstrate:
+
+    MANAGEMENT NETWORKING
+
+        Hardware-only Ethernet initialization.
+        Correct management MAC address.
+        Successful DHCP acquisition.
+        DHCP timeout and retry.
+        Lease expiration and reacquisition.
+        Etherbone communication.
+        Correct identity reporting.
+
+    MANAGEMENT-ONLY CONFIGURATION
+
+        Application networking disabled.
+        Application network hardware absent.
+        No application packet-memory allocation.
+        No second physical Ethernet MAC.
+
+    APPLICATION NETWORKING CONFIGURATION
+
+        Application networking enabled.
+        Correct application MAC configuration.
+        Application Ethernet frame transmission.
+        Application Ethernet frame reception.
+        Correct broadcast and multicast distribution.
+        Management availability during application traffic.
+        Management availability with stalled application RX.
+        Management availability with stalled application TX.
+
+    RECONFIGURATION
+
+        Correct board-specific ICAP integration.
+        Permitted destination selection.
+        Current-image reload.
+        Recovery-image selection.
+        Management reconnection after reconfiguration.
+
+    RESOURCE QUALIFICATION
+
+        Complete management-only utilization.
+        Complete application-enabled utilization.
+        LUT utilization.
+        Flip-flop utilization.
+        Block RAM utilization.
+        DSP utilization.
+        Clock resource consumption.
+        FPGA timing compliance.
+
+Report individual subsystem costs where practical.
+
+Do not declare physical qualification based solely on
+simulation or synthesis.
+
+Do not perform destructive physical operations as part of
+ordinary PMC qualification.
+
+
+================================================================
+24. RESOURCE OPTIMIZATION STOPPING RULE
+================================================================
+
+If utilization exceeds the 2% resource target:
+
+    First remove unnecessary existing component features.
+
+    Then reduce unnecessary buffering.
+
+    Then reduce redundant datapaths and storage.
+
+    Then investigate unnecessary clock-domain crossings.
+
+    Then investigate avoidable component duplication.
+
+Do not remove required PMC functionality merely to achieve
+the numerical target.
+
+Do not replace qualified existing implementations without
+demonstrating a specific resource-related benefit.
+
+If the target remains unattainable, report the smallest
+qualified implementation and the measured resource costs.
+
+Do not expand the architecture.
+
+
+================================================================
+25. ARCHITECTURAL COMPLETION CRITERIA
+================================================================
+
+The PMC is architecturally complete when it provides:
+
+    ONE PHYSICAL ETHERNET INTERFACE
+
+    ONE SHARED ETHERNET MAC
+
+    HARDWARE DHCP
+
+    HARDWARE ARP / IPv4 / UDP
+
+    ETHERBONE
+
+    MINIMAL DEVICE AND IMAGE IDENTITY
+
+    BOARD-SPECIFIC FPGA RECONFIGURATION
+
+    ONE OPTIONAL APPLICATION ETHERNET FRAME INTERFACE
+
+
+Everything else is outside the PMC boundary.
+
+The PMC SHALL remain a small infrastructure component.
+
+The PMC SHALL NOT become a general-purpose application.
+
+The PMC SHALL NOT become a general-purpose SoC.
+
+The PMC SHALL NOT become another BIOS.
+
+The PMC SHALL NOT grow without an explicit architectural
+revision.
+
+
+================================================================
+END OF PANOLAB MANAGEMENT CORE SPECIFICATION
+VERSION 1.0 FINAL
+================================================================

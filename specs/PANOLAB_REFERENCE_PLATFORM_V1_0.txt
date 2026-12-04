@@ -1,0 +1,1674 @@
+======================================================================
+PANOLAB REFERENCE PLATFORM (PRP)
+MINIMAL PHYSICAL INTEGRATION ARCHITECTURE
+VERSION 1.0
+======================================================================
+
+STATUS:
+Owner-directed engineering specification.
+
+INITIAL TARGET:
+Pano Logic G2 Revision B
+Xilinx Spartan-6 XC6SLX150-2-FGG484
+
+PROJECT:
+PanoLab Direct
+
+ABBREVIATION:
+PRP — PanoLab Reference Platform
+
+
+======================================================================
+0. TEMPORARY PROJECT LAUNCH DIRECTIVE
+======================================================================
+
+This section applies only to initial PRP project establishment.
+
+Once the PRP development branch has been established and its
+baseline verified, this section may be removed from the permanent
+PRP architecture specification.
+
+The existing PMC implementation has completed preliminary engineering
+acceptance through R7.
+
+The PMC branch SHALL remain preserved for independent Codex review
+and subsequent final engineering acceptance.
+
+Do not merge PMC into development as a prerequisite for PRP.
+
+Do not reopen PMC implementation, optimization, qualification,
+or architecture development merely to begin PRP.
+
+Establish PRP as a separate development branch derived directly
+from the authoritative PMC branch.
+
+Repository:
+
+    sirchuckalot/panolab-direct
+
+Source branch:
+
+    pmc
+
+New development branch:
+
+    prp
+
+Expected PMC starting revision:
+
+    c1216032cc4bbb9a7807cdfcb8cb871548cd61d6
+
+Before establishing PRP:
+
+    1. Read the current canonical AGENTS.md.
+    2. Review the applicable architectural specifications.
+    3. Verify laboratory availability.
+    4. Verify the local PMC repository state.
+    5. Verify the authoritative remote PMC revision.
+    6. Verify that the working tree is clean.
+    7. Confirm that the expected PMC baseline remains authoritative.
+
+If the authoritative PMC revision has changed, determine and document
+the reason before selecting a different starting revision.
+
+Create the prp branch directly from the verified PMC baseline.
+
+Publish the prp branch to the authoritative remote repository.
+
+Verify that the initial local and remote prp revisions are identical.
+
+Preserve the pmc branch without modification.
+
+All subsequent PRP engineering work SHALL occur on the prp branch.
+
+The PMC branch remains independently available for Codex review,
+correction if necessary, and final acceptance.
+
+Any subsequently accepted PMC correction may be incorporated into
+PRP through an explicit, controlled integration operation.
+
+Do not automatically merge branches or promote PRP into development
+or main.
+
+Review existing engineering authorization and supervision policies.
+
+PRP may use ChatGPT and Codex as complementary engineering resources,
+subject to the established laboratory authorization policies.
+
+Do not treat Codex availability as a technical dependency of the
+PRP architecture.
+
+Do not silently extend PMC-specific engineering fallback authorization
+to PRP or repurpose existing PMC supervision activities.
+
+Physical programming requires the applicable separate authorization.
+
+Once branch establishment is complete, record the inherited PMC
+revision and continue under the permanent specification below.
+
+
+======================================================================
+1. PURPOSE
+======================================================================
+
+The PanoLab Reference Platform establishes a minimal, functional,
+physically validated and reproducible FPGA development foundation.
+
+PRP is intended to demonstrate that the existing PanoLab Management
+Core can support independent FPGA applications installed within
+multiple independently bootable configurations.
+
+PRP SHALL provide sufficient operational infrastructure to support
+subsequent hardware and software experimentation without requiring
+developers to recreate the underlying management, communication,
+integration or recovery mechanisms.
+
+PRP is not intended to implement every prospective PanoLab capability.
+
+PRP establishes the foundation upon which those capabilities can
+subsequently be developed.
+
+The reference platform is not itself the complete experimental
+playground.
+
+It is the stable baseline upon which that playground is constructed.
+
+
+======================================================================
+2. GOVERNING ARCHITECTURAL SPECIFICATIONS
+======================================================================
+
+PRP SHALL conform to the applicable requirements of:
+
+    PANOLAB DIRECT
+    LOW-COST, FPGA-NATIVE DEVELOPMENT LABORATORY
+
+    PANOLAB MANAGEMENT CORE (PMC)
+    MINIMAL HARDWARE ARCHITECTURE
+
+    PANOLAB APPLICATION
+    MINIMAL INTEGRATION ARCHITECTURE
+
+    PANOLAB HOST INTERFACE
+    MINIMAL SOFTWARE ARCHITECTURE
+
+    PANOLAB VIRTUAL I/O
+    MINIMAL PERIPHERAL INTEGRATION ARCHITECTURE
+
+    PANOLAB MANAGEMENT CORE
+    TRUSTED COMPONENT REBASELINE ENGINEERING DIRECTIVE
+
+    PANOLAB PMC IMPLEMENTATION CONTRACT
+
+    PANOLAB SOURCE AND PROJECT ARCHITECTURE
+
+The accepted PMC implementation contract SHALL govern the actual
+implemented PMC interfaces and qualified integration boundaries.
+
+PRP does not replace, supersede or redesign these architectures.
+
+The Anchor application remains a separate development objective.
+
+Anchor completion is not a prerequisite for PRP v1.0.
+
+
+======================================================================
+3. FUNDAMENTAL ENGINEERING PHILOSOPHY
+======================================================================
+
+PRP SHALL follow the trusted-component engineering philosophy.
+
+    TRUST EXISTING COMPONENTS.
+    REUSE EXISTING COMPONENTS.
+    INTEGRATE EXISTING COMPONENTS.
+    DO NOT UNNECESSARILY MODIFY EXISTING COMPONENTS.
+
+Established components SHALL be preferred over newly developed
+implementations.
+
+Existing upstream component internals SHALL remain unmodified.
+
+New implementation SHALL be limited primarily to:
+
+    Board-specific adaptation.
+    Application instantiation.
+    Interface connections.
+    Configuration parameters.
+    Necessary integration adapters.
+    Bounded host-side interoperability.
+    Qualification and physical verification.
+
+Before developing a replacement component, establish whether the
+required capability already exists within the trusted component
+ecosystem.
+
+Do not create competing frameworks, protocols, abstractions or
+infrastructure where existing mechanisms are sufficient.
+
+If an existing component requires substantial internal modification,
+reconsider the component selection before undertaking that work.
+
+PRP SHALL recognize diminishing engineering returns.
+
+The objective is a sufficiently qualified, working reference platform,
+not theoretical perfection or indefinite optimization.
+
+
+======================================================================
+4. PANOLAB DIRECT ENGINEERING ENVIRONMENT
+======================================================================
+
+PRP SHALL use the existing PanoLab Direct laboratory environment.
+
+The established engineering environment includes:
+
+    Human engineering authority.
+    ChatGPT engineering and orchestration.
+    Codex implementation and independent engineering review.
+    MCP laboratory connectivity.
+    Docker development environments.
+    GitHub source control.
+    Native LiteX development infrastructure.
+    Migen.
+    LiteEth.
+    Xilinx ISE.
+    Existing simulation infrastructure.
+    Existing regression infrastructure.
+    Python host software.
+    Existing source and dependency management.
+    Existing artifact and evidence management.
+
+ChatGPT and Codex are complementary engineering resources.
+
+Either may participate in engineering development according to the
+current authorization and operational policies.
+
+Independent review remains distinct from implementation.
+
+PRP SHALL NOT unnecessarily duplicate existing laboratory
+infrastructure.
+
+Where additional capabilities are required, integrate them into
+the established laboratory rather than create a parallel laboratory.
+
+
+======================================================================
+5. PHYSICAL TARGET
+======================================================================
+
+The initial PRP implementation targets:
+
+    Pano Logic G2 Revision B.
+    Xilinx Spartan-6 XC6SLX150-2-FGG484.
+    Existing Ethernet PHY.
+    Existing CH7301-family physical video transmitters.
+    Existing onboard SPI configuration flash.
+    Existing physical JTAG interface.
+
+The nominal flash capacity is 16 MiB.
+
+Actual flash identity, capacity, geometry, configuration behavior
+and protected regions SHALL be physically verified before persistent
+programming.
+
+Initial PRP operation SHALL NOT require:
+
+    External DDR2 memory.
+    USB host functionality.
+    Physical audio functionality.
+    Linux.
+    External storage.
+    An external application processor.
+
+These resources may be integrated during subsequent development.
+
+The G2 board support implementation SHALL own the physical board
+adaptations.
+
+Board-specific knowledge SHALL NOT be embedded unnecessarily in
+portable application components.
+
+
+======================================================================
+6. PRESERVATION OF THE PMC
+======================================================================
+
+The existing PMC is the foundational management infrastructure
+for PRP.
+
+Every PRP FPGA configuration SHALL instantiate the same inherited
+PMC production implementation. Preliminary PMC engineering acceptance
+is distinct from final acceptance; independent Codex review remains
+a separate activity under the established engineering policies.
+
+The PMC SHALL retain responsibility for:
+
+    Physical Ethernet ownership.
+    Common management MAC identity.
+    Management DHCP functionality.
+    Management network communication.
+    Etherbone management access.
+    Immutable device and image identification.
+    Designated application register access.
+    Logical image reconfiguration.
+    Optional application Ethernet frame transport.
+    Management and application traffic isolation.
+
+PRP SHALL NOT introduce application-specific functionality into
+the PMC.
+
+The PMC SHALL NOT acquire:
+
+    An application CPU.
+    Application firmware.
+    Video processing.
+    Audio processing.
+    USB functionality.
+    Game-specific logic.
+    Application-specific networking protocols.
+    Application peripheral controllers.
+    Application software-loading mechanisms.
+    Anchor flash-management functionality.
+
+Changes to PMC production gateware are prohibited unless a
+demonstrated material defect requires correction.
+
+Such a defect SHALL be isolated, documented and handled through
+the established PMC engineering and acceptance process.
+
+PRP SHALL NOT silently fork or independently evolve the PMC.
+
+
+======================================================================
+7. CONFIGURATION ARCHITECTURE
+======================================================================
+
+PRP v1.0 SHALL contain three independently bootable FPGA
+configurations.
+
+    Logical Slot 0:
+        PMC Management Reference
+
+    Logical Slot 1:
+        Application A — LiteX Video Reference
+
+    Logical Slot 2:
+        Application B — LiteX Development SoC
+
+Each configuration SHALL contain the PMC.
+
+Each configuration SHALL have a distinct image identity and
+correct logical slot identity.
+
+Only one FPGA configuration is active at any given time.
+
+Full FPGA reconfiguration replaces the complete active
+configuration, including the PMC and application.
+
+The common PMC implementation and management identity SHALL be
+preserved across all three configurations.
+
+Logical slot numbers are not physical flash addresses.
+
+The verified board-specific flash layout SHALL determine the actual
+configuration offsets.
+
+All three images SHALL fit within the qualified physical flash
+layout while preserving required boot, identity, recovery and
+other protected regions.
+
+The flash layout SHALL remain compatible with the intended future
+Anchor architecture wherever practical.
+
+
+======================================================================
+8. SLOT 0 — PMC MANAGEMENT REFERENCE
+======================================================================
+
+Slot 0 SHALL provide the simplest functional management
+configuration.
+
+Required capabilities:
+
+    PMC.
+    Board-specific clock and reset support.
+    Physical Ethernet operation.
+    DHCP management addressing.
+    Common management identity.
+    Etherbone access.
+    Logical image selection.
+    Qualified FPGA reconfiguration.
+
+Slot 0 SHALL NOT require an application CPU or application firmware.
+
+Slot 0 SHALL NOT require an independent application network stack.
+
+Slot 0 SHALL NOT require flash-writing functionality.
+
+Following normal cold startup, the physical device SHALL enter
+the designated management configuration and remain there until
+explicitly instructed to reconfigure.
+
+Automatic application launch is not required.
+
+Slot 0 is the initial recovery and management configuration.
+
+A future Anchor configuration may replace Slot 0 following
+separate qualification and authorization.
+
+The minimal Slot 0 configuration SHALL NOT be described as a
+completed Anchor implementation.
+
+
+======================================================================
+9. SLOT 1 — APPLICATION A
+   LITEX VIDEO REFERENCE
+======================================================================
+
+Application A SHALL provide a minimal CPU-less reference
+application demonstrating physical peripheral operation.
+
+The application SHALL reuse native LiteX video infrastructure.
+
+Preferred existing components include:
+
+    VideoTimingGenerator.
+    ColorBarsPattern.
+    Native LiteX video stream interfaces.
+    Established LiteX clock-generation components.
+
+The physical video adaptation SHALL reuse the established
+CH7301 integration approach found in the LiteX Xilinx SP605
+reference target, together with verified Pano G2-specific
+board information.
+
+Relevant existing G2 community engineering knowledge includes:
+
+    Physical video pin assignments.
+    CH7301 transmitter initialization.
+    Pixel packing.
+    DDR output behavior.
+    Video clock generation.
+    Clock phase relationships.
+    Electrical interface requirements.
+    Transmitter reset and configuration.
+
+Tom Verbeure's existing G2 work SHALL be treated as a source of
+board-specific engineering knowledge.
+
+His complete video demonstration application need not be adopted.
+
+The preferred application implementation is the existing native
+LiteX video-generation infrastructure.
+
+Use only the minimum required G2 board adaptation.
+
+Application A SHALL produce stable, recognizable physical video
+output through a supported G2 display connector.
+
+Application A SHALL NOT require:
+
+    An application CPU.
+    Application firmware.
+    External DDR2 memory.
+    A framebuffer in external memory.
+    USB.
+    Audio.
+    Virtual video capture.
+
+A single verified physical display mode is sufficient for
+PRP v1.0.
+
+Additional resolutions, output combinations and video features
+are subsequent development opportunities.
+
+
+======================================================================
+10. SLOT 2 — APPLICATION B
+    LITEX DEVELOPMENT SOC
+======================================================================
+
+Application B SHALL provide a minimal, programmable embedded
+development environment.
+
+Application B is the principal expandable reference application
+for subsequent PanoLab development.
+
+Application B SHALL reuse existing LiteX SoC infrastructure.
+
+Preferred trusted components include:
+
+    Native LiteX SoCCore.
+    Existing supported VexRiscv processor.
+    Native LiteX BIOS.
+    Integrated ROM.
+    Integrated SRAM.
+    Integrated main RAM.
+    Native LiteX UART.
+    UARTCrossover.
+    VideoTerminal.
+    Native Wishbone interconnect.
+    Native CSR infrastructure.
+    Standard LiteX software build infrastructure.
+
+Only the minimum required native timer, interrupt and other
+supporting peripherals SHALL be included.
+
+Application B SHALL NOT require external DDR2 memory.
+
+Memory allocations SHALL be sufficient for:
+
+    The existing LiteX BIOS.
+    Normal processor operation.
+    Runtime stack and data.
+    A downloadable bare-metal reference application.
+
+Use established LiteX configuration parameters.
+
+Do not develop a custom memory architecture.
+
+Do not maximize memory capacity merely because additional FPGA
+resources are available.
+
+The application CPU, memory, BIOS and peripherals SHALL remain
+inside the application boundary.
+
+The processor SHALL NOT acquire unrestricted access to protected
+PMC management or configuration resources.
+
+
+======================================================================
+11. APPLICATION B REMOTE CONSOLE
+======================================================================
+
+Application B SHALL support remote console interaction through
+the existing PMC management interface.
+
+The preferred implementation is native LiteX UARTCrossover.
+
+UARTCrossover SHALL be instantiated within Application B.
+
+The application-side crossover registers SHALL be connected
+through the existing designated PMC application access boundary.
+
+The host SHALL use existing LiteX Python communication,
+terminal and serial-loading infrastructure wherever practical.
+
+The complete application SoC address space SHALL NOT be exposed
+through the PMC merely to simplify integration.
+
+Only explicitly designated application resources SHALL be exposed.
+
+Existing PMC access constraints SHALL be preserved.
+
+Any necessary host adaptation SHALL respect:
+
+    Existing Etherbone record limits.
+    Supported transaction semantics.
+    FIFO availability.
+    Flow control.
+    Binary transparency.
+    Bounded operation behavior.
+
+Do not expand PMC transaction limits merely to accommodate an
+existing host utility.
+
+Do not modify UARTCrossover internally merely to accommodate
+the PMC.
+
+Use minimal host integration where necessary.
+
+
+======================================================================
+12. APPLICATION B PHYSICAL VIDEO TERMINAL
+======================================================================
+
+Application B SHALL reuse native LiteX VideoTerminal functionality.
+
+The existing LiteX UART-to-VideoTerminal integration SHALL be
+preferred.
+
+The physical video terminal SHALL reuse the qualified G2 video
+support established for Application A.
+
+Remote UART interaction SHALL remain functional independently
+of physical display availability.
+
+Physical video output SHALL NOT be dependent upon host-side
+virtual video reconstruction.
+
+The video terminal SHALL NOT compromise remote console operation
+or binary software loading.
+
+Do not develop a custom text-rendering engine.
+
+Do not develop a custom terminal protocol.
+
+The existing native LiteX components are sufficient for the
+initial reference application.
+
+
+======================================================================
+13. APPLICATION B DOWNLOADABLE SOFTWARE
+======================================================================
+
+Application B SHALL demonstrate the ability to compile, download
+and execute standalone software without rebuilding the FPGA
+configuration.
+
+Use the existing native LiteX BIOS and Serial Flash Loader
+(SFL) mechanisms wherever practical.
+
+Software SHALL be loaded into integrated volatile program
+memory.
+
+Application software loading SHALL NOT require modification
+of configuration flash.
+
+The existing LiteX bare-metal demonstration application SHALL
+be preferred as the initial qualification payload.
+
+The qualification workflow SHALL demonstrate:
+
+    1. Boot Application B.
+
+    2. Establish remote UART communication.
+
+    3. Interact with the native LiteX BIOS.
+
+    4. Compile the existing bare-metal demonstration using the
+       generated LiteX software build environment.
+
+    5. Transfer the compiled software through the existing
+       remote console mechanism.
+
+    6. Execute the downloaded software from integrated RAM.
+
+    7. Interact with the running software.
+
+    8. Demonstrate recognizable application output.
+
+    9. Reconfigure the FPGA and restore the original BIOS
+       environment.
+
+The downloaded software does not need to survive FPGA
+reconfiguration.
+
+This capability SHALL establish Application B as a practical
+environment for future embedded software and hardware peripheral
+development.
+
+
+======================================================================
+14. MAC ADDRESS ALLOCATION
+======================================================================
+
+The physical device's original factory-assigned MAC address
+SHALL remain the common PMC management MAC address.
+
+The factory MAC address SHALL be obtained from a verified
+device-specific source.
+
+Acceptable sources include:
+
+    Established stock-device discovery mechanisms.
+    Verified factory identity information.
+    A previously qualified PMC identity interface.
+
+The device identity SHALL be reconciled before it is used to
+generate physical deployment images.
+
+Synthetic simulation MAC addresses SHALL NOT be used for
+physical deployment.
+
+Define:
+
+    BASE_MAC = verified factory MAC address
+
+    PMC_MAC   = BASE_MAC
+
+    APP_A_MAC = BASE_MAC + 1
+
+    APP_B_MAC = BASE_MAC + 2
+
+Example:
+
+    Factory MAC:     XX:XX:XX:XX:XX:B5
+    PMC MAC:         XX:XX:XX:XX:XX:B5
+    Application A:   XX:XX:XX:XX:XX:B6
+    Application B:   XX:XX:XX:XX:XX:B7
+
+The factory management MAC SHALL remain unchanged.
+
+Application addresses SHALL be calculated during build
+configuration.
+
+Do not rewrite the manufacturer prefix as an allocation policy.
+
+Do not introduce runtime MAC allocation hardware.
+
+Do not introduce a centralized MAC allocation service.
+
+Do not hardcode example addresses into deployable images.
+
+Use straightforward hexadecimal incrementing.
+
+Normal arithmetic carry SHALL be handled correctly without
+silently wrapping into an invalid address.
+
+Reject invalid, duplicate, multicast, zero or overflowing
+allocations.
+
+An explicit build-time override may be supplied when required
+to resolve a local address conflict.
+
+The selected addresses SHALL be recorded in the device-specific
+build configuration.
+
+This allocation convention is intended for the isolated,
+owner-controlled laboratory network.
+
+It does not claim globally unique ownership of adjacent
+manufacturer-assigned MAC addresses.
+
+MAC allocation SHALL NOT require modification of the PMC.
+
+
+======================================================================
+15. MAC ADDRESS ACTIVITY
+======================================================================
+
+The PMC SHALL use the same factory management MAC in every
+configuration.
+
+Slot 0:
+
+    Active:
+        PMC_MAC
+
+Application A:
+
+    Active:
+        PMC_MAC
+        APP_A_MAC, when application Ethernet is enabled
+
+Application B:
+
+    Active:
+        PMC_MAC
+        APP_B_MAC, when application Ethernet is enabled
+
+The two application MAC addresses SHALL NOT be active
+simultaneously on the same physical FPGA.
+
+Only the currently instantiated application's optional
+network interface may be active.
+
+A maximum of two MAC identities are active on the physical
+device at any given time.
+
+UARTCrossover access through PMC Etherbone does not independently
+require an application MAC address.
+
+An allocated application MAC may remain unused until the
+application requires independent Ethernet communication.
+
+
+======================================================================
+16. APPLICATION ETHERNET INTEGRATION
+======================================================================
+
+PRP SHALL demonstrate the existing PMC application Ethernet
+integration capability.
+
+Use the accepted native PMC application interfaces:
+
+    app_tx
+    app_rx
+
+The existing qualified interface is the native 32-bit
+LiteEth Ethernet frame stream.
+
+The application-facing interface carries complete Layer 2
+Ethernet frames according to the accepted PMC contract.
+
+The PMC management UDP/IP stack SHALL NOT become an
+application protocol service.
+
+Applications requiring independent network protocols SHALL
+own their application-side protocol components.
+
+Existing LiteEth components SHALL be preferred.
+
+A minimal bounded bidirectional application communication
+demonstration is sufficient for PRP v1.0.
+
+This demonstration may be incorporated into an appropriate
+reference application using existing native components.
+
+Do not develop a separate comprehensive networking
+application merely to qualify this interface.
+
+The demonstration SHALL verify:
+
+    Application transmit operation.
+    Application receive operation.
+    Correct application MAC behavior.
+    Continued PMC management availability.
+    Management and application isolation.
+
+Do not introduce application networking functionality into
+the PMC.
+
+
+======================================================================
+17. APPLICATION EXTENSIONS
+======================================================================
+
+All application extensions SHALL remain within the
+application boundary.
+
+Extensions may subsequently include:
+
+    Virtual UART.
+    Virtual video.
+    Virtual audio.
+    Virtual input.
+    Virtual GPIO.
+    USB controllers.
+    Virtual USB interaction.
+    Physical USB integration.
+    DDR2 memory controllers.
+    Hardware accelerators.
+    Additional processors.
+    Debugging and instrumentation.
+    Custom application peripherals.
+
+Extensions SHALL use the existing LiteX integration
+mechanisms wherever practical.
+
+Shared reusable application components may be maintained
+according to the established source ownership architecture.
+
+A reusable component does not become part of the PMC merely
+because multiple applications use it.
+
+Once an extension has been independently qualified and
+accepted, subsequent applications should instantiate that
+accepted component rather than redevelop it.
+
+PRP v1.0 SHALL NOT require implementation of prospective
+extensions merely to establish future compatibility.
+
+
+======================================================================
+18. VIRTUAL VIDEO DEVELOPMENT BOUNDARY
+======================================================================
+
+Virtual video is a subsequent application-extension objective.
+
+Its completion is NOT required for PRP v1.0.
+
+Future virtual video development SHOULD reuse the existing
+application pixel stream.
+
+The physical video path and virtual video path SHALL remain
+independent.
+
+A virtual video observer SHALL NOT stall, disrupt or otherwise
+compromise physical video generation.
+
+Existing LiteX and LiteEth stream infrastructure SHALL be
+preferred, including applicable native:
+
+    Stream endpoints.
+    Clock-domain crossings.
+    FIFOs.
+    Data-width conversion.
+    Stream-to-UDP components.
+    Application-owned UDP/IP components.
+
+Only necessary capture, framing, buffering and reconstruction
+logic should be developed.
+
+Network congestion or host failure SHALL NOT interfere with
+physical video output or PMC management availability.
+
+Host-side reconstruction is preferred over unnecessary FPGA
+framebuffer infrastructure.
+
+A completed virtual video protocol is outside the mandatory
+PRP v1.0 acceptance scope.
+
+
+======================================================================
+19. USB AND FUTURE PERIPHERAL DEVELOPMENT
+======================================================================
+
+USB development is outside the mandatory PRP v1.0 scope.
+
+Application B SHALL provide a suitable foundation for
+subsequent controller and peripheral development.
+
+Future USB development may use Application B to:
+
+    Instantiate experimental USB controllers.
+    Expose designated control and status registers.
+    Download controller test software into integrated RAM.
+    Execute diagnostic routines.
+    Observe controller behavior.
+    Investigate virtual USB interaction.
+    Qualify eventual physical USB operation.
+
+Virtual USB semantics, transaction boundaries, buffering and
+physical timing SHALL be determined during the separate USB
+engineering objective.
+
+PRP does not mandate a particular USB tunneling architecture.
+
+No USB implementation SHALL be added to the PMC.
+
+Comparable development methods may be used for video, audio,
+memory controllers and other application extensions.
+
+
+======================================================================
+20. SIMULATION AND INSTRUMENTATION
+======================================================================
+
+PRP SHALL reuse the established simulation and regression
+infrastructure.
+
+Use native LiteX and Migen simulation mechanisms wherever
+practical.
+
+Simulation SHALL establish the functional correctness of the
+required integration paths before physical deployment.
+
+Application qualification SHOULD include:
+
+    Required component instantiation.
+    Clock and reset behavior.
+    Application initialization.
+    Expected application output.
+    Designated register access.
+    Application network behavior.
+    Relevant clock-domain crossings.
+    Remote console functionality.
+    Software transfer integrity.
+    Preservation of PMC management behavior.
+
+Existing trusted components do not require comprehensive
+internal requalification merely because they are instantiated
+in a PRP application.
+
+Qualification SHALL concentrate on their actual integration.
+
+Existing LiteScope infrastructure may be used when useful
+for diagnosis and subsequent experimentation.
+
+Instrumentation SHALL remain application-owned unless it
+belongs to a separately authorized laboratory qualification
+fixture.
+
+Do not introduce mandatory permanent debug infrastructure
+without demonstrated need.
+
+Do not develop a competing logic analyzer or instrumentation
+framework.
+
+
+======================================================================
+21. TIMING QUALIFICATION PHILOSOPHY
+======================================================================
+
+PRP SHALL distinguish foundational PMC timing requirements
+from application-specific timing requirements.
+
+PMC TIMING:
+
+    Non-negotiable.
+
+APPLICATION TIMING:
+
+    Sufficiently qualified for the intended reference
+    application behavior.
+
+The intensive PMC engineering closure process SHALL NOT be
+automatically repeated for every reference application.
+
+PRP is an integration and physical reference qualification
+project, not a comprehensive application timing-optimization
+project.
+
+
+======================================================================
+22. MANDATORY PMC TIMING PRESERVATION
+======================================================================
+
+Every combined FPGA configuration SHALL preserve the
+established PMC timing requirements.
+
+This includes applicable:
+
+    PMC internal timing paths.
+    PMC system clocks.
+    Ethernet PHY interfaces.
+    Ethernet receive and transmit paths.
+    PMC clock-domain crossings.
+    Management register interfaces.
+    Application isolation boundaries.
+    Configuration and ICAP timing.
+    Shared clock and reset infrastructure.
+    Other shared resources affecting PMC correctness.
+
+Each complete combined implementation SHALL undergo
+appropriate routed timing analysis.
+
+Previous standalone PMC timing results alone are not
+sufficient to establish timing closure after integrating
+additional application logic.
+
+All applicable PMC timing requirements SHALL be satisfied, with
+adequate constraint and path coverage demonstrated. Any violation
+of those requirements, including at shared infrastructure and
+management isolation boundaries, SHALL block acceptance.
+
+Application-specific deficiencies SHALL NOT be allowed to
+invalidate the PMC foundation.
+
+Do not weaken, remove or improperly except timing constraints
+to obtain an artificial closure result.
+
+
+======================================================================
+23. APPLICATION TIMING QUALIFICATION
+======================================================================
+
+Applications SHALL receive reasonable, bounded timing
+qualification.
+
+Application qualification SHALL include:
+
+    Successful synthesis.
+    Successful implementation and routing.
+    Appropriate application clock constraints.
+    Relevant CDC review.
+    Functional simulation.
+    Documented timing results.
+    Demonstrated physical operation.
+
+Application-only timing violations SHALL be examined to
+determine their practical significance.
+
+An application-only timing deficiency need not automatically
+block PRP acceptance when all of the following are established:
+
+    The deficiency is understood and documented.
+
+    The deficiency does not affect PMC timing.
+
+    The deficiency does not compromise shared infrastructure.
+
+    The deficiency does not threaten physical safety,
+    protected flash contents or recovery behavior.
+
+    The required reference application functionality is
+    demonstrated.
+
+    The residual limitation is explicitly disclosed and
+    accepted by the engineering authority.
+
+A failing simulation or nonfunctional physical application
+SHALL NOT be accepted merely because its timing deficiency
+is classified as application-owned.
+
+Physical operation SHALL NOT be represented as proof that
+an unresolved timing violation is harmless under all conditions.
+
+Do not claim complete application timing closure where
+residual violations remain.
+
+Use bounded correction efforts directed toward actual
+functional requirements.
+
+Do not undertake indefinite optimization to eliminate every
+application-only timing deficiency.
+
+Recognize diminishing returns.
+
+Subsequent application experimentation may improve timing,
+resource consumption and performance independently of PRP.
+
+
+======================================================================
+24. PHYSICAL FLASH LAYOUT
+======================================================================
+
+The physical flash layout SHALL be established from verified
+device-specific evidence.
+
+The layout SHALL account for:
+
+    Actual flash capacity.
+    JEDEC identification.
+    Erase geometry.
+    Programming granularity.
+    FPGA configuration format.
+    Configuration alignment.
+    Required boot structures.
+    Factory identity information.
+    Protected regions.
+    Future Anchor compatibility.
+    Actual generated image sizes.
+
+The three configuration regions SHALL be independently
+identified and non-overlapping.
+
+Logical Slot 0 SHALL NOT be assumed to begin at physical
+address zero without verification.
+
+Synthetic qualification slot addresses SHALL NOT be used.
+
+All actual image sizes and required alignment SHALL be
+verified before deployment.
+
+The resulting allocation SHALL be documented.
+
+Do not sacrifice protected identity information or recovery
+capability merely to accommodate a preferred application.
+
+Do not introduce unnecessary flash-management functionality
+into the initial PRP configurations.
+
+
+======================================================================
+25. INITIAL INSTALLATION AND RECOVERY
+======================================================================
+
+Initial PRP configurations may be installed using the
+physical JTAG interface.
+
+Anchor is not required for initial installation.
+
+The physical installation procedure SHALL establish:
+
+    Correct target device identification.
+
+    Verified flash geometry.
+
+    Preservation of device-specific identity.
+
+    A verified backup of existing readable flash contents.
+
+    A credible independent recovery procedure.
+
+    Exact correspondence between authorized images and
+    programmed regions.
+
+    Readback verification where supported.
+
+    Preservation of protected regions.
+
+    Verified startup behavior.
+
+Existing approved programming mechanisms SHALL be preferred.
+
+The laboratory may establish a narrowly scoped authorized
+remote JTAG programming capability if required.
+
+Do not introduce an unrestricted remote command or hardware
+programming interface merely for convenience.
+
+Volatile FPGA configuration SHOULD be used for initial
+functional verification where practical.
+
+Persistent programming requires the established applicable
+authorization.
+
+JTAG SHALL remain available as an independent recovery
+mechanism during PRP development.
+
+The PMC's runtime image-selection functionality SHALL NOT
+depend upon the completed Anchor application.
+
+
+======================================================================
+26. PHYSICAL IMAGE SWITCHING
+======================================================================
+
+All three configurations SHALL support selection of the
+qualified logical image slots through the existing PMC
+reconfiguration mechanism.
+
+Demonstrate all six directed inter-image transitions:
+
+    Slot 0 -> Slot 1
+    Slot 0 -> Slot 2
+
+    Slot 1 -> Slot 0
+    Slot 1 -> Slot 2
+
+    Slot 2 -> Slot 0
+    Slot 2 -> Slot 1
+
+The host SHALL verify:
+
+    Expected physical device identity.
+
+    Expected management MAC.
+
+    Compatible PMC interface.
+
+    Correct destination image identity.
+
+    Correct logical slot identity.
+
+    Restored management communication.
+
+    Required application functionality.
+
+The host SHALL tolerate expected temporary network interruption
+during FPGA reconfiguration.
+
+The host SHALL rediscover or reconnect to the correct
+physical device.
+
+Do not automatically retry an ambiguous reconfiguration
+command in a manner inconsistent with the PMC contract.
+
+Same-image reload SHOULD be demonstrated with observable
+evidence of actual reinitialization.
+
+Static image identity alone is not sufficient evidence of
+successful same-image reload.
+
+Normal cold startup and independent recovery SHALL be
+physically verified.
+
+
+======================================================================
+27. HOST SOFTWARE INTEGRATION
+======================================================================
+
+PRP SHALL reuse established LiteX host software wherever
+practical.
+
+Relevant existing mechanisms include:
+
+    CommUDP.
+    CSRBuilder.
+    Native Etherbone support.
+    Generated CSR descriptions.
+    Native LiteX terminal support.
+    Native LiteX software-loading mechanisms.
+    Existing Python networking facilities.
+
+Develop only the minimum host integration necessary to:
+
+    Identify the physical device.
+
+    Obtain or verify device-specific build parameters.
+
+    Establish PMC communication.
+
+    Access designated application resources.
+
+    Select qualified images.
+
+    Verify reconnection.
+
+    Interact with Application B.
+
+    Transfer and execute reference software.
+
+Do not hand-author replacement CSR maps where native
+generated descriptions are available.
+
+Do not develop a comprehensive host application framework
+as a prerequisite for PRP.
+
+Do not introduce an unnecessary graphical user interface.
+
+Host interaction SHALL remain suitable for automated
+engineering and conventional manual use.
+
+
+======================================================================
+28. SOURCE ORGANIZATION AND REPRODUCIBILITY
+======================================================================
+
+PRP SHALL comply with the established PanoLab source and
+project architecture.
+
+Reuse the existing common PMC source.
+
+Do not create private copies of the PMC within individual
+applications.
+
+Board support SHALL remain board-owned.
+
+Application-specific implementation SHALL remain
+application-owned.
+
+Reusable components SHALL have an appropriate common
+source owner.
+
+Trusted upstream dependencies SHALL retain established
+provenance, licenses and immutable source selections.
+
+Additional upstream components SHALL be admitted through
+the existing dependency-management mechanism.
+
+Do not silently substitute mutable upstream branches.
+
+Do not introduce unnecessary upstream forks.
+
+PRP SHALL use the established LiteX build infrastructure.
+
+Device-specific configuration parameters SHALL be explicit
+and reproducible.
+
+Avoid creating a competing application integration or
+build framework.
+
+The canonical repository SHALL remain authoritative.
+
+Temporary development files, speculative experiments,
+generated outputs and diagnostic artifacts SHALL NOT become
+alternative source authorities.
+
+
+======================================================================
+29. REQUIRED ENGINEERING DELIVERABLES
+======================================================================
+
+PRP v1.0 SHALL deliver:
+
+D1. VERIFIED PHYSICAL TARGET
+
+    Device identity.
+    Verified factory MAC.
+    Qualified flash geometry.
+    Protected identity preservation.
+    Verified backup.
+    Independent recovery procedure.
+
+D2. COMMON BOARD INTEGRATION
+
+    Qualified G2 clock and reset integration.
+    Required physical Ethernet integration.
+    Required physical video integration.
+    Qualified logical slot mapping.
+
+D3. SLOT 0 CONFIGURATION
+
+    Working minimal PMC management configuration.
+
+D4. SLOT 1 CONFIGURATION
+
+    Working native LiteX color-bar application.
+    Recognizable physical display output.
+
+D5. SLOT 2 CONFIGURATION
+
+    Working native LiteX Development SoC.
+    Native BIOS.
+    Integrated memory.
+    UARTCrossover.
+    Physical VideoTerminal.
+
+D6. REMOTE SOFTWARE EXECUTION
+
+    Existing bare-metal demonstration compiled,
+    downloaded and executed in integrated RAM.
+    Interactive remote console operation.
+
+D7. APPLICATION ETHERNET QUALIFICATION
+
+    Working bidirectional application communication.
+    Management availability and isolation preserved.
+
+D8. PHYSICAL CONFIGURATION MANAGEMENT
+
+    All required image transitions.
+    Verified identities.
+    Network reconnection.
+    Cold startup.
+    Independent recovery.
+
+D9. REPRODUCIBLE ENGINEERING PACKAGE
+
+    Authoritative source.
+    Dependency manifests.
+    Build configuration.
+    Required simulation and regression evidence.
+    Routed timing evidence.
+    Resource utilization.
+    Generated CSR descriptions.
+    Exact configuration artifacts.
+    Artifact digests.
+    Physical flash allocation.
+    Installation and operating instructions.
+    Documented limitations.
+
+These deliverables establish the complete mandatory
+PRP v1.0 baseline.
+
+
+======================================================================
+30. ENGINEERING EXECUTION SEQUENCE
+======================================================================
+
+Use a dependency-driven, bounded execution sequence.
+
+Recommended stages:
+
+    PRP-1:
+        Establish project baseline and verify PMC
+        inheritance.
+
+    PRP-2:
+        Establish physical target identity, programming
+        access, recovery prerequisites and flash geometry.
+
+    PRP-3:
+        Establish qualified common G2 integration and
+        minimal Slot 0 configuration.
+
+    PRP-4:
+        Integrate and qualify the native LiteX physical
+        video reference application.
+
+    PRP-5:
+        Integrate and qualify the native LiteX
+        Development SoC.
+
+    PRP-6:
+        Qualify remote console, software loading and
+        application Ethernet integration.
+
+    PRP-7:
+        Generate and qualify the complete three-image
+        physical deployment.
+
+    PRP-8:
+        Demonstrate physical switching, reconnection,
+        startup and recovery.
+
+    PRP-9:
+        Consolidate evidence, publish the reproducible
+        engineering baseline and conclude acceptance.
+
+These stages establish engineering dependencies rather
+than an obligatory lengthy review process.
+
+Where appropriate, independent work may proceed in parallel.
+
+Do not introduce unnecessary approval gates, repeated
+reviews or redundant qualification campaigns.
+
+Preserve all existing mandatory authorization and hard-stop
+requirements.
+
+
+======================================================================
+31. EXPLICITLY EXCLUDED FROM PRP V1.0
+======================================================================
+
+The following are NOT mandatory PRP v1.0 deliverables:
+
+    Completed Anchor application.
+
+    Network-based flash image installation.
+
+    Persistent application boot-selection policy.
+
+    Automated rollback management.
+
+    Virtual video capture.
+
+    Virtual audio.
+
+    Virtual USB.
+
+    Physical USB host integration.
+
+    External DDR2 qualification.
+
+    NES implementation.
+
+    Other game systems.
+
+    Linux.
+
+    Comprehensive graphical host tools.
+
+    Comprehensive application component library.
+
+    Application performance optimization.
+
+    Maximum FPGA resource efficiency.
+
+    Exhaustive physical display mode support.
+
+    Comprehensive peripheral qualification.
+
+Do not introduce these capabilities as hidden prerequisites
+for reference platform acceptance.
+
+They are subsequent engineering objectives.
+
+Copyrighted game ROMs SHALL NOT be included in the PRP
+reference release.
+
+Independent user applications remain outside the required
+reference platform.
+
+
+======================================================================
+32. SUBSEQUENT ANCHOR INTEGRATION
+======================================================================
+
+Following establishment of PRP, Anchor may be developed
+using the operational reference platform.
+
+Anchor may eventually provide:
+
+    Network-based image deployment.
+    Protected flash management.
+    Image validation.
+    Persistent boot selection.
+    Application replacement.
+    Trial boot functionality.
+    Recovery and rollback.
+
+Anchor SHALL remain an independent application.
+
+Anchor development SHALL reuse the existing PMC and
+established PRP integration environment.
+
+Anchor completion SHALL NOT retroactively become a
+requirement for PRP v1.0 acceptance.
+
+The eventual objective is to reduce routine dependence
+upon physical JTAG programming while retaining independent
+recovery.
+
+
+======================================================================
+33. ACCEPTANCE AND DIMINISHING RETURNS
+======================================================================
+
+PRP SHALL have a finite engineering stopping point.
+
+PRP v1.0 is sufficiently complete when:
+
+    The mandatory deliverables have been demonstrated.
+
+    The three configurations operate physically.
+
+    PMC timing requirements remain satisfied.
+
+    Required application functionality is demonstrated.
+
+    Remote software loading and execution work.
+
+    Application communication works.
+
+    Physical image switching works.
+
+    Independent recovery is established.
+
+    The implementation is reproducible.
+
+    Residual limitations are documented.
+
+    Required engineering acceptance has been obtained.
+
+An interesting development opportunity is not automatically
+an engineering defect.
+
+A nonessential performance improvement is not automatically
+an acceptance requirement.
+
+An optional extension is not automatically missing
+reference platform functionality.
+
+Do not continue implementation merely because further
+improvements are theoretically possible.
+
+Do not repeatedly reopen completed work without a material
+defect or newly authorized requirement.
+
+Once the reference platform satisfies its acceptance
+criteria, conclude PRP v1.0 development.
+
+Preserve the accepted reference baseline.
+
+Further experimentation SHALL proceed through independent
+applications, extensions or explicitly scoped subsequent
+platform revisions.
+
+
+======================================================================
+34. FINAL ENGINEERING OBJECTIVE
+======================================================================
+
+The objective is not to develop the largest possible
+reference application.
+
+The objective is not to implement every available peripheral.
+
+The objective is not to achieve theoretical perfection
+through indefinite engineering iteration.
+
+The objective is to establish a dependable, understandable,
+reproducible and physically operational reference foundation.
+
+That foundation SHALL allow developers to:
+
+    Experiment with FPGA gateware.
+
+    Instantiate existing trusted components.
+
+    Develop reusable application extensions.
+
+    Compile and execute embedded software.
+
+    Interact with applications over the network.
+
+    Diagnose application behavior.
+
+    Replace independently bootable FPGA configurations.
+
+    Recover from unsuccessful experiments.
+
+    Develop increasingly capable applications without
+    recreating the foundational infrastructure.
+
+The PMC provides the common management foundation.
+
+PRP establishes that foundation in a working physical
+reference platform.
+
+Subsequent applications and extensions create the playground.
+
+Trust the components.
+
+Preserve the foundation.
+
+Qualify the integration.
+
+Recognize diminishing returns.
+
+Accept the working reference platform.
+
+Then innovate.
+
+
+======================================================================
+END OF SPECIFICATION
+PANOLAB REFERENCE PLATFORM (PRP)
+VERSION 1.0
+======================================================================

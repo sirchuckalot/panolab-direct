@@ -1,0 +1,1042 @@
+================================================================
+PANOLAB APPLICATION
+MINIMAL INTEGRATION ARCHITECTURE
+VERSION 1.0 FINAL
+================================================================
+
+
+================================================================
+1. PURPOSE
+================================================================
+
+Define the minimum integration requirements for an FPGA
+application incorporating the PanoLab Management Core (PMC).
+
+The application SHALL use:
+
+    PANOLAB MANAGEMENT CORE (PMC)
+    MINIMAL HARDWARE ARCHITECTURE
+    VERSION 1.0 FINAL
+
+The application architecture exists solely to establish the
+integration boundary between the application, the PMC and
+the existing LiteX hardware development infrastructure.
+
+This specification SHALL NOT modify or extend the PMC.
+
+This specification SHALL NOT define application functionality.
+
+This specification SHALL NOT introduce a new application
+framework.
+
+
+================================================================
+2. PRIMARY DESIGN DIRECTIVE
+================================================================
+
+    REUSE EVERYTHING POSSIBLE.
+    INSTANTIATE ONLY WHAT IS REQUIRED.
+    ELIMINATE EVERYTHING ELSE.
+
+Use the existing LiteX and Migen infrastructure.
+
+Preserve maximum FPGA resources for application functionality.
+
+Do not introduce mandatory application infrastructure beyond
+what is required to integrate with the PMC.
+
+Do not introduce speculative functionality.
+
+Do not duplicate functionality already provided by the PMC
+or existing LiteX components.
+
+
+================================================================
+3. COMPLETE INTEGRATION ARCHITECTURE
+================================================================
+
+
+                 EXTERNAL ETHERNET NETWORK
+                            |
+                            |
+    +-----------------------------------------------------+
+    |             EXISTING LITEX TARGET / SOC             |
+    |                                                     |
+    |   +---------------------------------------------+   |
+    |   |        PANOLAB MANAGEMENT CORE (PMC)         |   |
+    |   |                                             |   |
+    |   |              PHY / Shared MAC               |   |
+    |   |                     |                       |   |
+    |   |        Frame distribution / arbitration     |   |
+    |   |              |                |             |   |
+    |   |        Management path    Application path  |   |
+    |   |              |                |             |   |
+    |   |        DHCP / UDP/IP          |             |   |
+    |   |              |                |             |   |
+    |   |          Etherbone            |             |   |
+    |   |              |                |             |   |
+    |   |        Identity / ICAP        |             |   |
+    |   |              |                |             |   |
+    |   |        Management port     Frame port       |   |
+    |   +--------------+----------------+-------------+   |
+    |                  |                |                 |
+    |               OPTIONAL         OPTIONAL             |
+    |                  |                |                 |
+    |   +--------------+----------------+-------------+   |
+    |   |              APPLICATION                    |   |
+    |   |                                             |   |
+    |   |      Application-specific functionality     |   |
+    |   |                                             |   |
+    |   |      Custom RTL                             |   |
+    |   |      Existing LiteX components              |   |
+    |   |      Optional CPU                           |   |
+    |   |      Optional peripherals                   |   |
+    |   |      Optional network adapter               |   |
+    |   |      Optional LiteScope                     |   |
+    |   |                                             |   |
+    |   +----------------------+----------------------+   |
+    |                          |                          |
+    +--------------------------+--------------------------+
+                               |
+                   APPLICATION BOARD RESOURCES
+
+
+The FPGA design SHALL consist of:
+
+    1. Existing LiteX target or SoC integration.
+    2. PanoLab Management Core.
+    3. Application-specific hardware.
+
+The target SHALL instantiate the PMC and the application
+as independent hardware modules.
+
+The application SHALL NOT be instantiated inside the PMC.
+
+The PMC SHALL NOT be instantiated inside the application.
+
+The PMC SHALL NOT depend on application execution.
+
+The application SHALL NOT be required to participate in
+ordinary PMC management operation.
+
+
+================================================================
+4. EXISTING INFRASTRUCTURE
+================================================================
+
+Reuse the existing LiteX and Migen mechanisms for:
+
+    - Module instantiation.
+    - Hardware elaboration.
+    - Custom RTL integration.
+    - Clock-domain definition.
+    - Reset handling.
+    - Signal connections.
+    - Stream endpoints.
+    - Wishbone interfaces.
+    - CSR infrastructure.
+    - Board platform resources.
+    - FPGA synthesis.
+    - FPGA implementation.
+    - Bitstream generation.
+
+Reuse the existing project-pinned dependencies.
+
+The application MAY instantiate existing components from:
+
+    LiteX
+    Migen
+    LiteEth
+    LiteSPI
+    LiteDRAM
+    LiteScope
+
+Additional existing components MAY be instantiated where
+required by the specific application.
+
+Do not introduce:
+
+    - A new application framework.
+    - A new hardware abstraction framework.
+    - A new hardware-description framework.
+    - A new SoC framework.
+    - A new build framework.
+    - A new application lifecycle framework.
+    - A mandatory application software framework.
+    - A mandatory application wrapper.
+
+
+================================================================
+5. TARGET RESPONSIBILITIES
+================================================================
+
+The surrounding LiteX target or SoC SHALL be responsible
+for assembling the complete FPGA design.
+
+The target owns the integration of:
+
+    - Board platform.
+    - Required clocking.
+    - Board-specific Ethernet PHY.
+    - Board-specific reconfiguration mechanism.
+    - PMC instantiation.
+    - Application instantiation.
+    - Optional PMC-to-application connections.
+    - Application board resources.
+    - FPGA build configuration.
+
+The target SHALL use existing LiteX/Migen integration
+mechanisms.
+
+The target SHALL NOT introduce additional mandatory
+hardware functionality solely to satisfy this specification.
+
+The target SHALL NOT duplicate functionality already
+provided by the PMC or application.
+
+
+================================================================
+6. PMC INSTANTIATION PARAMETERS
+================================================================
+
+The surrounding target SHALL supply the required PMC
+instantiation parameters defined by PMC VERSION 1.0 FINAL.
+
+Required parameters:
+
+    management_mac
+    board_id
+    image_id
+    image_slot
+    board-specific PHY integration
+    board-specific reconfiguration integration
+    system clock frequency
+
+Optional parameter:
+
+    application_mac
+
+The management MAC address SHALL identify the intended
+physical FPGA device.
+
+The application MAC address SHALL be supplied only when
+application Ethernet networking is required.
+
+When supplied, the application MAC address SHALL be
+distinct from the management MAC address.
+
+Both MAC addresses SHALL comply with the PMC specification.
+
+MAC addresses and static identity values SHALL be supplied
+during elaboration.
+
+The application SHALL NOT allocate, modify or replace the
+PMC management MAC address.
+
+The application SHALL NOT implement a separate mechanism
+for configuring the PMC's network identity.
+
+The origin and allocation of MAC addresses and image
+identifiers are outside this specification.
+
+
+================================================================
+7. STANDARD MODULE INSTANTIATION
+================================================================
+
+The application SHALL be integrated using ordinary
+LiteX/Migen module instantiation.
+
+A conceptual management-only configuration is:
+
+
+    self.pmc = PanoLabManagementCore(
+        phy=board_phy,
+        sys_clk_freq=sys_clk_freq,
+        management_mac=device_mac,
+        application_mac=None,
+        board_id=board_id,
+        image_id=image_id,
+        image_slot=image_slot,
+        reconfiguration=board_reconfiguration
+    )
+
+    self.application = Application(
+        platform=platform,
+        sys_clk_freq=sys_clk_freq
+    )
+
+
+A conceptual application-networking configuration is:
+
+
+    self.pmc = PanoLabManagementCore(
+        phy=board_phy,
+        sys_clk_freq=sys_clk_freq,
+        management_mac=device_mac,
+        application_mac=registered_application_mac,
+        board_id=board_id,
+        image_id=image_id,
+        image_slot=image_slot,
+        reconfiguration=board_reconfiguration
+    )
+
+    self.application = Application(
+        platform=platform,
+        sys_clk_freq=sys_clk_freq,
+        mac_address=registered_application_mac
+    )
+
+
+These examples define the intended integration model.
+
+They do not establish an implemented constructor API.
+
+The final PMC constructor SHALL follow the implementation
+of PMC VERSION 1.0 FINAL.
+
+The application constructor is application-specific.
+
+No mandatory application constructor signature is required.
+
+No mandatory application base class beyond normal
+LiteX/Migen integration requirements is required.
+
+An application MAY consist of:
+
+    - A single hardware module.
+    - Multiple hardware modules.
+    - Existing LiteX peripherals.
+    - A complete processor-based SoC.
+    - External HDL components.
+
+The target SHALL integrate these using existing mechanisms.
+
+
+================================================================
+8. APPLICATION INTERFACES
+================================================================
+
+The PMC provides two optional application interfaces:
+
+    1. Designated application management access.
+
+    2. Standard application Ethernet frame access.
+
+The application MAY use either interface independently.
+
+The application MAY use both interfaces.
+
+The application MAY use neither interface.
+
+Neither interface SHALL be mandatory for application
+functionality.
+
+The PMC SHALL remain operational independently of whether
+the application uses either interface.
+
+No additional standardized PMC-to-application interface
+is introduced by this specification.
+
+
+================================================================
+9. APPLICATION MANAGEMENT INTERFACE
+================================================================
+
+The application MAY expose selected control and status
+registers through existing LiteX CSR and Wishbone
+infrastructure.
+
+Reuse existing components including:
+
+    CSRStorage
+    CSRStatus
+    Existing LiteX CSR mechanisms
+    Existing LiteX Wishbone mechanisms
+
+The PMC's Etherbone transport MAY access explicitly
+designated application interfaces.
+
+The application owns:
+
+    - Application-specific register definitions.
+    - Application-specific register meanings.
+    - Application-specific control behavior.
+    - Application-specific status reporting.
+
+No application management registers are mandatory.
+
+Do not introduce a separate application-management protocol.
+
+Do not introduce a separate remote-register protocol.
+
+Do not require a CPU or software service for ordinary
+hardware register access.
+
+Only explicitly designated application interfaces SHALL
+be exposed through PMC management access.
+
+Do not automatically expose the application's complete
+internal bus, protected storage or configuration resources.
+
+Application-side bus activity SHALL NOT indefinitely block
+access to the common PMC management interface.
+
+Reuse existing LiteX bus isolation and timeout mechanisms
+where required by the PMC specification.
+
+The application-management attachment SHALL conform to
+the finalized PMC implementation.
+
+Do not independently invent a new PMC bus attachment API.
+
+
+================================================================
+10. APPLICATION ETHERNET CONFIGURATION
+================================================================
+
+Application Ethernet networking SHALL be compile-time
+optional.
+
+The configuration SHALL be determined by the PMC's existing
+application_mac parameter.
+
+    application_mac = None
+
+        Application Ethernet networking disabled.
+
+    application_mac = registered_application_mac
+
+        Application Ethernet networking enabled.
+
+Do not introduce an independent configuration mechanism
+that duplicates or conflicts with this parameter.
+
+When application networking is disabled:
+
+    - Do not instantiate application Ethernet adapters.
+    - Do not instantiate application Ethernet buffers.
+    - Do not instantiate application protocol engines.
+    - Do not instantiate unnecessary network CSRs.
+    - Do not instantiate unnecessary network interrupts.
+    - Do not instantiate unnecessary network clock-domain
+      crossings.
+
+The PMC SHALL operate in its management-only configuration.
+
+When application networking is enabled:
+
+    - Use the existing PMC application Ethernet frame port.
+    - Use the supplied application MAC address.
+    - Instantiate only the networking functionality required
+      by the specific application.
+
+Do not instantiate a second physical Ethernet MAC controller
+to use the PMC Ethernet connection.
+
+Do not instantiate a second physical Ethernet PHY.
+
+
+================================================================
+11. STANDARD APPLICATION ETHERNET INTERFACE
+================================================================
+
+The application SHALL use the Ethernet frame interface
+defined by PMC VERSION 1.0 FINAL.
+
+Interface type:
+
+    Native LiteEth Ethernet frame stream.
+
+Reuse:
+
+    LiteX stream.Endpoint
+    LiteEth eth_phy_description()
+
+Interface width:
+
+    8 bits.
+
+Interface clock domain:
+
+    PMC system clock domain.
+
+PMC endpoint names:
+
+    app_tx
+    app_rx
+
+Application transmit direction:
+
+    Application -> PMC app_tx
+
+Application receive direction:
+
+    PMC app_rx -> Application
+
+Reuse the existing native LiteEth endpoint definitions,
+including:
+
+    - Data.
+    - Valid.
+    - Ready.
+    - Packet boundaries.
+    - Final-byte information.
+    - Error information.
+
+A conceptual application endpoint definition is:
+
+
+    from litex.soc.interconnect import stream
+    from liteeth.common import eth_phy_description
+
+    self.eth_tx = stream.Endpoint(
+        eth_phy_description(8)
+    )
+
+    self.eth_rx = stream.Endpoint(
+        eth_phy_description(8)
+    )
+
+
+A conceptual target connection is:
+
+
+    self.comb += [
+        self.application.eth_tx.connect(self.pmc.app_tx),
+        self.pmc.app_rx.connect(self.application.eth_rx)
+    ]
+
+
+Reuse ordinary LiteX endpoint connection mechanisms.
+
+If the application uses a different internal clock domain
+or datapath width, the application SHALL provide the
+required adaptation using existing LiteX/LiteEth components.
+
+The PMC interface SHALL NOT be modified to accommodate
+application-specific requirements.
+
+There SHALL be exactly one standardized PMC application
+Ethernet interface.
+
+Do not introduce alternative PMC networking interfaces.
+
+
+================================================================
+12. APPLICATION NETWORKING RESPONSIBILITIES
+================================================================
+
+The application owns all networking functionality above
+the standardized Ethernet frame boundary.
+
+Application-owned functionality includes:
+
+    - Application MAC address usage.
+    - Ethernet frame generation.
+    - Ethernet frame consumption.
+    - Application-specific packet buffering.
+    - Application network adapters.
+    - Application protocol processing.
+    - Application IP configuration, if required.
+    - Application DHCP, if required.
+    - Application routing, if required.
+    - Application network drivers, if required.
+
+Application-specific networking is not restricted to IPv4.
+
+The Ethernet frame interface MAY be used with other
+application-required Layer 2 or upper-layer protocols.
+
+The application MAY use existing network adapters and
+drivers appropriate to its specific architecture.
+
+Such adapters SHALL remain outside the PMC.
+
+The application SHALL NOT own or directly control:
+
+    - Shared physical Ethernet PHY.
+    - Shared physical Ethernet MAC.
+    - Physical Ethernet pin configuration.
+    - PMC physical PHY reset.
+    - PMC management DHCP.
+    - PMC management MAC address.
+    - PMC management IP address.
+    - PMC network-management protocol processing.
+
+The application SHALL NOT depend on the PMC to provide
+application TCP/IP processing.
+
+The application SHALL NOT assume that the PMC management
+IP address belongs to the application.
+
+Application network traffic SHALL NOT indefinitely block
+ordinary PMC management operation.
+
+Application-frame loss under congestion is acceptable
+under the conditions defined by the PMC specification.
+
+Do not modify the PMC to guarantee lossless application
+networking.
+
+
+================================================================
+13. APPLICATION CLOCKING AND RESET
+================================================================
+
+Reuse existing LiteX/Migen clocking and reset mechanisms.
+
+The application MAY use existing system clock domains.
+
+The application MAY define additional clock domains where
+required by its functionality.
+
+Instantiate only the clocking infrastructure required
+by the application.
+
+The application owns:
+
+    - Application-specific clocking.
+    - Application-specific reset behavior.
+    - Application-specific clock-domain crossings.
+    - Application-specific initialization.
+
+Application reset SHALL NOT unintentionally reset or
+disable the PMC.
+
+Application clocking activity SHALL NOT unintentionally
+disable the PMC's required clocks.
+
+Application reset and initialization SHALL NOT take
+ownership of the shared Ethernet PHY.
+
+No mandatory application reset controller is required.
+
+No mandatory application watchdog is required.
+
+No mandatory application startup state machine is required.
+
+These functions MAY be implemented by the application
+when its specific requirements justify them.
+
+
+================================================================
+14. APPLICATION FUNCTIONALITY
+================================================================
+
+The application MAY instantiate any functionality
+supported by the target FPGA and board, subject to the
+PMC integration and board resource boundaries.
+
+Examples include:
+
+    Custom RTL.
+    Existing LiteX peripherals.
+    External Verilog modules.
+    External SystemVerilog modules.
+    External VHDL modules.
+    CPUs.
+    BIOS.
+    Bare-metal firmware.
+    Operating systems.
+    Memory controllers.
+    LiteSPI.
+    LiteDRAM.
+    USB.
+    Video.
+    HDMI.
+    Audio.
+    GPIO.
+    LiteScope.
+    Application network adapters.
+
+None of these components is mandatory.
+
+The application MAY be entirely hardware-based.
+
+The application MAY be processor-based.
+
+The application MAY combine hardware and software.
+
+The application MAY contain no CPU, no BIOS, no memory
+controller and no application network interface.
+
+Instantiate only functionality required by the specific
+application.
+
+The PMC SHALL remain unaware of application type.
+
+Do not introduce application-type classifications into
+the PMC.
+
+Do not introduce special PMC implementations for individual
+operating systems or application architectures.
+
+
+================================================================
+15. EXTERNAL RTL INTEGRATION
+================================================================
+
+Reuse existing LiteX/Migen mechanisms for integrating
+external hardware-description language modules.
+
+External RTL MAY be incorporated using:
+
+    Existing platform source registration.
+    Existing Migen Instance mechanisms.
+    Existing signal connections.
+    Existing clock-domain connections.
+    Existing reset connections.
+
+A conceptual external RTL integration is:
+
+
+    from migen import Instance
+    from migen import ClockSignal
+    from migen import ResetSignal
+    from litex.gen import LiteXModule
+
+
+    class Application(LiteXModule):
+        def __init__(self, platform):
+
+            platform.add_source("application.v")
+
+            self.specials += Instance(
+                "application",
+                i_clk=ClockSignal("sys"),
+                i_reset=ResetSignal("sys")
+            )
+
+
+The specific HDL language SHALL be supported by the
+selected FPGA toolchain.
+
+No new external RTL integration mechanism is required.
+
+No PanoLab-specific RTL wrapper is mandatory.
+
+
+================================================================
+16. PHYSICAL BOARD RESOURCES
+================================================================
+
+The application SHALL obtain physical board resources
+through the existing LiteX platform infrastructure.
+
+Resources reserved by the PMC SHALL NOT be allocated
+to conflicting application functionality.
+
+PMC-reserved resources include those required for:
+
+    - Physical Ethernet operation.
+    - PMC clocking.
+    - PMC reset independence.
+    - Board-specific FPGA reconfiguration.
+
+The application SHALL NOT instantiate conflicting
+controllers for PMC-owned physical resources.
+
+The application MAY use remaining available board
+resources consistent with board-specific requirements.
+
+Application-specific responsibilities include:
+
+    - Physical peripheral selection.
+    - Application-specific pin mappings.
+    - Electrical interface configuration.
+    - Peripheral controllers.
+    - Application timing constraints.
+
+Board-specific storage reservations and protected
+configuration regions SHALL remain respected.
+
+Application access to SPI flash does not imply permission
+to modify recovery, boot configuration or factory identity
+regions.
+
+The application SHALL NOT interfere with the device's
+established recovery mechanism.
+
+
+================================================================
+17. RECONFIGURATION
+================================================================
+
+The PMC owns the common FPGA reconfiguration interface.
+
+The application SHALL NOT require its own ICAP
+implementation for ordinary PMC-managed reconfiguration.
+
+The application SHALL NOT instantiate a conflicting
+controller for the PMC-owned reconfiguration primitive.
+
+The application SHALL NOT be required to participate in
+ordinary PMC-managed image reload or recovery.
+
+Full FPGA reconfiguration replaces:
+
+    - The existing PMC instance.
+    - The existing application.
+    - The existing FPGA configuration.
+
+A compatible destination image recreates the PMC and
+instantiates its own application functionality.
+
+Static identity parameters SHALL identify the intended
+physical device and destination application image.
+
+The application SHALL NOT assume that internal application
+state survives full FPGA reconfiguration.
+
+The application SHALL NOT assume that network connections
+survive full FPGA reconfiguration.
+
+Application-specific persistent state management is
+outside this specification.
+
+
+================================================================
+18. RESOURCE CONSTRAINTS
+================================================================
+
+The PMC SHALL retain the resource constraints defined by:
+
+    PMC VERSION 1.0 FINAL
+
+Maximum PMC engineering resource targets:
+
+    LUT utilization:       2%
+    Flip-flop utilization: 2%
+    Block RAM utilization: 2%
+    DSP utilization:       0 blocks
+
+The application SHALL NOT introduce additional mandatory
+PMC resource consumption beyond that specified by the PMC.
+
+The application SHALL NOT cause excluded functionality
+to be incorporated into the PMC.
+
+Application-owned resource consumption is accounted for
+separately from PMC resource consumption.
+
+Application-owned resources include:
+
+    - Application logic.
+    - Application CPUs.
+    - Application memory controllers.
+    - Application packet buffers.
+    - Application network adapters.
+    - Application peripherals.
+    - Application-specific clocking.
+    - Application-specific debugging infrastructure.
+
+No unused application functionality SHALL be instantiated
+merely to satisfy this specification.
+
+The application designer determines the resources required
+by the application.
+
+The combined design SHALL meet the physical FPGA's
+resource, clocking and timing constraints.
+
+The PMC's 2% target remains subject to independent
+implementation and synthesis qualification.
+
+Do not silently increase the PMC resource budget.
+
+
+================================================================
+19. STRICTLY EXCLUDED INTEGRATION INFRASTRUCTURE
+================================================================
+
+This specification SHALL NOT introduce:
+
+    - A mandatory application CPU.
+    - A mandatory application BIOS.
+    - A mandatory application memory controller.
+    - A mandatory application operating system.
+    - A mandatory application network adapter.
+    - A mandatory application protocol stack.
+    - A mandatory application register map.
+    - A mandatory application watchdog.
+    - A mandatory application reset controller.
+    - A mandatory application debugger.
+    - A mandatory application initialization sequence.
+    - A mandatory application-specific ICAP controller.
+    - A mandatory application wrapper.
+    - A new application SDK.
+    - A new application framework.
+    - A new hardware abstraction framework.
+    - A new SoC framework.
+    - A new hardware-description framework.
+    - A new build framework.
+    - A new remote-management protocol.
+    - A new application networking protocol.
+
+These exclusions apply to mandatory integration
+infrastructure.
+
+They do not prohibit application-specific functionality
+where explicitly required by an individual application,
+provided the PMC's architectural boundaries are preserved.
+
+
+================================================================
+20. QUALIFICATION
+================================================================
+
+Qualify application integration using existing
+LiteX/Migen build and verification mechanisms.
+
+Demonstrate:
+
+    BASIC INTEGRATION
+
+        Successful PMC instantiation.
+        Successful application instantiation.
+        Correct target-level connections.
+        No conflicting physical resource ownership.
+        No unnecessary integration infrastructure.
+
+    MANAGEMENT INDEPENDENCE
+
+        PMC operation without an application CPU.
+        PMC operation without application Ethernet.
+        PMC operation without application management
+        registers.
+        PMC operation independently of application
+        software execution.
+        Application reset does not disable the PMC.
+
+    OPTIONAL MANAGEMENT INTERFACE
+
+        Correct access to explicitly designated
+        application registers.
+        Application activity does not indefinitely
+        block common PMC management access.
+
+    OPTIONAL ETHERNET INTERFACE
+
+        Correct native LiteEth endpoint connections.
+        Correct application MAC address usage.
+        Application Ethernet frame transmission.
+        Application Ethernet frame reception.
+        No second physical Ethernet MAC.
+        No unnecessary networking infrastructure when
+        application networking is disabled.
+
+    RECONFIGURATION COMPATIBILITY
+
+        PMC-managed reload does not depend on application
+        software execution.
+        PMC-managed recovery does not depend on
+        application participation.
+        Compatible destination images recreate the
+        specified PMC infrastructure.
+
+    RESOURCE QUALIFICATION
+
+        PMC resource consumption remains separately
+        identifiable.
+        Application resource consumption is reported
+        separately.
+        Combined FPGA resource requirements are satisfied.
+        Combined FPGA timing requirements are satisfied.
+
+Only enabled application interfaces require
+application-specific interface qualification.
+
+This specification does not replace independent PMC
+qualification.
+
+Successful elaboration, simulation or synthesis alone
+does not establish physical hardware qualification.
+
+
+================================================================
+21. IMPLEMENTATION DISCIPLINE
+================================================================
+
+Before introducing new integration functionality:
+
+    1. Identify the existing LiteX/Migen mechanism.
+
+    2. Determine whether the required component can be
+       directly instantiated.
+
+    3. Determine whether existing interfaces can be
+       directly connected.
+
+    4. Introduce only the minimum necessary
+       application-specific adaptation.
+
+    5. Verify that the PMC architecture remains unchanged.
+
+    6. Verify that unused functionality is not instantiated.
+
+Do not introduce duplicate implementations.
+
+Do not introduce unnecessary integration layers.
+
+Do not modify the PMC to satisfy an individual
+application's requirements.
+
+Application-specific adaptations SHALL remain on the
+application side of the established PMC interfaces.
+
+If an application requirement cannot be satisfied within
+the established architecture, report the specific conflict.
+
+Do not silently expand or revise the PMC.
+
+
+================================================================
+22. ARCHITECTURAL COMPLETION CRITERIA
+================================================================
+
+Application integration is architecturally complete when:
+
+    THE EXISTING LITEX TARGET IS USED.
+
+    THE FINALIZED PMC IS INSTANTIATED.
+
+    THE APPLICATION IS INSTANTIATED INDEPENDENTLY.
+
+    REQUIRED OPTIONAL INTERFACES ARE CONNECTED.
+
+    UNUSED INFRASTRUCTURE IS OMITTED.
+
+    PMC RESOURCE AND OPERATIONAL BOUNDARIES ARE PRESERVED.
+
+    THE COMBINED DESIGN SATISFIES FPGA RESOURCE AND
+    TIMING REQUIREMENTS.
+
+
+The application integration model is:
+
+    INSTANTIATE PMC.
+
+    INSTANTIATE APPLICATION.
+
+    CONNECT REQUIRED INTERFACES.
+
+    BUILD USING LITEX.
+
+
+Nothing more is required.
+
+No additional application framework is required.
+
+Application functionality remains application-specific.
+
+The PMC architecture SHALL remain unchanged.
+
+This specification SHALL NOT grow without an explicit
+architectural revision.
+
+
+================================================================
+END OF PANOLAB APPLICATION SPECIFICATION
+VERSION 1.0 FINAL
+================================================================
