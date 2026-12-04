@@ -23,6 +23,8 @@ engineering acceptance, and independent audit/physical qualification limits. The
 [loopback qualification application](projects/pmc_loopback/README.md)
 consumes the PMC without becoming a dependency of it.
 
+The [PRP gate and revision execution plan](specs/PANOLAB_PRP_GATE_AND_REVISION_EXECUTION_PLAN_V1_0.txt)
+is the owner-adopted roadmap for all nine PRP engineering gates.
 The [PRP v1.0 specification](specs/PANOLAB_REFERENCE_PLATFORM_V1_0.txt) is the
 owner-directed implementation and acceptance authority for the `prp` branch,
 which inherits PMC revision `c1216032cc4bbb9a7807cdfcb8cb871548cd61d6`.

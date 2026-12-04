@@ -1,0 +1,1960 @@
+======================================================================
+PANOLAB REFERENCE PLATFORM (PRP)
+GATE AND REVISION ENGINEERING EXECUTION PLAN
+VERSION 1.0 — FINAL
+======================================================================
+
+STATUS:
+    Final engineering execution plan, ready for owner adoption.
+    Product acceptance and authorization to execute reserved physical
+    operations remain separate decisions.
+
+AUTHORITY:
+    PANOLAB REFERENCE PLATFORM (PRP)
+    MINIMAL PHYSICAL INTEGRATION ARCHITECTURE
+    VERSION 1.0
+
+    Canonical AGENTS.md on the prp branch.
+    PANOLAB PMC IMPLEMENTATION CONTRACT.
+    PANOLAB SOURCE AND PROJECT ARCHITECTURE STANDARD.
+
+    The PRP specification remains the product requirements authority.
+    The inherited PMC implementation contract governs implemented PMC
+    interfaces. AGENTS.md governs engineering execution and publication.
+    This plan decomposes those requirements into engineering work;
+    it grants no additional permissions and supersedes none of them.
+
+    Resolve any material conflict under the existing engineering
+    policy before proceeding. Do not reinterpret the architecture
+    to accommodate an implementation.
+
+SCOPE:
+    Implementation, integration, verification, qualification,
+    source publication and engineering acceptance.
+
+    This document does not revise the PRP architecture.
+
+REPOSITORY:
+    sirchuckalot/panolab-direct
+
+DEVELOPMENT BRANCH:
+    prp
+
+INHERITED PMC REVISION:
+    c1216032cc4bbb9a7807cdfcb8cb871548cd61d6
+
+ESTABLISHED PRP BASELINE (PRP-1 CLOSURE):
+    db919311b32054f0db8c84b5e7ae2d1194ab4996
+
+    This is the historical starting checkpoint, not a permanent
+    requirement that the active branch remain at this commit.
+    At every session and gate admit the current clean published
+    PRP revision and its controlling policy, source and evidence.
+    The policy changes are intentionally confined to prp until a
+    separately reviewed integration into other branches is authorized.
+
+EXECUTION POSITION:
+    PRP-1 complete. Next revision: PRP-2/R1.
+    Nine gates; 40 bounded revisions, four completed at establishment.
+    Subsequent progress belongs in the existing evidence owners,
+    not in recurring edits to this execution plan.
+
+
+======================================================================
+0. ENGINEERING EXECUTION MODEL
+======================================================================
+
+0.1 GATES
+
+A gate represents a major functional engineering milestone.
+
+The nine gates are established by the existing PRP specification.
+
+Each gate SHALL have:
+
+    - Defined engineering objectives.
+    - Defined dependencies.
+    - A bounded implementation scope.
+    - Measurable acceptance criteria.
+    - Identifiable product deliverables.
+    - Verified engineering evidence.
+    - An authoritative publication checkpoint.
+
+
+0.2 REVISIONS
+
+A revision represents a bounded engineering stepping stone
+within a gate.
+
+Revision identification:
+
+    PRP-2/R1
+    PRP-2/R2
+    PRP-2/R3
+
+Revision numbering restarts within each gate.
+
+Each revision SHALL establish a specific implementation or
+qualification capability.
+
+A revision SHALL NOT be considered complete merely because
+source code has been written.
+
+Applicable verification SHALL be completed before dependent
+revisions proceed.
+
+Routine debugging and corrective iterations occur within the
+current revision.
+
+Do not create additional revision numbers merely to track
+failed attempts or experimental changes.
+
+Revisions are engineering checkpoints, not separate architecture
+versions, automatic publication events or mandatory owner approvals.
+The named dependency sequence controls acceptance. Independent work
+may proceed in parallel only when its inputs are verified, ownership
+is clear and the existing hard-stop policy permits it.
+
+For each revision record the specific objective, authoritative input
+revision, candidate identity, required test or observation, actual
+result, open findings and next action in the existing private evidence
+or job records. At completion report what was established, what remains
+open, and whether a dependent revision can begin. Preserve the owner's
+ability to review progress at these bite-sized checkpoints without
+requiring redundant permission for routine engineering corrections.
+
+
+0.3 ENGINEERING WORKSPACE
+
+The laptop's private workspace is the development environment.
+
+Use the workspace for:
+
+    - Candidate implementations.
+    - Experimental integration.
+    - Simulation.
+    - Debugging.
+    - Exploratory testing.
+    - Temporary scripts.
+    - Generated gateware.
+    - Firmware builds.
+    - Vendor implementation artifacts.
+    - Diagnostic evidence.
+
+The published GitHub branch is the authoritative baseline.
+
+Do not make experimental workspace files alternative
+authoritative source files.
+
+The canonical checkout is reserved for reviewed deliverables and
+shall be clean and synchronized at gate boundaries. Do not use the
+live Git gateway checkout for trial implementations. Use a named
+private candidate derived from the published gate baseline and
+verify its source closure; keep generated outputs outside the
+canonical tree. No per-revision repositories, branches, toolchains
+or Docker services are required.
+
+
+0.4 REVISION COMPLETION
+
+For each revision:
+
+    1. Establish the revision objective.
+    2. Admit the required authoritative source.
+    3. Identify existing components to reuse.
+    4. Implement the minimum necessary integration.
+    5. Execute applicable verification.
+    6. Resolve material engineering findings.
+    7. Review the completed revision.
+    8. Establish readiness for the next revision.
+
+A revision may be completed locally without creating a
+GitHub commit. Its completion means the bounded objective is
+verified, not that the entire gate or product is accepted.
+
+The normal publication checkpoint is gate closure. A separately
+reviewed, independently complete milestone (for example a required
+pinned upstream import) may be published in dependency order under
+AGENTS.md, but never merely because a revision number was reached.
+Publication of incomplete required gate deliverables requires the
+existing explicit owner approval and must identify all open gates.
+
+Do not publish every intermediate revision automatically. Do not
+require an owner sign-off at every revision; report results and
+escalate only genuine reserved decisions or blockers.
+
+
+0.5 GATE COMPLETION
+
+Before crossing a gate:
+
+    1. Verify all required revisions.
+    2. Verify the gate acceptance criteria.
+    3. Resolve material outstanding findings.
+    4. Review the final product source.
+    5. Verify source ownership and dependency closure.
+    6. Verify reproducibility.
+    7. Select finalized deliverables only.
+    8. Commit the coherent engineering milestone using explicit paths.
+    9. Push the accepted baseline to GitHub without force.
+   10. Verify local and live remote revisions are identical.
+   11. Verify the canonical working tree is clean.
+   12. Record the milestone in the existing evidence ledger;
+       publish any necessary ledger-only follow-up and reverify
+       synchronization and cleanliness at the final gate HEAD.
+   13. Reconcile and clean the temporary workspace.
+
+Keep maintained regression tests, constraints, manifests, build and
+operating instructions, and provenance needed to reproduce the product.
+Do not retain scratch tests, failed experiments, redundant copies,
+intermediate logs or generated artifacts as ordinary Git source.
+Preserve exact qualified artifacts, unique evidence, private operational
+configuration, pending independent-review inputs and recovery material
+in their approved stores. Remove only verified disposable files with
+no active writer or dependency; report uncertain items before deletion.
+Do not discard uncommitted canonical checkout work or broadly prune
+unrelated workspace contents.
+
+The subsequent gate SHALL begin from the newly published
+authoritative baseline.
+
+Do not carry unnecessary experimental source forward.
+
+
+0.6 CHATGPT AND CODEX
+
+While Codex is unavailable:
+
+    ChatGPT performs engineering development, integration,
+    simulation, implementation, testing and documentation
+    under the owner-authorized PRP fallback.
+
+    Completed gates may receive preliminary engineering
+    acceptance where all applicable technical requirements
+    have been satisfied.
+
+When Codex becomes available:
+
+    Codex SHALL read the complete current AGENTS.md.
+
+    Codex SHALL independently revalidate the fallback work,
+    using the authoritative published source and its
+    associated engineering evidence.
+
+    ChatGPT and Codex SHALL resolve material findings.
+
+    Normal engineering role separation SHALL resume.
+
+Independent Codex review remains distinct from ChatGPT's
+preliminary engineering acceptance. The authorized PRP fallback
+removes Codex capacity as a prerequisite for local PRP engineering;
+it does not waive any technical acceptance requirement. Do not retry
+provider requests merely to test capacity restoration. On verified
+availability, review the exact published fallback baselines and
+resolve findings using the normal engineering correction loop.
+
+PMC R7 is an inherited preliminary engineering baseline, not final
+PMC acceptance. Keep the independent PMC review and any correction
+on their authorized engineering paths. A material PMC defect affecting
+PRP blocks the dependent acceptance; isolate and document it and
+incorporate only an explicitly authorized, reviewed correction with
+requalification of affected PRP gates. Do not silently fork PMC or
+reopen it for unrelated optimization.
+
+
+0.7 ACCEPTANCE BOUNDARIES
+
+A revision or gate SHALL NOT pass when:
+
+    - Required source is unavailable.
+    - Required verification is incomplete.
+    - A required functional test fails.
+    - Applicable PMC timing requirements are violated.
+    - Required physical safety conditions are unresolved.
+    - Required authorization has not been obtained.
+
+Application-only timing limitations may be considered only
+under the existing PRP specification and explicit engineering
+authority acceptance.
+
+Do not bypass required verification.
+
+Do not introduce unnecessary engineering perfectionism.
+
+Physical programming, JTAG access, persistent flash changes
+and other reserved operations remain subject to applicable
+authorization. Before each such operation verify the actual target,
+permitted operation and extent, image identity, protected regions,
+backup and applicable recovery prerequisites. An earlier stock-device
+research authorization is not PRP programming authority.
+
+Use the existing infrastructure hard-stop policy for unavailable or
+unverifiable required resources; do not route around a failed approved
+interface. A valid test revealing an engineering defect remains a
+corrective iteration within the current revision. Record statuses
+separately: functional/source qualification, routed timing, physical
+qualification, preliminary engineering acceptance and final acceptance.
+An unavailable required test is not a pass.
+
+For every combined routed configuration, verify all applicable PMC
+requirements and actual timing path coverage, including clock/reset,
+PHY, RX/TX, CDC, management and application isolation, and ICAP where
+instantiated. Reuse inherited reference constraints and qualification
+methods; standalone PMC timing evidence is insufficient. Where ISE
+reports overlapping or missing path groups, establish equivalent
+coverage with the approved same-routed-design analysis. If additional
+TRACE access is required, obtain the applicable authorization and
+verify the normal execution path before accepting the affected gate.
+No blanket exceptions or artificial relaxation of constraints.
+
+An application-only residual timing deficiency must be understood,
+documented, isolated from PMC/shared infrastructure and safety/recovery,
+physically demonstrated for the intended function, and explicitly
+accepted by the engineering authority before the relevant gate closes.
+A candidate with a documented residual may undergo bounded authorized
+physical qualification only if the applicable safety prerequisites and
+PMC timing requirements are satisfied; that is not acceptance.
+
+EARLY PHYSICAL QUALIFICATION BOUNDARY (PRP-3 THROUGH PRP-6):
+
+    Use actual verified device identity for every physical image.
+    Synthetic MACs, slot addresses and simulation fixtures SHALL
+    NOT be programmed, even for volatile tests.
+
+    Until a complete verified device-specific slot map is available,
+    use explicitly identified, device-specific volatile qualification
+    images with the board reconfiguration path inhibited (for example,
+    the existing PMC ready-low boundary). Keep the inherited PMC
+    implementation unchanged. Verify logical command handling and
+    ICAP behavior using non-deployable simulation/routed qualification
+    fixtures separately. Do not claim physical reconfiguration or
+    final ICAP timing from an image with that path disabled.
+
+    Only enable physical reconfiguration using a verified, permitted
+    physical slot mapping and the applicable authorization. PRP-7
+    qualifies the complete final configurations, including actual ICAP
+    timing and slot mapping; PRP-8 demonstrates physical transitions.
+    Early physical results must not be attributed to later rebuilt
+    images without verifying the affected behavior on those images.
+
+    Early BIOS restoration in PRP-6 may use an authorized volatile
+    reload of the qualified Slot 2 image. It does not require a
+    persistent three-image installation or a PMC command to an
+    unverified flash address.
+
+
+======================================================================
+GATE PRP-1
+PROJECT ESTABLISHMENT AND PMC INHERITANCE
+======================================================================
+
+STATUS:
+    COMPLETED — SOURCE AND PROJECT ESTABLISHMENT
+
+OBJECTIVE:
+    Establish PRP as an independent engineering objective
+    derived directly from the authoritative PMC baseline.
+
+
+----------------------------------------------------------------------
+PRP-1/R1 — AUTHORITY AND BASELINE VERIFICATION
+----------------------------------------------------------------------
+
+    Verify governing architectural specifications.
+
+    Verify the inherited PMC revision.
+
+    Verify laboratory availability.
+
+    Verify the clean authoritative PMC checkout.
+
+    Identify the inherited PMC qualification limitations.
+
+COMPLETION:
+
+    Correct PMC source baseline established.
+
+
+----------------------------------------------------------------------
+PRP-1/R2 — BRANCH ESTABLISHMENT
+----------------------------------------------------------------------
+
+    Establish the prp branch directly from pmc.
+
+    Publish the branch.
+
+    Correct the scoped repository gateway as necessary.
+
+    Verify initial local and remote PRP revisions.
+
+    Preserve the PMC branch unchanged.
+
+COMPLETION:
+
+    Independent, synchronized PRP branch available.
+
+
+----------------------------------------------------------------------
+PRP-1/R3 — CANONICAL SPECIFICATION ADMISSION
+----------------------------------------------------------------------
+
+    Preserve the owner-provided PRP specification.
+
+    Preserve applicable governing specifications.
+
+    Retain the inherited PMC implementation contract.
+
+    Establish repository navigation.
+
+COMPLETION:
+
+    All governing requirements available from the
+    authoritative repository.
+
+
+----------------------------------------------------------------------
+PRP-1/R4 — ENGINEERING PROCESS ESTABLISHMENT
+----------------------------------------------------------------------
+
+    Establish ChatGPT engineering fallback authorization.
+
+    Establish independent Codex review obligations.
+
+    Establish gate-based source publication discipline.
+
+    Establish workspace cleanup discipline.
+
+    Verify the clean published baseline.
+
+COMPLETION:
+
+    Engineering process recorded in AGENTS.md.
+
+
+----------------------------------------------------------------------
+PRP-1 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    [COMPLETE] Authoritative PMC inheritance.
+    [COMPLETE] Independent PRP branch.
+    [COMPLETE] Canonical architectural specifications.
+    [COMPLETE] Repository gateway availability.
+    [COMPLETE] Engineering process authorization.
+    [COMPLETE] Local and remote synchronization.
+
+PUBLISHED BASELINE:
+
+    db919311b32054f0db8c84b5e7ae2d1194ab4996
+
+PMC independent Codex review remains a separate obligation.
+
+PRP product implementation has not yet been qualified.
+
+
+======================================================================
+GATE PRP-2
+PHYSICAL TARGET, FLASH GEOMETRY AND RECOVERY
+======================================================================
+
+DEPENDENCY:
+    PRP-1
+
+PRIMARY DELIVERABLE:
+    D1 — Verified Physical Target
+
+OBJECTIVE:
+    Establish the actual physical device characteristics
+    and recovery prerequisites required for subsequent
+    PRP deployment.
+
+
+----------------------------------------------------------------------
+PRP-2/R1 — PHYSICAL TARGET IDENTITY
+----------------------------------------------------------------------
+
+    Review existing G2 board and stock-device evidence.
+
+    Establish the actual target board revision.
+
+    Establish FPGA identity.
+
+    Identify applicable Ethernet, video, flash and JTAG
+    hardware.
+
+    Reconcile available evidence with the physical unit using
+    approved non-invasive identification. If a required identity
+    measurement needs JTAG or another reserved physical operation,
+    establish its authorization and access before claiming R1 complete;
+    R3 completes the full independent recovery prerequisites.
+    Do not assume a previously researched board is the same unit.
+
+COMPLETION:
+
+    Physical target identity established without relying
+    upon unsupported board assumptions.
+
+
+----------------------------------------------------------------------
+PRP-2/R2 — FACTORY MAC AND DEVICE CONFIGURATION
+----------------------------------------------------------------------
+
+    Obtain the verified factory MAC address.
+
+    Reconcile the MAC with the selected physical device.
+
+    Establish build-time MAC allocation:
+
+        PMC_MAC   = BASE_MAC
+        APP_A_MAC = BASE_MAC + 1
+        APP_B_MAC = BASE_MAC + 2
+
+    Verify normal 48-bit arithmetic carry without silent wrap.
+    Reject invalid, zero, multicast, duplicate and overflowing
+    allocations. Preserve the factory management address and use
+    the specified arithmetic convention, not a rewritten prefix.
+    Check local address conflicts and record an explicit build-time
+    application-address override only where necessary. Verify that
+    the selected isolated network is appropriate.
+
+    Establish explicit device-specific configuration inputs.
+
+    Keep device-specific operational data private.
+
+COMPLETION:
+
+    Validated MAC allocation and device configuration
+    available for subsequent image generation.
+
+
+----------------------------------------------------------------------
+PRP-2/R3 — PROGRAMMING ACCESS AND JTAG RECOVERY
+----------------------------------------------------------------------
+
+    Inspect existing programming mechanisms.
+
+    Establish the required JTAG connection.
+
+    Verify the identified target through the approved
+    programming interface.
+
+    Establish a credible independent recovery procedure that
+    does not depend on a working PMC or Anchor.
+
+    Identify and obtain the authorization applicable to the
+    connection and any verification performed in this revision.
+    Record exact target, interface and permitted operation. Verify
+    the recovery tool path and ability to identify the actual device
+    without destructive testing. Full recovery demonstration occurs
+    in PRP-8/R4.
+
+    Do not introduce unrestricted remote programming.
+
+COMPLETION:
+
+    Authorized programming access and independent recovery
+    prerequisites established.
+
+
+----------------------------------------------------------------------
+PRP-2/R4 — FLASH IDENTIFICATION AND GEOMETRY
+----------------------------------------------------------------------
+
+    Establish actual flash JEDEC identity.
+
+    Verify physical capacity.
+
+    Verify erase geometry.
+
+    Verify programming granularity.
+
+    Establish applicable FPGA configuration alignment.
+
+    Identify required boot structures and protected regions.
+
+    Distinguish verified physical information from historical
+    assumptions. Reconcile device identification and authoritative
+    device geometry with observed hardware behavior. Prefer approved
+    read-only identification and existing evidence; no erase/program
+    experiment is implied by this revision. Any necessary mutating
+    verification requires separate specific authorization and a
+    verified backup/recovery prerequisite before the operation.
+
+COMPLETION:
+
+    Device-specific flash geometry established.
+
+
+----------------------------------------------------------------------
+PRP-2/R5 — BACKUP AND PROTECTED REGION BASELINE
+----------------------------------------------------------------------
+
+    Obtain or validate the applicable same-device flash backup.
+
+    Verify backup integrity, readable extent, device provenance
+    and completeness for the intended recovery scope. Identify any
+    inaccessible region explicitly; do not claim an unverified backup.
+
+    Establish protected identity and boot regions, including complete
+    affected erase units, not merely the individual identity bytes.
+
+    Establish the permissible configuration allocation envelope.
+
+    Verify recovery prerequisites against the actual target.
+
+    Preserve necessary private recovery material.
+
+COMPLETION:
+
+    Physical deployment prerequisites established.
+
+    Final three-image allocation remains dependent upon
+    actual generated image sizes in PRP-7. Establish the permissible
+    allocation envelope now; do not assume physical slot zero,
+    approve synthetic offsets or enable an unverified slot map.
+
+
+----------------------------------------------------------------------
+PRP-2 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    Verified physical board identity.
+    Verified factory MAC.
+    Validated MAC allocation.
+    Qualified flash geometry.
+    Identified protected regions.
+    Verified backup.
+    Established independent recovery procedure.
+    Applicable programming authorization boundaries.
+
+PUBLISH:
+
+    Necessary board-owned configuration definitions.
+    Validated device configuration mechanisms.
+    Required reusable verification tools.
+    Relevant operating and recovery documentation.
+
+DO NOT PUBLISH:
+
+    Private device identity records unnecessarily.
+    Private flash dumps.
+    Temporary diagnostic scripts.
+    Experimental programming artifacts.
+
+No persistent PRP image installation is authorized merely
+by completion of this gate.
+
+
+======================================================================
+GATE PRP-3
+COMMON G2 INTEGRATION AND SLOT 0
+======================================================================
+
+DEPENDENCY:
+    PRP-2
+
+PRIMARY DELIVERABLES:
+    D2 — Common Board Integration, management portion.
+    D3 — Slot 0 Configuration.
+
+OBJECTIVE:
+    Establish the minimal physical PMC management reference
+    configuration using the inherited PMC implementation.
+
+
+----------------------------------------------------------------------
+PRP-3/R1 — COMMON SOURCE AND COMPONENT INTEGRATION
+----------------------------------------------------------------------
+
+    Establish the PRP project source ownership.
+
+    Reuse the existing G2 BSP.
+
+    Reuse the existing shared PMC production implementation.
+
+    Reuse pinned Migen, LiteX and LiteEth dependencies.
+
+    Establish the minimal native build entry point using the
+    existing source registry and project manifest conventions.
+
+    Verify dependency closure, immutable revisions, applicable
+    licenses and actual imported module origins. Admit additional
+    selected upstream paths only as required through the existing
+    registry; preserve upstream internals unchanged.
+
+COMPLETION:
+
+    Reproducible PRP project elaboration foundation.
+
+
+----------------------------------------------------------------------
+PRP-3/R2 — COMMON MANAGEMENT CONFIGURATION
+----------------------------------------------------------------------
+
+    Integrate the qualified G2 clocks and resets.
+
+    Integrate physical Ethernet.
+
+    Apply verified management identity.
+
+    Establish the image and logical-slot configuration inputs.
+    Use the early physical qualification boundary in Section 0.7;
+    distinguish a volatile test configuration from the eventual
+    fully enabled deployable configuration.
+
+    Preserve the inherited PMC management boundary.
+
+COMPLETION:
+
+    Common management infrastructure successfully elaborates
+    using the unchanged PMC production implementation.
+
+
+----------------------------------------------------------------------
+PRP-3/R3 — SLOT 0 FUNCTIONAL QUALIFICATION
+----------------------------------------------------------------------
+
+    Instantiate the CPU-less management reference.
+
+    Verify immutable identity registers.
+
+    Verify DHCP and Etherbone integration.
+
+    Verify protected register behavior.
+
+    Verify logical image-selection behavior and configuration
+    command handling in simulation, including unknown/busy/invalid
+    requests, correct one-shot behavior and the existing host ABI.
+    Verify reconfiguration inhibition in any physical qualification
+    image lacking a verified slot map. Do not operate a synthetic
+    slot mapping on the board.
+
+    Run applicable inherited PMC regression tests.
+
+COMPLETION:
+
+    Slot 0 functional integration passes simulation and
+    source-level verification.
+
+
+----------------------------------------------------------------------
+PRP-3/R4 — SLOT 0 VENDOR IMPLEMENTATION
+----------------------------------------------------------------------
+
+    Generate native FPGA implementation inputs.
+
+    Run the existing licensed ISE implementation flow.
+
+    Verify synthesis, mapping, routing and bitstream generation.
+
+    Verify applicable routed PMC timing.
+
+    Verify constraint and path coverage.
+
+    Record resource utilization.
+
+    Preserve actual implementation evidence.
+
+COMPLETION:
+
+    Qualified routed Slot 0 implementation.
+
+    Verify all applicable timing for the actual volatile test
+    image and separately qualify the complete configuration/ICAP
+    integration using non-deployable routed fixtures as needed.
+    Any temporary non-deployable qualification configuration
+    SHALL remain explicitly identified as such. Final mapped ICAP
+    timing and complete-image qualification occur in PRP-7.
+
+
+----------------------------------------------------------------------
+PRP-3/R5 — SLOT 0 PHYSICAL MANAGEMENT QUALIFICATION
+----------------------------------------------------------------------
+
+    Under applicable physical authorization:
+
+        Configure the FPGA using the qualified installation
+        mechanism, preferably volatile configuration, with verified
+        factory identity and the early qualification boundary
+        in Section 0.7 enforced.
+
+        Establish physical Ethernet communication.
+
+        Verify management DHCP.
+
+        Verify the factory management MAC.
+
+        Verify immutable identity and Etherbone access.
+
+        Verify required management behavior.
+
+    Persistent cold startup and full physical slot switching
+    remain dependent upon PRP-7 and PRP-8. Do not exercise a
+    flash-directed command against an unverified layout.
+
+COMPLETION:
+
+    Physically operational Slot 0 management reference.
+
+
+----------------------------------------------------------------------
+PRP-3 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    Common management integration established.
+    Inherited PMC production source preserved.
+    Required functional tests passed.
+    Routed PMC timing requirements satisfied.
+    Physical management communication demonstrated.
+
+PUBLISH:
+
+    Common PRP integration source.
+    Slot 0 configuration source.
+    Required board adaptations.
+    Build and dependency definitions.
+    Maintained qualification tests.
+    Relevant engineering evidence.
+
+
+======================================================================
+GATE PRP-4
+SLOT 1 — APPLICATION A
+NATIVE LITEX VIDEO REFERENCE
+======================================================================
+
+DEPENDENCY:
+    PRP-3
+
+PRIMARY DELIVERABLES:
+    D2 — Common Board Integration, video portion.
+    D4 — Slot 1 Configuration.
+
+OBJECTIVE:
+    Establish a CPU-less physical video reference application
+    using trusted native LiteX components.
+
+
+----------------------------------------------------------------------
+PRP-4/R1 — G2 PHYSICAL VIDEO ADAPTATION
+----------------------------------------------------------------------
+
+    Review native LiteX SP605 CH7301 integration.
+
+    Review applicable Tom Verbeure G2 engineering evidence.
+
+    Establish verified G2 video pin assignments.
+
+    Establish transmitter initialization.
+
+    Establish pixel packing and DDR output behavior.
+
+    Establish required clocking and phase relationships.
+
+    Select one supported physical display mode.
+
+    Implement only the necessary board-specific adaptation.
+
+COMPLETION:
+
+    Board-owned physical video interface established.
+
+
+----------------------------------------------------------------------
+PRP-4/R2 — NATIVE COLOR-BAR APPLICATION
+----------------------------------------------------------------------
+
+    Instantiate native VideoTimingGenerator.
+
+    Instantiate native ColorBarsPattern.
+
+    Connect native LiteX video streams.
+
+    Integrate the common G2 video interface.
+
+    Instantiate the inherited PMC.
+
+    Apply Slot 1 identity and common verified management MAC.
+    Apply the early physical qualification boundary in Section 0.7.
+
+    Verify video timing, initialization and stream behavior.
+
+COMPLETION:
+
+    CPU-less Slot 1 functional simulation passes.
+
+
+----------------------------------------------------------------------
+PRP-4/R3 — COMBINED IMPLEMENTATION AND TIMING
+----------------------------------------------------------------------
+
+    Synthesize and implement the complete Slot 1 design.
+
+    Verify routed PMC timing and shared infrastructure.
+
+    Verify relevant video constraints and clock crossings.
+
+    Verify transmitter interface timing.
+
+    Record application timing and resource utilization.
+
+    Resolve required functional deficiencies.
+
+COMPLETION:
+
+    Qualified combined Slot 1 implementation.
+
+
+----------------------------------------------------------------------
+PRP-4/R4 — PHYSICAL VIDEO QUALIFICATION
+----------------------------------------------------------------------
+
+    Under applicable physical authorization:
+
+        Configure the Slot 1 image.
+
+        Verify stable, recognizable physical color bars.
+
+        Verify the selected display mode.
+
+        Verify continued PMC management communication.
+
+        Verify correct device and image identity.
+
+    Record any application-only residual limitations.
+
+COMPLETION:
+
+    Physically operational native LiteX video reference.
+
+
+----------------------------------------------------------------------
+PRP-4 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    Native color-bar application operational.
+    Stable physical display output demonstrated.
+    Common G2 video interface established.
+    PMC management remains functional.
+    Mandatory routed PMC timing satisfied.
+    Application timing disposition documented.
+
+PUBLISH:
+
+    Finalized G2 video adaptation.
+    Slot 1 native application integration.
+    Required maintained tests and documentation.
+
+Do not add virtual video, framebuffer infrastructure,
+additional resolutions or custom graphics engines.
+
+
+======================================================================
+GATE PRP-5
+SLOT 2 — APPLICATION B
+NATIVE LITEX DEVELOPMENT SOC
+======================================================================
+
+DEPENDENCY:
+    PRP-4
+
+PRIMARY DELIVERABLE:
+    D5 — Slot 2 Configuration
+
+OBJECTIVE:
+    Establish the minimal programmable development SoC
+    with integrated memory, native BIOS, remote console
+    and physical video terminal.
+
+
+----------------------------------------------------------------------
+PRP-5/R1 — NATIVE SOC AND PROCESSOR INTEGRATION
+----------------------------------------------------------------------
+
+    Admit the required pinned native LiteX components.
+
+    Instantiate native SoCCore.
+
+    Instantiate supported VexRiscv.
+
+    Establish required native supporting peripherals.
+
+    Establish integrated ROM, SRAM and main RAM.
+
+    Use minimum sufficient memory allocations.
+
+    Preserve application and PMC ownership boundaries.
+
+COMPLETION:
+
+    Native SoC successfully elaborates with integrated
+    processor and memory resources.
+
+
+----------------------------------------------------------------------
+PRP-5/R2 — BIOS AND MEMORY QUALIFICATION
+----------------------------------------------------------------------
+
+    Build the native LiteX BIOS.
+
+    Verify generated CSR descriptions.
+
+    Verify memory layout.
+
+    Verify firmware image and linker requirements.
+
+    Verify processor startup and required integrated-memory
+    operation using the existing appropriate simulation or native
+    qualification mechanism. Establish the expected BIOS startup
+    behavior without depending on a later remote console path.
+    Actual physical BIOS interaction is verified in R5 and PRP-6.
+
+COMPLETION:
+
+    Native BIOS and integrated-memory foundation qualified.
+
+
+----------------------------------------------------------------------
+PRP-5/R3 — UARTCROSSOVER INTEGRATION
+----------------------------------------------------------------------
+
+    Instantiate native UARTCrossover.
+
+    Connect only designated application registers through
+    the existing PMC application access boundary.
+
+    Verify FIFO and flow-control behavior.
+
+    Verify application register access.
+
+    Verify isolation from protected PMC resources.
+
+    Verify binary transparency, including byte ordering and full
+    byte range, FIFO availability and finite completion of denied
+    or stalled transactions. Use generated CSR descriptions and
+    the inherited bounded Etherbone contract; no whole-SoC bus
+    exposure and no modification of UARTCrossover internals.
+
+COMPLETION:
+
+    Bounded remote UART integration passes functional
+    verification.
+
+
+----------------------------------------------------------------------
+PRP-5/R4 — NATIVE PHYSICAL VIDEOTERMINAL
+----------------------------------------------------------------------
+
+    Instantiate native LiteX VideoTerminal.
+
+    Reuse the qualified PRP-4 physical video adaptation.
+
+    Connect the native UART and terminal infrastructure.
+
+    Verify terminal behavior.
+
+    Verify physical display operation cannot obstruct
+    remote console operation or binary loading, including absent
+    display and terminal-side congestion. Reuse native components;
+    do not introduce a custom text renderer or terminal protocol.
+
+COMPLETION:
+
+    Combined SoC and physical terminal integration passes
+    functional verification.
+
+
+----------------------------------------------------------------------
+PRP-5/R5 — COMBINED SOC AND PHYSICAL QUALIFICATION
+----------------------------------------------------------------------
+
+    Implement the complete Slot 2 qualification configuration
+    through ISE under the Section 0.7 early physical boundary.
+
+    Verify routed PMC timing and constraint coverage.
+
+    Verify application clocks and relevant CDC paths.
+
+    Record resource utilization and application timing.
+
+    Under applicable physical authorization:
+
+        Configure Slot 2.
+
+        Verify native BIOS startup.
+
+        Verify physical terminal output.
+
+        Verify basic remote console operation.
+
+        Verify continued PMC management availability.
+
+COMPLETION:
+
+    Physically operational native LiteX Development SoC.
+
+
+----------------------------------------------------------------------
+PRP-5 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    Native SoCCore and VexRiscv operational.
+    Integrated memory operational.
+    Native BIOS operational.
+    UARTCrossover operational.
+    Physical VideoTerminal operational.
+    Protected PMC resources remain isolated.
+    Mandatory routed PMC timing satisfied.
+
+PUBLISH:
+
+    Finalized Slot 2 integration.
+    Native firmware build configuration.
+    Required dependency selections.
+    Maintained regression tests.
+    Relevant source and operating documentation.
+
+Do not introduce external DDR2, Linux or custom processor,
+memory, terminal or firmware frameworks.
+
+
+======================================================================
+GATE PRP-6
+REMOTE SOFTWARE EXECUTION AND APPLICATION ETHERNET
+======================================================================
+
+DEPENDENCY:
+    PRP-5
+
+PRIMARY DELIVERABLES:
+    D6 — Remote Software Execution.
+    D7 — Application Ethernet Qualification.
+
+OBJECTIVE:
+    Establish a practical FPGA application development
+    environment without rebuilding the FPGA for ordinary
+    embedded software development.
+
+
+----------------------------------------------------------------------
+PRP-6/R1 — BOUNDED HOST CONSOLE INTEGRATION
+----------------------------------------------------------------------
+
+    Reuse native LiteX host communication mechanisms.
+
+    Establish access to generated CSR descriptions.
+
+    Integrate native terminal support with UARTCrossover.
+
+    Respect PMC Etherbone record limits and supported transaction
+    semantics. Reuse native CommUDP, CSRBuilder and terminal tools
+    where practical; implement only the necessary bounded host
+    adaptation and do not expand PMC transaction limits.
+
+    Verify flow control, binary transparency and bounded operations.
+
+    Verify interactive BIOS communication.
+
+    Verify console availability without a physical display.
+
+COMPLETION:
+
+    Reliable interactive remote console operation.
+
+
+----------------------------------------------------------------------
+PRP-6/R2 — NATIVE SOFTWARE BUILD AND DOWNLOAD
+----------------------------------------------------------------------
+
+    Reuse the existing LiteX bare-metal demonstration.
+
+    Compile using the generated native software environment.
+
+    Verify software image size and volatile memory bounds.
+
+    Integrate native Serial Flash Loader operation.
+
+    Verify binary transfer integrity.
+
+    Download the application into integrated RAM. The native SFL
+    sequence may automatically start the application as designed;
+    preserve that mechanism and capture download and execution
+    evidence separately rather than require a new loader protocol.
+
+COMPLETION:
+
+    Successful volatile software download without
+    configuration flash modification.
+
+
+----------------------------------------------------------------------
+PRP-6/R3 — SOFTWARE EXECUTION AND BIOS RESTORATION
+----------------------------------------------------------------------
+
+    Execute the downloaded reference software.
+
+    Verify recognizable application output.
+
+    Verify interactive communication.
+
+    Verify continued PMC management availability.
+
+    Reconfigure the FPGA using an approved mechanism, for example
+    volatile reload of the exact qualified Slot 2 image as defined
+    in Section 0.7. Do not invoke an unqualified flash slot.
+
+    Verify restoration of the original BIOS environment.
+
+COMPLETION:
+
+    Complete compile, download, execute, interact and
+    restore workflow demonstrated.
+
+
+----------------------------------------------------------------------
+PRP-6/R4 — NATIVE APPLICATION ETHERNET INTEGRATION
+----------------------------------------------------------------------
+
+    Select the appropriate existing reference application
+    for the minimal communication demonstration.
+
+    Reuse the native 32-bit PMC application frame interface:
+
+        app_tx
+        app_rx
+
+    Use application-owned native LiteEth components.
+
+    Verify application transmit behavior.
+
+    Verify application receive behavior.
+
+    Verify correct application MAC behavior, including the disabled
+    application path when not selected. At most two identities are
+    active on one physical FPGA: the common factory PMC MAC and
+    the current application's optional MAC. The inactive application's
+    address is not active; console access needs no application MAC.
+
+    Verify management and application traffic isolation, including
+    bounded behavior under application backpressure and malformed
+    or foreign traffic per the inherited frame-stream contract.
+
+    Do not modify the PMC management networking stack.
+
+COMPLETION:
+
+    Bounded bidirectional application Ethernet integration
+    passes functional verification.
+
+
+----------------------------------------------------------------------
+PRP-6/R5 — COMBINED PHYSICAL COMMUNICATION QUALIFICATION
+----------------------------------------------------------------------
+
+    Reimplement any configuration changed by the
+    application Ethernet integration.
+
+    Reverify applicable routed PMC timing.
+
+    Reverify affected application timing and functionality.
+
+    Demonstrate bidirectional application Ethernet on
+    the physical reference platform.
+
+    Verify continued PMC management availability.
+
+    Verify correct active application identity.
+
+    Repeat affected console and software-loading tests and, where
+    relevant, physical video functionality. Preserve the mandatory
+    combined PMC timing on every changed configuration.
+
+COMPLETION:
+
+    Required independent application communication and
+    software development workflows qualified.
+
+
+----------------------------------------------------------------------
+PRP-6 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    Interactive remote console demonstrated.
+    Native reference software compiled.
+    Software downloaded into volatile RAM.
+    Downloaded software executed.
+    Interactive application communication demonstrated.
+    Original BIOS environment restored.
+    Application Ethernet transmit and receive demonstrated.
+    Correct MAC behavior and isolation demonstrated.
+    Mandatory PMC timing preserved.
+
+PUBLISH:
+
+    Minimal host interoperability source.
+    Necessary native application integrations.
+    Reproducible software build and loading procedures.
+    Maintained qualification tests.
+    Relevant engineering documentation.
+
+Do not introduce comprehensive host software, custom
+network protocols or a separate networking application
+without demonstrated necessity.
+
+
+======================================================================
+GATE PRP-7
+COMPLETE THREE-IMAGE PHYSICAL DEPLOYMENT
+======================================================================
+
+DEPENDENCIES:
+    PRP-2
+    PRP-3
+    PRP-4
+    PRP-5
+    PRP-6
+
+PRIMARY DELIVERABLES:
+    D2 — Final qualified logical-slot mapping.
+    D3, D4, D5 — Deployable configurations.
+    D8 — Physical installation foundation.
+
+OBJECTIVE:
+    Establish the actual deployable three-image
+    configuration set and protected flash allocation.
+
+
+----------------------------------------------------------------------
+PRP-7/R1 — PHYSICAL FLASH ALLOCATION
+----------------------------------------------------------------------
+
+    Obtain actual generated configuration image sizes and exact
+    configuration payload/format requirements for the approved
+    programming mechanism, not only host file lengths.
+
+    Establish required physical alignment.
+
+    Reconcile configuration regions with verified geometry.
+
+    Preserve required boot, identity, recovery and other protected
+    regions, including erase-block and programming boundaries.
+
+    Establish three non-overlapping image regions. Verify actual
+    device-supported boot selection and placement of logical Slot 0;
+    do not assume physical address zero. If the three-image set cannot
+    fit without violating a mandatory boundary, resolve the engineering
+    finding or escalate a material conflict; do not waive a requirement.
+
+    Establish logical-to-physical slot mapping.
+
+    Preserve future Anchor compatibility where practical.
+
+    Verify that all three configurations fit, including any required
+    boot/format overhead and the full affected erase extents.
+
+COMPLETION:
+
+    Verified physical allocation derived from real image
+    sizes and actual device characteristics.
+
+
+----------------------------------------------------------------------
+PRP-7/R2 — FINAL DEVICE-SPECIFIC CONFIGURATION BUILDS
+----------------------------------------------------------------------
+
+    Generate all three final configurations.
+
+    Apply the verified physical slot mapping and enable the existing
+    qualified board ICAP reconfiguration path. Remove all temporary
+    qualification-only inhibits and synthetic deployment inputs.
+    Verify compile-time allowed slots, mapping consistency and image
+    identity against the actual board configuration format.
+
+    Apply the factory management MAC to every image.
+
+    Apply correct logical-slot and image identities.
+
+    Apply applicable application MAC configuration.
+
+    Verify the same inherited PMC implementation is used.
+
+    Verify actual final image sizes and layout fit.
+
+    Repeat the allocation/build cycle locally if required
+    until the final physical layout is consistent.
+
+COMPLETION:
+
+    Complete three-image device-specific configuration set.
+
+
+----------------------------------------------------------------------
+PRP-7/R3 — FINAL DEPLOYMENT QUALIFICATION
+----------------------------------------------------------------------
+
+    Verify each complete routed configuration.
+
+    Verify all mandatory PMC timing requirements, including ICAP
+    clock, launch-to-primitive paths and configuration behavior.
+
+    Verify constraint and path coverage for each final routed image,
+    including alternate same-route analyses where required by the
+    inherited timing qualification method.
+
+    Verify application-specific timing disposition.
+
+    Run affected functional regressions.
+
+    Verify exact artifact identities and SHA-256 digests.
+
+    Verify generated CSR descriptions.
+
+    Verify installation boundaries and exact image-to-region
+    correspondence. Distinguish deployable artifacts from qualification
+    fixtures. Ensure the candidate artifact set is safe for authorized
+    installation; unresolved application-only timing limitations remain
+    subject to the acceptance conditions in Section 0.7.
+
+COMPLETION:
+
+    Routed, functionally verified and identifiable artifact set
+    eligible for authorized installation, with any remaining physical
+    qualification explicitly identified. This is not final physical
+    acceptance.
+
+
+----------------------------------------------------------------------
+PRP-7/R4 — AUTHORIZED PERSISTENT INSTALLATION
+----------------------------------------------------------------------
+
+    Obtain applicable persistent-programming authorization.
+
+    Reverify physical target identity.
+
+    Reverify backup and protected regions.
+
+    Install only the authorized configuration images and required
+    explicitly authorized boot structures within verified permitted
+    extents. Verify the actual programmed payload identity against
+    the qualified artifact manifest before each operation. Stop on
+    target mismatch, unexpected readback, protected-region change
+    or ambiguous operation; do not blindly replay.
+
+    Verify programmed regions using supported readback.
+
+    Verify preservation of protected contents.
+
+    Verify initial startup into Slot 0 and correct management
+    communication and identity on the installed image.
+
+    Reconcile each final image with the earlier application timing
+    disposition. If a residual application-only violation requires
+    physical evidence for acceptance, obtain that evidence using the
+    approved safe qualification procedure and secure explicit owner
+    acceptance before closing this gate. Use earlier evidence only
+    where it remains valid for the affected behavior. Resolve any
+    deficiency that would invalidate a preceding gate. Full installed
+    image transition and recovery qualification remains PRP-8.
+
+COMPLETION:
+
+    All three qualified configurations installed within
+    the verified physical layout.
+
+
+----------------------------------------------------------------------
+PRP-7 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    Actual physical flash layout documented.
+    Three configuration images fit.
+    No overlap with protected regions.
+    Correct logical and physical slot mapping.
+    Correct device and image identities.
+    Final combined PMC timing qualification complete.
+    Application timing disposition remains valid for each final image;
+    any residual deficiency requiring acceptance is dispositioned under
+    Section 0.7. Installation meets all applicable safety and programming
+    prerequisites; no mandatory PMC timing waiver. Full final-image
+    operational qualification and switching remain PRP-8.
+    Exact deployment artifact digests recorded.
+    Authorized installation verified.
+    Initial Slot 0 startup demonstrated.
+
+PUBLISH:
+
+    Finalized layout and configuration mechanisms.
+    Reproducible deployment build procedures.
+    Required artifact manifest definitions.
+    Installation and recovery instructions.
+
+Preserve generated configuration artifacts in the
+approved artifact store, not as ordinary experimental
+source files in Git.
+
+
+======================================================================
+GATE PRP-8
+PHYSICAL CONFIGURATION MANAGEMENT AND RECOVERY
+======================================================================
+
+DEPENDENCY:
+    PRP-7
+
+PRIMARY DELIVERABLE:
+    D8 — Physical Configuration Management
+
+OBJECTIVE:
+    Demonstrate complete physical configuration selection,
+    reconnection, startup and independent recovery.
+
+
+----------------------------------------------------------------------
+PRP-8/R1 — HOST RECONFIGURATION AND RECONNECTION
+----------------------------------------------------------------------
+
+    Reuse the existing PMC logical-image selection mechanism.
+
+    Establish bounded host reconnection behavior.
+
+    Verify target device identity.
+
+    Verify management MAC.
+
+    Verify compatible PMC interface.
+
+    Verify destination image and logical-slot identity.
+
+    Handle expected temporary communication interruption.
+
+    Preserve ambiguous-command handling rules. Verify the expected
+    source identity and PMC interface before issuing a command; use
+    only board-qualified destination slots. Bound reconnect attempts
+    and observation time. Do not automatically replay an ambiguous
+    command; reconcile observed device state or use approved recovery.
+
+COMPLETION:
+
+    Reliable host-directed image selection and
+    destination verification mechanism.
+
+
+----------------------------------------------------------------------
+PRP-8/R2 — ALL SIX DIRECTED IMAGE TRANSITIONS
+----------------------------------------------------------------------
+
+    Demonstrate:
+
+        Slot 0 -> Slot 1
+        Slot 0 -> Slot 2
+
+        Slot 1 -> Slot 0
+        Slot 1 -> Slot 2
+
+        Slot 2 -> Slot 0
+        Slot 2 -> Slot 1
+
+    For every transition verify:
+
+        Physical device identity.
+        Factory management MAC.
+        Destination image identity.
+        Destination logical slot.
+        Restored management communication.
+        Required destination application functionality.
+
+COMPLETION:
+
+    All six required directed transitions demonstrated on the exact
+    installed, qualified artifact set, not on volatile test variants.
+    Reconfirm the applicable physical display, BIOS/console, software
+    loading and application Ethernet functions on the final images.
+    Repeat any affected PRP-3 through PRP-6 verification invalidated
+    by the final build or mapping changes.
+
+
+----------------------------------------------------------------------
+PRP-8/R3 — COLD STARTUP AND REINITIALIZATION
+----------------------------------------------------------------------
+
+    Verify normal cold startup into Slot 0.
+
+    Verify Slot 0 remains active until instructed otherwise.
+
+    Demonstrate observable same-image reload where practical.
+
+    Do not use static image identity alone as proof
+    of actual same-image reinitialization.
+
+    Verify expected volatile software state loss.
+
+    Verify restoration of native BIOS when applicable.
+
+COMPLETION:
+
+    Required cold startup behavior verified.
+
+    Same-image reload demonstrated or its limitation
+    explicitly documented.
+
+
+----------------------------------------------------------------------
+PRP-8/R4 — INDEPENDENT RECOVERY QUALIFICATION
+----------------------------------------------------------------------
+
+    Under applicable physical authorization:
+
+        Demonstrate the approved independent JTAG
+        recovery procedure.
+
+        Verify restoration of the intended configuration.
+
+        Verify device identity preservation.
+
+        Verify protected flash preservation.
+
+        Verify restored management availability.
+
+    Do not require Anchor to perform recovery.
+
+    Do not deliberately damage protected regions to
+    demonstrate recovery.
+
+COMPLETION:
+
+    Independent physical recovery demonstrated.
+
+
+----------------------------------------------------------------------
+PRP-8 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    All six required image transitions passed.
+    Verified destination identities.
+    Verified management reconnection.
+    Verified destination functionality.
+    Verified cold startup into Slot 0.
+    Same-image reload disposition documented.
+    Required final-image application functionality demonstrated.
+    Any application-only residual timing limitation explicitly
+    accepted under the specification and Section 0.7.
+    Independent recovery demonstrated.
+    Protected identity and flash regions preserved.
+
+PUBLISH:
+
+    Finalized bounded host configuration-management source.
+    Required maintained transition qualification tools.
+    Relevant operating and recovery procedures.
+    Consolidated physical qualification evidence.
+
+
+======================================================================
+GATE PRP-9
+REPRODUCIBILITY AND FINAL ENGINEERING ACCEPTANCE
+======================================================================
+
+DEPENDENCIES:
+    PRP-1 THROUGH PRP-8
+
+PRIMARY DELIVERABLE:
+    D9 — Reproducible Engineering Package
+
+OBJECTIVE:
+    Establish the final understandable and reproducible
+    PRP engineering baseline and conclude development.
+
+
+----------------------------------------------------------------------
+PRP-9/R1 — FINAL SOURCE CONSOLIDATION
+----------------------------------------------------------------------
+
+    Review all PRP-owned source.
+
+    Review board-owned adaptations.
+
+    Verify inherited PMC production source preservation.
+
+    Review dependency manifests.
+
+    Review upstream provenance and licensing.
+
+    Remove unnecessary duplicated or obsolete source.
+
+    Verify appropriate source ownership.
+
+    Verify the absence of private workspace dependencies.
+
+COMPLETION:
+
+    Clean, coherent and maintainable product source tree.
+
+
+----------------------------------------------------------------------
+PRP-9/R2 — INDEPENDENT SOURCE REPRODUCIBILITY
+----------------------------------------------------------------------
+
+    Reconstruct the required build environment from the
+    published source and declared pinned dependencies.
+
+    Build all three configurations from clean inputs.
+
+    Run the maintained required qualification suite.
+
+    Verify generated firmware and CSR descriptions.
+
+    Verify routed implementation and timing evidence.
+
+    Verify resource utilization.
+
+    Record exact artifact digests and source provenance.
+
+    Verify physical allocation remains valid.
+
+    Do not confuse functional reproducibility with
+    bit-for-bit deterministic output unless established.
+
+    Any rebuilt artifact proposed for deployment SHALL
+    retain the required qualification evidence. Record exact source
+    revision, immutable dependency selections, device-specific build
+    input identity, toolchain, generated artifact digests and test
+    evidence. A newly rebuilt image is not the physically tested image
+    merely because its source matches; qualify it as needed before
+    substitution. Preserve the exact previously installed and physically
+    qualified artifacts with their own provenance and retrieval location.
+    Reproducibility uses only authoritative source, declared dependencies
+    and explicit approved device-specific inputs, not old candidates.
+
+COMPLETION:
+
+    Reproducible engineering source package established.
+
+
+----------------------------------------------------------------------
+PRP-9/R3 — INDEPENDENT ENGINEERING REVIEW
+----------------------------------------------------------------------
+
+    Review every mandatory deliverable.
+
+    Review gate acceptance evidence.
+
+    Review physical qualification results.
+
+    Review PMC timing preservation.
+
+    Review residual application-only timing limitations.
+
+    Review outstanding ChatGPT fallback implementation.
+
+    When Codex is available, complete required independent
+    revalidation and resolve material findings.
+
+    Obtain required engineering authority review of the technical and
+    physical qualification results after applicable independent review
+    obligations are satisfied. Resolve findings affecting earlier gates
+    through controlled correction and requalification, not a retrospective
+    acceptance waiver. Final package acceptance and publication occur
+    in R4.
+
+COMPLETION:
+
+    Required independent engineering review completed and technical
+    qualification disposition agreed; final package closure remains R4.
+
+If Codex remains unavailable, retain an explicitly
+preliminary qualified baseline pending its required review.
+
+Do not represent preliminary acceptance as final acceptance.
+
+
+----------------------------------------------------------------------
+PRP-9/R4 — FINAL PUBLICATION AND PROJECT CLOSURE
+----------------------------------------------------------------------
+
+    Verify the complete mandatory deliverable inventory.
+
+    Establish the qualified engineering artifact package and verify
+    that its exact artifacts, generated CSR descriptions, final routed
+    timing and resource evidence, required simulation/regression results
+    and installation/recovery information are retrievable from the
+    approved stores. Keep private identity, configuration and backup
+    material protected. Record manifest references and exact digests
+    in the existing source/evidence owners without committing ordinary
+    generated outputs or private material to Git.
+
+    Preserve installation and recovery documentation.
+
+    Record material limitations.
+
+    Preserve necessary engineering and recovery evidence.
+
+    Obtain required final engineering acceptance of the complete package.
+    Publish the finalized authoritative source baseline on prp under
+    the gate publication rules in Section 0.5. If R3 is pending
+    independent review, preserve an explicitly preliminary baseline
+    under AGENTS.md and leave final closure open; do not claim this
+    revision or PRP-9 final acceptance complete.
+
+    Verify local and remote synchronization and canonical working
+    tree cleanliness after final publication and ledger updates.
+
+    Remove unnecessary private experimental files only after verifying
+    publication and retention of required evidence and recovery material.
+
+    Conclude PRP v1.0 engineering development.
+
+COMPLETION:
+
+    Accepted PRP v1.0 reference platform preserved.
+
+Publication of release artifacts and integration into
+development or main remain subject to applicable approval.
+
+
+----------------------------------------------------------------------
+PRP-9 GATE ACCEPTANCE
+----------------------------------------------------------------------
+
+    D1 — Verified Physical Target.
+    D2 — Common Board Integration.
+    D3 — Slot 0 Configuration.
+    D4 — Slot 1 Configuration.
+    D5 — Slot 2 Configuration.
+    D6 — Remote Software Execution.
+    D7 — Application Ethernet Qualification.
+    D8 — Physical Configuration Management.
+    D9 — Reproducible Engineering Package.
+
+All required deliverables SHALL be demonstrated.
+
+All three configurations SHALL operate physically.
+
+Mandatory PMC timing SHALL remain satisfied.
+
+Independent recovery SHALL be established.
+
+Required engineering acceptance SHALL be obtained.
+
+
+======================================================================
+10. SOURCE OWNERSHIP
+======================================================================
+
+Use the existing source architecture.
+
+PRP project integration owner:
+
+    projects/prp/
+
+    Use the existing project manifest and source admission conventions.
+    Maintain one discoverable PRP integration entry point and separately
+    identifiable build targets for the three complete configurations.
+    This is a source organization decision for the execution plan,
+    not a competing framework. Apply the existing source standard to
+    any necessary component placement; do not duplicate dependencies.
+
+Existing board owner:
+
+    boards/pano_g2_rev_b/
+
+Existing PMC owner:
+
+    shared/pmc/
+
+Existing dependency authority:
+
+    third_party/registry.toml
+
+Existing engineering policy:
+
+    AGENTS.md
+
+Existing engineering evidence owner:
+
+    docs/EVIDENCE.md
+
+Existing architectural authority:
+
+    specs/
+
+Create only the minimum additional files necessary to
+implement the established requirements.
+
+Do not duplicate the PMC within individual applications.
+
+Do not duplicate board-specific video integration.
+
+Do not introduce another dependency registry.
+
+Do not create a parallel build framework.
+
+Do not create per-revision repository directories.
+
+Do not create per-gate experimental source archives.
+
+Generated HDL, firmware objects, bitstreams, vendor reports
+and temporary diagnostic material remain build artifacts,
+not independently maintained product source. Preserve the exact
+qualified artifacts and necessary evidence in approved artifact
+storage, with immutable digest references in the repository.
+Use existing scoped README files, project manifests and the sole
+engineering milestone ledger rather than creating per-revision
+reports or parallel documentation trees.
+
+
+======================================================================
+11. EXPLICITLY EXCLUDED DEVELOPMENT
+======================================================================
+
+Do not introduce additional mandatory engineering gates for:
+
+    Anchor completion.
+    Network-based flash installation.
+    Virtual video.
+    Virtual audio.
+    Virtual USB.
+    Physical USB host development.
+    External DDR2.
+    Linux.
+    NES or other game implementations.
+    Additional physical display modes.
+    Comprehensive host software.
+    Comprehensive peripheral libraries.
+    Maximum resource efficiency.
+    Nonessential performance optimization.
+
+These remain independent subsequent development opportunities.
+
+
+======================================================================
+12. ENGINEERING STOPPING POINT
+======================================================================
+
+PRP development SHALL conclude when the existing PRP v1.0
+acceptance requirements have been satisfied.
+
+Do not reopen completed engineering gates without a material
+defect, invalidated prerequisite or newly authorized requirement.
+
+Do not expand the architecture merely because additional
+capabilities are possible.
+
+Do not continue optimizing qualified components without
+demonstrated engineering necessity.
+
+Preserve the accepted PRP source baseline.
+
+Subsequent development SHALL build upon that baseline.
+
+
+======================================================================
+END OF FINAL ENGINEERING EXECUTION PLAN
+
+9 MAJOR GATES
+40 BOUNDED ENGINEERING REVISIONS
+
+TRUST THE COMPONENTS.
+PRESERVE THE FOUNDATION.
+QUALIFY THE INTEGRATION.
+PUBLISH THE DELIVERABLES.
+THEN INNOVATE.
+======================================================================
