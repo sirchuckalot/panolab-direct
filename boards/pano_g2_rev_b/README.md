@@ -91,3 +91,85 @@ Do not rerun broad standalone PMC closure or board discovery without a
 material change or actual failure. Maintain a compact repeatable verification
 procedure and retain full reports privately. A source-identical design is
 not necessarily a bit-identical or physically equivalent implementation.
+
+## Automated reference timing evidence check
+
+Use [timing_check.py](timing_check.py) for the G2 Rev B, XC6SLX150-2-FGG484,
+ISE 14.7 / 125 MHz reference profile before undertaking manual timing
+investigation. This standalone Python standard-library tool runs on the
+existing legacy worker (Python 2.6) and modern development Python; it needs
+no LiteX import, new dependency, container, or vendor implementation.
+It applies the established reference checks to the **exact routed artifact**,
+not to an application name or a previously passing source tree.
+
+After the normal six-stage vendor job completes, preserve the original
+NCD, PCF, TWR and bitstream hashes in the trusted job evidence. Supply that
+record, the explicit ICAP/video configuration, and a separate analysis
+directory. Do not reconstruct an expected digest from a suspect artifact.
+On the authorized ISE worker, stage the reviewed checker as a data file
+in a private analysis directory using the existing trusted maintenance
+interface (verify the staged file hash against the selected source).
+Do not install it into ISE or change the worker. The approved maintenance
+route limits individual command arguments to 8192 characters; stage a
+source file rather than passing the entire program as an argument.
+
+For a new routed image, with the existing ISE settings loaded:
+
+```sh
+python /path/to/timing_check.py ORIGINAL_JOB_DIR FRESH_ANALYSIS_DIR \
+  --original-hashes "$ORIGINAL_HASHES_JSON" \
+  --icap disabled --video enabled --collect
+```
+
+The original-hashes JSON must map exactly `design.ncd`, `design.pcf`,
+`design.twr`, and `design.bit` to independently recorded SHA-256 digests.
+Choose enabled/disabled from the actual source configuration, not from
+the desired verdict. The collect operation checks the original report
+first, skips further analysis if it fails, and otherwise creates a fresh
+directory, copies the routed NCD/PCF and runs the three established
+alternate TRACE views. It modifies only the authorized view-specific
+PCF statements, not the original or its numeric timing requirements.
+No synthesis, mapping, routing or programming is performed.
+
+To reuse previously collected evidence, omit `--collect` and pass
+`--alternate-hashes "$ALTERNATE_HASHES_JSON"` instead. That JSON maps
+`mii.twr`, `design-duty.twr`, and `mii-duty.twr` to the previously
+recorded digests. Preserve the emitted JSON, checker/source identity,
+build/manifest provenance and full original/alternate reports in the
+private evidence owner. The checker verifies original and copied
+artifact identities and exact alternate PCF transformations.
+
+Exit codes and machine-readable verdicts:
+
+| Code | Verdict | Meaning |
+| --- | --- | --- |
+| 0 | REFERENCE_CHECK_PASS | The required reference groups, coverage and all four timing views checked by this profile passed. |
+| 1 | REVIEW_REQUIRED | A timing failure, missing coverage, incompatible profile or unexpected timing exception requires targeted review. |
+| 2 | EVIDENCE_INVALID | Required evidence, identity, collection or format validation failed; stop affected verification and resolve the cause under AGENTS.md. |
+
+The known MII/GMII overlap is handled with the separate same-route views.
+The tool checks actual five MII destination paths and the MII source clock,
+ten RX input paths with explicit setup/hold result, ten GMII output paths,
+system and native RX/TX clocks, applicable ICAP 17-net limits, and the
+selected video clock and 17 C0 output endpoints. It emits relevant slack
+and coverage metrics. GMII skew remains report-only. Unrecognized derived
+clock naming or an unexpected timing exception requires review, not a
+new assumed pass. A reference pass is not a general timing waiver,
+complete application timing/CDC/diagnostic audit, independent review,
+physical receiver margin, or deployment qualification. Retain the
+existing video falling-edge and mapped reset-scope verification limitations.
+Do not use it to suppress an application-only timing failure.
+
+Run the maintained fast regression locally in the normal modern dev environment:
+
+```sh
+python3 -B boards/pano_g2_rev_b/test_timing_check.py -v
+```
+
+The 2026-12-04 experimental tooling milestone exercised the checker on
+the three previously passing PRP retained routes and the actual failing
+ICAP route 1796418034076603668. All expected verdicts matched, nine
+deterministic regression tests passed, a controlled collection on the
+retained Slot 1 route succeeded, and the failing-route collection
+preflight was verified to skip all new TRACE execution. No FPGA
+recompilation was necessary. Independent Codex review is still required.

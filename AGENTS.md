@@ -366,7 +366,11 @@ Reuse the original evidence for an unchanged exact artifact and unchanged
 verification scope; for changed artifacts run the established applicable
 checks, including alternate same-route analysis when needed. Prefer compact
 maintained machine-readable timing checks and targeted human/agent review
-over repeated extensive report inspection. A missing report, missing path
+over repeated extensive report inspection. For the established G2 Rev B / ISE
+reference profile, use the [board timing checker](boards/pano_g2_rev_b/README.md#automated-reference-timing-evidence-check)
+for each applicable newly routed image, and reuse its exact-artifact evidence
+when unchanged. Review actual reported deficiencies and profile changes;
+a reference-check pass does not establish unrelated application qualification. A missing report, missing path
 coverage, changed requirement or failed check must never be classified as a
 pass. Investigate actual failures and affected dependencies, not already
 established unrelated components; preserve all required regression, physical
