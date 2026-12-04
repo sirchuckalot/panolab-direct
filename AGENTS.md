@@ -326,6 +326,67 @@ does not change product acceptance criteria or reserved owner approvals.
    final acceptance and reserved operations remain subject to the
    existing approval rules.
 
+### Owner-directed reusable board engineering baseline (2026-12-04)
+
+Treat each supported physical board revision, FPGA part/package/speed grade
+and applicable toolchain as an independently qualified reusable BSP. Preserve
+accumulated board-level engineering knowledge rather than rediscovering it for
+each application. This is an owner-authorized experimental engineering baseline
+for reducing repeated AI analysis, simulation and vendor implementation cost;
+it does not change technical acceptance criteria.
+
+The existing board owner SHALL retain the applicable pin assignments,
+electrical standards, reference clocks, reset and CDC mechanisms, PHY
+adaptations, physical peripheral integration, numerical setup/hold and clock
+requirements, placement guidance, narrowly justified timing exceptions,
+constraint coverage methods, source provenance, and verified limitations.
+Reuse the unchanged shared PMC production implementation through a common
+board-specific management integration entry point. Board-specific PMC
+integration and placement belong in the BSP; the portable PMC implementation
+remains in its existing shared owner. Keep identity, logical slot, application
+MAC/enablement, and verified physical slot mapping explicit build parameters.
+Do not copy the PMC into board or application source, hardcode private device
+identity, or import another board's wiring or electrical assumptions.
+
+Before the first implementation of a new application, select the exact
+applicable BSP and verified dependency versions. Instantiate the established
+board/PMC integration and all applicable reusable constraints from the outset.
+Keep concise evidence of the successful solutions, their scope, source and
+artifact identities, and any rejected material alternative in the existing
+board documentation and approved evidence stores. Distinguish provisional
+offline evidence from physically qualified and independently accepted
+baselines. Apply board-specific findings to subsequent applicable candidates
+rather than repeat broad exploratory campaigns.
+
+Every complete newly routed image SHALL still satisfy mandatory PMC and shared
+infrastructure timing, constraint/path coverage, and applicable application
+verification. Identical PMC HDL or a repeated placement constraint is not
+proof of identical physical placement, routing, utilization, or slack.
+Reuse the original evidence for an unchanged exact artifact and unchanged
+verification scope; for changed artifacts run the established applicable
+checks, including alternate same-route analysis when needed. Prefer compact
+maintained machine-readable timing checks and targeted human/agent review
+over repeated extensive report inspection. A missing report, missing path
+coverage, changed requirement or failed check must never be classified as a
+pass. Investigate actual failures and affected dependencies, not already
+established unrelated components; preserve all required regression, physical
+qualification, independent review, security and publication boundaries.
+
+If a new application invalidates a board-level solution, isolate the actual
+cause and correct the smallest appropriate owner. Verify affected existing
+configurations before adopting a changed reusable baseline. Do not reopen
+accepted work or add speculative floorplanning, locked routing, incremental
+implementation, or new infrastructure without demonstrated need and applicable
+approval. Resource savings must come from reuse, bounded analysis and avoiding
+redundant work, not relaxing requirements or skipping necessary tests.
+
+For PRP, the owner has also authorized detailed offline inspection of retained
+vendor artifacts and isolated alternate Xilinx TRACE analysis through the
+existing trusted maintenance interface throughout PRP development. Preserve
+the original artifacts and existing timing requirements. This authorizes
+those analysis operations only; no physical access, programming, flash
+operation, infrastructure change, or unrelated maintenance is implied.
+
 ### Repository ownership
 
 Before creating any code or documentation file, inspect the existing structure
