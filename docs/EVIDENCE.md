@@ -526,3 +526,20 @@ differences and Slot 1 with timestamp and generated hierarchy-name differences
 only. This is not physical placement equivalence or acceptance of a newly
 routed artifact. No product source or incomplete PRP gate is published here.
 Physical qualification and independent Codex review remain open.
+
+## Reusable G2 timing evidence checker — 2026-12-04 UTC
+
+Owner-authorized [reference timing verification tooling](https://github.com/sirchuckalot/panolab-direct/commit/0f6b9568abb93b1be3c1c66cb0796edc4a8f4448)
+automates the established same-route G2 checks without rebuilding FPGA
+artifacts. On the laptop, nine maintained regression tests passed. The
+legacy ISE worker checker matched recorded hashes and all four reference
+views for the three retained passing routes (1796420010578787834,
+1796419721011194879, 1796421782491892885), rejected the real failed route
+1796418034076603668, and verified an isolated alternate TRACE collection
+on the existing Slot 1 NCD. The final preflight correctly skipped fresh
+analysis of the failed route. No synthesis, mapping, routing, physical
+operation, infrastructure alteration or product gate acceptance occurred.
+The [board instructions](../boards/pano_g2_rev_b/README.md#automated-reference-timing-evidence-check)
+define the profile, artifact identity and limitations. New application
+timing/CDC, mapped reset scope, video falling-edge/receiver timing,
+physical qualification and independent Codex review remain applicable.
