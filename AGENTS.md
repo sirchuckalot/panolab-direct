@@ -75,6 +75,36 @@ security boundaries, source ownership and physical-operation approvals remain
 in force. Anchor remains paused. No permission to promote main or program
 physical hardware is implied.
 
+## Owner-authorized PRP engineering fallback (2026-12-04)
+
+For the PRP implementation objective, the owner explicitly authorizes
+ChatGPT to perform source development, integration, simulation, builds,
+test implementation and execution, corrections and engineering documentation
+while Codex is unavailable. This separately authorized exception supersedes
+the Codex-capacity stop and normal role separation for PRP engineering only;
+it does not authorize a provider-limit retry or circumvention. Keep work on
+the approved prp branch and implement the existing PRP specification rather
+than revising it. Use the normal approved laptop interfaces.
+
+ChatGPT may close and publish a technically verified, agreed gate baseline
+under this fallback, identify it explicitly as preliminary engineering
+acceptance pending independent Codex review, and proceed to the next
+authorized gate when its actual prerequisites are satisfied. Do not claim
+independent verification by Codex, final qualification, or a passed missing
+test. Record the exact published revisions, acceptance criteria, results,
+unresolved findings, and audit obligations in existing evidence owners.
+When Codex capacity is established, have Codex independently revalidate
+the fallback implementation and its published gate baselines; ChatGPT
+reviews the results and directs necessary corrective iterations before
+final acceptance or integration into development. Resume the normal role
+separation for subsequent work when Codex is available.
+
+All other infrastructure hard stops, source ownership, security boundaries,
+reserved physical-operation permissions, and integration/main promotion
+approvals remain binding. Anchor remains paused. This authorization is
+independent of the existing PMC fallback; it does not reopen PMC or grant
+a general fallback for other projects.
+
 ## Owner-exclusive process change authority
 
 The owner alone owns and approves changes to the established engineering process and agent interaction model. Neither ChatGPT nor Codex is authorized to unilaterally change, replace, bypass, relax, or reinterpret that process, including the division of work, handoff protocol, feedback loop, verification sequence, escalation path, or interaction between ChatGPT and Codex. Delegated authority to make routine engineering or product implementation decisions does **not** confer authority to change the process by which those decisions are executed and reviewed.
@@ -169,8 +199,9 @@ branch inherits PMC revision `c1216032cc4bbb9a7807cdfcb8cb871548cd61d6`
 directly. Admit it as a writable work branch and select it through the
 normal published-branch switch. The normal development-based branch
 creation operation shall not create PRP. Preserve PMC separately; no
-merge or promotion is implied. PMC-specific fallback and supervision
-authorizations do not transfer to PRP.
+merge or promotion is implied. The PMC-specific fallback and supervision
+are not transferred; PRP has its own separately authorized engineering
+fallback above and requires its own applicable supervision.
 Use one existing checkout and the normal authenticated repository gateway.
 Before switching branches, ensure no active work is writing to the checkout,
 commit/push selected work and verify the clean current HEAD equals the live
@@ -224,6 +255,76 @@ or changing the normal role split for subsequent engineering work.
    debug rootless namespaces, cgroups, Docker connectivity, private
    MCP, ISE installation or hardware. If CI is justified, state
    its narrow test purpose, budget and what success establishes.
+
+### Owner-directed gate-based source publication and workspace discipline (2026-12-04)
+
+This is the binding development model for both agents and all subsequent
+authorized engineering objectives. The laptop's private engineering
+workspace is the temporary development and experimentation environment.
+The published approved GitHub work branch is the authoritative source
+baseline for the next gate; it is not an experiment archive. The live
+canonical laptop checkout shall match that published baseline at gate
+boundaries. This rule supplements the focused branch workflow above and
+does not change product acceptance criteria or reserved owner approvals.
+
+1. Admit the clean canonical checkout, exact live published revision,
+   applicable specifications and prior gate evidence. Define a finite
+   implementation gate, deliverables, measurable acceptance criteria,
+   dependencies and source ownership before editing. Use the gate names
+   of the controlling project specification; do not invent revision
+   levels to record intermediate experiments.
+2. Conduct trial implementations, debugging, exploratory tests, generated
+   builds, alternate approaches and corrections in the approved private
+   workspace or disposable local candidate checkout. Iterate there until
+   the gate deliverable meets its criteria. Do not create GitHub commits,
+   pushes, work branches or per-attempt status documents to track local
+   experiments. A failed test is evidence to resolve, not a publication
+   milestone.
+3. At gate closure select only the agreed finalized product source,
+   required constraints, manifests, build and deployment procedures,
+   maintained regression/acceptance tests necessary for reproducibility,
+   relevant durable engineering documentation and required provenance.
+   Keep the minimum sufficient maintained verification assets; exclude
+   ad hoc diagnostic scripts, scratch tests, abandoned approaches, duplicate
+   sources, build output, transient logs, caches and private configuration.
+   A test is not retained merely because it was run. Use the existing
+   evidence ledger for concise material results and limitations, not a
+   repository of raw experiment history.
+4. Review the selected changes and dependency closure against the
+   published baseline, including licensing, references, exact scope,
+   unwanted files, and independence from the private workspace. Validate
+   the candidate with the required tests on the laptop. Transfer only
+   reviewed deliverables to the canonical checkout, verify the final
+   source/diff and applicable normal build/test entry points, and commit
+   the coherent gate milestone with explicit selected paths. Publish
+   that milestone non-force and confirm the local HEAD equals the live
+   GitHub revision, the working tree is clean and no product dependency
+   remains in temporary storage. Record the significant milestone under
+   the existing ledger rules. Complete publication before starting the
+   next dependent gate. An authorized fallback gate may be preliminarily
+   accepted and published with the independent-audit obligation explicitly
+   recorded; incomplete required tests or reserved approvals are not
+   waived.
+5. Reconcile the workspace after each published gate. Identify which
+   files are redundant with verified committed sources or reproducible
+   from them, and which contain unique evidence, private operational
+   data, active work, recovery material or pending audit inputs. Remove
+   only clearly identified disposable files in the current objective's
+   private workspace after confirming publication and no active writer
+   or dependency. Preserve necessary evidence and rollback material;
+   report any uncertain or uncommitted potentially valuable work to the
+   owner before deletion. Never clean, reset, stash or discard live
+   checkout changes automatically; never broadly prune the workspace,
+   Docker resources, unrelated projects or historical evidence.
+6. Begin the next authorized gate from the verified published revision,
+   not an accumulating experimental tree. Reconstruct necessary build
+   inputs from the repository and declared pinned dependencies. Do not
+   rely on chat transcripts, hidden local files or old candidate trees as
+   product source authority. Routine gate verification and publication
+   within delegated scope do not require redundant owner prompting;
+   material decisions outside that scope, incomplete-gate publication,
+   final acceptance and reserved operations remain subject to the
+   existing approval rules.
 
 ### Repository ownership
 
