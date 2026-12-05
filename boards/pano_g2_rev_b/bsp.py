@@ -299,3 +299,73 @@ class Spartan6ICAP(LiteXModule):
             'AREA_GROUP "pmc_icap_launch" RANGE = SLICE_X120Y2:SLICE_X127Y15;')
 
 
+
+
+def add_prp_rx_capture_placement(platform, capture):
+    """PRP-3/R4 board-specific RX_ER placement trial.
+
+    Exact LOC at X27Y22 fixed RX setup but perturbed internal 125 MHz
+    UDP timing (job 1796419495501337204). Retain the observed passing
+    neighborhood instead, allowing the placer to choose a site and
+    optimize the complete design. Both setup and hold must pass.
+    No change to capture logic, clock frequencies or timing targets.
+    """
+    platform.add_platform_command(
+        'INST "{rx_er}" AREA_GROUP = "prp_rx_er_capture";',
+        rx_er=capture.pads.rx_er)
+    platform.add_platform_command(
+        'AREA_GROUP "prp_rx_er_capture" RANGE = SLICE_X26Y20:SLICE_X27Y22;')
+
+def attach_g2_management(top, platform, *, freq, management_mac, board_id,
+                         image_id, image_slot, qualified_slots,
+                         application_mac=None, slots=None, spi_read_opcode=None):
+    """Common G2 Rev B/ISE management attachment, not a separate PMC.
+
+    Keep top-level module names stable for generated placement constraints.
+    The caller provides explicit image/device identity and optional verified
+    slot mapping; absent mapping inhibits reconfiguration. Synthetic fixture
+    authorization and deployability remain the project's responsibility.
+    This integration selects the established board timing solution before
+    every application's first elaboration.
+    """
+    from liteeth.phy import LiteEthPHY
+    from shared.pmc.core import PanoLabManagementCore
+    if platform.device != "xc6slx150-2-fgg484" or freq != 125_000_000:
+        raise ValueError("G2 Rev B management baseline requires LX150 -2 and 125 MHz")
+    if (slots is None) != (spi_read_opcode is None):
+        raise ValueError("slot map and read opcode must be supplied together")
+    # PLL input and output are related clocks. Do not inherit Rescue's
+    # legacy TIG on the synthesized-away clkin alias.
+    top.crg = RescueClock(platform, freq, legacy_pll_false_path=False)
+    platform.add_period_constraint(platform.lookup_request("clk125"), 8.0)
+    clocks = platform.request("eth_clocks")
+    eth_pads = platform.request("eth")
+    top.rx_capture = PanoG2ReceiveCapture(eth_pads)
+    top.phy = LiteEthPHY(clocks, top.rx_capture.pads, clk_freq=freq,
+                         with_hw_init_reset=False)
+    top.phy_receive = PanoG2ReceiveError(top.phy, top.rx_capture.pads)
+    # Physical input clocks; routed reference analysis is documented in README.
+    platform.add_period_constraint(clocks.rx, 8.0)
+    platform.add_period_constraint(clocks.tx, 40.0)
+    add_g2_reference_rx_timing(platform, clocks, eth_pads)
+    add_prp_rx_capture_placement(platform, top.rx_capture)
+    add_g2_reference_tx_timing(platform, clocks, eth_pads)
+    # The native GMII/MII mux may select the 125 MHz RX clock. Constrain
+    # its generated TX domain at the fastest real mode, not just the
+    # 25 MHz MII input pad. No false-path waiver or clock reduction.
+    platform.add_period_constraint(top.phy.crg.cd_eth_tx.clk, 8.0)
+    top.pmc = PanoLabManagementCore(top.phy_receive, freq, management_mac,
+        board_id, image_id, image_slot,
+        qualified_slots,
+        application_mac=application_mac)
+    if slots is not None:
+        if set(slots) != set(qualified_slots):
+            raise ValueError("fixture slot map differs from PMC allowlist")
+        top.icap = Spartan6ICAP(slots, spi_read_opcode, freq)
+        top.icap.add_timing_constraints(platform, freq)
+        top.comb += [
+            top.icap.request.eq(top.pmc.reconfigure_request),
+            top.icap.slot.eq(top.pmc.reconfigure_slot),
+            top.pmc.reconfigure_ready.eq(top.icap.ready)]
+    else:
+        top.comb += top.pmc.reconfigure_ready.eq(0)

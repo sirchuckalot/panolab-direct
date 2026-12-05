@@ -74,6 +74,8 @@ def resolve(cfg):
         result[dep["name"]]=src
     if cfg["name"]=="rescue" and set(result)!=set(COMPONENTS):
         raise ValueError("Rescue source closure incomplete: "+repr(set(COMPONENTS)-set(result)))
+    if cfg["name"]=="prp" and set(result)!=set(PMC_COMPONENTS):
+        raise ValueError("PRP source closure incomplete or excessive")
     if cfg["name"] in ("pmc","pmc_loopback") and set(result)!=set(PMC_COMPONENTS):
         raise ValueError("PMC source closure incomplete or excessive")
     return result
@@ -83,11 +85,11 @@ def launch(cfg,paths,cmd):
     binpath=prefix/"venv/bin"
     if not site.is_dir() or not binpath.is_dir():
         raise ValueError("pinned development image unavailable")
-    if cfg["name"] in ("pmc","pmc_loopback"):
+    if cfg["name"] in ("pmc","pmc_loopback","prp"):
         # No firmware, overlay, compiler or Rescue dependency.
         allowed=[["python3",cfg["build_entry"]],["python3",cfg["test_entry"]]]
         if not any(cmd[:2]==entry for entry in allowed):
-            raise ValueError("use the declared PMC project entry point")
+            raise ValueError("use the declared project entry point" if cfg["name"]=="prp" else "use the declared PMC project entry point")
         env=os.environ.copy()
         env["PANOLAB_SOURCE_VERIFIED"]="1"
         env["PANOLAB_LITEX_SOURCE_REVISION"]=tomllib.loads((paths["litex"].parent/"upstream.toml").read_text())["revision"]

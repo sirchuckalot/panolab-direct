@@ -1,0 +1,40 @@
+schema = "panolab-project-v1"
+name = "prp"
+version = "1.0-offline-candidate"
+description = "PRP offline source qualification; not deployable"
+board = "pano_g2_rev_b"
+fpga = "xc6slx150-2-fgg484"
+toolchain = "modern-source-build"
+vendor_implementation = "ISE 14.7; PRP routed and physical qualification pending"
+build_entry = "projects/prp/qualification.py"
+test_entry = "projects/prp/qualification.py"
+source_roots = ["projects/prp", "shared/pmc", "boards/pano_g2_rev_b"]
+platform_inputs = ["shared/source_registry.py", "third_party/registry.toml"]
+license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
+license_files = ["LICENSE", "LICENSES/README.md"]
+artifacts = ["gateware/pmc.v", "gateware/pmc.ucf", "gateware/pmc.prj", "gateware/pmc.xst", "gateware/build_pmc.sh", "csr.csv", "source-evidence.json"]
+acceptance = "Offline candidate only: pinned source integrity, inherited functional regression, isolated Slot 0 elaboration and synthetic ICAP fixture; no physical acceptance or deployment authorization"
+
+[fixture]
+management_mac = 0x020000000001
+board_id = 0
+image_id = 0
+image_slot = 0
+qualified_slots = [0, 1, 2]
+sys_clk_freq = 125000000
+# Synthetic configuration test only, NOT approved flash destinations.
+icap_spi_read_opcode = 0x0b
+icap_slot_addresses = { "0" = 0x123456, "1" = 0x654321, "2" = 0xabcdef }
+
+[[dependencies]]
+name = "migen"
+revision = "22514969"
+[[dependencies]]
+name = "litex"
+revision = "afed6623-pristine"
+[[dependencies]]
+name = "liteeth"
+revision = "a54c730c-pristine"
+[[dependencies]]
+name = "litex-boards"
+revision = "2ccda127"
