@@ -197,10 +197,11 @@ docker buildx build --builder default --load --target build \
 
 Build the worker `final` image with `--platform linux/amd64` for the existing guarded worker rebind,
 with its exact image ID and restart policy. Before replacement, check the
-live mounts, confirm the worker is idle and preserve the old worker
-container and image for rollback. Preserve the results bind so historical
+live mounts and confirm the worker is idle. A superseded worker may exist
+only during the unverified transition. Preserve the results bind so historical
 jobs remain available. Deploy reviewed broker and manager changes from the owner's local terminal,
-with authenticated canaries and retained rollback assets.
+with authenticated canaries. After verification and publication, complete the
+[exact-resource retirement procedure](#retire-superseded-docker-resources).
 
 After rebind, check `ise_toolchain_info` and `@ise14 toolchain_info` for
 `not_yet_validated` when the license is readable. Retrieve job
@@ -239,8 +240,10 @@ and checksum validation.
 3. Confirm the same dev name, workspace, private login, limits, read-only
    installed filesystem and read-only source with its Git mask. HOME and
    cache use writable tmpfs; workspace and authentication binds stay writable. Verify live tool health and the relevant source
-   checks. Keep the exact old container stopped for rollback. The helper
-   attempts scoped rollback on failure. Cleanup needs a separate decision.
+   checks. The helper may temporarily retain the exact old container during
+   the unverified transition and restore it on failure. After live acceptance
+   and source publication, complete the exact-resource retirement procedure;
+   do not retain it as a long-term rollback checkpoint.
 
 Keep the approved workspace, private Codex authentication bind and management
 services available throughout the upgrade. The installer reuses the single
@@ -250,8 +253,35 @@ Record the reviewed source SHA, applicable `SOURCE_UPDATE` result,
 `LITEX_REQUIRED_TOOLS`, `DEV_UPGRADE_RESULT`, image ID, generated BIOS/HDL
 artifacts and any `ROLLBACK_CONTAINER` line. For failures, report the exact
 step and nonsecret error. Confirm live tool health, baseline simulation and
-normal service availability via authenticated MCP before deciding separately
-whether to remove the stopped rollback container. See [laptop evidence](EVIDENCE.md#unified-development-image).
+normal service availability via authenticated MCP, then retire the exact
+superseded container and unused image or duplicate tags before closing the
+upgrade milestone. See [laptop evidence](EVIDENCE.md#unified-development-image).
+
+### Retire superseded Docker resources
+
+Use the existing authorized rootless Engine. Once the replacement passes its
+applicable live checks and its reviewed source is published, reconcile the
+actual container/image inventory against the deployment's recorded IDs.
+Keep the canonical running services and `:local` image tags. Remove only
+the exact stopped superseded containers and their unused image tags, the
+unused test images created for the replacement, and redundant candidate tags
+that resolve to the same verified canonical image. Check the exact IDs and
+container references before removal; use non-force `docker container rm`
+and `docker image rm` for the selected resources only. Do not remove
+volumes, private mounted data, shared build dependencies, or unique
+engineering evidence. Recheck the normal authenticated service health and
+inventory. No broad prune or persistent rollback image collection.
+
+The existing operation-specific approval boundaries continue to apply.
+Reproduce the accepted configuration from the published repository and
+normal installation recipes; do not depend on temporary image tags or
+private repair scripts. A fresh installation from a reviewed revision uses
+`docker/control/Broker.Dockerfile` and `docker/ise14/Dockerfile` to compile,
+test and install the committed broker and worker sources, including
+[declared memory initialization support](TOOLCHAIN_MCP_CONTRACT.md#declared-ise-project-input-closure).
+The private licensed ISE media, license and normal owner configuration remain
+installation prerequisites. This source closure is not a claim that a fresh
+unprovisioned-host installation has been executed.
 
 ### Disposable unattended ISE 14.7 acceptance
 
@@ -410,7 +440,7 @@ passed in the laptop development container. Docker image construction
 uses owner-local Buildx on the existing rootless Engine, never a
 second BuildKit service.
 
-**Unified modern development image:** All open-source FPGA development tools share [one Dockerfile](../docker/modern/Dockerfile). Dedicated legacy vendor ISE remains separate. The [controlled dev-only upgrade](#controlled-development-image-upgrade) verifies source history and mounts and preserves a stopped rollback container before accepting a rebuilt image. Do not delete or recreate the running lab merely to add another HDL package.
+**Unified modern development image:** All open-source FPGA development tools share [one Dockerfile](../docker/modern/Dockerfile). Dedicated legacy vendor ISE remains separate. The [controlled dev-only upgrade](#controlled-development-image-upgrade) verifies source history and mounts and requires retirement of the stopped superseded container after accepting and publishing a rebuilt image. Do not delete or recreate the running lab merely to add another HDL package.
 
 See the [early LiteX BIOS bootstrap and source-build evidence](EVIDENCE.md#litex-bootstrap). The image
 pins seven upstream checkouts and Python build versions; standard LiteX

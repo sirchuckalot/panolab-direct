@@ -174,33 +174,27 @@ The owner alone decides when to retire the maintenance capability.
 See the [host script index](../host/README.md) and
 [retirement gate](#approved-future-retirement-gate).
 
-## Retained rollback assets
+## Docker image lifecycle
 
-At the accepted ISE bring-up checkpoint, the following stopped
-containers were retained on the owner's rootless Engine:
-
-- `panolab-direct-ise14-worker-backup-network-none-20261124`
-- `panolab-direct-ise14-worker-backup-absbin-20261124`
-- `panolab-direct-dev-1-rollback-20261124T064055Z` (prior modern dev rollback)
-
-Seven live/rollback image tags were recorded in
-[the milestone review](EVIDENCE.md#remote-ise-milestone), including
-`panolab-direct-ise14-worker:checkpoint-20261124` and
-`panolab-direct-ise14-worker:pre-absolute-path-fix-20261124`.
-These are **local Docker objects, not tracked Git files**, and may be
-host-specific. A private, machine-readable image/container inventory
-was saved in the owner workspace at
-`maintenance/checkpoint-20261124-images-and-rollbacks.json`.
-Do not `docker system prune`, use broad selectors, or remove backups
-as part of the source publication. Recheck image labels/IDs and
-mounts before any later rollback or deletion.
+The historical ISE bring-up checkpoint retained local Docker rollback
+objects; see [the milestone review](EVIDENCE.md#remote-ise-milestone).
+That inventory is historical evidence, not a required deployment state.
+After a reviewed replacement passes live verification and its source is
+published, retire the exact superseded containers, unused images and
+duplicate/test tags in the same milestone. Retain canonical image tags,
+declared reusable build dependencies, private persistent data and unique
+verification evidence. See the [retirement procedure](GETTING_STARTED.md#retire-superseded-docker-resources).
+No global prune, force removal or change to existing operation-specific
+approval boundaries is implied.
 
 ## Approved future retirement gate
 
-Retirement is deferred by explicit owner decision. Before any later removal,
-demonstrate owner-local recovery and normal authenticated development, ISE
-staging/build/result retrieval and scoped Git operations. Do not add a
-replacement remote updater or extra service without owner approval.
+Retirement of the temporary trusted maintenance capability remains a
+separate owner decision. Demonstrate normal authenticated development, ISE
+staging/build/result retrieval and scoped Git operations before removing that
+capability. Do not add a replacement remote updater or extra service without
+owner approval. This gate is not a reason to retain obsolete Docker images
+after a successful replacement.
 
 ## Security and trust boundaries
 

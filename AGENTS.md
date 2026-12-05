@@ -311,7 +311,7 @@ does not change product acceptance criteria or reserved owner approvals.
    data, active work, recovery material or pending audit inputs. Remove
    only clearly identified disposable files in the current objective's
    private workspace after confirming publication and no active writer
-   or dependency. Preserve necessary evidence and rollback material;
+   or dependency. Preserve necessary evidence and recovery inputs;
    report any uncertain or uncommitted potentially valuable work to the
    owner before deletion. Never clean, reset, stash or discard live
    checkout changes automatically; never broadly prune the workspace,
@@ -489,6 +489,29 @@ When upgrading the modern image, use the explicit, rollback-capable
 [development-container procedure](docs/GETTING_STARTED.md#controlled-development-image-upgrade).
 Preserve the workspace, private Codex mount and all management services;
 never silently replace an active container.
+
+### Docker replacement completion and retirement
+
+A validated and published replacement is the single current Docker baseline.
+A prior container or image may exist temporarily during an in-progress
+replacement, but shall not be retained as a rollback checkpoint after the
+replacement's applicable live verification and source publication succeed.
+Retirement is part of completing that same engineering milestone, not a
+future cleanup project. Reconcile the exact superseded container IDs, image
+IDs, temporary test images and duplicate candidate/backup tags; remove only
+those verified to be stopped or unused as applicable. Keep the canonical
+image tags, running services, reusable declared build dependencies, private
+persistent data and unique engineering evidence. Verify service health and
+the resulting inventory. Do not force image removal, remove volumes,
+globally prune, or delete unrelated or unidentified resources.
+
+This lifecycle rule is not a standing authorization to build, pull, replace
+or delete infrastructure. Existing operation-specific approval boundaries
+remain binding. Do not publish temporary permissions or private deployment
+commands. Keep the reproducible source, normal image recipes, tests and
+technical procedures in their existing repository owners. Recovery of a
+verified deployment uses the committed source and normal installation
+procedure rather than a collection of retired Docker objects.
 
 ## Session references and reserved operations
 
