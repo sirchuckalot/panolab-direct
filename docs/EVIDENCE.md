@@ -634,3 +634,15 @@ memory test. All 50 management/admission regressions passed. The [project
 README](../projects/prp/README.md) records exact artifact evidence and scope.
 No combined timing, remote UART, terminal, physical qualification or Codex
 independent acceptance is inferred.
+
+## PRP bounded UART integration recovery — 2026-12-05 UTC
+
+[Recovered Slot 2 R3 source](https://github.com/sirchuckalot/panolab-direct/commit/ef08c8077aa5cbfa10f8f29b1abe19800acb8abe)
+uses the native CSR-local arbitration boundary and unchanged PMC router.
+Five UART tests and 50 inherited management/admission tests passed.
+Headless combined source elaborated; bounded CSR-only native CPU simulation
+passed BIOS CRC and the full 128 KiB memory test. Both Slot 0 variants and
+Slot 1 regenerate with equivalent HDL and CSR maps except timestamps and
+byte-identical UCFs. See [project README](../projects/prp/README.md) for
+exact retained evidence and source scope. No physical Ethernet, interactive
+console, terminal, routed timing or independent acceptance is inferred.
