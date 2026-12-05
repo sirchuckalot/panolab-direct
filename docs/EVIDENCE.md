@@ -646,3 +646,15 @@ Slot 1 regenerate with equivalent HDL and CSR maps except timestamps and
 byte-identical UCFs. See [project README](../projects/prp/README.md) for
 exact retained evidence and source scope. No physical Ethernet, interactive
 console, terminal, routed timing or independent acceptance is inferred.
+
+## PRP native terminal source recovery — 2026-12-05 UTC
+
+The [pinned font import](https://github.com/sirchuckalot/panolab-direct/commit/4e443c72528fd98c536adff3995db86d6d9dea8a)
+retains the exact upstream BDF, AUTHORS and OFL license with verified blob
+identities. [Recovered terminal integration](https://github.com/sirchuckalot/panolab-direct/commit/4edd4cbc7a6cc5f0988b0fedfa17d028ed43be69)
+uses native VideoTerminal and the nonblocking UART mirror. Two terminal,
+eight video and 50 management/admission tests passed; combined source
+elaboration and generated CSR compatibility passed. Nine pinned snapshots
+verified. The [project README](../projects/prp/README.md) records the retained
+evidence. Later timing corrections are excluded; no routed timing, physical
+video, software loading or independent acceptance is inferred.
