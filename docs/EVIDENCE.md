@@ -592,3 +592,18 @@ not PRP-2 gate acceptance. Physical identity, actual LAN conflict validation,
 JTAG/recovery, flash geometry and backup remain open. No private identity,
 experimental gateware, or later implementation was published. Independent
 Codex review remains required.
+
+## PRP common integration and Slot 0 source recovery — 2026-12-05 UTC
+
+[Recovered common BSP and offline Slot 0 source](https://github.com/sirchuckalot/panolab-direct/commit/2db3ae77acc043586fee8fdd54d87b3fd67fe06e)
+selects the previously passing RX-region solution and the exact historical
+common BSP digest, preserving the inherited PMC and four pinned snapshots.
+The canonical laptop checkout passed 50/50 functional/admission tests and
+both source builds. Verilog and CSR maps match the earlier RX-region
+fixtures excluding exact generated timestamp lines; UCF is byte-identical.
+Retained routed jobs 1796420010578787834 and 1796419721011194879 passed the
+historical four-view reference checks. No fresh routed or physical acceptance
+is inferred. The [project README](../projects/prp/README.md) records the source
+checkpoint and reproduction commands. PRP-2 physical prerequisites,
+PRP-3 physical qualification, subsequent source recovery and independent
+Codex review remain open. No later application candidate was published.
