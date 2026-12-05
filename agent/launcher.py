@@ -16,13 +16,12 @@ import sys
 import tempfile
 import uuid
 
-SINGLE_TREE = os.environ.get("PANOLAB_SINGLE_TREE") == "1"
 REPO = Path("/repo")
-WORKSPACE = REPO / "build" if SINGLE_TREE else Path("/workspace")
+BUILD_ROOT = REPO / "build"
 POLICY = REPO / "AGENTS.md"
 MAX_INPUT = 1024 * 1024
 SCRIPT = Path(__file__).resolve()
-JOB_ROOT = WORKSPACE / "codex-jobs" if SINGLE_TREE else SCRIPT.parent / "jobs"
+JOB_ROOT = BUILD_ROOT / "codex-jobs"
 CODEX = ("codex", "exec", "--skip-git-repo-check",
          "--dangerously-bypass-approvals-and-sandbox", "-")
 MAX_TAIL_BYTES = 1024 * 1024
@@ -34,8 +33,8 @@ def utc_now():
 
 def scoped(path):
     resolved = path.resolve(strict=True)
-    if not resolved.is_relative_to(WORKSPACE):
-        raise ValueError("path must resolve inside /workspace")
+    if not resolved.is_relative_to(BUILD_ROOT):
+        raise ValueError(f"path must resolve inside {BUILD_ROOT}")
     return resolved
 
 
@@ -53,8 +52,8 @@ def digest(data):
 def input_path(path):
     if not path.is_absolute() or ".." in path.parts:
         raise ValueError("expected an absolute path without parent traversal")
-    if not any(path.is_relative_to(root) for root in (REPO, WORKSPACE)):
-        raise ValueError("expected a path inside /repo or /workspace")
+    if not any(path.is_relative_to(root) for root in (REPO, BUILD_ROOT)):
+        raise ValueError("expected a path inside the approved source or build root")
     for part in path.parts:
         if part.startswith(".") or re.search(
             r"secret|credential|private|token|password|\.(?:pem|key|p12)$", part, re.I
@@ -286,8 +285,11 @@ def verdict(path):
 
 
 def start(workdir, prompt_file, manifest):
-    if SINGLE_TREE and (workdir != REPO or not prompt_file.is_relative_to(WORKSPACE) or not manifest.is_relative_to(WORKSPACE)):
-        raise ValueError("Managed development must use the canonical checkout and ignored build directory")
+    if workdir != REPO:
+        raise Blocked(workdir, "workdir must be the canonical checkout", "managed job admission")
+    for path in (prompt_file, manifest):
+        if not path.is_relative_to(BUILD_ROOT):
+            raise Blocked(path, "job inputs must be under the canonical build root", "managed job admission")
     checks, policy, prompt = admit(workdir, prompt_file, manifest)
     JOB_ROOT.mkdir(mode=0o700, exist_ok=True)
     if scoped(JOB_ROOT) != JOB_ROOT:

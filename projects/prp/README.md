@@ -25,8 +25,8 @@ From the repository root in the normal modern laptop container:
 
 ```sh
 python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py test
-python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py build --output /workspace/prp-slot0-build
-python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py build --output /workspace/prp-slot0-icap-build --icap-fixture
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py build --output /repo/build/prp-slot0-build
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py build --output /repo/build/prp-slot0-icap-build --icap-fixture
 ```
 
 Use fresh output directories; no generated files belong in the source tree. Four pinned dependencies verified and 50/50 functional/admission regressions passed on the laptop in 35.706 s. Both source builds passed, and their complete Verilog, UCF and CSR maps matched the earlier RX-region builds after excluding only exact LiteX timestamp lines (UCF byte-identical). The earlier routed fixtures are jobs `1796420010578787834` (ICAP disabled) and `1796419721011194879` (ICAP enabled). Their retained reference timing evidence passed the four-view checker, as recorded in the existing board documentation and ledger; no new vendor routing was performed and no bitstream equivalence is claimed for a new route.
@@ -39,8 +39,8 @@ The board video adaptation is the exact earlier pre-terminal implementation (SHA
 
 ```sh
 python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py video-test
-python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py video-build --output /workspace/prp-board-video
-python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py build --slot 1 --output /workspace/prp-slot1-build
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py video-build --output /repo/build/prp-board-video
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py build --slot 1 --output /repo/build/prp-slot1-build
 ```
 
 The laptop passed 8/8 video tests (2.510 s), 50/50 management and admission regressions (36.276 s), standalone video elaboration and combined Slot 1 source generation. Combined Verilog and CSR match the retained packaged Slot 1 source excluding exact generated timestamp lines; UCF is byte-identical. The standalone video build has generated hierarchy differences from the earlier standalone fixture; its historical routed evidence applies only to that earlier exact artifact. Retained original routed Slot 1 job `1796421782491892885` passed all four applicable PMC reference views; mapped DDR/reset scope evidence is retained. No newly routed or physical acceptance is inferred. Receiver falling-edge timing, electrical and physical display checks, device-specific identity, PRP-2/3 physical dependencies and independent Codex review remain open. No Slot 2 source included. All fixtures are non-deployable.
@@ -52,8 +52,8 @@ The existing project entry point now admits eight already-approved immutable ups
 From the repository root on the laptop:
 
 ```sh
-python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py soc-build --output /workspace/prp-native-soc
-python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py bios-build --output /workspace/prp-native-bios
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py soc-build --output /repo/build/prp-native-soc
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py bios-build --output /repo/build/prp-native-bios
 ```
 
 Use a fresh output path. The builder records the exact firmware artifact hash map in source-evidence.json (firmware.artifact_sha256). Supply that recorded JSON object to the same entry point's bios-sim mode with --bios-evidence pointing to the verified BIOS build and --output pointing to a fresh simulation directory; the simulation validates those hashes before running. No generated output is source.

@@ -33,7 +33,7 @@ class RegistersTest(unittest.TestCase):
         from litex.tools.remote.csr_builder import CSRBuilder
         from unittest.mock import Mock
         d = self.make()
-        with TemporaryDirectory(dir="/workspace") as tmp:
+        with TemporaryDirectory(dir="/repo/build") as tmp:
             path = Path(tmp)/"csr.csv"
             path.write_text(d.csr_csv())
             # Constructor only: no network socket or physical device access.

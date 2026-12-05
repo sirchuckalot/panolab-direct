@@ -20,7 +20,7 @@ python3 -B shared/source_registry.py run --project projects/pmc_loopback/project
 To build the exact application-enabled qualification source fixture:
 
 ```sh
-python3 -B shared/source_registry.py run --project projects/pmc_loopback/project.toml -- python3 projects/pmc_loopback/qualification.py build --output /workspace/pmc-loopback-build --icap-fixture
+python3 -B shared/source_registry.py run --project projects/pmc_loopback/project.toml -- python3 projects/pmc_loopback/qualification.py build --output /repo/build/pmc-loopback-build --icap-fixture
 ```
 
 The fixture uses synthetic MACs, IDs and logical-slot flash addresses. Never

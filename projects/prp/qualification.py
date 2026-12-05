@@ -13,7 +13,7 @@ import sys
 import tomllib
 import unittest
 
-from shared.source_registry import ROOT, resolve, load_project, digest, launch
+from shared.source_registry import ROOT, resolve, load_project, digest, launch, build_output
 
 MANIFEST = ROOT / "projects/prp/project.toml"
 
@@ -49,9 +49,7 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0):
     from boards.pano_g2_rev_b.bsp import attach_g2_management
     if cfg["board"] != "pano_g2_rev_b" or cfg["fpga"] != "xc6slx150-2-fgg484":
         raise ValueError("unsupported PRP target")
-    out = out.resolve()
-    if not out.is_relative_to(Path("/workspace")) or out == Path("/workspace") or out.is_relative_to(ROOT) or ROOT.is_relative_to(out):
-        raise ValueError("use a fresh output directory under /workspace outside source")
+    out = build_output(out)
     out.mkdir(parents=True, exist_ok=False)
     if cfg["name"] != "prp" or cfg["fixture"]["image_slot"] != 0 or cfg["fixture"]["qualified_slots"] != [0, 1, 2]:
         raise ValueError("expected PRP Slot 0 offline fixture")
@@ -198,9 +196,7 @@ def build_video_reference(cfg, paths, out):
     from litex.soc.cores.video import VideoTimingGenerator, ColorBarsPattern
     from boards.pano_g2_rev_b.bsp import RescueClock
     from boards.pano_g2_rev_b.video import G2DVI, MODE
-    out=out.resolve()
-    if not out.is_relative_to(Path("/workspace")) or out==Path("/workspace") or out.is_relative_to(ROOT) or ROOT.is_relative_to(out):
-        raise ValueError("use a fresh workspace output outside source")
+    out = build_output(out)
     out.mkdir(parents=True,exist_ok=False)
     platform=Platform(revision="b")
     top=LiteXModule()
@@ -225,9 +221,7 @@ def build_video_reference(cfg, paths, out):
 def verify_bios_artifacts(paths,out,expected_hashes=None):
     """Check existing native firmware/ROM evidence without invoking make."""
     import subprocess
-    out=out.resolve()
-    if not out.is_relative_to(Path("/workspace")) or out.is_relative_to(ROOT):
-        raise ValueError("invalid private evidence directory")
+    out = build_output(out)
     names=("software/bios/bios.bin","software/bios/bios.elf",
            "gateware/soc_reference.v","gateware/soc_reference.ucf",
            "gateware/soc_reference_rom.init","csr.json","csr.csv")
@@ -345,9 +339,7 @@ def build_soc_reference(cfg, paths, out, *, bios=False):
     import pythondata_cpu_vexriscv as cpu_data
     if not Path(cpu_data.__file__).resolve().is_relative_to(paths["pythondata-cpu-vexriscv"]):
         raise ValueError("undeclared VexRiscv data import")
-    out=out.resolve()
-    if not out.is_relative_to(Path("/workspace")) or out==Path("/workspace") or out.is_relative_to(ROOT) or ROOT.is_relative_to(out):
-        raise ValueError("use fresh workspace output outside source")
+    out = build_output(out)
     out.mkdir(parents=True,exist_ok=False)
     overlay=None
     if bios:
@@ -428,10 +420,9 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
     from litex_boards.platforms.pano_logic_g2 import Platform
     from boards.pano_g2_rev_b.bsp import attach_g2_management
     from projects.prp.uart_window import attach_uart_window,verify_final_uart_map,APP_BASE,APP_SIZE
-    out=out.resolve()
-    if not out.is_relative_to(Path("/workspace")) or out==Path("/workspace") or out.is_relative_to(ROOT) or ROOT.is_relative_to(out):
-        raise ValueError("fresh workspace output required")
+    out = build_output(out)
     out.mkdir(exist_ok=False)
+    build=build_output(build)
     words=[int(l,16) for l in (build/"gateware/soc_reference_rom.init").read_text().splitlines()]
     assert len(words)==0x4000
     assert digest(build/"software/bios/bios.bin")==firmware["sha256"]

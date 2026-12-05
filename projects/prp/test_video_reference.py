@@ -56,7 +56,7 @@ class VideoReferenceTests(unittest.TestCase):
         top.comb += [top.vtg.source.connect(top.bars.vtg_sink),
                      top.bars.source.connect(top.phy.sink),
                      top.phy.release_reset.eq(0)]
-        with TemporaryDirectory(dir="/workspace") as out:
+        with TemporaryDirectory(dir="/repo/build") as out:
             p.build(top,build_dir=out,build_name="video_reference",run=False)
             v=(Path(out)/"video_reference.v").read_text()
             u=(Path(out)/"video_reference.ucf").read_text()
@@ -272,7 +272,7 @@ class StartupTests(unittest.TestCase):
         top.bars=ClockDomainsRenamer("video")(ColorBarsPattern())
         top.comb += [top.vtg.source.connect(top.bars.vtg_sink),
                      top.bars.source.connect(top.dvi.sink)]
-        with TemporaryDirectory(dir="/workspace") as out:
+        with TemporaryDirectory(dir="/repo/build") as out:
             p.build(top,build_dir=out,build_name="video_reference",run=False)
             v=(Path(out)/"video_reference.v").read_text()
             u=(Path(out)/"video_reference.ucf").read_text()

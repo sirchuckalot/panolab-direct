@@ -8,7 +8,7 @@ import sys
 import tomllib
 import unittest
 
-from shared.source_registry import ROOT, resolve, load_project, digest, launch
+from shared.source_registry import ROOT, resolve, load_project, digest, launch, build_output
 
 MANIFEST = ROOT / "projects/pmc/project.toml"
 
@@ -39,9 +39,7 @@ def build(cfg, paths, out, *, icap_fixture=False, application_hook=None):
     from shared.pmc.core import PanoLabManagementCore
     if cfg["board"] != "pano_g2_rev_b" or cfg["fpga"] != "xc6slx150-2-fgg484":
         raise ValueError("unsupported PMC qualification target")
-    out = out.resolve()
-    if not out.is_relative_to(Path("/workspace")) or out == Path("/workspace") or out.is_relative_to(ROOT) or ROOT.is_relative_to(out):
-        raise ValueError("use a fresh output directory under /workspace outside source")
+    out = build_output(out)
     out.mkdir(parents=True, exist_ok=False)
     fixture = cfg["fixture"]
     freq = fixture["sys_clk_freq"]

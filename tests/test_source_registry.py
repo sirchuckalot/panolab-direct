@@ -27,16 +27,9 @@ class SourceRegistryTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "canonical build/"):
                 registry.build_output(path)
 
-    def test_workspace_requires_same_physical_build_root(self):
-        from unittest.mock import patch
-        with patch.object(Path, "samefile", return_value=False):
-            with self.assertRaisesRegex(ValueError, "not the canonical build alias"):
-                registry.build_output("/workspace/rescue-g2b")
-        with patch.object(Path, "samefile", return_value=True):
-            self.assertEqual(registry.build_output("/workspace/rescue-g2b"),
-                             ROOT/"build/rescue-g2b")
-            with self.assertRaisesRegex(ValueError, "canonical build/"):
-                registry.build_output("/workspace/../shared")
+    def test_retired_workspace_path_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "canonical build/"):
+            registry.build_output("/workspace/rescue-g2b")
 
     def test_project_declares_exact_approved_snapshots(self):
         used={d["name"]:d["revision"] for d in self.project["dependencies"]}

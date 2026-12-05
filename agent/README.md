@@ -16,8 +16,7 @@ when the task requires a specific file revision.
 
 The manifest permits up to 64 KiB and 128 entries per array. All three arrays
 are required. Use explicit empty arrays only when the task has no additional
-requirements of that kind. Paths must be absolute within `/repo` or
-`/workspace`. Use approved, nonprivate paths without symlinks. For directories
+requirements of that kind. Paths must be absolute within `/repo`. Use approved, nonprivate paths without symlinks. For directories
 the launcher checks accessibility and identity. List revision-critical files
 individually to verify their contents. Executable names are resolved through
 absolute entries on the inherited PATH. Tool checks inspect executable
@@ -26,12 +25,12 @@ required. The launcher always reads the current policy from
 `/repo/AGENTS.md`.
 
 ```bash
-JOB_ID=$(python3 launcher.py start --workdir /workspace/codex-job-control \
-  --prompt-file /workspace/codex-job-control/my-prompt.txt \
-  --prerequisites /workspace/codex-job-control/my-prerequisites.json)
-python3 launcher.py status "$JOB_ID"
-python3 launcher.py result "$JOB_ID"
-python3 launcher.py tail "$JOB_ID" --bytes 8192
+JOB_ID=$(python3 -B /repo/agent/launcher.py start --workdir /repo \
+  --prompt-file /repo/build/codex-job-control/my-prompt.txt \
+  --prerequisites /repo/build/codex-job-control/my-prerequisites.json)
+python3 -B /repo/agent/launcher.py status "$JOB_ID"
+python3 -B /repo/agent/launcher.py result "$JOB_ID"
+python3 -B /repo/agent/launcher.py tail "$JOB_ID" --bytes 8192
 ```
 
 On successful admission, `start` prints the job ID and returns once the
@@ -81,21 +80,17 @@ uses its own lock and files.
 
 ## Verification and activation
 
-Run candidate tests with `python3 -B -m unittest -v test_launcher`. These use a
-synthetic Codex executable and temporary fixtures offline.
+Run the existing launcher regression from the canonical checkout with
+`python3 -B /repo/agent/test_launcher.py`. Synthetic fixtures are scoped
+to the ignored build root and removed by the tests.
 
 ChatGPT independently reviews and activates through the existing approved
-deployment interface. Confirm the job store, launcher and installed Codex CLI
-are accessible, including support for `--output-last-message`. Pause submissions
-and drain all jobs. Record the current source revision, launcher and startup
-pointer hashes, modes and owners. Preserve the current launcher and startup
-shim in approved owner storage.
-
-Publish and fast-forward the clean laptop checkout to the reviewed revision.
-Verify the exact bytes of `/repo/AGENTS.md`. Atomically replace the deployed launcher
-and `/codex-auth/AGENTS.md` with the verified launcher and staged
-`startup-AGENTS.md`, preserving ownership and modes. Keep `jobs/` in place.
-Block new submissions throughout this sequence.
+deployment interface. Confirm the canonical job store, launcher and
+installed Codex CLI are accessible, including support for
+`--output-last-message`. Pause submissions and drain all jobs.
+Commit and push coherent changes from the existing checkout. No launcher
+copy, private startup shim replacement or writable credential mount is
+needed in the restricted environment.
 
 Run a read-only canary through managed `start`, `status` and `result`.
 Check its reported SHA-256 against the actual root file, job `policy_sha256`

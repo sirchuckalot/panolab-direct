@@ -48,25 +48,25 @@ sys.exit(int(os.environ["FAKE_EXIT"]))
 
 class LauncherTest(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(dir=os.environ.get('PANOLAB_TEST_TMP', '/workspace'))
+        temporary = tempfile.TemporaryDirectory(dir=os.environ.get('PANOLAB_TEST_TMP', '/repo/build'))
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.launcher = self.root / "launcher.py"
         repo = self.root / "repo"
         repo.mkdir()
+        self.build = repo / "build"
+        self.build.mkdir()
         self.policy = repo / "AGENTS.md"
         self.policy.write_bytes(b"# Fixture policy\r\nExact canonical bytes.\n")
         source = (HERE / "launcher.py").read_text().replace(
-            'Path("/workspace")', f"Path({str(self.root)!r})",
-        ).replace(
             'REPO = Path("/repo")',
             f"REPO = Path({str(repo)!r})",
         )
         self.launcher.write_text(source)
-        self.manifest = self.root / "manifest.json"
-        self.required = self.root / "required.txt"
+        self.manifest = self.build / "manifest.json"
+        self.required = repo / "required.txt"
         self.required.write_text("required source")
-        self.required_dir = self.root / "required-dir"
+        self.required_dir = repo / "required-dir"
         self.required_dir.mkdir()
         self.declaration = dict(
             files=[dict(path=str(self.required),
@@ -74,14 +74,13 @@ class LauncherTest(unittest.TestCase):
             directories=[str(self.required_dir)], executables=["codex"],
         )
         self.write_manifest()
-        self.prompt = self.root / "source.txt"
+        self.prompt = self.build / "source.txt"
         self.prompt.write_bytes(b"original prompt\n")
-        self.workdir = self.root / "work"
-        self.workdir.mkdir()
+        self.workdir = repo
         fake = self.root / "codex"
         fake.write_text(f"#!{sys.executable}\n" + FAKE_CODEX)
         fake.chmod(0o700)
-        self.env = dict(os.environ, PATH=str(self.root), PANOLAB_SINGLE_TREE='0')
+        self.env = dict(os.environ, PATH=str(self.root))
         self.assertTrue(os.access(fake, os.X_OK), 'synthetic executable is not runnable')
         self.assertEqual(__import__('shutil').which('codex', path=self.env['PATH']), str(fake))
         self.env["FAKE_VERDICT"] = '{"outcome":"COMPLETED"}'
@@ -122,7 +121,7 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         self.job_id = result.stdout.strip()
         self.assertRegex(self.job_id, r"^[0-9a-f]{32}$")
-        self.job = self.root / "jobs" / self.job_id
+        self.job = self.build / "codex-jobs" / self.job_id
         self.wait_for(lambda: (self.workdir / "ready").exists())
         self.assertFalse((self.workdir / "release").exists())
 
@@ -211,7 +210,7 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(details["resource"], str(resource))
         self.assertTrue(details["last_step"])
         self.assertEqual(result.stdout, "")
-        self.assertFalse((self.root / "jobs").exists())
+        self.assertFalse((self.build / "codex-jobs").exists())
         self.assertFalse((self.workdir / "ready").exists())
         return details
 
@@ -284,7 +283,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_historical_terminal_status_is_preserved(self):
         self.job_id = "a" * 32
-        job = self.root / "jobs" / self.job_id
+        job = self.build / "codex-jobs" / self.job_id
         job.mkdir(parents=True)
         (job / "supervisor.lock").touch()
         old_status = dict(job_id=self.job_id, state="succeeded", exit_code=0, reason=None)
@@ -311,7 +310,7 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(result["infrastructure_blocker"]["resource"], str(self.policy))
         self.assertIn("changed", result["infrastructure_blocker"]["error"])
 
-    def test_rejects_paths_outside_workspace_and_invalid_job_id(self):
+    def test_rejects_paths_outside_checkout_and_invalid_job_id(self):
         outside = self.root / "outside"
         outside.symlink_to("/")
         self.assert_admission_block(outside, self.start_job(workdir=outside))

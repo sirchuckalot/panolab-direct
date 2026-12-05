@@ -4,17 +4,15 @@ from pathlib import Path
 import json
 import os
 import subprocess
-from shared.source_registry import ROOT,digest
+from shared.source_registry import ROOT,digest,build_output
 
 def simulate_boot(cfg,paths,out,build,firmware,create_native_soc,*,csr_local=False):
     from migen import ClockDomain
     from litex.build.generic_platform import GenericPlatform,Pins
     from litex.soc.interconnect import wishbone
     from litex.soc.integration import export
-    out=out.resolve()
-    build=build.resolve()
-    if not out.is_relative_to(Path("/workspace")) or out.is_relative_to(ROOT) or out==Path("/workspace"):
-        raise ValueError("fresh private output required")
+    out=build_output(out)
+    build=build_output(build)
     out.mkdir(exist_ok=False)
     # The same actual processor and BIOS are exercised with idealized
     # simulation clocks. No emulation of the vendor PLL or physical timing.

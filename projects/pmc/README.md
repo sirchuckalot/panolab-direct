@@ -54,7 +54,7 @@ mux glitchlessness.
 ## Build the management-only qualification fixture
 
 ```sh
-python3 -B shared/source_registry.py run --project projects/pmc/project.toml -- python3 projects/pmc/qualification.py build --output /workspace/pmc-build --icap-fixture
+python3 -B shared/source_registry.py run --project projects/pmc/project.toml -- python3 projects/pmc/qualification.py build --output /repo/build/pmc-build --icap-fixture
 ```
 
 Use a fresh output directory outside the source tree. Omit `--icap-fixture`

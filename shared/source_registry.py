@@ -80,23 +80,13 @@ def resolve(cfg):
         raise ValueError("PMC source closure incomplete or excessive")
     return result
 def build_output(path):
-    """Admit only a child of the canonical ignored build root.
-
-    /workspace is accepted solely as a verified alias of that same directory.
-    """
+    """Admit only a child of the canonical ignored build root."""
     build = ROOT / "build"
     if build.is_symlink():
         raise ValueError("canonical build root must not be a symlink")
     path = pathlib.Path(path)
-    alias = pathlib.Path("/workspace")
-    if path.is_relative_to(alias):
-        try:
-            same = alias.samefile(build)
-        except OSError:
-            same = False
-        if not same:
-            raise ValueError("/workspace is not the canonical build alias")
-        path = build / path.relative_to(alias)
+    if not path.absolute().is_relative_to(build):
+        raise ValueError("generated output must be under canonical build/")
     out = path.resolve()
     if out == build or not out.is_relative_to(build):
         raise ValueError("generated output must be under canonical build/")
