@@ -17,7 +17,7 @@ from shared.source_registry import ROOT, resolve, load_project, digest, launch
 
 MANIFEST = ROOT / "projects/prp/project.toml"
 
-def audit_imports(paths, cfg):
+def audit_imports(paths, cfg, allow_cpu=False, firmware_overlay=None):
     packages = {"migen":"migen", "litex":"litex", "liteeth":"liteeth",
                 "litex_boards":"litex-boards"}
     allowed = tuple(ROOT / root for root in cfg["source_roots"])
@@ -29,6 +29,13 @@ def audit_imports(paths, cfg):
         prefix = name.split(".")[0]
         if prefix in packages and not p.is_relative_to(paths[packages[prefix]]):
             raise ValueError(f"undeclared FPGA library import: {name}: {p}")
+        if allow_cpu and prefix=="pythondata_cpu_vexriscv" and p.is_relative_to(paths["pythondata-cpu-vexriscv"]):
+            continue
+        if firmware_overlay is not None:
+            if prefix=="pythondata_software_compiler_rt" and p.is_relative_to(paths["pythondata-software-compiler-rt"]):
+                continue
+            if prefix=="pythondata_software_picolibc" and p==firmware_overlay/"pythondata_software_picolibc/__init__.py":
+                continue
         if prefix.startswith("pythondata_") or prefix == "litespi":
             raise ValueError(f"unexpected firmware/CPU/flash dependency: {name}")
         if prefix in ("shared","boards","projects") and p != ROOT/"shared/source_registry.py":
@@ -215,10 +222,159 @@ def build_video_reference(cfg, paths, out):
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print("PRP_BOARD_VIDEO_REFERENCE_SOURCE=PASS",out)
 
+def verify_bios_artifacts(paths,out,expected_hashes=None):
+    """Check existing native firmware/ROM evidence without invoking make."""
+    import subprocess
+    out=out.resolve()
+    if not out.is_relative_to(Path("/workspace")) or out.is_relative_to(ROOT):
+        raise ValueError("invalid private evidence directory")
+    names=("software/bios/bios.bin","software/bios/bios.elf",
+           "gateware/soc_reference.v","gateware/soc_reference.ucf",
+           "gateware/soc_reference_rom.init","csr.json","csr.csv")
+    hashes={n:digest(out/n) for n in names}
+    if expected_hashes is not None and hashes!=expected_hashes:
+        raise ValueError("retained BIOS artifact identity mismatch")
+    binary=(out/names[0]).read_bytes()
+    elf=out/names[1]
+    size=len(binary)
+    assert 0<size<=0x10000,size
+    report=subprocess.check_output(["riscv64-unknown-elf-readelf","-lW",str(elf)],text=True)
+    loads=[line.split() for line in report.splitlines() if line.strip().startswith("LOAD ")]
+    assert len(loads)==2 and "Entry point 0x0" in report,report
+    assert not any("W" in "".join(row[6:-1]) and "E" in "".join(row[6:-1]) for row in loads),report
+    for row in loads:
+        va,pa,filesz,memsz=(int(x,16) for x in row[2:6])
+        flags="".join(row[6:-1])
+        assert pa+filesz<=0x10000
+        assert (va+memsz<=0x10000 and flags=="RE") or (0x10000000<=va and va+memsz<=0x10004000 and flags=="RW")
+    words=[int(line,16) for line in (out/names[4]).read_text().splitlines()]
+    rom=b"".join(n.to_bytes(4,"little") for n in words)
+    assert len(rom)==0x10000 and rom[:size]==binary and rom[size:]==bytes(0x10000-size)
+    csr=json.loads((out/"csr.json").read_text())
+    assert {n:(v["base"],v["size"]) for n,v in csr["memories"].items()}=={
+        "rom":(0,0x10000),"sram":(0x10000000,0x4000),
+        "main_ram":(0x40000000,0x20000),"csr":(0xf0000000,0x10000)}
+    assert set(csr["csr_bases"])=={"ctrl","identifier_mem","timer0","uart"}
+    assert csr["cores"]["uart"]=="UARTCrossover"
+    # Verify the actual generated native Builder source list.
+    cpu=paths["pythondata-cpu-vexriscv"]/"pythondata_cpu_vexriscv/verilog/VexRiscv.v"
+    entries=(out/"gateware/soc_reference.prj").read_text().splitlines()
+    assert entries==["verilog work "+str(cpu),"verilog work "+str(out/"gateware/soc_reference.v")],entries
+    # All makefile inputs must resolve to the selected source roots or
+    # the known guarded build-output copies; no Rescue or installed package.
+    allowed=(paths["litex"].resolve(),paths["picolibc"].resolve(),
+             (out/"source_overlays").resolve(),(out/"software/include").resolve())
+    variables=(out/"software/include/generated/variables.mak").read_text().splitlines()
+    for line in variables:
+        key,sep,v=line.partition("=")
+        if sep and (key.endswith("_DIRECTORY") or key=="PACKAGE_DIRS"):
+            for name in v.split():
+                assert any(Path(name).resolve().is_relative_to(root) for root in allowed),(key,name)
+    return {"bytes":size,"sha256":hashes[names[0]],"elf_sha256":hashes[names[1]],
+            "load_segments":loads,"rom_words":len(words),"artifact_sha256":hashes,
+            "rom_binary_equivalent":True,"entry_point":0,
+            "limits":"Native compiled BIOS and ROM evidence only; startup simulation and combined/physical qualification remain open."}
+
+def create_native_soc(platform, freq, **kwargs):
+    from litex.soc.integration.soc_core import SoCCore
+    soc=SoCCore(platform,freq,cpu_type="vexriscv",cpu_variant="standard",
+        integrated_rom_size=0x10000, integrated_sram_size=0x4000,
+        integrated_main_ram_size=0x20000,uart_name="crossover",
+        uart_fifo_depth=16,ident="PanoLab PRP development SoC",**kwargs)
+    return soc
+
+def build_soc_reference(cfg, paths, out, *, bios=False):
+    """Independent R1/R2 native SoC source/BIOS fixture; never deploy."""
+    from litex.soc.integration.soc_core import SoCCore
+    from litex.soc.integration import export
+    from litex.soc.cores.uart import UARTCrossover
+    from litex_boards.platforms.pano_logic_g2 import Platform
+    from boards.pano_g2_rev_b.bsp import RescueClock
+    import pythondata_cpu_vexriscv as cpu_data
+    if not Path(cpu_data.__file__).resolve().is_relative_to(paths["pythondata-cpu-vexriscv"]):
+        raise ValueError("undeclared VexRiscv data import")
+    out=out.resolve()
+    if not out.is_relative_to(Path("/workspace")) or out==Path("/workspace") or out.is_relative_to(ROOT) or ROOT.is_relative_to(out):
+        raise ValueError("use fresh workspace output outside source")
+    out.mkdir(parents=True,exist_ok=False)
+    overlay=None
+    if bios:
+        # Same package/data adapter as the established source registry.
+        # Only a build-output copy of the pinned package shim is made.
+        import shutil
+        overlay=out/".panolab-source-overlays"
+        pkg=overlay/"pythondata_software_picolibc"
+        pkg.mkdir(parents=True)
+        original=paths["pythondata-software-picolibc"]/"pythondata_software_picolibc/__init__.py"
+        shutil.copy2(original,pkg/"__init__.py")
+        (pkg/"data").symlink_to(paths["picolibc"].resolve(),target_is_directory=True)
+        sys.path.insert(0,str(overlay))
+        from litex import get_data_mod
+        picolibc=get_data_mod("software","picolibc")
+        runtime=get_data_mod("software","compiler_rt")
+        assert Path(picolibc.data_location).resolve()==paths["picolibc"].resolve()
+        assert Path(runtime.data_location).resolve()==(paths["pythondata-software-compiler-rt"]/"pythondata_software_compiler_rt/data").resolve()
+        assert digest(pkg/"__init__.py")==digest(original)
+    platform=Platform(revision="b")
+    freq=125_000_000
+    # Native, deliberately bounded capacities; confirm BIOS and payload fit
+    # in R2/R6. No DDR controller, external flash, network or CPU debug bus.
+    soc=create_native_soc(platform,freq)
+    soc.crg=RescueClock(platform,freq,legacy_pll_false_path=False)
+    platform.add_period_constraint(platform.lookup_request("clk125"),8.0)
+    if bios:
+        from projects.prp.bios_source_overlay import PRPBIOSBuilder
+        builder=PRPBIOSBuilder(soc,output_dir=str(out),csr_json=str(out/"csr.json"),
+            csr_csv=str(out/"csr.csv"),compile_gateware=False,integrated_rom_auto_size=False)
+        builder.prepare_clean_bios()
+        builder.build(run=False,build_name="soc_reference")
+    else:
+        soc.finalize()
+    assert isinstance(soc.uart, UARTCrossover)
+    expected={"rom":0x10000,"sram":0x4000,"main_ram":0x20000}
+    regions={n:(v.origin,v.size) for n,v in soc.bus.regions.items()}
+    # CPU-specific native map is authoritative; assert expected memory
+    # capacities and non-overlap, record actual origins, not a custom map.
+    for n,size in expected.items():
+        assert regions[n][1]==size
+    assert set(regions)=={"rom","sram","main_ram","csr"},regions
+    assert soc.cpu.reset_address==regions["rom"][0]
+    assert set(soc.bus.masters)=={"cpu_bus0","cpu_bus1"},list(soc.bus.masters)
+    cpu_src=paths["pythondata-cpu-vexriscv"]/"pythondata_cpu_vexriscv/verilog/VexRiscv.v"
+    sources=[Path(x[0]).resolve() for x in platform.sources]
+    expected_sources=[cpu_src.resolve()]
+    if bios:
+        expected_sources.append((out/"gateware/soc_reference.v").resolve())
+    assert sources==expected_sources,sources
+    firmware=None
+    if bios:
+        firmware=verify_bios_artifacts(paths,out)
+    else:
+        # R1 elaboration only: generate native map, not a fake BIOS image.
+        (out/"csr.json").write_text(export.get_csr_json(soc=soc,csr_regions=soc.csr_regions,constants=soc.constants,mem_regions=soc.mem_regions))
+        (out/"csr.csv").write_text(export.get_csr_csv(soc=soc,csr_regions=soc.csr_regions,constants=soc.constants,mem_regions=soc.mem_regions))
+        platform.build(soc,build_dir=str(out/"gateware"),build_name="soc_reference",run=False)
+    audit_imports(paths,cfg,allow_cpu=True,firmware_overlay=overlay)
+    artifacts={}
+    for f in sorted(out.rglob("*")):
+        if f.is_file():
+            artifacts[f.relative_to(out).as_posix()]={"bytes":f.stat().st_size,"sha256":digest(f)}
+    evidence={"status":"independent-soc-source-only-never-deploy","cpu":"vexriscv-standard",
+        "regions":regions,"masters":list(soc.bus.masters),"native_cpu_sha256":digest(cpu_src),
+        "artifacts":artifacts,"source_sha256":digest(Path(__file__)),
+        "snapshots":{name:digest(p.parent/"files.sha256") for name,p in paths.items()},
+        "firmware":firmware,
+        "limitations":["BIOS startup not yet simulated" if bios else "No BIOS initialized","No PMC or video attachment in independent fixture",
+                       "UARTCrossover instantiated but not attached to PMC","No vendor or physical acceptance"]}
+    (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
+    print("PRP_NATIVE_SOC_REFERENCE=PASS",regions)
+
 def main(manifest=MANIFEST):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("build","test","video-test","video-build"))
+    p.add_argument("mode", choices=("build","test","video-test","video-build","soc-build","bios-build","bios-check","bios-sim"))
     p.add_argument("--output",type=Path)
+    p.add_argument("--expected-hashes",help="recorded artifact JSON for retained BIOS check")
+    p.add_argument("--bios-evidence",type=Path,help="retained BIOS build directory for simulation")
     p.add_argument("--slot",type=int,choices=(0,1),default=0,help="synthetic offline image only")
     p.add_argument("--icap-fixture",action="store_true",help="non-deployable synthetic ICAP slot map")
     args=p.parse_args()
@@ -226,6 +382,27 @@ def main(manifest=MANIFEST):
         p.error("invoke via shared/source_registry.py")
     cfg=load_project(manifest)
     paths=resolve(cfg)
+    if args.mode=="bios-sim":
+        if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
+            p.error("bios-sim requires output, BIOS evidence and hashes")
+        firmware=verify_bios_artifacts(paths,args.bios_evidence,json.loads(args.expected_hashes))
+        from projects.prp.test_soc_boot import simulate_boot
+        simulate_boot(cfg,paths,args.output,args.bios_evidence,firmware,create_native_soc)
+        return 0
+    if args.bios_evidence is not None:
+        p.error("BIOS evidence path applies only to bios-sim")
+    if args.mode=="bios-check":
+        if args.output is None or args.icap_fixture or args.slot!=0 or not args.expected_hashes:
+            p.error("bios-check requires output and recorded expected hashes; no ICAP")
+        print(json.dumps(verify_bios_artifacts(paths,args.output,json.loads(args.expected_hashes)),sort_keys=True))
+        return 0
+    if args.expected_hashes:
+        p.error("expected hashes apply only to bios-check")
+    if args.mode in ("soc-build","bios-build"):
+        if args.output is None or args.icap_fixture or args.slot!=0:
+            p.error("soc-build requires output; no ICAP")
+        build_soc_reference(cfg,paths,args.output,bios=args.mode=="bios-build")
+        return 0
     if args.mode=="video-build":
         if args.output is None or args.icap_fixture or args.slot!=0:
             p.error("video-build requires output; no ICAP")
@@ -246,7 +423,7 @@ def main(manifest=MANIFEST):
         return int(not result.wasSuccessful())
     class ProjectAdmissionTest(unittest.TestCase):
         def test_exact_dependency_set(self):
-            self.assertEqual(set(paths), {"migen","litex","liteeth","litex-boards"})
+            self.assertEqual(set(paths), {"migen","litex","liteeth","litex-boards","pythondata-cpu-vexriscv","picolibc","pythondata-software-picolibc","pythondata-software-compiler-rt"})
             incomplete = dict(cfg, dependencies=cfg["dependencies"][:-1])
             with self.assertRaisesRegex(ValueError, "PRP source closure"):
                 resolve(incomplete)

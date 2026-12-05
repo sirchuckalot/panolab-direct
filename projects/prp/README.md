@@ -42,3 +42,20 @@ python3 -B shared/source_registry.py run --project projects/prp/project.toml -- 
 ```
 
 The laptop passed 8/8 video tests (2.510 s), 50/50 management and admission regressions (36.276 s), standalone video elaboration and combined Slot 1 source generation. Combined Verilog and CSR match the retained packaged Slot 1 source excluding exact generated timestamp lines; UCF is byte-identical. The standalone video build has generated hierarchy differences from the earlier standalone fixture; its historical routed evidence applies only to that earlier exact artifact. Retained original routed Slot 1 job `1796421782491892885` passed all four applicable PMC reference views; mapped DDR/reset scope evidence is retained. No newly routed or physical acceptance is inferred. Receiver falling-edge timing, electrical and physical display checks, device-specific identity, PRP-2/3 physical dependencies and independent Codex review remain open. No Slot 2 source included. All fixtures are non-deployable.
+
+## PRP-5/R1–R2 — recovered independent native SoC and BIOS
+
+The existing project entry point now admits eight already-approved immutable upstream snapshots, with no change to upstream or PMC production files. Native LiteX SoCCore/VexRiscv standard at 125 MHz, 64 KiB ROM, 16 KiB SRAM, 128 KiB main RAM, native UARTCrossover and two native CPU bus masters elaborate independently. No remote access adapter, terminal or timing experiment has entered this checkpoint. The guarded BIOS overlay is a build-output-only derivative of the previously reviewed six-input Rescue overlay, with no runtime dependency on frozen Rescue.
+
+From the repository root on the laptop:
+
+```sh
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py soc-build --output /workspace/prp-native-soc
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py bios-build --output /workspace/prp-native-bios
+```
+
+Use a fresh output path. The builder records the exact firmware artifact hash map in source-evidence.json (firmware.artifact_sha256). Supply that recorded JSON object to the same entry point's bios-sim mode with --bios-evidence pointing to the verified BIOS build and --output pointing to a fresh simulation directory; the simulation validates those hashes before running. No generated output is source.
+
+On the laptop, SoC elaboration and fresh BIOS compilation passed without compiler warning/error lines. The 23,500-byte BIOS binary SHA-256 `2dcf65e6e16658a90e222c11032ba2d47c354ed7031b0d9406885a31d332fb82` exactly matches the earlier verified binary. ELF hash differs from the historical build, not a reproducible ELF claim; verified distinct RX and RW load segments, no RWX, entry point 0, exact 16,384-word initialized ROM and matching generated historical CSR/register/memory/core maps. Native compiled Verilator two-state simulation at ideal clock/reset passed ROM/SRAM/RAM boundary access, BIOS CRC and full 128 KiB memory self-test, 841 output bytes. All 50 inherited management/admission regressions passed (36.564 s). Retained evidence in /workspace/prp-recovered-bios-4890c32/source-evidence.json (SHA-256 `eb7132d15d41f1af726d1f4084354e721c5943034890cd46050990d3f5b947b7`) and /workspace/prp-recovered-bios-sim-4890c32/evidence.json (SHA-256 `92d99458dc8460a9e88830d7777f5838ade59c7b81d4b6833ebd3adb01bc1f99`).
+
+This independent source and simulation checkpoint does not qualify the combined PMC/SoC design, timing, console access, terminal or physical operation. R3–R5 and earlier physical dependencies remain open; Codex independent review is pending.

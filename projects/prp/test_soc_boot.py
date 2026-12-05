@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Independent native processor boot fixture, not a product bus exposure."""
+from pathlib import Path
+import json
+import os
+import subprocess
+from shared.source_registry import ROOT,digest
+
+def simulate_boot(cfg,paths,out,build,firmware,create_native_soc):
+    from migen import ClockDomain
+    from litex.build.generic_platform import GenericPlatform,Pins
+    from litex.soc.interconnect import wishbone
+    from litex.soc.integration import export
+    out=out.resolve()
+    build=build.resolve()
+    if not out.is_relative_to(Path("/workspace")) or out.is_relative_to(ROOT) or out==Path("/workspace"):
+        raise ValueError("fresh private output required")
+    out.mkdir(exist_ok=False)
+    # The same actual processor and BIOS are exercised with idealized
+    # simulation clocks. No emulation of the vendor PLL or physical timing.
+    platform=GenericPlatform("sim",[
+        ("sim_clk",0,Pins(1)),("sim_rst",0,Pins(1)),("sim_cpu_hold",0,Pins(1)),
+        ("host_adr",0,Pins(30)),("host_wdata",0,Pins(32)),
+        ("host_rdata",0,Pins(32)),("host_cyc",0,Pins(1)),
+        ("host_we",0,Pins(1)),("host_ack",0,Pins(1)),("host_err",0,Pins(1)),
+        ("host_rx_available",0,Pins(1))])
+    binary=build/"software/bios/bios.bin"
+    assert digest(binary)==firmware["sha256"]
+    raw=binary.read_bytes()
+    rom=raw+bytes(0x10000-len(raw))
+    words=[int.from_bytes(rom[i:i+4],"little") for i in range(0,len(rom),4)]
+    assert words==[int(l,16) for l in (build/"gateware/soc_reference_rom.init").read_text().splitlines()]
+    soc=create_native_soc(platform,125_000_000,integrated_rom_init=words)
+    soc.clock_domains.cd_sys=ClockDomain("sys")
+    soc.comb += [soc.cd_sys.clk.eq(platform.request("sim_clk")),
+                 soc.cd_sys.rst.eq(platform.request("sim_rst"))]
+    # Test-only hold augments native controller CPU reset, allowing a
+    # bounded bus memory check before CPU release. No product reset change.
+    soc.comb += soc.cpu.reset.eq(soc.ctrl.soc_rst | soc.ctrl.cpu_rst |
+                                 platform.request("sim_cpu_hold"))
+    host=wishbone.Interface(data_width=32,adr_width=30,addressing="word")
+    soc.bus.add_master(name="simulation_host",master=host)
+    soc.comb += [host.adr.eq(platform.request("host_adr")),
+                 host.dat_w.eq(platform.request("host_wdata")),
+                 platform.request("host_rdata").eq(host.dat_r),
+                 host.cyc.eq(platform.request("host_cyc")),
+                 host.stb.eq(host.cyc),host.sel.eq(15),
+                 host.we.eq(platform.request("host_we")),
+                 platform.request("host_ack").eq(host.ack),
+                 platform.request("host_err").eq(host.err)]
+    # Observe FIFO availability without contending with CPU for empty reads.
+    # Actual byte access remains through native Wishbone/CSR.
+    soc.comb += platform.request("host_rx_available").eq(soc.uart.xover.rx_fifo.source.valid)
+    soc.finalize()
+    mapping=json.loads(export.get_csr_json(soc=soc,csr_regions=soc.csr_regions,
+                                        constants=soc.constants,mem_regions=soc.mem_regions))
+    retained=json.loads((build/"csr.json").read_text())
+    assert mapping["csr_registers"]==retained["csr_registers"]
+    assert mapping["memories"]==retained["memories"]
+    for name in ("uart_xover_rxtx","uart_xover_rxempty"):
+        assert name in mapping["csr_registers"]
+    rxempty=mapping["csr_registers"]["uart_xover_rxempty"]["addr"]//4
+    rxtx=mapping["csr_registers"]["uart_xover_rxtx"]["addr"]//4
+    f=soc.get_fragment()
+    platform.finalize(f)
+    cwd=Path.cwd()
+    try:
+        os.chdir(out)
+        platform.get_verilog(f,name="soc_boot_sim").write("soc_boot_sim.v")
+    finally:
+        os.chdir(cwd)
+    cpu=paths["pythondata-cpu-vexriscv"]/"pythondata_cpu_vexriscv/verilog/VexRiscv.v"
+    assert [Path(x[0]).resolve() for x in platform.sources]==[cpu.resolve()]
+    # Bounded host-side CSR reads exercise the native crossover, not a
+    # test-only UART datapath. The additional Wishbone master exists only
+    # in this independent simulation fixture.
+    memory_checks=" expect_word(30'h00000000,32'h%08x);\n expect_word(30'h00003fff,32'h00000000);\n write_word(30'h04000000,32'h01234567);\n write_word(30'h04000fff,32'h89abcdef);\n write_word(30'h10000000,32'h76543210);\n write_word(30'h10007fff,32'hfedcba98);\n expect_word(30'h04000000,32'h01234567);\n expect_word(30'h04000fff,32'h89abcdef);\n expect_word(30'h10000000,32'h76543210);\n expect_word(30'h10007fff,32'hfedcba98);\n write_word(30'h04000000,0);\n write_word(30'h04000fff,0);\n write_word(30'h10000000,0);\n write_word(30'h10007fff,0);\n $display(\"NATIVE_MEMORY_BOUNDARY_PASS\");\n"%words[0]
+    tb="""\x60timescale 1ns/1ps
+module tb;
+reg sim_clk=0, sim_rst=1, sim_cpu_hold=1;
+always #4 sim_clk=~sim_clk;
+reg [29:0] host_adr=0;
+reg [31:0] host_wdata=0;
+wire [31:0] host_rdata;
+reg host_cyc=0,host_we=0;
+wire host_ack,host_err,host_rx_available;
+soc_boot_sim dut(.sim_clk(sim_clk),.sim_rst(sim_rst),.sim_cpu_hold(sim_cpu_hold),.host_adr(host_adr),
+.host_wdata(host_wdata),.host_rdata(host_rdata),.host_cyc(host_cyc),
+.host_we(host_we),.host_ack(host_ack),.host_err(host_err),.host_rx_available(host_rx_available));
+reg [31:0] value;
+integer i, bytes=0, cycles=0;
+integer progress;
+initial progress=$fopen("progress.log","w");
+always @(posedge sim_clk) begin
+ cycles=cycles+1;
+ if(cycles%%100000==0) begin
+  $fdisplay(progress,"cycles=%%0d bytes=%%0d",cycles,bytes);
+  $fflush(progress);
+ end
+end
+reg [8*32-1:0] history=0;
+task read_word(input [29:0] addr, output [31:0] result);
+integer k;
+begin
+ @(negedge sim_clk);host_adr=addr;host_cyc=1;host_we=0;
+ k=0;
+ @(posedge sim_clk);
+ while(!host_ack && !host_err && k<200) begin
+  @(posedge sim_clk); k=k+1;
+ end
+ if(host_ack !== 1 || host_err !== 0) $fatal(1,"host read failed");
+ result=host_rdata;
+ @(negedge sim_clk);host_cyc=0;
+ @(posedge sim_clk);
+end
+endtask
+task write_word(input [29:0] addr,input [31:0] data);
+integer k;
+begin
+ @(negedge sim_clk);host_adr=addr;host_wdata=data;host_cyc=1;host_we=1;
+ k=0;
+ @(posedge sim_clk);
+ while(!host_ack && !host_err && k<200) begin
+  @(posedge sim_clk); k=k+1;
+ end
+ if(host_ack !== 1 || host_err !== 0) $fatal(1,"host write failed");
+ @(negedge sim_clk);host_cyc=0;host_we=0;
+ @(posedge sim_clk);
+end
+endtask
+task expect_word(input [29:0] addr,input [31:0] expected);
+reg [31:0] actual;
+begin
+ read_word(addr,actual);
+ if(actual !== expected) $fatal(1,"memory mismatch addr=%%h expected=%%h actual=%%h",addr,expected,actual);
+end
+endtask
+initial begin
+ repeat(20) @(negedge sim_clk);
+ sim_rst=0;
+ repeat(4) @(posedge sim_clk);
+%s
+ @(negedge sim_clk); sim_cpu_hold=0;
+ for(i=0;i<5000000;i=i+1) begin
+  if(host_rx_available === 1) begin
+   read_word(30'h%08x,value);
+   if(value[0] !== 0) $fatal(1,"FIFO availability inconsistent");
+   read_word(30'h%08x,value);
+   $write("%%c",value[7:0]);bytes=bytes+1;
+   history={history[8*31-1:0],value[7:0]};
+   if(history[8*10-1:0]=="Memtest KO") $fatal(1,"native BIOS memory test failed");
+   if(history[8*10-1:0]=="Memtest OK") begin
+    $display("\\nBIOS_STARTUP_MEMTEST_PASS bytes=%%0d",bytes);
+    $finish;
+   end
+  end
+  repeat(4) @(posedge sim_clk);
+ end
+ $fatal(1,"bounded BIOS startup timeout bytes=%%0d",bytes);
+end
+initial begin
+ #160000000;
+ $fatal(1,"simulation deadline");
+end
+endmodule
+"""%(memory_checks,rxempty,rxtx)
+    (out/"tb.v").write_text(tb)
+    # Compiled native RTL simulation is deliberately used for the long
+    # firmware run: Icarus 12.0 demonstrated correct startup/CRC and
+    # memory accesses but cannot finish this full marker within 45 s.
+    # Keep all diagnostics; no warning is hidden or product HDL edited.
+    with (out/"compile.log").open("w") as log:
+        subprocess.run(["verilator","--binary","--timing","--top-module","tb",
+                        "-j","2","-Wno-fatal","--Mdir","obj_dir",
+                        "soc_boot_sim.v",str(cpu),"tb.v"],cwd=out,
+                       stdout=log,stderr=log,check=True,timeout=90)
+    with (out/"boot.log").open("w") as log:
+        subprocess.run(["./obj_dir/Vtb"],cwd=out,stdout=log,stderr=log,
+                       check=True,timeout=45)
+    result=(out/"boot.log").read_text()
+    assert all(x in result for x in ("NATIVE_MEMORY_BOUNDARY_PASS","BIOS_STARTUP_MEMTEST_PASS","Build your hardware, easily!","BIOS CRC passed","LiteX git sha1:","MAIN RAM","128.0KiB","Memtest at 0x40000000","Memtest OK")),result
+    evidence={"status":"INDEPENDENT_NATIVE_BIOS_STARTUP_MEMTEST_PASS",
+              "bios_sha256":firmware["sha256"],"cpu_sha256":digest(cpu),
+              "log_sha256":digest(out/"boot.log"),
+              "simulation_rtl_sha256":digest(out/"soc_boot_sim.v"),
+              "testbench_sha256":digest(out/"tb.v"),"compile_log_sha256":digest(out/"compile.log"),
+              "progress_sha256":digest(out/"progress.log"),"simulator":"Verilator compiled RTL (two-state)",
+              "limitations":["Idealized sys clock/reset; no PMC, physical video, or physical timing",
+              "Native ROM and SRAM/main RAM boundary read/write tested via fixture master; CPU startup banner observed. Native main-RAM self-test must pass; console prompt and software loading remain open"]}
+    (out/"evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
+    print(result)
