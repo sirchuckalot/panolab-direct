@@ -543,3 +543,23 @@ The [board instructions](../boards/pano_g2_rev_b/README.md#automated-reference-t
 define the profile, artifact identity and limitations. New application
 timing/CDC, mapped reset scope, video falling-edge/receiver timing,
 physical qualification and independent Codex review remain applicable.
+
+## Bounded ISE memory initialization staging — 2026-12-05 UTC
+
+[Broker and ISE worker input-closure extension](https://github.com/sirchuckalot/panolab-direct/commit/708af49b2f2c63d42888003cf56f4c8eff1c344a)
+supports explicitly declared memory initialization inputs in the existing
+immutable staging flow. The normal image recipes built successfully on the
+laptop; 69 broker image regression tests and both checksum-locked Go test
+suites passed. The existing broker and worker were replaced with their
+restricted runtime profiles preserved; rollback assets are retained.
+The normal staging interface accepted the previous four-field Slot 1
+manifest unchanged and the six declared Slot 2 initialization files with
+matching source, staged and worker-job SHA-256 identities. XST reported
+reading all six files and completed with zero errors; MAP completed.
+The first combined Slot 2 job (1796428818560386330) was still routing
+at infrastructure publication. This verifies the memory staging and
+consumption capability, not combined product timing or PRP gate acceptance.
+The [input contract](TOOLCHAIN_MCP_CONTRACT.md#declared-ise-project-input-closure)
+defines limits and supported syntax. No new agent-facing worker operation,
+physical operation or change to the authorization boundary occurred.
+Independent Codex review and the remaining Slot 2 qualification are open.
