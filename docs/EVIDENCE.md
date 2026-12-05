@@ -607,3 +607,17 @@ is inferred. The [project README](../projects/prp/README.md) records the source
 checkpoint and reproduction commands. PRP-2 physical prerequisites,
 PRP-3 physical qualification, subsequent source recovery and independent
 Codex review remain open. No later application candidate was published.
+
+## PRP Slot 1 offline video source recovery — 2026-12-05 UTC
+
+[Recovered native video source](https://github.com/sirchuckalot/panolab-direct/commit/cf56df605f1f8c4e686d7f2ed4f6d02855e06806)
+adds the exact earlier pre-terminal board adapter and maintained video tests to
+the canonical PRP source. Eight video simulations and all 50 management and
+admission regressions passed; standalone and combined source builds passed.
+Combined Verilog and CSR maps match the retained packaged Slot 1 build except
+exact timestamp lines, with byte-identical UCF. The standalone build has
+hierarchy differences; old routed evidence remains specific to its original
+artifact. Original combined job 1796421782491892885 passed the reference
+four-view checks. See [project README](../projects/prp/README.md) for scope,
+receiver timing and physical limitations. No new routed or physical acceptance,
+Slot 2 source, or independent Codex review is inferred.
