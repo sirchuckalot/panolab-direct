@@ -658,3 +658,29 @@ elaboration and generated CSR compatibility passed. Nine pinned snapshots
 verified. The [project README](../projects/prp/README.md) records the retained
 evidence. Later timing corrections are excluded; no routed timing, physical
 video, software loading or independent acceptance is inferred.
+
+
+## PRP registered-memory timing candidate source recovery — 2026-12-05 UTC
+
+[Canonical recovered Slot 2 R5 candidate](https://github.com/sirchuckalot/panolab-direct/commit/89808d5f04d9a49206ea441c275f97fb622fb6af)
+reconstructs the earlier registered-memory response and narrow terminal
+Gray-pointer constraints, excluding the later readback and reduced-clock
+experiments. Complete generated Slot 2 Verilog and three CSR CSV maps
+match the retained 134-error job's inputs except exact generated timestamps;
+UCF and all six initialization files are byte-identical. Both Slot 0
+variants and Slot 1 likewise regenerate equivalent HDL/CSR maps and
+byte-identical UCFs. Nine pinned snapshots verified, inherited PMC unchanged.
+All 50 management/admission, eight video, five UART, ten device-configuration,
+two terminal and eleven timing-checker tests passed; registered-memory
+transaction regression and both actual native VexRiscv BIOS simulations
+passed CRC and full 128 KiB memory tests. See the [canonical project
+checkpoint](../projects/prp/README.md#prp-5r5--recovered-registered-memory-timing-candidate-timing-open)
+for exact evidence hashes and reproduction entry points.
+
+Historical route 1796431554275610893 remains timing-failed (134 reported
+errors); no new vendor route, physical action, timing waiver, or gate
+acceptance occurred. The normal interface limitation for detailed path
+inspection and alternate TRACE remains INFRASTRUCTURE_BLOCKED; no
+maintenance workaround is authorized. The private candidate is retained
+only for historical evidence, not as active source or a build prerequisite.
+Independent Codex review and all earlier physical dependencies remain open.
