@@ -30,3 +30,15 @@ python3 -B shared/source_registry.py run --project projects/prp/project.toml -- 
 Use fresh output directories; no generated files belong in the source tree. Four pinned dependencies verified and 50/50 functional/admission regressions passed on the laptop in 35.706 s. Both source builds passed, and their complete Verilog, UCF and CSR maps matched the earlier RX-region builds after excluding only exact LiteX timestamp lines (UCF byte-identical). The earlier routed fixtures are jobs `1796420010578787834` (ICAP disabled) and `1796419721011194879` (ICAP enabled). Their retained reference timing evidence passed the four-view checker, as recorded in the existing board documentation and ledger; no new vendor routing was performed and no bitstream equivalence is claimed for a new route.
 
 This is an owner-authorized offline source checkpoint, not physical acceptance of PRP-2 or PRP-3. Both configurations are synthetic and non-deployable. Actual identity, physical programming/recovery, PHY behavior, complete routed qualification for an actual deployment image, and independent Codex review remain open. PRP-4 and later sources are not included in this checkpoint.
+
+## PRP-4/R1–R3 — recovered offline video reference (Slot 1)
+
+The board video adaptation is the exact earlier pre-terminal implementation (SHA-256 `3926101b128d77e69b4378637349f60b5ca13406b333ce9d9eb6736e52b36e28`), excluding Slot 2-only terminal CDC. Native LiteX timing generator and color bars remain unchanged. The 800x600@60 Hz mode uses 40 MHz video and 90-degree forwarded clock, with provisional transmitter identity and startup settings. From the repository root:
+
+```sh
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py video-test
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py video-build --output /workspace/prp-board-video
+python3 -B shared/source_registry.py run --project projects/prp/project.toml -- python3 projects/prp/qualification.py build --slot 1 --output /workspace/prp-slot1-build
+```
+
+The laptop passed 8/8 video tests (2.510 s), 50/50 management and admission regressions (36.276 s), standalone video elaboration and combined Slot 1 source generation. Combined Verilog and CSR match the retained packaged Slot 1 source excluding exact generated timestamp lines; UCF is byte-identical. The standalone video build has generated hierarchy differences from the earlier standalone fixture; its historical routed evidence applies only to that earlier exact artifact. Retained original routed Slot 1 job `1796421782491892885` passed all four applicable PMC reference views; mapped DDR/reset scope evidence is retained. No newly routed or physical acceptance is inferred. Receiver falling-edge timing, electrical and physical display checks, device-specific identity, PRP-2/3 physical dependencies and independent Codex review remain open. No Slot 2 source included. All fixtures are non-deployable.

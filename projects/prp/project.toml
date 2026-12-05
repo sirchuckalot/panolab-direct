@@ -13,7 +13,7 @@ platform_inputs = ["shared/source_registry.py", "third_party/registry.toml"]
 license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
 license_files = ["LICENSE", "LICENSES/README.md"]
 artifacts = ["gateware/pmc.v", "gateware/pmc.ucf", "gateware/pmc.prj", "gateware/pmc.xst", "gateware/build_pmc.sh", "csr.csv", "source-evidence.json"]
-acceptance = "Offline candidate only: pinned source integrity, inherited functional regression, isolated Slot 0 elaboration and synthetic ICAP fixture; no physical acceptance or deployment authorization"
+acceptance = "Offline candidate only: pinned source integrity, inherited functional regression, Slot 0 and Slot 1 elaboration, native video regression and synthetic ICAP fixture; no physical acceptance or deployment authorization"
 
 [fixture]
 management_mac = 0x020000000001
