@@ -318,7 +318,8 @@ def add_prp_rx_capture_placement(platform, capture):
 
 def attach_g2_management(top, platform, *, freq, management_mac, board_id,
                          image_id, image_slot, qualified_slots,
-                         application_mac=None, slots=None, spi_read_opcode=None):
+                         application_mac=None, slots=None, spi_read_opcode=None,
+                         app_bus=None, app_base=None, app_size=None):
     """Common G2 Rev B/ISE management attachment, not a separate PMC.
 
     Keep top-level module names stable for generated placement constraints.
@@ -357,7 +358,8 @@ def attach_g2_management(top, platform, *, freq, management_mac, board_id,
     top.pmc = PanoLabManagementCore(top.phy_receive, freq, management_mac,
         board_id, image_id, image_slot,
         qualified_slots,
-        application_mac=application_mac)
+        application_mac=application_mac, app_bus=app_bus,
+        app_base=app_base, app_size=app_size)
     if slots is not None:
         if set(slots) != set(qualified_slots):
             raise ValueError("fixture slot map differs from PMC allowlist")

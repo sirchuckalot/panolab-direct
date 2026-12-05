@@ -6,7 +6,7 @@ import os
 import subprocess
 from shared.source_registry import ROOT,digest
 
-def simulate_boot(cfg,paths,out,build,firmware,create_native_soc):
+def simulate_boot(cfg,paths,out,build,firmware,create_native_soc,*,csr_local=False):
     from migen import ClockDomain
     from litex.build.generic_platform import GenericPlatform,Pins
     from litex.soc.interconnect import wishbone
@@ -39,7 +39,16 @@ def simulate_boot(cfg,paths,out,build,firmware,create_native_soc):
     soc.comb += soc.cpu.reset.eq(soc.ctrl.soc_rst | soc.ctrl.cpu_rst |
                                  platform.request("sim_cpu_hold"))
     host=wishbone.Interface(data_width=32,adr_width=30,addressing="word")
-    soc.bus.add_master(name="simulation_host",master=host)
+    if csr_local:
+        from projects.prp.uart_window import attach_uart_window,verify_final_uart_map,APP_BASE,APP_SIZE
+        from shared.pmc.registers import PMCRegisters
+        from shared.pmc.management import ManagementBus
+        window=attach_uart_window(soc)
+        soc.fixture_common=common=PMCRegisters(0x020000000001,0,2,2,(0,1,2))
+        soc.fixture_router=ManagementBus(host,common.bus,app_bus=window.bus,
+            app_base=APP_BASE,app_size=APP_SIZE)
+    else:
+        soc.bus.add_master(name="simulation_host",master=host)
     soc.comb += [host.adr.eq(platform.request("host_adr")),
                  host.dat_w.eq(platform.request("host_wdata")),
                  platform.request("host_rdata").eq(host.dat_r),
@@ -59,8 +68,14 @@ def simulate_boot(cfg,paths,out,build,firmware,create_native_soc):
     assert mapping["memories"]==retained["memories"]
     for name in ("uart_xover_rxtx","uart_xover_rxempty"):
         assert name in mapping["csr_registers"]
-    rxempty=mapping["csr_registers"]["uart_xover_rxempty"]["addr"]//4
-    rxtx=mapping["csr_registers"]["uart_xover_rxtx"]["addr"]//4
+    if csr_local:
+        verify_final_uart_map(soc,window)
+        assert set(soc.bus.masters)=={"cpu_bus0","cpu_bus1"}
+        rxempty=window.remote_map["uart_xover_rxempty"]["addr"]//4
+        rxtx=window.remote_map["uart_xover_rxtx"]["addr"]//4
+    else:
+        rxempty=mapping["csr_registers"]["uart_xover_rxempty"]["addr"]//4
+        rxtx=mapping["csr_registers"]["uart_xover_rxtx"]["addr"]//4
     f=soc.get_fragment()
     platform.finalize(f)
     cwd=Path.cwd()
@@ -163,7 +178,9 @@ initial begin
  $fatal(1,"simulation deadline");
 end
 endmodule
-"""%(memory_checks,rxempty,rxtx)
+"""%((" expect_word(30'h00000000,32'h00010000);\n"
+       " expect_word(30'h10000000,32'hffffffff);\n"
+       ' $display("BOUNDED_CSR_ONLY_PASS");') if csr_local else memory_checks,rxempty,rxtx)
     (out/"tb.v").write_text(tb)
     # Compiled native RTL simulation is deliberately used for the long
     # firmware run: Icarus 12.0 demonstrated correct startup/CRC and
@@ -178,14 +195,14 @@ endmodule
         subprocess.run(["./obj_dir/Vtb"],cwd=out,stdout=log,stderr=log,
                        check=True,timeout=45)
     result=(out/"boot.log").read_text()
-    assert all(x in result for x in ("NATIVE_MEMORY_BOUNDARY_PASS","BIOS_STARTUP_MEMTEST_PASS","Build your hardware, easily!","BIOS CRC passed","LiteX git sha1:","MAIN RAM","128.0KiB","Memtest at 0x40000000","Memtest OK")),result
-    evidence={"status":"INDEPENDENT_NATIVE_BIOS_STARTUP_MEMTEST_PASS",
+    assert all(x in result for x in (("BOUNDED_CSR_ONLY_PASS" if csr_local else "NATIVE_MEMORY_BOUNDARY_PASS"),"BIOS_STARTUP_MEMTEST_PASS","Build your hardware, easily!","BIOS CRC passed","LiteX git sha1:","MAIN RAM","128.0KiB","Memtest at 0x40000000","Memtest OK")),result
+    evidence={"status":"CSR_LOCAL_NATIVE_BIOS_MEMTEST_PASS" if csr_local else "INDEPENDENT_NATIVE_BIOS_STARTUP_MEMTEST_PASS",
               "bios_sha256":firmware["sha256"],"cpu_sha256":digest(cpu),
               "log_sha256":digest(out/"boot.log"),
               "simulation_rtl_sha256":digest(out/"soc_boot_sim.v"),
               "testbench_sha256":digest(out/"tb.v"),"compile_log_sha256":digest(out/"compile.log"),
               "progress_sha256":digest(out/"progress.log"),"simulator":"Verilator compiled RTL (two-state)",
-              "limitations":["Idealized sys clock/reset; no PMC, physical video, or physical timing",
-              "Native ROM and SRAM/main RAM boundary read/write tested via fixture master; CPU startup banner observed. Native main-RAM self-test must pass; console prompt and software loading remain open"]}
+              "limitations":["Idealized sys clock/reset; fixture PMC register/router only; no physical Ethernet, video or timing" if csr_local else "Idealized sys clock/reset; no PMC, physical video, or physical timing",
+              "Actual CPU startup and native main-RAM self-test observed through bounded CSR-only router, no fixture memory master; console prompt and software loading remain open" if csr_local else "Native ROM and SRAM/main RAM boundary read/write tested via fixture master; CPU startup banner observed. Native main-RAM self-test must pass; console prompt and software loading remain open"]}
     (out/"evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print(result)

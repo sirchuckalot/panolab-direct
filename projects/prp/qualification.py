@@ -276,8 +276,8 @@ def verify_bios_artifacts(paths,out,expected_hashes=None):
             "limits":"Native compiled BIOS and ROM evidence only; startup simulation and combined/physical qualification remain open."}
 
 def create_native_soc(platform, freq, **kwargs):
-    from litex.soc.integration.soc_core import SoCCore
-    soc=SoCCore(platform,freq,cpu_type="vexriscv",cpu_variant="standard",
+    from projects.prp.uart_window import PRPDevelopmentSoC
+    soc=PRPDevelopmentSoC(platform,freq,cpu_type="vexriscv",cpu_variant="standard",
         integrated_rom_size=0x10000, integrated_sram_size=0x4000,
         integrated_main_ram_size=0x20000,uart_name="crossover",
         uart_fifo_depth=16,ident="PanoLab PRP development SoC",**kwargs)
@@ -369,10 +369,69 @@ def build_soc_reference(cfg, paths, out, *, bios=False):
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print("PRP_NATIVE_SOC_REFERENCE=PASS",regions)
 
+def build_soc_management_reference(cfg,paths,out,build,firmware):
+    """Independent offline Slot 2 CPU+PMC+UART; no video."""
+    from litex.gen import LiteXModule
+    from litex.soc.integration import export
+    from litex_boards.platforms.pano_logic_g2 import Platform
+    from boards.pano_g2_rev_b.bsp import attach_g2_management
+    from projects.prp.uart_window import attach_uart_window,verify_final_uart_map,APP_BASE,APP_SIZE
+    out=out.resolve()
+    if not out.is_relative_to(Path("/workspace")) or out==Path("/workspace") or out.is_relative_to(ROOT) or ROOT.is_relative_to(out):
+        raise ValueError("fresh workspace output required")
+    out.mkdir(exist_ok=False)
+    words=[int(l,16) for l in (build/"gateware/soc_reference_rom.init").read_text().splitlines()]
+    assert len(words)==0x4000
+    assert digest(build/"software/bios/bios.bin")==firmware["sha256"]
+    platform=Platform(revision="b")
+    top=LiteXModule()
+    top.soc=soc=create_native_soc(platform,125_000_000,integrated_rom_init=words)
+    window=attach_uart_window(soc)
+    fixture=cfg["fixture"]
+    attach_g2_management(top,platform,freq=125_000_000,
+        management_mac=fixture["management_mac"],board_id=fixture["board_id"],
+        image_id=2,image_slot=2,qualified_slots=tuple(fixture["qualified_slots"]),
+        app_bus=window.bus,app_base=APP_BASE,app_size=APP_SIZE)
+    soc.finalize()
+    verify_final_uart_map(soc,window)
+    assert set(soc.bus.masters)=={"cpu_bus0","cpu_bus1"}
+    assert set(soc.bus.regions)=={"rom","sram","main_ram","csr"}
+    native_json=export.get_csr_json(soc=soc,csr_regions=soc.csr_regions,
+                                  constants=soc.constants,mem_regions=soc.mem_regions)
+    native=json.loads(native_json)
+    prior=json.loads((build/"csr.json").read_text())
+    for key in ("csr_bases","csr_registers","memories","cores"):
+        assert native[key]==prior[key],key
+    (out/"application-native.json").write_text(native_json)
+    (out/"application-native.csv").write_text(export.get_csr_csv(soc=soc,
+        csr_regions=soc.csr_regions,constants=soc.constants,mem_regions=soc.mem_regions))
+    (out/"application-remote.csv").write_text(window.remote_csv)
+    (out/"pmc.csv").write_text(top.pmc.csr_csv())
+    platform.build(top,build_dir=str(out/"gateware"),build_name="slot2_reference",run=False)
+    audit_imports(paths,cfg,allow_cpu=True)
+    artifacts={}
+    for p in out.rglob("*"):
+        if p.is_file():
+            artifacts[p.relative_to(out).as_posix()]={"bytes":p.stat().st_size,"sha256":digest(p)}
+    evidence={"status":"independent-combined-source-only-never-deploy",
+        "slot":2,"synthetic_management_mac":fixture["management_mac"],
+        "bios_sha256":firmware["sha256"],"terminal":False,"app_base":APP_BASE,"app_size":APP_SIZE,
+        "host_registers":window.remote_map,"native_registers":window.native_map,
+        "source_sha256":{name:digest(ROOT/name) for name in (
+            "projects/prp/qualification.py","projects/prp/uart_window.py",
+            "boards/pano_g2_rev_b/bsp.py","shared/pmc/core.py")},
+        "artifacts":artifacts,
+        "limitations":["No video terminal or application Ethernet",
+                       "ICAP inhibited, synthetic identity, never deploy",
+                       "No combined routed timing or physical acceptance"]}
+    (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
+    print("PRP_SLOT2_HEADLESS_SOURCE=PASS",window.remote_map)
+
 def main(manifest=MANIFEST):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("build","test","video-test","video-build","soc-build","bios-build","bios-check","bios-sim"))
+    p.add_argument("mode", choices=("build","test","video-test","video-build","soc-build","bios-build","bios-check","bios-sim","bios-csr-sim","uart-test","soc-management-build"))
     p.add_argument("--output",type=Path)
+    p.add_argument("--uart-case",help="select one focused UART regression")
     p.add_argument("--expected-hashes",help="recorded artifact JSON for retained BIOS check")
     p.add_argument("--bios-evidence",type=Path,help="retained BIOS build directory for simulation")
     p.add_argument("--slot",type=int,choices=(0,1),default=0,help="synthetic offline image only")
@@ -382,12 +441,18 @@ def main(manifest=MANIFEST):
         p.error("invoke via shared/source_registry.py")
     cfg=load_project(manifest)
     paths=resolve(cfg)
-    if args.mode=="bios-sim":
+    if args.mode=="soc-management-build":
+        if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
+            p.error("soc-management-build requires output, BIOS evidence and hashes")
+        firmware=verify_bios_artifacts(paths,args.bios_evidence,json.loads(args.expected_hashes))
+        build_soc_management_reference(cfg,paths,args.output,args.bios_evidence,firmware)
+        return 0
+    if args.mode in ("bios-sim","bios-csr-sim"):
         if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
             p.error("bios-sim requires output, BIOS evidence and hashes")
         firmware=verify_bios_artifacts(paths,args.bios_evidence,json.loads(args.expected_hashes))
         from projects.prp.test_soc_boot import simulate_boot
-        simulate_boot(cfg,paths,args.output,args.bios_evidence,firmware,create_native_soc)
+        simulate_boot(cfg,paths,args.output,args.bios_evidence,firmware,create_native_soc,csr_local=args.mode=="bios-csr-sim")
         return 0
     if args.bios_evidence is not None:
         p.error("BIOS evidence path applies only to bios-sim")
@@ -415,6 +480,15 @@ def main(manifest=MANIFEST):
         return 0
     if args.output is not None or args.icap_fixture or args.slot!=0:
         p.error("test does not use build options")
+    if args.uart_case and args.mode!="uart-test":
+        p.error("uart-case only applies to uart-test")
+    if args.mode=="uart-test":
+        from projects.prp import test_uart_window
+        suite=(unittest.defaultTestLoader.loadTestsFromName(args.uart_case,test_uart_window)
+               if args.uart_case else unittest.defaultTestLoader.loadTestsFromModule(test_uart_window))
+        result=unittest.TextTestRunner(verbosity=2).run(suite)
+        audit_imports(paths,cfg,allow_cpu=True)
+        return int(not result.wasSuccessful())
     if args.mode=="video-test":
         from projects.prp import test_video_reference
         suite=unittest.defaultTestLoader.loadTestsFromModule(test_video_reference)
