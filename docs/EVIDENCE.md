@@ -621,3 +621,16 @@ artifact. Original combined job 1796421782491892885 passed the reference
 four-view checks. See [project README](../projects/prp/README.md) for scope,
 receiver timing and physical limitations. No new routed or physical acceptance,
 Slot 2 source, or independent Codex review is inferred.
+
+## PRP independent native SoC and BIOS recovery — 2026-12-05 UTC
+
+[Recovered Slot 2 R1/R2 independent source](https://github.com/sirchuckalot/panolab-direct/commit/527648de4c9d9ae7c3de9277bfb4f1407c9d3784)
+reuses eight approved upstream snapshots and native SoCCore/VexRiscv at
+125 MHz, with native integrated memory and UARTCrossover. Fresh laptop BIOS
+compilation produced the same 23,500-byte binary as historical evidence;
+ELF and ROM checks and generated CSR-map equivalence passed. Native compiled
+RTL simulation observed BIOS CRC, boundary access and the full 128 KiB
+memory test. All 50 management/admission regressions passed. The [project
+README](../projects/prp/README.md) records exact artifact evidence and scope.
+No combined timing, remote UART, terminal, physical qualification or Codex
+independent acceptance is inferred.
