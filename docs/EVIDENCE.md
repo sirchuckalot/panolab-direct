@@ -579,3 +579,16 @@ with canonical images and reusable build dependencies. Private persistent data
 and retained engineering evidence were preserved. Existing Docker recipes
 incorporate the published staging source and tests; full fresh-host
 installation and independent Codex review remain unverified.
+
+## PRP offline device configuration source recovery — 2026-12-05 UTC
+
+Owner-directed revision recovery published the independently bounded
+[PRP-2/R2 offline helper and maintained regression](https://github.com/sirchuckalot/panolab-direct/commit/e2e6f32ce1d3a55d639d42e767aab0294831e831).
+The recovered source and test digests matched the private evidence, and ten
+laptop tests passed both before publication and from the synchronized
+canonical checkout. The [project README](../projects/prp/README.md) records
+scope and reproducibility. This is an authoritative offline source checkpoint,
+not PRP-2 gate acceptance. Physical identity, actual LAN conflict validation,
+JTAG/recovery, flash geometry and backup remain open. No private identity,
+experimental gateware, or later implementation was published. Independent
+Codex review remains required.
