@@ -187,6 +187,11 @@ def single_tree_admission(r):
         return engineering_idle()
     if a=="ise_stage" or (a=="ise_rpc" and r.get("tool")=="build_start"):
         return engineering_idle()
+    if a=="ise_rpc" and r.get("tool")=="build_result":
+        args=r.get("arguments",{})
+        selector=args.get("Artifact",args.get("artifact","")) if isinstance(args,dict) else ""
+        if isinstance(selector,str) and selector.startswith("design.twr:reference:"):
+            return engineering_idle()
     if a=="exec":
         argv=r.get("argv")
         if not isinstance(argv,list) or not argv:
@@ -195,6 +200,9 @@ def single_tree_admission(r):
             return {"ok":False,"error":"OWNER_LOCAL_INFRASTRUCTURE_REQUIRED"}
         if argv[0]=="@ise14":
             if len(argv)>1 and argv[1] in ("stage","build_start"):
+                return engineering_idle()
+            if (len(argv)==4 and argv[1]=="build_result" and isinstance(argv[3],str)
+                    and argv[3].startswith("design.twr:reference:")):
                 return engineering_idle()
         elif argv[0] not in ("@setup","@ise-e2e") and not managed_read(argv):
             return engineering_idle()

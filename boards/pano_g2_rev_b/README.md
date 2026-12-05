@@ -108,13 +108,14 @@ record, the explicit ICAP/video configuration, and a separate analysis
 directory. Do not reconstruct an expected digest from a suspect artifact.
 The checker requires access to the original artifact and a private analysis
 directory on the authorized ISE worker, with the checker digest verified.
-Use the normal authenticated engineering interface under AGENTS.md. At the
-PRP-5/R5 recovery checkpoint, the normal interface does not supply required
-artifact/path inspection or alternate TRACE collection; affected diagnosis
-is INFRASTRUCTURE_BLOCKED. Historical maintenance collection does not
-constitute a standing authorization to bypass the normal interface. The
-following command documents the checker contract, not an alternate execution
-path or an authorization to alter the worker.
+Use the normal authenticated engineering interface under AGENTS.md.
+The owner-authorized [routed identity and reference selectors](../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
+connect this existing checker to the normal ISE result interface.
+The selector source and synthetic integration regressions are implemented;
+owner-local activation and live qualification on the legacy worker remain
+required. Historical maintenance collection is not authorization to bypass
+the normal interface. The following command documents the checker contract,
+not an alternate execution path or an authorization to alter the worker.
 
 For a new routed image, with the existing ISE settings loaded:
 

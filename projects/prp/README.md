@@ -146,6 +146,9 @@ reported errors. The two RX input errors still lack endpoint-level evidence.
 The original route remains unqualified; the existing reference checker
 requires a passing original before collecting alternate views. Complete
 required routed-artifact and alternate TRACE access remains
-INFRASTRUCTURE_BLOCKED pending the authorized bounded interface correction.
+INFRASTRUCTURE_BLOCKED until the owner-authorized
+[normal result-interface correction](../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
+is activated and live-qualified. Its source-level regression evidence does
+not qualify the actual route or establish the two missing RX input endpoints.
 No maintenance bypass, timing waiver, gate advancement, physical
 qualification or independent Codex acceptance is inferred.

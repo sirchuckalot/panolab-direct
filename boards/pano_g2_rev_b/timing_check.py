@@ -85,7 +85,7 @@ def checked_original(directory, expected):
     return actual
 
 
-def collect(original, analysis, pcfs, expected):
+def collect(original, analysis, pcfs, expected, run_trace=None):
     # Refuse existing directory, symlink alias, or a directory inside original.
     source = os.path.realpath(original)
     target = os.path.realpath(analysis)
@@ -99,7 +99,7 @@ def collect(original, analysis, pcfs, expected):
         with open(os.path.join(analysis, pcf_name), "wb") as f:
             f.write(pcfs[view].encode("ascii"))
         with open(os.path.join(analysis, view + ".log"), "wb") as log:
-            rc = subprocess.call(["trce", "-v", "5", "design.ncd", "-o",
+            rc = (run_trace or subprocess.call)(["trce", "-v", "5", "design.ncd", "-o",
                                   view + ".twr", pcf_name],
                                  cwd=analysis, stdout=log, stderr=log)
         require(rc == 0, "TRACE failed: " + view)
@@ -313,14 +313,15 @@ def check_view(report, view, icap, video, terminal=False):
     return metrics
 
 
-def verify(original, analysis, expected, alt_expected, icap, video, generate=False, terminal=False):
+def verify(original, analysis, expected, alt_expected, icap, video, generate=False, terminal=False,
+           run_trace=None, checker_sha256=None):
     original = os.path.abspath(original)
     analysis = os.path.abspath(analysis)
     require(os.path.realpath(original) != os.path.realpath(analysis), "analysis aliases original")
     checked_original(original, expected)
     pcf = read(os.path.join(original, "design.pcf")).decode("ascii")
     pcfs = alternate_pcfs(pcf)
-    result = {"schema": SCHEMA, "checker_sha256": digest(read(__file__)),
+    result = {"schema": SCHEMA, "checker_sha256": checker_sha256 or digest(read(__file__)),
               "original_sha256": expected, "alternate_sha256": alt_expected,
               "icap": icap, "video": video, "terminal": terminal, "views": {}, "findings": [],
               "limits": ["Reference static timing only; no physical/gate acceptance",
@@ -352,7 +353,7 @@ def verify(original, analysis, expected, alt_expected, icap, video, generate=Fal
             result["status"] = "REVIEW_REQUIRED"
             result["alternate_collection"] = "SKIPPED_ORIGINAL_FINDING"
             return result
-        alt_expected = collect(original, analysis, pcfs, expected)
+        alt_expected = collect(original, analysis, pcfs, expected, run_trace)
         result["alternate_sha256"] = alt_expected
     require(alt_expected is not None, "retained analysis requires previously recorded alternate report hashes")
     copied = dict((n, expected[n]) for n in ("design.ncd", "design.pcf"))

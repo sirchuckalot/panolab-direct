@@ -153,10 +153,62 @@ withheld. Null or absent fields are unavailable, not invented. Each page
 reports total recognized samples, incomplete sample count, original reported
 timing error count, and next page. Coverage is explicitly `reported_samples_only`:
 TRACE verbosity limits the report, and no count equality or path ownership
-inference establishes complete timing coverage. The 1 MiB report, 24,000-byte
+inference establishes complete timing coverage. A numeric negative Slack in a
+reported failing constraint with both recognized logical endpoints but an
+unrecognized formula is labeled `untyped`; it is not classified as a setup,
+hold or data-path timing violation. The formula itself remains private. The 1 MiB report, 24,000-byte
 result and operation deadline limits remain. No artifact bytes or arbitrary
-file selector are exposed. Alternate same-route TRACE execution remains a
-separate required capability, not implemented by this read-only selector.
+file selector are exposed.
+
+### Bounded same-route reference timing
+
+The owner-authorized normal result interface also accepts:
+
+- `design.twr:identity` — returns the verified SHA-256 digests of the four
+  fixed original routed artifacts (`design.ncd`, `design.pcf`, `design.twr`,
+  `design.bit`) for a successful terminal job. Existing recorded digests
+  remain the authority for retained jobs; do not replace them with newly
+  observed identities merely to obtain a match.
+- `design.twr:reference:IVT:NCD:PCF:TWR:BIT` — substitute three explicit binary
+  flags (ICAP, video, terminal, e.g. `011` for the combined terminal fixture),
+  then four colon-separated, lowercase SHA-256 digests in the stated order.
+  The terminal profile requires video. The flags must match the actual
+  generated configuration. This is an alternate timing analysis of the
+  exact existing route, never synthesis, MAP, PAR, programming or a new
+  vendor build job.
+
+The owner-local broker build includes the existing board-owned
+`boards/pano_g2_rev_b/timing_check.py` from its explicit named build context.
+The immutable installed checker is the only analysis program admitted.
+The broker runs a fixed worker-side operation using the numeric terminal
+job identity, validates the recorded job and original artifact identities,
+and invokes only the existing approved TRACE views. No caller-supplied
+script, executable, host path, constraint file, environment, or TRACE flag
+is accepted. The analysis operation is serialized with development and
+vendor build mutations by the restricted admission policy.
+
+The checker validates the original report and profile before running any
+alternate view; it returns `REVIEW_REQUIRED` and
+`SKIPPED_ORIGINAL_FINDING` when the original has a finding. The original
+artifacts remain unchanged. On a passing original, the three existing
+alternate reports and exact transformed PCFs are retained in the isolated
+worker's result storage under one fixed analysis directory per routed job.
+The retained digest record is used for repeat verification without another
+TRACE run; missing, changed or interrupted evidence fails closed and is
+never overwritten. Each original artifact is bounded at 128 MiB, each TWR
+at 1 MiB, and the fixed analysis operation at 80 seconds inside the existing
+110-second broker deadline. A timed-out TRACE process group is terminated.
+Only bounded digest, profile, checker metric and finding-category evidence
+crosses the normal agent-facing interface. No raw logs, PCF text, license
+material or binary artifacts are returned.
+
+`REFERENCE_CHECK_PASS` is the existing board reference-check verdict for
+the exact artifact and profile, not PRP gate, physical or independent
+acceptance. The source-level synthetic integration regressions cover
+identity, preflight, all three alternate invocations, reuse, artifact
+integrity and rejection. Live legacy-worker execution and the owner-local
+broker/manager image build remain required before relying on the new
+interface.
 
 When the job advertises XST, NGDBuild, MAP, PAR, TRACE or BitGen
 logs, the broker reads those allowlisted artifacts under the same
@@ -175,7 +227,8 @@ log page calls use the private 73,728-byte broker capture limit. The
 worker-local client bounds their MCP response at 147,456 bytes to account
 for the two representations of a page. Generic command and RPC output
 keep the 24,000-byte limit. The broker selector accepts only the timing summary, its structured
-failing-path pages, or an omitted selector for metadata.
+failing-path pages, the routed identity and reference selectors above, or
+an omitted selector for metadata.
 
 `implementation_resources` contains MAP and PAR artifact metadata and
 recognized utilization rows for logic, memory (including both Spartan-6
