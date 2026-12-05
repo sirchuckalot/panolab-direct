@@ -13,6 +13,33 @@ NAME=re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 FILE=re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 PROJECT=re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,44}$")
 
+
+# Scope: generated Verilog with literal $readmemh/$readmemb basenames.
+# This is an input-closure check, not a general Verilog security parser.
+TOKEN=re.compile(rb'//[^\r\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\$[A-Za-z_][A-Za-z0-9_$]*',re.S)
+MEMREF=re.compile(rb'\s*\(\s*"([A-Za-z0-9][A-Za-z0-9_.-]{0,127}\.init)"\s*,')
+INIT_DATA=re.compile(rb'[0-9A-Fa-f \t\r\n]*')
+MAX_FILE=8*1024*1024
+MAX_TOTAL=16*1024*1024
+MAX_INIT=64
+
+def check_memory_references(inputs,verilog,memory_init):
+    references=set()
+    for name in verilog:
+        data=inputs[name]
+        for token in TOKEN.finditer(data):
+            if token.group() not in (b"$readmemh",b"$readmemb"):
+                continue
+            match=MEMREF.match(data,token.end())
+            if not match or not FILE.fullmatch(match.group(1).decode("ascii")):
+                raise ValueError("UNSUPPORTED_MEMORY_REFERENCE")
+            references.add(match.group(1).decode("ascii"))
+    if references!=set(memory_init):
+        raise ValueError("MEMORY_INIT_REFERENCE_MISMATCH")
+    for name in memory_init:
+        if not INIT_DATA.fullmatch(inputs[name]):
+            raise ValueError("INVALID_MEMORY_INIT_DATA")
+
 def check_regular_at(parent,name,max_bytes):
     fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=parent)
     try:
@@ -45,31 +72,38 @@ def read_inputs(source,project):
                         d[key]=value
                     return d
                 p=json.loads(raw.decode("utf-8"),object_pairs_hook=unique)
-                if not isinstance(p,dict) or set(p)!={"top","part","verilog","ucf"}:
+                if not isinstance(p,dict) or set(p) not in ({"top","part","verilog","ucf"},{"top","part","verilog","ucf","memory_init"}):
                     raise ValueError("UNSUPPORTED_PROJECT_SCHEMA")
                 if (not isinstance(p["top"],str) or not NAME.fullmatch(p["top"])
                         or p["part"]!="xc6slx150-fgg484-2"
                         or type(p["verilog"])!=list or not 1<=len(p["verilog"])<=64):
                     raise ValueError("INVALID_FPGA_TARGET")
                 verilog=p["verilog"]
-                if len(set(verilog))!=len(verilog):
-                    raise ValueError("DUPLICATE_VERILOG")
                 for name in verilog:
                     if not isinstance(name,str) or not FILE.fullmatch(name) or not name.endswith(".v"):
                         raise ValueError("INVALID_VERILOG_NAME")
+                if len(set(verilog))!=len(verilog):
+                    raise ValueError("DUPLICATE_VERILOG")
+                memory_init=p.get("memory_init",[])
+                if type(memory_init)!=list or len(memory_init)>MAX_INIT:
+                    raise ValueError("INVALID_MEMORY_INIT_LIST")
+                for name in memory_init:
+                    if not isinstance(name,str) or not FILE.fullmatch(name) or not name.endswith(".init"):
+                        raise ValueError("INVALID_MEMORY_INIT_NAME")
                 ucf=p["ucf"]
                 if ucf:
                     if not isinstance(ucf,str) or not FILE.fullmatch(ucf) or not ucf.endswith(".ucf"):
                         raise ValueError("INVALID_UCF_NAME")
                 elif ucf!="":
                     raise ValueError("INVALID_UCF_NAME")
-                allnames=["build.json"]+verilog+([ucf] if ucf else [])
+                allnames=["build.json"]+verilog+([ucf] if ucf else [])+memory_init
                 if len(set(allnames))!=len(allnames):
                     raise ValueError("DUPLICATE_PROJECT_FILE")
                 inputs={"build.json":raw}
                 for name in allnames[1:]:
-                    remaining=16*1024*1024-sum(map(len,inputs.values()))
-                    inputs[name]=check_regular_at(folder,name,min(8*1024*1024,remaining))
+                    remaining=MAX_TOTAL-sum(map(len,inputs.values()))
+                    inputs[name]=check_regular_at(folder,name,min(MAX_FILE,remaining))
+                check_memory_references(inputs,verilog,memory_init)
                 return inputs
             finally:os.close(folder)
         finally:os.close(staging)

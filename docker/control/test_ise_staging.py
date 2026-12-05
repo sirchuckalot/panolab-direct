@@ -108,5 +108,72 @@ class StagingContract(unittest.TestCase):
         for invalid in ("../private","bad path","x"*48):
             self.assertFalse(ise_staging.PROJECT.fullmatch(invalid))
 
+    def init_fixture(self):
+        self.manifest["memory_init"]=["rom.init","empty.init"]
+        (self.project/"build.json").write_text(json.dumps(self.manifest))
+        (self.project/"design.v").write_text('module demo; reg [7:0] rom[0:1], ram[0:1]; initial begin $readmemh("rom.init",rom); $readmemh("empty.init",ram); end endmodule\n')
+        (self.project/"rom.init").write_bytes(b"12\nab\n")
+        (self.project/"empty.init").write_bytes(b"")
+
+    def test_memory_init_exact_bytes_and_digest(self):
+        self.init_fixture()
+        a=self.stage()
+        self.assertEqual((self.dst/a["project"]/"rom.init").read_bytes(),b"12\nab\n")
+        self.assertEqual((self.dst/a["project"]/"empty.init").read_bytes(),b"")
+        self.assertTrue(self.stage()["already_staged"])
+        (self.project/"rom.init").write_bytes(b"34\nab\n")
+        self.assertNotEqual(a["sha256"],self.stage()["sha256"])
+
+    def test_memory_init_invalid_declarations(self):
+        self.init_fixture()
+        for names in (None,"rom.init",["../rom.init"],["a.v"],["rom.init","rom.init"],["rom.init"],["rom.init","empty.init","unused.init"],["x.init"]*65,[{}]):
+            with self.subTest(names=names):
+                self.manifest["memory_init"]=names
+                (self.project/"build.json").write_text(json.dumps(self.manifest))
+                with self.assertRaises((ValueError,OSError)):self.stage()
+
+    def test_memory_init_missing_and_unsafe_file(self):
+        import os
+        self.init_fixture()
+        f=self.project/"rom.init"
+        f.unlink()
+        with self.assertRaises(OSError):self.stage()
+        f.symlink_to("/etc/passwd")
+        with self.assertRaises(OSError):self.stage()
+        f.unlink()
+        f.write_text("ff\n")
+        os.link(f,self.project/"alias")
+        with self.assertRaises(ValueError):self.stage()
+        (self.project/"alias").unlink();f.unlink();os.mkfifo(f)
+        with self.assertRaises(ValueError):self.stage()
+
+    def test_memory_init_bounds_and_data(self):
+        self.init_fixture()
+        f=self.project/"rom.init"
+        f.write_bytes(b"0"*(ise_staging.MAX_FILE+1))
+        with self.assertRaises(ValueError):self.stage()
+        f.write_bytes(b"not a memory word\n")
+        with self.assertRaisesRegex(ValueError,"INVALID_MEMORY_INIT_DATA"):self.stage()
+        f.write_bytes(b"0"*ise_staging.MAX_FILE)
+        (self.project/"empty.init").write_bytes(b"0"*ise_staging.MAX_FILE)
+        with self.assertRaises(ValueError):self.stage()
+
+    def test_memory_reference_profile(self):
+        self.init_fixture()
+        f=self.project/"design.v"
+        for ref in ('../rom.init','/rom.init','rom.v'):
+            f.write_text('module demo; initial $readmemh("'+ref+'",rom); endmodule')
+            with self.assertRaisesRegex(ValueError,"UNSUPPORTED_MEMORY_REFERENCE"):self.stage()
+        f.write_text('module demo; initial $readmemh(filename,rom); endmodule')
+        with self.assertRaisesRegex(ValueError,"UNSUPPORTED_MEMORY_REFERENCE"):self.stage()
+        f.write_text('module demo; initial $readmemh("rom.init",rom); endmodule')
+        with self.assertRaisesRegex(ValueError,"MEMORY_INIT_REFERENCE_MISMATCH"):self.stage()
+        f.write_text('module demo; initial begin $readmemh("rom.init",rom); $readmemb("empty.init",ram); end // $readmemh("bad",rom)\n/* $readmemh(variable,rom) */ endmodule')
+        self.assertTrue(self.stage()["ok"])
+
+    def test_legacy_manifest_rejects_undeclared_readmem(self):
+        (self.project/"design.v").write_text('module demo; initial $readmemh("rom.init",rom); endmodule')
+        with self.assertRaisesRegex(ValueError,"MEMORY_INIT_REFERENCE_MISMATCH"):self.stage()
+
 if __name__=="__main__":
     unittest.main()

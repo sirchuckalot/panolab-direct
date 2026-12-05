@@ -138,10 +138,12 @@ of a new host is **not** covered by a Git push.
 
 ## Remote staging and control-plane updates
 
-The broker stages approved regular Verilog, UCF and manifest files as bounded,
-atomic content-addressed revisions. The worker reads inputs from its read-only
-project mount, records source hashes per job and retains private per-job
-outputs. Project iteration needs no vendor worker rebuild or restart.
+The broker stages approved regular Verilog, UCF, manifest and explicitly
+declared memory initialization data as bounded, atomic content-addressed
+revisions. The worker independently validates the declared input set, reads
+from its read-only project mount, copies the exact memory initialization bytes
+into its isolated job directory and retains private per-job outputs. See the
+[declared input contract](TOOLCHAIN_MCP_CONTRACT.md#declared-ise-project-input-closure). Project iteration needs no vendor worker rebuild or restart.
 Nonprivileged diagnostics run within the bounded development workspace.
 
 The installed broker code is read-only and is not reloaded from the editable

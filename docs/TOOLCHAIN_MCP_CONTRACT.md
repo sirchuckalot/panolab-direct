@@ -56,6 +56,48 @@ owner-approved `@ise14` compatibility route and temporary maintenance
 bridge provide remote control; see
 [temporary maintenance controls](ARCHITECTURE.md#temporary-maintenance-and-retirement).
 
+### Declared ISE project input closure
+
+The staging source is `/workspace/ise-staging/<project>/`. Its
+`build.json` declares `top`, `part`, `verilog` (1–64 basename-only
+`.v` sources), and `ucf` (one basename-only `.ucf` or the empty
+string). An optional `memory_init` list declares up to 64 basename-only
+`.init` data files. For example:
+
+```json
+{
+  "top": "application",
+  "part": "xc6slx150-fgg484-2",
+  "verilog": ["application.v"],
+  "ucf": "application.ucf",
+  "memory_init": ["rom.init", "sram.init"]
+}
+```
+
+Omitting `memory_init` preserves the existing four-field manifest
+for designs without memory-file references. The supported generated HDL
+profile uses literal relative basenames in `$readmemh` or `$readmemb`
+calls. Every referenced initialization file must be declared, and every
+declared initialization file must be referenced. The input check permits
+ASCII hex digits and whitespace, including empty generated RAM initialization
+files; the vendor compiler remains responsible for memory word width,
+radix, depth and HDL semantics. Dynamic names, path components, other
+file extensions, duplicate/unknown manifest fields, duplicate filenames,
+missing inputs and nonregular or multiply linked files are rejected.
+The reference check is intentionally scoped to the generated literal-file
+profile, not a general-purpose Verilog parser or sandbox.
+
+The manifest is limited to 8,192 bytes; each input file to 8 MiB and
+the complete declared input set (including the manifest) to 16 MiB.
+The broker includes all declared filenames and exact bytes in the
+existing content-addressed staging digest. The worker independently
+validates the manifest and input closure, then copies memory data
+unchanged into its isolated job working directory beside the Verilog.
+The generated XST project lists only HDL, not memory data. The five
+worker operations, six implementation stages, read-only project mount
+and physical-operation boundaries are unchanged. Ordinary project
+iteration does not require a broker or worker rebuild.
+
 The ISE worker reports the pinned installation version and license file
 availability separately from execution evidence. A readable regular license
 file starts as `not_yet_validated`. The worker reports `validated` with

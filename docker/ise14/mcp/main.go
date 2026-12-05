@@ -4,6 +4,8 @@ package main
 
 import (
  "context"
+ "bytes"
+ "syscall"
  "crypto/sha256"
  "crypto/subtle"
  "encoding/base64"
@@ -46,7 +48,7 @@ type JobInput struct { ID string `json:"job_id"`; Artifact string `json:"artifac
 type Status struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"` }
 type Artifact struct { Name string `json:"name"`; SHA256 string `json:"sha256"`; Bytes int64 `json:"bytes"`; MediaType string `json:"media_type"` }
 type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"` }
-type projectSpec struct { Top string `json:"top"`; Part string `json:"part"`; Verilog []string `json:"verilog"`; UCF string `json:"ucf"` }
+type projectSpec struct { Top string `json:"top"`; Part string `json:"part"`; Verilog []string `json:"verilog"`; UCF string `json:"ucf"`; MemoryInit []string `json:"memory_init,omitempty"` }
 type job struct { id, state, project, profile string; exit int; cancel context.CancelFunc }
 type jobRecord struct { ID string `json:"job_id"`; State string `json:"state"`; Exit int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"` }
 var jobs = struct {sync.Mutex; items map[string]*job; license licenseIdentity; licenseGeneration uint64; licenseJob string}{items:map[string]*job{}}
@@ -66,12 +68,102 @@ func persistJob(j *job)error{
  if err=os.WriteFile(tmp,b,0600);err!=nil{return err}
  return os.Rename(tmp,filepath.Join(dir,"job.json"))
 }
+const maxProjectFile = 8*1024*1024
+const maxProjectTotal = 16*1024*1024
+const maxMemoryInit = 64
 func readProjectFile(base,name string)([]byte,error){
- file:=filepath.Join(base,name)
- info,err:=os.Lstat(file);if err!=nil{return nil,err}
- if !info.Mode().IsRegular(){return nil,errors.New("project file must be regular and not a symlink")}
- if info.Size()>8*1024*1024{return nil,errors.New("project file exceeds 8 MiB limit")}
- return os.ReadFile(file)
+ if !safeFile.MatchString(name){return nil,errors.New("invalid project filename")}
+ // Linux worker: no symlinks, FIFOs, devices or hard links.
+ fd,err:=syscall.Open(filepath.Join(base,name),syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC,0)
+ if err!=nil{return nil,err}
+ file:=os.NewFile(uintptr(fd),name)
+ defer file.Close()
+ info,err:=file.Stat();if err!=nil{return nil,err}
+ st,ok:=info.Sys().(*syscall.Stat_t)
+ if !ok||!info.Mode().IsRegular()||st.Nlink!=1||info.Size()>maxProjectFile{return nil,errors.New("invalid project file")}
+ data,err:=io.ReadAll(io.LimitReader(file,maxProjectFile+1))
+ if err!=nil{return nil,err}
+ if len(data)>maxProjectFile||int64(len(data))!=info.Size(){return nil,errors.New("project file size changed")}
+ return data,nil
+}
+
+// Strict top-level schema; preserve the existing four-key manifests.
+// Reject duplicate or unknown keys rather than accepting JSON ambiguity.
+func decodeProject(raw []byte)(projectSpec,error){
+ var p projectSpec
+ if len(raw)>8192{return p,errors.New("manifest too large")}
+ d:=json.NewDecoder(bytes.NewReader(raw))
+ token,err:=d.Token()
+ if err!=nil||token!=json.Delim('{'){return p,errors.New("invalid project manifest")}
+ seen:=map[string]bool{}
+ for d.More(){
+  key,err:=d.Token();if err!=nil{return p,err}
+  name,ok:=key.(string);if !ok||seen[name]{return p,errors.New("duplicate manifest key")}
+  seen[name]=true
+  var field json.RawMessage
+  if err=d.Decode(&field);err!=nil{return p,err}
+  if bytes.Equal(bytes.TrimSpace(field),[]byte("null")){return p,errors.New("null manifest field")}
+  switch name {
+  case "top":err=json.Unmarshal(field,&p.Top)
+  case "part":err=json.Unmarshal(field,&p.Part)
+  case "verilog":err=json.Unmarshal(field,&p.Verilog)
+  case "ucf":err=json.Unmarshal(field,&p.UCF)
+  case "memory_init":err=json.Unmarshal(field,&p.MemoryInit)
+  default:return p,errors.New("unknown manifest key")
+  }
+  if err!=nil{return p,err}
+ }
+ if token,err=d.Token();err!=nil||token!=json.Delim('}'){return p,errors.New("invalid project manifest end")}
+ if _,err=d.Token();err!=io.EOF{return p,errors.New("trailing manifest data")}
+ for _,key:=range []string{"top","part","verilog","ucf"}{if !seen[key]{return p,errors.New("missing manifest key")}}
+ return p,nil
+}
+
+var verilogToken=regexp.MustCompile("(?s)//[^\\r\\n]*|/\\*.*?\\*/|\"(?:\\\\.|[^\"\\\\])*\"|\\$[A-Za-z_][A-Za-z0-9_$]*")
+var memoryReference=regexp.MustCompile("^[ \\t\\r\\n\\f\\v]*\\([ \\t\\r\\n\\f\\v]*\"([A-Za-z0-9][A-Za-z0-9_.-]{0,127}\\.init)\"[ \\t\\r\\n\\f\\v]*,")
+var memoryData=regexp.MustCompile("^[0-9A-Fa-f \\t\\r\\n]*$")
+
+// Scope is the literal-basename generated HDL profile; this is not a
+// general Verilog parser or a new permission for arbitrary source access.
+func validateInputs(base string,p projectSpec)(map[string][]byte,error){
+ if !safeName.MatchString(p.Top)||!allowedParts[p.Part]||len(p.Verilog)==0||len(p.Verilog)>64||len(p.MemoryInit)>maxMemoryInit{
+  return nil,errors.New("invalid top, part or source count")
+ }
+ names:=[]string{}
+ seen:=map[string]bool{"build.json":true}
+ add:=func(name,suffix string)error{
+  if !safeFile.MatchString(name)||!strings.HasSuffix(name,suffix)||seen[name]{return errors.New("invalid or duplicate project filename")}
+  seen[name]=true;names=append(names,name);return nil
+ }
+ for _,name:=range p.Verilog{if err:=add(name,".v");err!=nil{return nil,err}}
+ if p.UCF!=""{if err:=add(p.UCF,".ucf");err!=nil{return nil,err}}
+ declared:=map[string]bool{}
+ for _,name:=range p.MemoryInit{if err:=add(name,".init");err!=nil{return nil,err};declared[name]=true}
+ inputs:=map[string][]byte{}
+ // Include manifest in the existing aggregate budget, when present.
+ total:=0
+ if data,err:=readProjectFile(base,"build.json");err==nil{total=len(data)}else if !os.IsNotExist(err){return nil,err}
+ for _,name:=range names{
+  data,err:=readProjectFile(base,name);if err!=nil{return nil,err}
+  total+=len(data);if total>maxProjectTotal{return nil,errors.New("project exceeds aggregate limit")}
+  inputs[name]=data
+ }
+ refs:=map[string]bool{}
+ for _,name:=range p.Verilog{
+  data:=inputs[name]
+  for _,token:=range verilogToken.FindAllIndex(data,-1){
+   word:=string(data[token[0]:token[1]])
+   if word!="$readmemh"&&word!="$readmemb"{continue}
+   match:=memoryReference.FindSubmatch(data[token[1]:])
+   if len(match)!=2||!safeFile.Match(match[1]){return nil,errors.New("unsupported memory reference")}
+   ref:=string(match[1])
+   if !declared[ref]{return nil,errors.New("undeclared memory initialization file")}
+   refs[ref]=true
+  }
+ }
+ if len(refs)!=len(declared){return nil,errors.New("unused memory initialization file")}
+ for name:=range declared{if !memoryData.Match(inputs[name]){return nil,errors.New("invalid memory initialization data")}}
+ return inputs,nil
 }
 
 // License identity and proof are private and process-local. All observations
@@ -147,33 +239,23 @@ func loadProject(name string)(projectSpec,string,error){
  if !info.IsDir(){return projectSpec{},"",errors.New("project path must be a real directory")}
  raw,err:=readProjectFile(base,"build.json")
  if err!=nil{return projectSpec{},"",fmt.Errorf("missing project manifest: %w",err)}
- if len(raw)>8192{return projectSpec{},"",errors.New("manifest too large")}
- var p projectSpec
- if err=json.Unmarshal(raw,&p);err!=nil{return p,"",err}
- if !safeName.MatchString(p.Top) || !allowedParts[p.Part] || len(p.Verilog)==0 || len(p.Verilog)>64 {
-  return p,"",errors.New("invalid top, part or source count")
- }
- for _,name:=range p.Verilog {
-  if !safeFile.MatchString(name)||!strings.HasSuffix(name,".v"){return p,"",errors.New("invalid Verilog source filename")}
-  if _,err=readProjectFile(base,name);err!=nil{return p,"",err}
- }
- if p.UCF!="" {
-  if !safeFile.MatchString(p.UCF)||!strings.HasSuffix(p.UCF,".ucf"){return p,"",errors.New("invalid constraints filename")}
-  if _,err=readProjectFile(base,p.UCF);err!=nil{return p,"",err}
- }
+ p,err:=decodeProject(raw);if err!=nil{return p,"",err}
+ if _,err=validateInputs(base,p);err!=nil{return p,"",err}
  return p,base,nil
 }
 func prepare(dir,base string,p projectSpec)error{
+ inputs,err:=validateInputs(base,p);if err!=nil{return err}
  var prj strings.Builder
  for _,name:=range p.Verilog{
-  data,err:=readProjectFile(base,name);if err!=nil{return err}
+  data:=inputs[name]
   if err=os.WriteFile(filepath.Join(dir,name),data,0600);err!=nil{return err}
   fmt.Fprintf(&prj,"verilog work %s\n",name)
  }
  if p.UCF!=""{
-  data,err:=readProjectFile(base,p.UCF);if err!=nil{return err}
+  data:=inputs[p.UCF]
   if err=os.WriteFile(filepath.Join(dir,"design.ucf"),data,0600);err!=nil{return err}
  }
+ for _,name:=range p.MemoryInit{if err:=os.WriteFile(filepath.Join(dir,name),inputs[name],0600);err!=nil{return err}}
  if err:=os.WriteFile(filepath.Join(dir,"design.prj"),[]byte(prj.String()),0600);err!=nil{return err}
  xst:=fmt.Sprintf("run\n-ifn design.prj\n-ifmt mixed\n-ofn design\n-ofmt NGC\n-p %s\n-top %s\n-opt_mode Speed\n-opt_level 1\n",p.Part,p.Top)
  return os.WriteFile(filepath.Join(dir,"design.xst"),[]byte(xst),0600)

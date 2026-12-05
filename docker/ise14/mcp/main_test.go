@@ -81,11 +81,14 @@ func TestRejectSymlinkProjectInputs(t *testing.T){
  oldProjects:=projectsRoot;projectsRoot=t.TempDir();defer func(){projectsRoot=oldProjects}()
  base:=filepath.Join(projectsRoot,"counter")
  if err:=os.Mkdir(base,0700);err!=nil{t.Fatal(err)}
- if err:=os.WriteFile(filepath.Join(base,"build.json"),[]byte(`{"top":"counter_top","part":"xc6slx150-fgg484-2","verilog":["counter.v"]}`),0600);err!=nil{t.Fatal(err)}
+ if err:=os.WriteFile(filepath.Join(base,"build.json"),[]byte(`{"top":"counter_top","part":"xc6slx150-fgg484-2","verilog":["counter.v"],"ucf":""}`),0600);err!=nil{t.Fatal(err)}
  external:=filepath.Join(t.TempDir(),"hidden.v")
  if err:=os.WriteFile(external,[]byte("module hidden(); endmodule"),0600);err!=nil{t.Fatal(err)}
  if err:=os.Symlink(external,filepath.Join(base,"counter.v"));err!=nil{t.Fatal(err)}
  if _,_,err:=loadProject("counter");err==nil{t.Fatal("accepted symlink into external source tree")}
+ if err:=os.Remove(filepath.Join(base,"counter.v"));err!=nil{t.Fatal(err)}
+ if err:=os.WriteFile(filepath.Join(base,"counter.v"),[]byte("module counter_top(); endmodule"),0600);err!=nil{t.Fatal(err)}
+ if _,_,err:=loadProject("counter");err!=nil{t.Fatalf("valid regular source rejected: %v",err)}
 }
 
 func TestSimulatedSixStageISEPipelineAndUCF(t *testing.T){
@@ -238,4 +241,55 @@ func TestLicenseProofRequiresCurrentSuccessfulPersistedBuild(t *testing.T) {
  expect("unavailable", "")
  writeLicense("synthetic fixture B")
  expect("not_yet_validated", "")
+}
+
+func TestMemoryInitManifestAndPrepare(t *testing.T){
+ old:=projectsRoot;projectsRoot=t.TempDir();t.Cleanup(func(){projectsRoot=old})
+ base:=filepath.Join(projectsRoot,"demo");out:=t.TempDir()
+ if err:=os.Mkdir(base,0700);err!=nil{t.Fatal(err)}
+ data:=map[string][]byte{
+  "build.json":[]byte("{\"top\":\"demo\",\"part\":\"xc6slx150-fgg484-2\",\"verilog\":[\"design.v\"],\"ucf\":\"\",\"memory_init\":[\"rom.init\",\"empty.init\"]}"),
+  "design.v":[]byte("module demo; reg [7:0] rom[0:1],ram[0:1]; initial begin $readmemh(\"rom.init\",rom); $readmemb(\"empty.init\",ram); end // $readmemh(bad,rom)\nendmodule\n"),
+  "rom.init":[]byte("12\nab\n"),"empty.init":{},
+ }
+ for n,b:=range data{if err:=os.WriteFile(filepath.Join(base,n),b,0600);err!=nil{t.Fatal(err)}}
+ p,found,err:=loadProject("demo");if err!=nil||found!=base{t.Fatalf("load: %v",err)}
+ if err=prepare(out,base,p);err!=nil{t.Fatal(err)}
+ for _,n:=range []string{"design.v","rom.init","empty.init"}{
+  got,err:=os.ReadFile(filepath.Join(out,n));if err!=nil||!bytes.Equal(got,data[n]){t.Fatalf("copy %s: %v",n,err)}
+ }
+ prj,err:=os.ReadFile(filepath.Join(out,"design.prj"));if err!=nil||string(prj)!="verilog work design.v\n"{t.Fatalf("data included as HDL: %s %v",prj,err)}
+}
+
+func TestMemoryInitRejectsMalformedManifest(t *testing.T){
+ prefix:="{\"top\":\"demo\",\"part\":\"xc6slx150-fgg484-2\",\"verilog\":[\"design.v\"],\"ucf\":\"\""
+ for _,suffix:=range []string{",\"memory_init\":null}",",\"memory_init\":\"rom.init\"}",",\"memory_init\":[],\"memory_init\":[]}",",\"unknown\":[]}", "} {}"}{
+  if _,err:=decodeProject([]byte(prefix+suffix));err==nil{t.Errorf("accepted %s",suffix)}
+ }
+ if _,err:=decodeProject([]byte(prefix+"}"));err!=nil{t.Fatalf("legacy manifest: %v",err)}
+}
+
+func TestMemoryInitInputRejections(t *testing.T){
+ base:=t.TempDir()
+ p:=projectSpec{Top:"demo",Part:"xc6slx150-fgg484-2",Verilog:[]string{"design.v"},MemoryInit:[]string{"rom.init"}}
+ source:=filepath.Join(base,"design.v");rom:=filepath.Join(base,"rom.init")
+ write:=func(path string,b []byte){t.Helper();if err:=os.WriteFile(path,b,0600);err!=nil{t.Fatal(err)}}
+ write(source,[]byte("module demo; initial $readmemh(\"rom.init\",rom); endmodule"))
+ write(rom,[]byte("ff\n"))
+ reject:=func(q projectSpec){t.Helper();if _,err:=validateInputs(base,q);err==nil{t.Fatalf("accepted invalid inputs: %+v",q)}}
+ for _,names:=range [][]string{nil,{"../rom.init"},{"rom.v"},{"rom.init","rom.init"},{"rom.init","missing.init"},make([]string,65)}{
+  q:=p;q.MemoryInit=names;reject(q)
+ }
+ for _,s:=range []string{"module demo; initial $readmemh(filename,rom); endmodule","module demo; initial $readmemh(\"../rom.init\",rom); endmodule","module demo; endmodule"}{
+  write(source,[]byte(s));reject(p)
+ }
+ write(source,[]byte("module demo; initial $readmemh(\"rom.init\",rom); endmodule"))
+ write(rom,[]byte("not hex"));reject(p)
+ write(rom,bytes.Repeat([]byte("0"),maxProjectFile+1));reject(p)
+ write(rom,[]byte("ff\n"))
+ if err:=os.Remove(rom);err!=nil{t.Fatal(err)};reject(p)
+ external:=filepath.Join(t.TempDir(),"outside");write(external,[]byte("ff"))
+ if err:=os.Symlink(external,rom);err!=nil{t.Fatal(err)};reject(p)
+ if err:=os.Remove(rom);err!=nil{t.Fatal(err)}
+ if err:=os.Link(external,rom);err!=nil{t.Fatal(err)};reject(p)
 }
