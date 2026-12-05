@@ -134,9 +134,18 @@ No new vendor route or physical operation was performed in source recovery.
 
 The authoritative implementation is now the canonical published PRP branch;
 the old private source tree and loose source backups have been deleted at the owner's direction. Historical generated artifacts and reports are evidence only, not build dependencies. All source changes now occur in the single canonical checkout under the owner-directed PRP single-source policy in AGENTS.md.
-R5 diagnosis is INFRASTRUCTURE_BLOCKED: the normal vendor interface cannot
-provide detailed failing paths, required routed artifacts or alternate TRACE
-collection. Repair the intended interface under the owner-approved process
-before resuming affected diagnosis. No maintenance bypass, timing waiver,
-gate advancement, physical qualification or independent Codex acceptance
-is inferred from this source checkpoint.
+R5 diagnosis remains incomplete. The owner-authorized bounded failing-path
+projection in the normal ISE result interface is now live-verified against
+retained job 1796431554275610893 and its original TWR digest (above).
+It returned six negative data-path samples with complete endpoints: three
+native LiteEth management TX CRC paths (worst slack -0.176 ns, three logic
+levels), and three Slot 2 main RAM to registered-memory response paths
+(worst slack -1.993 ns, four logic levels). This establishes separate PMC
+and application timing deficiencies, not a classification of all 134
+reported errors. The two RX input errors still lack endpoint-level evidence.
+The original route remains unqualified; the existing reference checker
+requires a passing original before collecting alternate views. Complete
+required routed-artifact and alternate TRACE access remains
+INFRASTRUCTURE_BLOCKED pending the authorized bounded interface correction.
+No maintenance bypass, timing waiver, gate advancement, physical
+qualification or independent Codex acceptance is inferred.

@@ -698,3 +698,7 @@ evidence and protected recovery inputs are not competing source trees.
 The owner-directed PRP single-source rule in AGENTS.md supersedes prior
 private candidate-source provisions for PRP. R5 timing and independent
 review remain open.
+
+## Restricted ISE failing-path evidence retrieval — 2026-12-05 UTC
+
+The owner-authorized [bounded failing-path projection](https://github.com/sirchuckalot/panolab-direct/commit/fb8dfa785e64fc92eacf4a0222a38063856aecd6) passed 31 broker, four maintenance-boundary and eleven reference-checker regressions. Owner-local activation passed the manager/broker image build and test stages without replacing the developer or ISE worker. Normal authenticated retrieval for retained job 1796431554275610893 verified the recorded TWR digest and returned six complete endpoint pairs. These establish native management TX CRC and application RAM-response timing violations; see the [PRP checkpoint](../projects/prp/README.md#prp-5r5--recovered-registered-memory-timing-candidate-timing-open). The limited projection does not cover all 134 errors or the RX input failure details. Routed-artifact and alternate TRACE access, original-route timing closure, independent Codex review and physical acceptance remain open. No new vendor run or hardware operation occurred.
