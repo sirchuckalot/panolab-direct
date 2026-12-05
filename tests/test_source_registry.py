@@ -18,8 +18,8 @@ class SourceRegistryTests(unittest.TestCase):
         cls.catalog=tomllib.loads((ROOT/"third_party/registry.toml").read_text())["snapshots"]
 
     def test_build_output_admits_canonical_child(self):
-        self.assertEqual(registry.build_output(ROOT/"build/upgrade-smoke"),
-                         ROOT/"build/upgrade-smoke")
+        self.assertEqual(registry.build_output(ROOT/"build/rescue-g2b"),
+                         ROOT/"build/rescue-g2b")
 
     def test_build_output_rejects_source_and_external_paths(self):
         for path in (ROOT, ROOT/"build", ROOT/"projects/rescue",
@@ -31,10 +31,10 @@ class SourceRegistryTests(unittest.TestCase):
         from unittest.mock import patch
         with patch.object(Path, "samefile", return_value=False):
             with self.assertRaisesRegex(ValueError, "not the canonical build alias"):
-                registry.build_output("/workspace/upgrade-smoke")
+                registry.build_output("/workspace/rescue-g2b")
         with patch.object(Path, "samefile", return_value=True):
-            self.assertEqual(registry.build_output("/workspace/upgrade-smoke"),
-                             ROOT/"build/upgrade-smoke")
+            self.assertEqual(registry.build_output("/workspace/rescue-g2b"),
+                             ROOT/"build/rescue-g2b")
             with self.assertRaisesRegex(ValueError, "canonical build/"):
                 registry.build_output("/workspace/../shared")
 

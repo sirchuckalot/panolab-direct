@@ -194,8 +194,10 @@ bash ./panolab-install.sh --activate-single-tree
 
 This checks idle workers, builds the two management images, migrates the dev
 mounts with the existing rollback procedure, and replaces only the manager
-and broker. Remote maintenance is then disabled. This activation path is
-not yet live-verified. Verify the normal authenticated MCP path,
+and broker. Remote maintenance is then disabled. Activation checks infrastructure, tool availability, credentials and mount
+restrictions only; it does not build an FPGA project or generate project
+artifacts. Ordinary project builds are separate engineering operations.
+This activation path is not yet live-verified. Verify the normal authenticated MCP path,
 mount and write denials, serial admission, Git operations and ordinary builds
 before accepting the experiment. If the restricted deployment fails, recover
 using the owner-local prior Git revision and its existing deployment recipe,

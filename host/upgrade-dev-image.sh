@@ -77,7 +77,7 @@ fi
 new_id="$(r image inspect -f '{{.Id}}' "$image")"
 [[ "$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' "$image")" == "$recipe" ]] ||
   die "Missing unified image label."
-say "Offline, read-only image smoke test."
+say "Offline, read-only toolchain verification."
 r run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint /bin/sh "$image" -ec '
@@ -87,7 +87,7 @@ test -s /opt/panolab/litex/env.sh
 python3 /opt/panolab/recipes/litex-bootstrap.py \
   --prefix /opt/panolab/litex --lock /opt/panolab/recipes/litex-upstream.lock.json \
   --requirements /opt/panolab/recipes/litex-requirements.txt --verify-only' ||
-  die "Image smoke failed; old dev untouched."
+  die "Toolchain verification failed; old dev untouched."
 same_image=false
 if (( old_present )); then
   if [[ "$(r inspect -f '{{.Image}}' "$dev")" == "$new_id" ]]; then
@@ -155,7 +155,7 @@ r exec "$dev" /bin/sh -ec 'test "$HOME" = /tmp && test -w "$HOME" && test -w /re
 r inspect --format '{{json .Mounts}} {{json .HostConfig.Tmpfs}}' "$dev" |
   python3 -B "$root/docker/control/dev_source.py" --single-mounts "$root" "$auth"
 r exec "$dev" /bin/sh -ec "$source_probe"
-say "Testing new dev tools, source, Codex credentials and firmware."
+say "Verifying new dev tools, canonical source mounts and Codex credentials."
 r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec '
 command -v yosys; command -v iverilog; command -v verilator
 command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja
@@ -165,21 +165,10 @@ for pair in 'cpu.max:max 100000' 'memory.max:max' 'pids.max:256'; do
   key="${pair%%:*}"; expect="${pair#*:}"
   [[ "$(r exec "$dev" cat "/sys/fs/cgroup/$key" | tr -d '\r')" == "$expect" ]]
 done
-r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec \
-  'cd /repo && python3 shared/source_registry.py verify --project projects/rescue/project.toml' >/dev/null
-# No flashing or ISE invocation: source-only BIOS/HDL compilation.
-out="/repo/build/upgrade-smoke"
-r exec "$dev" /bin/sh -ec 'test ! -e /repo/build/upgrade-smoke'
-r exec -e PANOLAB_LAB_MAC=02:00:00:00:00:fa \
-  -e PANOLAB_RESCUE_OUT="$out" -e PYTHONDONTWRITEBYTECODE=1 \
-  "$dev" bash /repo/projects/rescue/build.sh >/dev/null
-r exec "$dev" /bin/sh -ec \
-  "test -s '$out/software/bios/bios.bin' && test -s '$out/gateware/pano_logic_g2.v' && \
-   iverilog -g2012 -i -tnull -s pano_logic_g2 '$out/gateware/pano_logic_g2.v'"
+# Infrastructure activation never builds a project or creates build output.
 trap - ERR INT TERM
 say "DEV_UPGRADE_RESULT=PASS; unified tools image accepted."
 say "IMAGE_ID=$new_id"
-say "BIOS_AND_HDL_ARTIFACTS=$out (temporary smoke build; not a source tree)"
 if (( old_present )); then
   say "ROLLBACK_CONTAINER=$backup (stopped; preserved temporarily, not another service)."
 fi
