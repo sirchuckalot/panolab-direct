@@ -79,6 +79,29 @@ def resolve(cfg):
     if cfg["name"] in ("pmc","pmc_loopback") and set(result)!=set(PMC_COMPONENTS):
         raise ValueError("PMC source closure incomplete or excessive")
     return result
+def build_output(path):
+    """Admit only a child of the canonical ignored build root.
+
+    /workspace is accepted solely as a verified alias of that same directory.
+    """
+    build = ROOT / "build"
+    if build.is_symlink():
+        raise ValueError("canonical build root must not be a symlink")
+    path = pathlib.Path(path)
+    alias = pathlib.Path("/workspace")
+    if path.is_relative_to(alias):
+        try:
+            same = alias.samefile(build)
+        except OSError:
+            same = False
+        if not same:
+            raise ValueError("/workspace is not the canonical build alias")
+        path = build / path.relative_to(alias)
+    out = path.resolve()
+    if out == build or not out.is_relative_to(build):
+        raise ValueError("generated output must be under canonical build/")
+    return out
+
 def launch(cfg,paths,cmd):
     prefix=pathlib.Path(os.environ.get("PANOLAB_TOOLCHAIN_PREFIX","/opt/panolab/litex"))
     site=prefix/"venv/lib/python3.12/site-packages"
@@ -98,9 +121,7 @@ def launch(cfg,paths,cmd):
         env["PYTHONPATH"]=os.pathsep.join([str(ROOT)]+[str(x) for x in paths.values()]+[str(site)])
         env["PATH"]=str(binpath)+os.pathsep+env.get("PATH","")
         return subprocess.run([sys.executable,"-B","-P",*cmd[1:]],env=env,cwd=ROOT,check=False).returncode
-    out=pathlib.Path(os.environ.get("PANOLAB_RESCUE_OUT","/workspace/panolab-projects/rescue-g2b")).resolve()
-    if out==ROOT or ROOT in out.parents or out==pathlib.Path("/"):
-        raise ValueError("never generate artifacts in source checkout")
+    out=build_output(os.environ.get("PANOLAB_RESCUE_OUT",str(ROOT/"build/rescue-g2b")))
     out.mkdir(parents=True,exist_ok=True)
     overlay=out/".panolab-source-overlays"
     pkg=overlay/"pythondata_software_picolibc"

@@ -17,6 +17,27 @@ class SourceRegistryTests(unittest.TestCase):
         cls.project=registry.load_project(Path("projects/rescue/project.toml"))
         cls.catalog=tomllib.loads((ROOT/"third_party/registry.toml").read_text())["snapshots"]
 
+    def test_build_output_admits_canonical_child(self):
+        self.assertEqual(registry.build_output(ROOT/"build/upgrade-smoke"),
+                         ROOT/"build/upgrade-smoke")
+
+    def test_build_output_rejects_source_and_external_paths(self):
+        for path in (ROOT, ROOT/"build", ROOT/"projects/rescue",
+                     ROOT/"build/../shared", Path("/"), Path("/tmp/panolab-build")):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "canonical build/"):
+                registry.build_output(path)
+
+    def test_workspace_requires_same_physical_build_root(self):
+        from unittest.mock import patch
+        with patch.object(Path, "samefile", return_value=False):
+            with self.assertRaisesRegex(ValueError, "not the canonical build alias"):
+                registry.build_output("/workspace/upgrade-smoke")
+        with patch.object(Path, "samefile", return_value=True):
+            self.assertEqual(registry.build_output("/workspace/upgrade-smoke"),
+                             ROOT/"build/upgrade-smoke")
+            with self.assertRaisesRegex(ValueError, "canonical build/"):
+                registry.build_output("/workspace/../shared")
+
     def test_project_declares_exact_approved_snapshots(self):
         used={d["name"]:d["revision"] for d in self.project["dependencies"]}
         self.assertEqual(set(used),set(registry.COMPONENTS))
