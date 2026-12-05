@@ -188,11 +188,13 @@ samples for the response budget. The context status is incomplete when a
 report is empty, forms or details are missing, samples are truncated, or an
 observed count differs from a reported total.
 Message text, unverified source and HDL identities, property values,
-license details, paths and continuation lines stay private. To review
-remaining details, use the existing owner-authorized bounded maintenance
-inspection to verify the retained artifact digest and inspect the specific
-stage and diagnostic IDs. Review additional fields for provenance and
-disclosure before adding them to this contract. PAR routing
+license details, paths and continuation lines stay private. If additional
+details are required for engineering acceptance but cannot be retrieved
+through the normal bounded MCP Manager interface, stop the affected work
+and identify the missing evidence. Do not use temporary trusted maintenance
+as an alternative engineering execution path. Review additional fields
+for provenance and disclosure before any separately authorized extension
+to this contract. PAR routing
 reports the last phase and unrouted count when recognized. A full-routing
 result requires the saved fully routed design marker and a final observed
 phase with zero unrouted connections. Missing stages, vendor totals and

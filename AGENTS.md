@@ -384,12 +384,16 @@ implementation, or new infrastructure without demonstrated need and applicable
 approval. Resource savings must come from reuse, bounded analysis and avoiding
 redundant work, not relaxing requirements or skipping necessary tests.
 
-For PRP, the owner has also authorized detailed offline inspection of retained
-vendor artifacts and isolated alternate Xilinx TRACE analysis through the
-existing trusted maintenance interface throughout PRP development. Preserve
-the original artifacts and existing timing requirements. This authorizes
-those analysis operations only; no physical access, programming, flash
-operation, infrastructure change, or unrelated maintenance is implied.
+Routine engineering, including vendor artifact inspection and timing
+analysis, SHALL use the normal authenticated, bounded MCP Manager interfaces
+and existing vendor worker contract. Do not use the temporary trusted
+maintenance route as an alternative engineering execution path. If a required
+operation is not supported or fails through the normal interface, stop the
+affected work and report the exact deficiency; correct the normal interface
+only through the separately authorized infrastructure process. Preserve
+original vendor artifacts and timing requirements. The owner retains sole
+authority over temporary maintenance access and individually authorized
+infrastructure operations. No standing PRP maintenance exception applies.
 
 ### Repository ownership
 
