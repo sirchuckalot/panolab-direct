@@ -20,6 +20,8 @@ NAME=re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 JOB=re.compile(r"^[0-9]{10,25}$")
 ARTIFACTS={"xst.log","ngdbuild.log","map.log","par.log","trce.log","bitgen.log","design.bit","design.twr"}
 TIMING_ARTIFACT = "design.twr"
+PATH_SELECTOR = re.compile(r"design\.twr:paths:(0|[1-9][0-9]{0,3})")
+PATH_PAGE_SIZE = 16
 CHUNK_BYTES = 8192
 LOG_PAGE_BYTES = 49152
 MAX_REPORT = 1024 * 1024
@@ -214,7 +216,7 @@ def validate_tool(request):
         if {"ID","job_id"} <= args.keys() or {"Artifact","artifact"} <= args.keys():
             raise ValueError("UNEXPECTED_RESULT_ARGS")
         artifact=args.get("Artifact",args.get("artifact",""))
-        if artifact not in ("", TIMING_ARTIFACT):
+        if not isinstance(artifact, str) or (artifact not in ("", TIMING_ARTIFACT) and not PATH_SELECTOR.fullmatch(artifact)):
             raise ValueError("INVALID_RESULT_ARGUMENTS")
         return name,{"job_id":jobid,"artifact":artifact}
     raise ValueError("UNKNOWN_TOOL")
@@ -419,6 +421,124 @@ def timing_result(metadata, identity, command, deadline):
                 context["status"] = "incomplete"
         if len(json.dumps(answer)) > MAX_EVIDENCE:
             return fail("ISE_TIMING_EVIDENCE_TOO_LARGE")
+    return answer
+
+
+# Only typed TRACE facts from the hash-verified report cross the boundary.
+# Endpoint names are logical netlist identifiers, never host paths or raw lines.
+HDL_ENDPOINT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$<>\[\].()-]{0,127}(?:/[A-Za-z0-9_$<>\[\].()-]{1,128}){0,15}")
+PRIVATE_ENDPOINT = re.compile(r"(?:^|/)(?:private|secrets?|credentials?|licenses?|tokens?|passwords?|home|etc|run|tmp|opt)(?:/|$)|(?:secret|credential|password|bearer|token|license)", re.I)
+PATH_ENDPOINT = re.compile(r"(Source|Destination):[ \t]+([^ \t]+)(?:[ \t]+\(([A-Za-z0-9_ -]{1,40})\))?")
+PATH_DELAY = re.compile(r"Data Path Delay:[ \t]*" + r"([0-9]{1,9}(?:\.[0-9]{1,9})?)\s*(ns|ps)(?:[ \t]+\(Levels of Logic = ([0-9]{1,4})\))?", re.I)
+PATH_CLOCK = re.compile(r"(Source|Destination) Clock:[ \t]+([^ \t]+)(?:[ \t]+(?:rising|falling) at [+-]?[0-9]{1,9}(?:\.[0-9]{1,9})?ns)?", re.I)
+
+
+def endpoint_name(value):
+    if (len(value) <= 256 and HDL_ENDPOINT.fullmatch(value) and
+            not PRIVATE_ENDPOINT.search(value) and ".." not in value):
+        return value
+    return None
+
+
+def parse_failing_paths(content):
+    """Return reported negative data-path samples, not all failing endpoints.
+
+    TRACE verbosity may omit paths. Missing or withheld details remain explicit.
+    """
+    summary = parse_timing_report(content)
+    index = 0
+    current = None
+    records = []
+    incomplete = 0
+
+    def finish():
+        nonlocal current, incomplete
+        if current is not None:
+            if not current.get("source") or not current.get("destination"):
+                incomplete += 1
+            records.append(current)
+        current = None
+
+    for raw in content.decode("utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if line.lower().startswith("timing constraint:"):
+            finish()
+            index += 1
+            continue
+        if re.fullmatch(r"(?:Timing\s+)?Summary(?:\s+of\s+Timing\s+Analysis)?\s*[:.]*", line, re.I) or line.lower() == "data sheet report:":
+            finish()
+            index = 0
+            continue
+        if line.startswith("Slack"):
+            finish()
+            if not index:
+                continue
+            typed = SLACK.match(line)
+            plain = UNTYPED_SLACK.fullmatch(line) if len(line) <= 160 else None
+            if typed:
+                value, kind = ns(*typed.groups()[1:]), typed[1].lower()
+            elif plain and SLACK_FORM_KEYS.get(plain[3]) == "worst_reported_data_path_slack_ns":
+                value, kind = ns(plain[1], plain[2]), "data_path"
+            else:
+                continue
+            if value < 0:
+                current = {"constraint_index": index, "slack_ns": format(value, "f"),
+                           "kind": kind}
+            continue
+        if current is None:
+            continue
+        match = PATH_ENDPOINT.fullmatch(line)
+        if match:
+            name = endpoint_name(match[2])
+            key = match[1].lower()
+            if key in current:
+                raise ValueError("duplicate path endpoint")
+            current[key] = name
+            # Primitive labels are a fixed enumeration, not free-form report text.
+            if name is not None and match[3] in ("FF", "RAM", "ROM", "PAD", "LATCH", "LUT", "DSP", "IOB"):
+                current[key + "_type"] = match[3]
+        elif match := PATH_DELAY.fullmatch(line):
+            record_fact(current, "data_path_delay_ns", format(ns(match[1], match[2]), "f"))
+            if match[3] is not None:
+                record_fact(current, "logic_levels", int(match[3]))
+        elif match := PATH_CLOCK.fullmatch(line):
+            record_fact(current, match[1].lower() + "_clock", endpoint_name(match[2]))
+    finish()
+    return summary, records, incomplete
+
+
+def timing_paths_result(metadata, identity, command, deadline, page):
+    if (not isinstance(identity.get("project"), str) or not NAME.fullmatch(identity["project"]) or
+            identity.get("profile") != "ise14-implementation"):
+        return fail("ISE_RESULT_INVALID")
+    if metadata["state"] == "running":
+        return fail("ISE_TIMING_JOB_NOT_COMPLETE")
+    artifact = next((a for a in metadata["artifacts"] if a["name"] == TIMING_ARTIFACT), None)
+    if artifact is None:
+        return fail("ISE_TIMING_ARTIFACT_MISSING")
+    if not 0 < artifact["bytes"] <= MAX_REPORT:
+        return fail("ISE_TIMING_ARTIFACT_SIZE_INVALID")
+    content = verified_report(artifact, metadata, identity, command, deadline)
+    if isinstance(content, dict):
+        return content
+    try:
+        summary, records, incomplete = parse_failing_paths(content)
+    except ValueError:
+        return fail("ISE_TIMING_REPORT_UNRECOGNIZED")
+    start = page * PATH_PAGE_SIZE
+    if page and start >= len(records):
+        return fail("ISE_TIMING_PATH_PAGE_OUT_OF_RANGE")
+    answer = {"ok": True, "tool": "build_result", "job_id": metadata["job_id"],
+              "state": metadata["state"], "artifact": artifact, "schema_version": 1,
+              "reported_timing_errors": summary["overall"]["timing_errors"],
+              "reported_path_samples": len(records), "incomplete_path_samples": incomplete,
+              "coverage": "reported_samples_only",
+              "page": page, "next_page": page + 1 if start + PATH_PAGE_SIZE < len(records) else None,
+              "paths": records[start:start + PATH_PAGE_SIZE]}
+    if time.monotonic() >= deadline:
+        return fail("ISE_RPC_DEADLINE")
+    if len(json.dumps(answer)) > MAX_EVIDENCE:
+        return fail("ISE_TIMING_EVIDENCE_TOO_LARGE")
     return answer
 
 
@@ -1021,7 +1141,9 @@ def call_worker(request,command):
             if set(signals)!=approved or any(type(x)!=bool for x in signals.values()):
                 return fail("ISE_WORKER_DIAGNOSTIC_INVALID")
             return dict({"ok":True,"tool":"diagnose"},**signals)
-        timing = name == "build_result" and args.pop("artifact") == TIMING_ARTIFACT
+        selector = args.pop("artifact") if name == "build_result" else ""
+        timing = selector == TIMING_ARTIFACT
+        paths = PATH_SELECTOR.fullmatch(selector)
         reply = worker_rpc(name, args, bounded_command, deadline)
         if not reply["ok"]:
             return reply
@@ -1030,6 +1152,8 @@ def call_worker(request,command):
         if name == "build_result" and result["ok"]:
             if result["job_id"] != args["job_id"]:
                 return fail("ISE_RESULT_JOB_MISMATCH")
+            if paths:
+                return timing_paths_result(result, data, bounded_command, deadline, int(paths[1]))
             if timing:
                 return timing_result(result, data, bounded_command, deadline)
         return result

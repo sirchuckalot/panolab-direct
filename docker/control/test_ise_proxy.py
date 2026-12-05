@@ -221,6 +221,64 @@ class TimingResultContracts(unittest.TestCase):
         return ise_proxy.call_worker({"tool": "build_result",
                                      "arguments": {"ID": JOB, "Artifact": artifact}}, self.command)
 
+    def test_verified_failing_path_projection(self):
+        detail = b"""Slack (setup path): -0.375ns (requirement - (data path - clock skew + uncertainty))
+Source: soc/cpu/execute_reg (FF)
+Destination: soc/ram/data_reg (FF)
+Source Clock: sys_clk rising at 0.000ns
+Destination Clock: sys_clk rising at 8.000ns
+Data Path Delay: 8.375ns (Levels of Logic = 4)
+Slack: -0.176ns (requirement - (data path - clock path skew + uncertainty))
+Source: pmc/eth/tx_reg (SUPER_SECRET)
+Destination: pmc/eth/phy_reg
+Slack (hold path): -25ps (requirement - data path)
+Source: /private/customer/SUPER_SECRET
+Destination: soc/secret_token
+"""
+        self.report = REPORT_HEAD
+        start = self.report.index(b"Slack (setup path)")
+        end = self.report.index(b"Timing constraint: TS_io")
+        self.report = self.report[:start] + detail + self.report[end:] + REPORT_TAIL
+        self.artifact.update(bytes=len(self.report), sha256=hashlib.sha256(self.report).hexdigest())
+        result = self.result("design.twr:paths:0")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["coverage"], "reported_samples_only")
+        self.assertEqual(result["reported_timing_errors"], 4)
+        self.assertEqual(result["reported_path_samples"], 3)
+        self.assertEqual(result["incomplete_path_samples"], 1)
+        self.assertEqual(result["paths"][0], {
+            "constraint_index": 1, "slack_ns": "-0.375", "kind": "setup",
+            "source": "soc/cpu/execute_reg", "source_type": "FF",
+            "destination": "soc/ram/data_reg", "destination_type": "FF",
+            "source_clock": "sys_clk", "destination_clock": "sys_clk",
+            "data_path_delay_ns": "8.375", "logic_levels": 4})
+        self.assertEqual(result["paths"][1]["kind"], "data_path")
+        self.assertIsNone(result["paths"][2]["source"])
+        self.assertIsNone(result["paths"][2]["destination"])
+        self.assertNotIn("SUPER_SECRET", json.dumps(result))
+        self.assertNotIn("secret_token", json.dumps(result))
+        self.assertIsNone(result["next_page"])
+        self.assertEqual(self.result("design.twr:paths:1")["error"],
+                         "ISE_TIMING_PATH_PAGE_OUT_OF_RANGE")
+
+    def test_failing_path_pages_are_bounded_and_digest_verified(self):
+        detail = b"Slack (setup path): -0.375ns (requirement - data path)\nSource: cpu/reg_a\nDestination: cpu/reg_b\n"
+        self.report = REPORT_HEAD.replace(b"  Source: /private/customer/SUPER_SECRET\n", detail * 20) + REPORT_TAIL
+        self.artifact.update(bytes=len(self.report), sha256=hashlib.sha256(self.report).hexdigest())
+        first = self.result("design.twr:paths:0")
+        self.assertTrue(first["ok"], first)
+        self.assertEqual(len(first["paths"]), ise_proxy.PATH_PAGE_SIZE)
+        self.assertEqual(first["next_page"], 1)
+        second = self.result("design.twr:paths:1")
+        self.assertTrue(second["ok"], second)
+        self.assertIsNone(second["next_page"])
+        self.assertEqual(len(first["paths"]) + len(second["paths"]), first["reported_path_samples"])
+        for selector in ("design.twr:paths:-1", "design.twr:paths:000", "design.twr:paths:10000", "design.twr:paths:../../etc"):
+            self.assertEqual(self.result(selector)["error"], "INVALID_RESULT_ARGUMENTS")
+        self.artifact["sha256"] = "0" * 64
+        self.assertEqual(self.result("design.twr:paths:0")["error"],
+                         "ISE_TIMING_ARTIFACT_INTEGRITY_FAILED")
+
     def test_metadata_only(self):
         response = self.result("")
         self.assertEqual(response, {"ok": True, "tool": "build_result", "job_id": JOB,

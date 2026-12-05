@@ -109,11 +109,12 @@ leave existing proof for the same observed identity intact.
 `toolchain_info` invokes no vendor stages and discloses no license identity.
 
 The named `ise_build_result` adapter accepts `ID` and optional
-`Artifact: "design.twr"`. The compatibility request is
+`Artifact: "design.twr"` for the summary, or `Artifact: "design.twr:paths:0"`
+for the first page of structured failing-path samples. The compatibility request is
 `["@ise14", "build_result", "<job-id>", "design.twr"]`. Omitting the
 selector returns the usual metadata and diagnostic categories without
-reading artifact pages. The remote adapter accepts only the timing report
-selector. Direct worker clients retain the chunk interface. For
+reading artifact pages. The remote adapter accepts only the timing summary
+and its bounded failing-path projection. Direct worker clients retain the chunk interface. For
 `design.twr` the worker sends pages of at most 8,192 raw bytes. In this
 interface an omitted zero offset means zero and an omitted EOF means false.
 
@@ -139,8 +140,23 @@ include a bounded ASCII TIMESPEC identifier and clock group. A direct
 derived period also reports its reference TIMESPEC and frequency ratio,
 with the target period calculated from a recognized absolute reference.
 Recognized PATH TIG constraints include their path group identifier.
-Raw endpoint names, timing paths, vendor logs and bitstream bytes stay
-within the worker and broker boundary.
+Raw timing path text, vendor logs and bitstream bytes stay within the
+worker and broker boundary. The owner-approved failing-path projection
+accepts `design.twr:paths:N` (zero-based page, N up to 9999). It verifies
+the terminal job and complete original report size and SHA-256 using the
+same page-transfer checks as the summary. It returns up to 16 recognized
+negative data-path samples per response, with the constraint index, slack
+and its reported type, constrained logical HDL endpoint and clock names,
+and data delay and logic levels where recognized. Absolute paths,
+credential-like names, free-form primitive labels and other raw text are
+withheld. Null or absent fields are unavailable, not invented. Each page
+reports total recognized samples, incomplete sample count, original reported
+timing error count, and next page. Coverage is explicitly `reported_samples_only`:
+TRACE verbosity limits the report, and no count equality or path ownership
+inference establishes complete timing coverage. The 1 MiB report, 24,000-byte
+result and operation deadline limits remain. No artifact bytes or arbitrary
+file selector are exposed. Alternate same-route TRACE execution remains a
+separate required capability, not implemented by this read-only selector.
 
 When the job advertises XST, NGDBuild, MAP, PAR, TRACE or BitGen
 logs, the broker reads those allowlisted artifacts under the same
@@ -158,8 +174,8 @@ page and up to 8,192 for `design.twr`. Only the internally selected stage
 log page calls use the private 73,728-byte broker capture limit. The
 worker-local client bounds their MCP response at 147,456 bytes to account
 for the two representations of a page. Generic command and RPC output
-keep the 24,000-byte limit. The broker selector accepts only `design.twr`
-or an omitted selector for metadata.
+keep the 24,000-byte limit. The broker selector accepts only the timing summary, its structured
+failing-path pages, or an omitted selector for metadata.
 
 `implementation_resources` contains MAP and PAR artifact metadata and
 recognized utilization rows for logic, memory (including both Spartan-6

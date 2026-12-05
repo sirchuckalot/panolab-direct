@@ -18,7 +18,7 @@ type ISEJobRequest struct {
 }
 type ISEResultRequest struct {
  ID string
- Artifact string `json:"Artifact,omitempty" jsonschema:"Optional design.twr selector for verified timing facts"`
+ Artifact string `json:"Artifact,omitempty" jsonschema:"Optional design.twr summary or design.twr:paths:N for verified failing path samples"`
 }
 type ISEStageRequest struct {
  Project string
@@ -47,7 +47,7 @@ func registerISETools(s *mcp.Server, call func(string, Out) (*mcp.CallToolResult
   func(_ context.Context,_ *mcp.CallToolRequest,in ISEJobRequest)(*mcp.CallToolResult,Out,error){
    return call("build_status",Out{"ID":in.ID})
   })
- mcp.AddTool(s,&mcp.Tool{Name:"ise_build_result",Description:"Read sanitized ISE build metadata and optional verified design.twr timing facts"},
+ mcp.AddTool(s,&mcp.Tool{Name:"ise_build_result",Description:"Read verified ISE metadata, timing summaries or bounded failing path samples"},
   func(_ context.Context,_ *mcp.CallToolRequest,in ISEResultRequest)(*mcp.CallToolResult,Out,error){
    return call("build_result",Out{"ID":in.ID,"Artifact":in.Artifact})
   })
