@@ -369,8 +369,8 @@ def build_soc_reference(cfg, paths, out, *, bios=False):
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print("PRP_NATIVE_SOC_REFERENCE=PASS",regions)
 
-def build_soc_management_reference(cfg,paths,out,build,firmware):
-    """Independent offline Slot 2 CPU+PMC+UART; no video."""
+def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False):
+    """Independent offline Slot 2 CPU+PMC+UART, optional native terminal."""
     from litex.gen import LiteXModule
     from litex.soc.integration import export
     from litex_boards.platforms.pano_logic_g2 import Platform
@@ -392,6 +392,13 @@ def build_soc_management_reference(cfg,paths,out,build,firmware):
         management_mac=fixture["management_mac"],board_id=fixture["board_id"],
         image_id=2,image_slot=2,qualified_slots=tuple(fixture["qualified_slots"]),
         app_bus=window.bus,app_base=APP_BASE,app_size=APP_SIZE)
+    if terminal:
+        from boards.pano_g2_rev_b.video import G2DVI
+        from projects.prp.video_terminal import NativeTerminalMirror,load_terminal_font
+        ref=platform.lookup_request("clk125")
+        rst_n=platform.lookup_request("rst_n")
+        top.dvi=G2DVI(platform,ref,~rst_n,0x75)
+        top.video_terminal=NativeTerminalMirror(soc.uart,top.dvi.sink,load_terminal_font(paths))
     soc.finalize()
     verify_final_uart_map(soc,window)
     assert set(soc.bus.masters)=={"cpu_bus0","cpu_bus1"}
@@ -408,6 +415,9 @@ def build_soc_management_reference(cfg,paths,out,build,firmware):
     (out/"application-remote.csv").write_text(window.remote_csv)
     (out/"pmc.csv").write_text(top.pmc.csr_csv())
     platform.build(top,build_dir=str(out/"gateware"),build_name="slot2_reference",run=False)
+    if terminal:
+        check_video_source((out/"gateware/slot2_reference.ucf").read_text(),
+                           (out/"gateware/slot2_reference.v").read_text())
     audit_imports(paths,cfg,allow_cpu=True)
     artifacts={}
     for p in out.rglob("*"):
@@ -415,21 +425,23 @@ def build_soc_management_reference(cfg,paths,out,build,firmware):
             artifacts[p.relative_to(out).as_posix()]={"bytes":p.stat().st_size,"sha256":digest(p)}
     evidence={"status":"independent-combined-source-only-never-deploy",
         "slot":2,"synthetic_management_mac":fixture["management_mac"],
-        "bios_sha256":firmware["sha256"],"terminal":False,"app_base":APP_BASE,"app_size":APP_SIZE,
+        "bios_sha256":firmware["sha256"],"terminal":terminal,"app_base":APP_BASE,"app_size":APP_SIZE,
         "host_registers":window.remote_map,"native_registers":window.native_map,
         "source_sha256":{name:digest(ROOT/name) for name in (
             "projects/prp/qualification.py","projects/prp/uart_window.py",
             "boards/pano_g2_rev_b/bsp.py","shared/pmc/core.py")},
         "artifacts":artifacts,
-        "limitations":["No video terminal or application Ethernet",
+        "terminal_source":digest(ROOT/"projects/prp/video_terminal.py") if terminal else None,
+        "font_manifest_sha256":digest(paths["terminus-font"].parent/"files.sha256") if terminal else None,
+        "limitations":["Native terminal with provisional transmitter address; no application Ethernet" if terminal else "No video terminal or application Ethernet",
                        "ICAP inhibited, synthetic identity, never deploy",
                        "No combined routed timing or physical acceptance"]}
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
-    print("PRP_SLOT2_HEADLESS_SOURCE=PASS",window.remote_map)
+    print("PRP_SLOT2_TERMINAL_SOURCE=PASS" if terminal else "PRP_SLOT2_HEADLESS_SOURCE=PASS",window.remote_map)
 
 def main(manifest=MANIFEST):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("build","test","video-test","video-build","soc-build","bios-build","bios-check","bios-sim","bios-csr-sim","uart-test","soc-management-build"))
+    p.add_argument("mode", choices=("build","test","video-test","video-build","soc-build","bios-build","bios-check","bios-sim","bios-csr-sim","uart-test","soc-management-build","terminal-test","soc-terminal-build"))
     p.add_argument("--output",type=Path)
     p.add_argument("--uart-case",help="select one focused UART regression")
     p.add_argument("--expected-hashes",help="recorded artifact JSON for retained BIOS check")
@@ -441,11 +453,11 @@ def main(manifest=MANIFEST):
         p.error("invoke via shared/source_registry.py")
     cfg=load_project(manifest)
     paths=resolve(cfg)
-    if args.mode=="soc-management-build":
+    if args.mode in ("soc-management-build","soc-terminal-build"):
         if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
             p.error("soc-management-build requires output, BIOS evidence and hashes")
         firmware=verify_bios_artifacts(paths,args.bios_evidence,json.loads(args.expected_hashes))
-        build_soc_management_reference(cfg,paths,args.output,args.bios_evidence,firmware)
+        build_soc_management_reference(cfg,paths,args.output,args.bios_evidence,firmware,terminal=args.mode=="soc-terminal-build")
         return 0
     if args.mode in ("bios-sim","bios-csr-sim"):
         if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
@@ -482,6 +494,12 @@ def main(manifest=MANIFEST):
         p.error("test does not use build options")
     if args.uart_case and args.mode!="uart-test":
         p.error("uart-case only applies to uart-test")
+    if args.mode=="terminal-test":
+        from projects.prp import test_video_terminal
+        suite=test_video_terminal.suite(paths)
+        result=unittest.TextTestRunner(verbosity=2).run(suite)
+        audit_imports(paths,cfg)
+        return int(not result.wasSuccessful())
     if args.mode=="uart-test":
         from projects.prp import test_uart_window
         suite=(unittest.defaultTestLoader.loadTestsFromName(args.uart_case,test_uart_window)
@@ -497,7 +515,7 @@ def main(manifest=MANIFEST):
         return int(not result.wasSuccessful())
     class ProjectAdmissionTest(unittest.TestCase):
         def test_exact_dependency_set(self):
-            self.assertEqual(set(paths), {"migen","litex","liteeth","litex-boards","pythondata-cpu-vexriscv","picolibc","pythondata-software-picolibc","pythondata-software-compiler-rt"})
+            self.assertEqual(set(paths), {"migen","litex","liteeth","litex-boards","pythondata-cpu-vexriscv","picolibc","pythondata-software-picolibc","pythondata-software-compiler-rt","terminus-font"})
             incomplete = dict(cfg, dependencies=cfg["dependencies"][:-1])
             with self.assertRaisesRegex(ValueError, "PRP source closure"):
                 resolve(incomplete)

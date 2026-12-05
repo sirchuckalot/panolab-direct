@@ -54,3 +54,7 @@ revision = "6a13ccce"
 [[dependencies]]
 name = "pythondata-software-compiler-rt"
 revision = "0.0.post6206"
+
+[[dependencies]]
+name = "terminus-font"
+revision = "88599604"
