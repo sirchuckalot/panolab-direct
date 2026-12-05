@@ -174,10 +174,10 @@ def stage_project(project, command, workspace_host, data_host):
                     entries[0].get("Source")==source and entries[0].get("RW") is writable)
         if not mount_matches(ise_proxy.WORKER,"/projects",expected,False):
             return ise_proxy.fail("ISE_PROJECT_MOUNT_CHANGED")
-        if (not mount_matches(BROKER,"/workspace/ise-staging",workspace_host+"/ise-staging",False)
+        if (not mount_matches(BROKER,"/repo/build/ise-staging",workspace_host+"/ise-staging",False)
                 or not mount_matches(BROKER,"/ise-projects",expected,True)):
             return ise_proxy.fail("ISE_BROKER_STAGING_MOUNT_CHANGED")
-        return publish("/workspace","/ise-projects",project)
+        return publish("/repo/build","/ise-projects",project)
     except (OSError,ValueError,TypeError,KeyError) as exc:
         category=str(exc) if isinstance(exc,ValueError) and re.fullmatch("[A-Z_]+",str(exc)) else type(exc).__name__.upper()
         return ise_proxy.fail(category[:64])

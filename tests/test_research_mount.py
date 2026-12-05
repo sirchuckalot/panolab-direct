@@ -29,10 +29,12 @@ def masked(mounts):
 
 
 def layout(root, workspace, auth, case):
-    if case == "single_tree":
+    if case in ("single_tree", "retired_alias"):
+        mounts = [(root, "/repo", True), (auth, "/codex-auth", False)]
+        if case == "retired_alias":
+            mounts.append((f"{root}/build", "/workspace", True))
         return [dict(Type="bind", Source=str(src), Destination=dst, RW=rw)
-                for src, dst, rw in [(root, "/repo", True), (f"{root}/build", "/workspace", True),
-                    (auth, "/codex-auth", False)] + [(f"{root}/{p}", f"/repo/{p}", False)
+                for src, dst, rw in mounts + [(f"{root}/{p}", f"/repo/{p}", False)
                     for p in dev_source.PROTECTED]]
     paths = [(workspace, "/workspace", True), (auth, "/codex-auth", True)]
     if case in ("legacy", "previous"):
@@ -97,6 +99,10 @@ class CanonicalSourceAdmissionTests(unittest.TestCase):
     def test_single_tree_requires_exact_mounts(self):
         mounts = layout("/canonical", "/work", "/auth", "single_tree")
         self.assertTrue(dev_source.single_tree_layout(mounts, TMPFS, "/canonical", "/auth"))
+        old = layout("/canonical", "/work", "/auth", "retired_alias")
+        self.assertFalse(dev_source.single_tree_layout(old, TMPFS, "/canonical", "/auth"))
+        self.assertTrue(dev_source.single_tree_layout(old, TMPFS, "/canonical", "/auth", legacy_alias=True))
+        self.assertNotIn("dst=/workspace", " ".join(dev_source.single_tree_run_args("/canonical", "/auth")))
         for index in range(len(mounts)):
             wrong = [dict(m) for m in mounts]
             wrong[index]["RW"] = not wrong[index]["RW"]
@@ -136,7 +142,7 @@ class BrokerOwnerLocalTests(unittest.TestCase):
         self.assertEqual(broker["entrypoint"],["python3","-u","/usr/local/bin/panolab-broker.py"])
         self.assertTrue(broker["read_only"])
         mounts={v["target"]:v for v in broker["volumes"] if isinstance(v,dict)}
-        self.assertTrue(mounts["/workspace/ise-staging"]["read_only"])
+        self.assertTrue(mounts["/repo/build/ise-staging"]["read_only"])
         self.assertFalse(mounts["/ise-projects"].get("read_only",False))
         self.assertNotIn("/usr/local/lib/panolab-control",mounts)
         self.assertNotIn("importlib.reload",(ROOT/"docker/control/broker.py").read_text())
@@ -212,8 +218,8 @@ class HostResearchUpgradeTests(unittest.TestCase):
             inspect = base / "inspect.json"
             inspect.write_text(json.dumps([{
                 "Config": {"Labels": {"panolab.managed": "true"}, "User": "0:0",
-                           "WorkingDir": "/repo" if case == "single_tree" else "/workspace",
-                           "Env": ["CODEX_HOME=/tmp/panolab-codex" if case == "single_tree" else "CODEX_HOME=/codex-auth"]},
+                           "WorkingDir": "/repo" if case in ("single_tree", "retired_alias") else "/workspace",
+                           "Env": ["CODEX_HOME=/tmp/panolab-codex" if case in ("single_tree", "retired_alias") else "CODEX_HOME=/codex-auth"]},
                 "HostConfig": {"Privileged": False, "SecurityOpt": ["no-new-privileges:true"],
                                "CapDrop": ["ALL"], "Tmpfs": TMPFS},
                 "Mounts": layout(repo, str(work), str(auth), case),
@@ -242,13 +248,14 @@ class HostResearchUpgradeTests(unittest.TestCase):
             return result, log.read_text()
 
     def test_create_or_migrate_supported_layouts(self):
-        for case, prior in (("absent", False), ("legacy", False), ("previous", True)):
+        for case, prior in (("absent", False), ("legacy", False), ("previous", True), ("retired_alias", True)):
             with self.subTest(case=case):
                 result, calls = self.run_upgrade(case, prior)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("DEV_UPGRADE_RESULT=PASS", result.stdout)
                 run = next(line for line in calls.splitlines() if line.startswith("run -d"))
                 self.assertIn("dst=/repo ", run)
+                self.assertNotIn("dst=/workspace", run)
                 self.assertIn("dst=/codex-auth,readonly", run)
                 self.assertIn("--tmpfs /repo/.git:" + dev_source.MASK, run)
                 self.assertIn("--restart unless-stopped", run)

@@ -164,7 +164,7 @@ func attachDev(_ context.Context,_ *mcp.CallToolRequest,_ Empty)(*mcp.CallToolRe
 
 func main(){
  var e error
- workspace,e=os.OpenRoot("/workspace");if e!=nil{log.Fatal(e)}
+ workspace,e=os.OpenRoot("/repo/build");if e!=nil{log.Fatal(e)}
  token,e:=os.ReadFile("/run/secrets/mcp-bearer");if e!=nil||len(token)<39{log.Fatal("private MCP bearer missing")}
  s:=mcp.NewServer(&mcp.Implementation{Name:"panolab-manager",Version:"0.1.0"},nil)
  mcp.AddTool(s,&mcp.Tool{Name:"lab_status",Description:"Read PanoLab service status"},status)

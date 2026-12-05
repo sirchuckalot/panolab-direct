@@ -146,13 +146,10 @@ expanded configuration; see [the ISE milestone review](EVIDENCE.md#remote-ise-mi
 the default system/rootful Docker Engine.
 
 Use `dev_exec` for approved operations **inside** the already
-running development container and its `/workspace` scratch.
+running development container at `/repo`, with output under `/repo/build`.
 The normal `dev_exec` operation runs inside the approved modern development
-container and is not host Docker access. The explicitly owner-approved,
-**temporary** `@maintenance` compatibility route is an exception: it
-can perform broad operations on the **owner's rootless Docker Engine**
-through the internal maintenance sidecar. Do not infer that rootless
-Docker makes this control production-safe. The separate `@ise14` path
+container and is not host Docker access. The historical temporary `@maintenance` route is denied by the restricted
+broker; infrastructure changes are owner-local. The separate `@ise14` path
 stages immutable RTL revisions and calls the installed licensed worker.
 Neither grants authorization to JTAG, SPI, flash or hardware programming.
 Avoid restarting the authenticated tunnel or worker for ordinary source edits.
@@ -175,7 +172,8 @@ fresh-host installation.
 
 The approved restricted configuration uses the canonical checkout as the
 only persistent writable development location. Git already ignores root
-`build/`; `/workspace` is only a compatibility mount of that same directory.
+`build/`; the development container uses `/repo` and `/repo/build` directly,
+with no `/workspace` compatibility mount.
 The Git gateway retains publication ownership and the developer container masks
 `.git`, protects upstream and frozen history, and uses a read-only private
 Codex credential mount with ephemeral runtime state. The manager does not
@@ -203,16 +201,13 @@ before accepting the experiment. If the restricted deployment fails, recover
 using the owner-local prior Git revision and its existing deployment recipe,
 never by creating a private source clone.
 
-### Temporary management recovery
+### Historical temporary management recovery
 
-The unrestricted remote maintenance route remains intentionally available
-for owner-authorized diagnostics, cleanup and recovery. Its Docker socket
-can create infrastructure; this is an explicitly accepted residual risk.
-Do not use it for image build/pull, container creation/replacement or
-installed-tool modifications without specific owner approval. The default
-deployment is owner-local. Normal broker operations reject these requests.
-The owner can use the existing maintenance helper when specifically
-authorized; a broker restart loads the installed image, not editable source.
+The restricted deployment retires the remote maintenance route and stops
+the known old maintenance sidecar while preserving owner data. Maintenance
+and recovery are owner-local; normal broker operations reject infrastructure
+changes. The old opt-in profile is retained solely for historical recovery
+and must not be started during ordinary engineering.
 
 ### Verify ISE result retrieval and license evidence
 
@@ -269,23 +264,23 @@ and checksum validation.
    `PANOLAB_REBUILD_DEV=1 bash ./panolab-install.sh --upgrade-dev`.
    The development container uses all available CPU and memory without
    artificial Docker quotas.
-3. Confirm the same dev name, workspace, private login, limits, read-only
-   installed filesystem and read-only source with its Git mask. HOME and
-   cache use writable tmpfs; workspace and authentication binds stay writable. Verify live tool health and the relevant source
-   checks. The helper may temporarily retain the exact old container during
+3. Confirm the same dev name, canonical writable checkout, ignored build
+   directory, private login, limits, read-only installed filesystem and Git
+   mask. HOME and cache use writable tmpfs; credentials and protected source
+   stay read-only. Verify live tool health and the relevant access checks. The helper may temporarily retain the exact old container during
    the unverified transition and restore it on failure. After live acceptance
    and source publication, complete the exact-resource retirement procedure;
    do not retain it as a long-term rollback checkpoint.
 
-Keep the approved workspace, private Codex authentication bind and management
+Keep the canonical checkout, private Codex authentication bind and management
 services available throughout the upgrade. The installer reuses the single
 modern image tag and leaves the ISE worker separate.
 
 Record the reviewed source SHA, applicable `SOURCE_UPDATE` result,
-`LITEX_REQUIRED_TOOLS`, `DEV_UPGRADE_RESULT`, image ID, generated BIOS/HDL
-artifacts and any `ROLLBACK_CONTAINER` line. For failures, report the exact
-step and nonsecret error. Confirm live tool health, baseline simulation and
-normal service availability via authenticated MCP, then retire the exact
+`LITEX_REQUIRED_TOOLS`, `DEV_UPGRADE_RESULT`, image ID and any
+`ROLLBACK_CONTAINER` line. For failures, report the exact step and nonsecret
+error. Confirm live tool health, access restrictions and normal service
+availability via authenticated MCP, then retire the exact
 superseded container and unused image or duplicate tags before closing the
 upgrade milestone. See [laptop evidence](EVIDENCE.md#unified-development-image).
 
@@ -419,8 +414,9 @@ Follow the binding [development process](../AGENTS.md#mandatory-development-proc
 and [repository ownership rules](../AGENTS.md#repository-ownership) when
 planning, reviewing and publishing milestones.
 
-Run experiments in the approved `/workspace` candidate.
-Do not commit and push each trial.
+Engineer directly in the canonical checkout; use its ignored root `build/`
+for output. No candidate checkout or external development workspace.
+Commit and push meaningful, coherent verified progress, not each trial.
 Use `lab_status` and `repo_status` to inspect the laptop baseline and compare
 the reported source revision with GitHub `development`. Use the connected
 GitHub integration for publication, or follow the owner-local
@@ -441,7 +437,8 @@ bash projects/rescue/test.sh
 ```
 
 Use the provisioned modern development toolchain; output is isolated
-under `/workspace/panolab-projects/rescue-g2b/` unless explicitly redirected.
+under `/repo/build/rescue-g2b/` through the source registry. Frozen historical
+scripts are not ordinary development entry points.
 The historical G2 source checks and the platform suite are
 separate test gates.
 
@@ -481,11 +478,10 @@ workspace-install PASS and static recipe tests do **not** demonstrate
 a new Docker image build, ISE bitstream, real FPGA boot, or TAP Ethernet
 simulation (upstream TAP setup still needs a nonprivileged solution).
 
-After the [external storage cutover](EVIDENCE.md#external-storage-cutover), the
-standalone development container sees the entire canonical source checkout
-at read-only `/repo`. Git administration is masked. Run source integrity and
-simulation tests against `/repo`, and put build output and writable engineering
-checkouts under `/workspace`.
+Under the restricted sequential experiment, the standalone development
+container uses the canonical checkout at `/repo` and ignored `/repo/build`.
+Git administration and protected source remain masked or read-only. There
+are no secondary engineering checkouts.
 
 ```sh
 python3 -B -m unittest discover -s /repo/tests -p 'test_panolab_csr_demo.py' -v

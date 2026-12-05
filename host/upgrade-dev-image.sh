@@ -38,6 +38,10 @@ if single_tree_layout(c["Mounts"],c["HostConfig"].get("Tmpfs") or {},root,auth):
     assert c["Config"]["WorkingDir"]=="/repo"
     assert "CODEX_HOME=/tmp/panolab-codex" in c["Config"]["Env"]
     print("single-tree"); sys.exit(0)
+if single_tree_layout(c["Mounts"],c["HostConfig"].get("Tmpfs") or {},root,auth,legacy_alias=True):
+    assert c["Config"]["WorkingDir"]=="/repo"
+    assert "CODEX_HOME=/tmp/panolab-codex" in c["Config"]["Env"]
+    print("retired-alias"); sys.exit(0)
 assert c["Config"]["WorkingDir"]=="/workspace"
 assert "CODEX_HOME=/codex-auth" in c["Config"]["Env"]
 expected={"/workspace":(work,False),"/codex-auth":(auth,False)}

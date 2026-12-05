@@ -9,5 +9,5 @@ RUN go test ./... && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o
 FROM debian:bookworm-slim
 COPY --from=build /panolab-manager /usr/local/bin/panolab-manager
 USER 1000:1000
-WORKDIR /workspace
+WORKDIR /repo
 ENTRYPOINT ["/usr/local/bin/panolab-manager"]

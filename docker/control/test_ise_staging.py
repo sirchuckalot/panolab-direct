@@ -57,12 +57,12 @@ class StagingContract(unittest.TestCase):
                 mounts=[{"Type":"bind","Destination":"/projects","Source":expected,"RW":False}]
             else:
                 mounts=[{"Type":"bind","Destination":"/ise-projects","Source":expected,"RW":True},
-                        {"Type":"bind","Destination":"/workspace/ise-staging","Source":"/agent-workspace/ise-staging","RW":False}]
+                        {"Type":"bind","Destination":"/repo/build/ise-staging","Source":"/agent-workspace/ise-staging","RW":False}]
             return {"ok":True,"stdout":json.dumps(mounts)}
         with patch.object(ise_proxy,"validate_worker",return_value=None), patch.object(ise_staging,"publish",side_effect=lambda s,t,p:publish(str(self.src),str(self.dst),p)) as staged:
             result=ise_staging.stage_project("smoke",fake_command,"/agent-workspace","/external-data")
         self.assertTrue(result["ok"],result)
-        staged.assert_called_once_with("/workspace","/ise-projects","smoke")
+        staged.assert_called_once_with("/repo/build","/ise-projects","smoke")
         self.assertTrue(all(cmd[1]=="inspect" for cmd in calls))
 
     def test_reject_hardlink_and_fifo(self):
@@ -96,7 +96,7 @@ class StagingContract(unittest.TestCase):
                 mounts=([{"Type":"bind","Destination":"/projects","Source":expected,"RW":False}]
                         if argv[-1]==ise_proxy.WORKER else
                         [{"Type":"bind","Destination":"/ise-projects","Source":expected,"RW":output_rw},
-                         {"Type":"bind","Destination":"/workspace/ise-staging","Source":"/agent-workspace/ise-staging","RW":source_rw}])
+                         {"Type":"bind","Destination":"/repo/build/ise-staging","Source":"/agent-workspace/ise-staging","RW":source_rw}])
                 return {"ok":True,"stdout":json.dumps(mounts)}
             with self.subTest(source_rw=source_rw,output_rw=output_rw):
                 with patch.object(ise_proxy,"validate_worker"),patch.object(ise_staging,"publish") as staged:

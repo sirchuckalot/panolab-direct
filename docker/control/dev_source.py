@@ -84,13 +84,12 @@ def mount_layout(mounts, tmpfs, root, workspace, auth):
             set(tmpfs) == local and tmpfs["/repo/.git"] == MASK)
 
 
-# /workspace is a compatibility name for the same physical ignored build
-# directory, never a separate development filesystem.
+# The canonical checkout is the only persistent development mount.
 PROTECTED = ("third_party", "projects/rescue", "research")
 SINGLE_TREE_PROBE = " && ".join(
     [f"test -r /repo/{p}" for p in ROOT_FILES] +
     [f"test -d /repo/{p}" for p in ROOT_DIRS] +
-    ['test -w /repo', 'test -w /repo/build', 'test /repo/build -ef /workspace',
+    ['test -w /repo', 'test -w /repo/build', '! test -w /workspace',
      'test -d /repo/.git', 'test -z "$(ls -A /repo/.git)"',
      'test ! -e /repo/docker/.env', 'test ! -L /repo/docker/.env',
      'test ! -e /repo/docker/private', 'test ! -L /repo/docker/private',
@@ -100,9 +99,11 @@ SINGLE_TREE_PROBE = " && ".join(
 )
 
 
-def single_tree_layout(mounts, tmpfs, root, auth):
-    expected = {"/repo": (root, True), "/workspace": (root+"/build", True),
-                "/codex-auth": (auth, False)}
+def single_tree_layout(mounts, tmpfs, root, auth, *, legacy_alias=False):
+    expected = {"/repo": (root, True), "/codex-auth": (auth, False)}
+    # Only the owner-local migration may recognize the retired layout.
+    if legacy_alias:
+        expected["/workspace"] = (root+"/build", True)
     expected.update({"/repo/"+p: (root+"/"+p, False) for p in PROTECTED})
     local = {"/tmp", "/home", "/repo/.git"}
     binds = [m for m in mounts if m["Type"] == "bind"]
@@ -132,7 +133,6 @@ def single_tree_run_args(root, auth):
             "--pids-limit","256","--tmpfs","/tmp:rw,nosuid,nodev,size=256m",
             "--tmpfs","/home:rw,nosuid,nodev,size=64m",
             "--mount",f"type=bind,src={root},dst=/repo",
-            "--mount",f"type=bind,src={root}/build,dst=/workspace",
             "--mount",f"type=bind,src={auth},dst=/codex-auth,readonly",
             "--tmpfs","/repo/.git:"+MASK,
             "--env","CODEX_HOME=/tmp/panolab-codex",

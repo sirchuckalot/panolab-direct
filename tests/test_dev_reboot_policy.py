@@ -38,7 +38,7 @@ r() {
             bad_workspace|bad_auth|bad_source|missing_research|writable_research|wrong_research)
               echo '[] {}';;
             *)
-              printf '[{"Type":"bind","Source":"%s","Destination":"/repo","RW":true},{"Type":"bind","Source":"%s/build","Destination":"/workspace","RW":true},{"Type":"bind","Source":"/test/auth","Destination":"/codex-auth","RW":false},{"Type":"bind","Source":"%s/third_party","Destination":"/repo/third_party","RW":false},{"Type":"bind","Source":"%s/projects/rescue","Destination":"/repo/projects/rescue","RW":false},{"Type":"bind","Source":"%s/research","Destination":"/repo/research","RW":false}] {"/tmp":"","/home":"","/repo/.git":"ro,nosuid,nodev,noexec,size=64k"}\n' "$root" "$root" "$root" "$root" "$root";;
+              printf '[{"Type":"bind","Source":"%s","Destination":"/repo","RW":true},{"Type":"bind","Source":"/test/auth","Destination":"/codex-auth","RW":false},{"Type":"bind","Source":"%s/third_party","Destination":"/repo/third_party","RW":false},{"Type":"bind","Source":"%s/projects/rescue","Destination":"/repo/projects/rescue","RW":false},{"Type":"bind","Source":"%s/research","Destination":"/repo/research","RW":false}] {"/tmp":"","/home":"","/repo/.git":"ro,nosuid,nodev,noexec,size=64k"}\n' "$root" "$root" "$root" "$root";;
           esac;;
         *'ReadonlyRootfs'*) [[ "$CASE" == existing_writable_root ]] && echo false || echo true;;
         *'RestartPolicy.Name'*)
@@ -95,7 +95,7 @@ class RestartPolicyContract(unittest.TestCase):
         self.assertIn("dst=/codex-auth,readonly", output)
         self.assertIn("dst=/repo/third_party,readonly", output)
         self.assertIn("--tmpfs /repo/.git:ro,nosuid,nodev,noexec,size=64k", output)
-        for target in ("/repo/docker/private", "/repo/docker/.env"):
+        for target in ("/repo/docker/private", "/repo/docker/.env", "dst=/workspace"):
             self.assertNotIn(target, output)
 
     def test_existing_dev_without_research_requires_controlled_upgrade(self):

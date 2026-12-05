@@ -201,7 +201,14 @@ if [[ "$mode" == --activate-single-tree ]]; then
   for n in "$prefix-docker-broker-1" "$prefix-manager-1"; do
     running_new "$n" || fail "Restricted management service unavailable: $n"
   done
-  say "Restricted services started. Verify authenticated MCP admission and build access before engineering resumes."
+  # Retire only the known old maintenance sidecar, retaining its owner data.
+  maintenance=panolab-direct-trusted-maintenance
+  if new_exists "$maintenance"; then
+    new_valid "$maintenance" || fail "Unexpected maintenance container; owner inspection required."
+    if running_new "$maintenance"; then r stop -t 20 "$maintenance" >/dev/null; fi
+    if running_new "$maintenance"; then fail "Old maintenance container still running."; fi
+  fi
+  say "Restricted services started without a workspace alias. Verify authenticated MCP admission and build access before engineering resumes."
   exit 0
 fi
 # Establish restart-on-login without sudo. A manually running Docker daemon

@@ -26,7 +26,7 @@ services:
         target: /var/run/docker.sock
       - type: bind
         source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/build/ise-staging
-        target: /workspace/ise-staging
+        target: /repo/build/ise-staging
         read_only: true
         bind:
           create_host_path: false
@@ -127,7 +127,7 @@ services:
           create_host_path: false
       - type: bind
         source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/build
-        target: /workspace
+        target: /repo/build
         read_only: true
         bind:
           create_host_path: false

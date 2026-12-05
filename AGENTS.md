@@ -342,9 +342,10 @@ required, and no physical operations or unrelated project work are authorized.
   revision while a prerequisite remains unresolved. The restricted MCP manager
   and broker admit one engineering operation and consult existing active-job
   state before allowing further mutations.
-- Use the root Git-ignored build/ directory for generated output. The legacy
-  /workspace mount is an alias of that same directory, not another location.
-  Reuse the current build outputs; do not accumulate per-attempt source or build
+- Use the root Git-ignored build/ directory for generated output. The owner
+  directs removal of the /workspace compatibility mount and active access to
+  the old private development workspace. Use /repo as the working directory
+  and /repo/build for generated output. Reuse the current build outputs; do not accumulate per-attempt source or build
   trees. Preserve unique qualified evidence and protected recovery material
   separately under owner control. Formal deliverables use approved releases.
 - Commit and push meaningful, coherent verified progress at revision and gate
