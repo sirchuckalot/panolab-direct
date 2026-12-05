@@ -1,0 +1,15 @@
+name = "terminus-font"
+origin = "https://github.com/freebsd/freebsd-src.git"
+revision = "8859960436f5727f163a7b3468e08710c5e6d874"
+snapshot = "88599604"
+license = "OFL-1.1"
+license_file = "OFL.TXT"
+file_count = 2
+file_manifest_sha256 = "39a05fcba8225293901c7b697451843d95de6230625a136b9771f6a737f30662"
+paths = ["contrib/terminus/AUTHORS", "contrib/terminus/ter-u16b.bdf"]
+license_sha256 = "c14f8d795784a547ea35e69c51dee2957bb71a1cdb492ec5321e4b61d3d97630"
+# Terminus Font 4.49.1 by Dimitar Toshkov Zhekov, upstream
+# https://terminus-font.sourceforge.net/; unmodified selected FreeBSD import.
+# Git blob IDs: BDF ca0c45aba124750720dc9c36adc1fb68dc6d20a5,
+# AUTHORS f0ba3b6f1639a3b01515a4f7fbb004f8a5d725b3,
+# OFL.TXT 5168372186fcc3986eb517e83f9b1f2f09a5e03f.

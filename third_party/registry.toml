@@ -48,3 +48,7 @@ path = "litex/afed6623-pristine"
 [additional_snapshots."liteeth"."a54c730c-pristine"]
 revision = "a54c730c-pristine"
 path = "liteeth/a54c730c-pristine"
+
+[snapshots."terminus-font"]
+revision = "88599604"
+path = "terminus-font/88599604"
