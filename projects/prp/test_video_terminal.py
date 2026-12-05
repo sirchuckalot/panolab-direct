@@ -15,6 +15,11 @@ class Harness(Module):
         self.submodules.uart=UARTCrossover()
         self.pixels=stream.Endpoint(video_data_layout)
         self.submodules.mirror=NativeTerminalMirror(self.uart,self.pixels,font)
+        # Exercise the exact board-owned pointer synchronizer adaptation.
+        from litex.build.generic_platform import GenericPlatform
+        from boards.pano_g2_rev_b.video import constrain_terminal_gray_cdc
+        platform=GenericPlatform("sim",[])
+        constrain_terminal_gray_cdc(platform,self.mirror.uart_cdc)
         # Simulation-only read port, never included in implementation.
         self.observe=self.mirror.terminal.term_mem.get_port(async_read=True,clock_domain="video")
         self.specials += self.observe

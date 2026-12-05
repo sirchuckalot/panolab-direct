@@ -154,7 +154,66 @@ def check_members(pcf, name, expected, kind="BEL"):
     require(sorted(members) == sorted(expected), "wrong PCF group members: " + name)
 
 
-def check_profile(pcf, icap, video):
+GRAY_DIRECTIONS = ("sys_video", "video_sys")
+
+
+def gray_key(direction):
+    prefix = "prp_gray_" + direction
+    return ('TS_%s = MAXDELAY FROM TIMEGRP "%s_src" TO TIMEGRP "%s_first" 4 ns DATAPATHONLY;'
+            % (prefix, prefix, prefix))
+
+
+def check_terminal_profile(pcf, terminal):
+    # Explicit configuration: dropping both constraints cannot silently pass
+    # as a terminal image. Nonterminal callers retain the legacy profile.
+    specs = [norm(x) for x in re.findall(r'^TS_prp_gray_[^;]+;', pcf, re.M)]
+    names = re.findall(r'^TIMEGRP (prp_gray_\w+) = ', pcf, re.M)
+    if not terminal:
+        require(not specs and not names, "unexpected terminal Gray profile")
+        return
+    require(sorted(specs) == sorted(gray_key(d) for d in GRAY_DIRECTIONS),
+            "missing or changed terminal Gray datapath bounds")
+    expected = []
+    for direction in GRAY_DIRECTIONS:
+        for stage in ("src", "first"):
+            name = "prp_gray_" + direction + "_" + stage
+            expected.append(name)
+            check_members(pcf, name, ["%s_%d" % (name, i) for i in range(9)])
+    require(sorted(names) == sorted(expected), "unexpected terminal Gray group")
+
+
+def check_terminal_view(groups, terminal):
+    keys = [k for k in groups if k.startswith("TS_prp_gray_")]
+    if not terminal:
+        require(not keys, "unexpected terminal Gray timing report")
+        return {}
+    require(sorted(keys) == sorted(gray_key(d) for d in GRAY_DIRECTIONS),
+            "missing or changed terminal Gray report")
+    metrics = {}
+    for direction in GRAY_DIRECTIONS:
+        body, count = group(groups, gray_key(direction), paths=9)
+        require("0 setup errors, 0 hold errors" in body, "terminal Gray setup/hold coverage")
+        delay = value(body, r"^\s*Maximum delay is\s+([\d.]+)ns", "Gray maximum delay")
+        require(delay <= 4, "terminal Gray delay exceeds 4 ns")
+        # Each printed path must be bit-corresponding and only reach the
+        # first stage. The original and alternate views may report fewer
+        # individual path details than the exact nine covered endpoints.
+        pairs = re.findall(r"^\s*Source:\s+(\S+) \(FF\)[^\n]*\n\s*Destination:\s+(\S+) \(FF\)", body, re.M)
+        prefix = "prp_gray_" + direction
+        require(bool(pairs), "missing terminal Gray endpoint details")
+        for src, dst in pairs:
+            match = re.match(r"^" + prefix + r"_src_([0-8])$", src)
+            require(match and dst == prefix + "_first_" + match.group(1),
+                    "unexpected terminal Gray path: " + src + " -> " + dst)
+        metrics["gray_" + direction + "_paths"] = count
+        metrics["gray_" + direction + "_max_ns"] = delay
+        metrics["gray_" + direction + "_slack_ns"] = round(4-delay, 3)
+    return metrics
+
+
+def check_profile(pcf, icap, video, terminal=False):
+    require(not terminal or video, "terminal requires video profile")
+    check_terminal_profile(pcf, terminal)
     check_members(pcf, "pmc_g2_rx_inputs", ["eth_rx_data<%d>" % i for i in range(8)] + ["eth_rx_dv", "eth_rx_er"])
     check_members(pcf, "pmc_g2_mii_outputs", ["eth_tx_data<%d>" % i for i in range(4)] + ["eth_tx_en"])
     check_members(pcf, "pmc_g2_gmii_upper", ["eth_tx_data<%d>" % i for i in range(4, 8)])
@@ -177,7 +236,7 @@ def check_profile(pcf, icap, video):
             "ICAP configuration mismatch")
 
 
-def check_view(report, view, icap, video):
+def check_view(report, view, icap, video, terminal=False):
     summary, groups = parse_report(report, view)
     require(summary == (0, 0, 0, 0), "nonzero timing errors/score: " + str(summary))
     historical = view.endswith("-duty")
@@ -249,11 +308,12 @@ def check_view(report, view, icap, video):
             require(value(body, r"^\s*Minimum period is\s+([\d.]+)ns", "video component clock limit") <= 25,
                     "video component clock violation")
 
+    metrics.update(check_terminal_view(groups, terminal))
     require(all(v >= 0 for k, v in metrics.items() if k.endswith("_slack_ns")), "negative slack")
     return metrics
 
 
-def verify(original, analysis, expected, alt_expected, icap, video, generate=False):
+def verify(original, analysis, expected, alt_expected, icap, video, generate=False, terminal=False):
     original = os.path.abspath(original)
     analysis = os.path.abspath(analysis)
     require(os.path.realpath(original) != os.path.realpath(analysis), "analysis aliases original")
@@ -262,7 +322,7 @@ def verify(original, analysis, expected, alt_expected, icap, video, generate=Fal
     pcfs = alternate_pcfs(pcf)
     result = {"schema": SCHEMA, "checker_sha256": digest(read(__file__)),
               "original_sha256": expected, "alternate_sha256": alt_expected,
-              "icap": icap, "video": video, "views": {}, "findings": [],
+              "icap": icap, "video": video, "terminal": terminal, "views": {}, "findings": [],
               "limits": ["Reference static timing only; no physical/gate acceptance",
                          "MII input period can have zero direct paths; actual MII outputs checked",
                          "GMII skew is report-only; external electrical margins not established",
@@ -270,14 +330,17 @@ def verify(original, analysis, expected, alt_expected, icap, video, generate=Fal
     if video:
         result["limits"].append("Video C0 report only; DDR falling-edge and receiver/PCB margins not established; mapped preset scope requires review")
 
+    if terminal:
+        result["limits"].append("Terminal Gray first-stage static bounds; mapped second-stage connectivity and reset/CDC behavior require review")
+
     def inspect(view, folder):
         try:
-            result["views"][view] = check_view(read(os.path.join(folder, view + ".twr")).decode("ascii"), view, icap, video)
+            result["views"][view] = check_view(read(os.path.join(folder, view + ".twr")).decode("ascii"), view, icap, video, terminal)
         except ValueError as e:
             result["findings"].append({"view": view, "reason": str(e)})
 
     try:
-        check_profile(pcf, icap, video)
+        check_profile(pcf, icap, video, terminal)
     except ValueError as e:
         result["findings"].append({"profile": str(e)})
     inspect("design", original)
@@ -313,6 +376,7 @@ def main(argv=None):
     p.add_option("--alternate-hashes")
     p.add_option("--icap", type="choice", choices=["enabled", "disabled"])
     p.add_option("--video", type="choice", choices=["enabled", "disabled"])
+    p.add_option("--terminal", type="choice", choices=["enabled", "disabled"], default="disabled")
     p.add_option("--collect", action="store_true", default=False)
     opts, args = p.parse_args(argv)
     if len(args) != 2 or not opts.original_hashes or not opts.icap or not opts.video:
@@ -320,7 +384,7 @@ def main(argv=None):
     try:
         result = verify(args[0], args[1], json.loads(opts.original_hashes),
                         json.loads(opts.alternate_hashes) if opts.alternate_hashes else None,
-                        opts.icap == "enabled", opts.video == "enabled", opts.collect)
+                        opts.icap == "enabled", opts.video == "enabled", opts.collect, opts.terminal == "enabled")
     except (ValueError, IOError, OSError) as e:
         result = {"schema": SCHEMA, "status": "EVIDENCE_INVALID", "reason": str(e)}
     print(json.dumps(result, sort_keys=True))

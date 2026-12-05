@@ -275,12 +275,64 @@ def verify_bios_artifacts(paths,out,expected_hashes=None):
             "rom_binary_equivalent":True,"entry_point":0,
             "limits":"Native compiled BIOS and ROM evidence only; startup simulation and combined/physical qualification remain open."}
 
+def register_integrated_memory(soc):
+    """Register native classic Wishbone SRAM accesses, not memory internals.
+
+    Each admitted beat has one downstream issue cycle. The native SRAM
+    returns ACK/data on the following cycle; capture the response before
+    returning ACK/ERR upstream. A withdrawn request drains without a stale
+    response; already issued RAM writes are not reversible. No bursts are
+    enabled in this SoC. No change to address map, capacities or firmware.
+    """
+    from migen import Signal, If, FSM, NextValue, NextState
+    from litex.gen import LiteXModule
+    from litex.soc.interconnect import wishbone
+
+    class RegisteredMemoryAccess(LiteXModule):
+        def __init__(self,target):
+            if not isinstance(target,wishbone.Interface) or target.bursting:
+                raise ValueError("expected native non-bursting Wishbone SRAM")
+            self.bus=bus=wishbone.Interface.like(target)
+            adr=Signal.like(target.adr)
+            data=Signal.like(target.dat_w)
+            sel=Signal.like(target.sel)
+            we=Signal()
+            # Capture the native read response only for an admitted beat.
+            reply=Signal.like(bus.dat_r,reset_less=True)
+            failed=Signal()
+            active=bus.cyc & bus.stb
+            self.comb += [target.adr.eq(adr),target.dat_w.eq(data),
+                target.sel.eq(sel),target.we.eq(we),target.cti.eq(0),target.bte.eq(0)]
+            self.fsm=f=FSM(reset_state="IDLE")
+            f.act("IDLE",If(active,
+                NextValue(adr,bus.adr),NextValue(data,bus.dat_w),
+                NextValue(sel,bus.sel),NextValue(we,bus.we),
+                NextState("ISSUE")))
+            # Once admitted, issue exactly one beat to the native SRAM.
+            f.act("ISSUE",target.cyc.eq(1),target.stb.eq(1),
+                If(active,NextState("CAPTURE")).Else(NextState("DRAIN")))
+            f.act("CAPTURE",
+                If(active,NextValue(reply,target.dat_r),NextValue(failed,target.err | ~target.ack),
+                   NextState("RESPONSE")).Else(NextState("IDLE")))
+            f.act("DRAIN",NextState("IDLE"))
+            f.act("RESPONSE",bus.dat_r.eq(reply),bus.ack.eq(active & ~failed),bus.err.eq(active & failed),
+                NextState("IDLE"))
+
+    for name in ("rom","sram","main_ram"):
+        ram=getattr(soc,name)
+        if not isinstance(ram,wishbone.SRAM) or soc.bus.slaves[name] is not ram.bus:
+            raise ValueError("unexpected integrated native memory port")
+        adapter=RegisteredMemoryAccess(ram.bus)
+        setattr(soc,name+"_registered_access",adapter)
+        soc.bus.slaves[name]=adapter.bus
+
 def create_native_soc(platform, freq, **kwargs):
     from projects.prp.uart_window import PRPDevelopmentSoC
     soc=PRPDevelopmentSoC(platform,freq,cpu_type="vexriscv",cpu_variant="standard",
         integrated_rom_size=0x10000, integrated_sram_size=0x4000,
         integrated_main_ram_size=0x20000,uart_name="crossover",
         uart_fifo_depth=16,ident="PanoLab PRP development SoC",**kwargs)
+    register_integrated_memory(soc)
     return soc
 
 def build_soc_reference(cfg, paths, out, *, bios=False):
@@ -399,6 +451,8 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
         rst_n=platform.lookup_request("rst_n")
         top.dvi=G2DVI(platform,ref,~rst_n,0x75)
         top.video_terminal=NativeTerminalMirror(soc.uart,top.dvi.sink,load_terminal_font(paths))
+        from boards.pano_g2_rev_b.video import constrain_terminal_gray_cdc
+        constrain_terminal_gray_cdc(platform,top.video_terminal.uart_cdc)
     soc.finalize()
     verify_final_uart_map(soc,window)
     assert set(soc.bus.masters)=={"cpu_bus0","cpu_bus1"}
@@ -441,7 +495,7 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
 
 def main(manifest=MANIFEST):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("build","test","video-test","video-build","soc-build","bios-build","bios-check","bios-sim","bios-csr-sim","uart-test","soc-management-build","terminal-test","soc-terminal-build"))
+    p.add_argument("mode", choices=("build","test","video-test","video-build","soc-build","bios-build","bios-check","bios-sim","bios-csr-sim","uart-test","soc-management-build","terminal-test","soc-terminal-build","memory-test"))
     p.add_argument("--output",type=Path)
     p.add_argument("--uart-case",help="select one focused UART regression")
     p.add_argument("--expected-hashes",help="recorded artifact JSON for retained BIOS check")
@@ -494,6 +548,11 @@ def main(manifest=MANIFEST):
         p.error("test does not use build options")
     if args.uart_case and args.mode!="uart-test":
         p.error("uart-case only applies to uart-test")
+    if args.mode=="memory-test":
+        from projects.prp.test_soc_boot import test_registered_memory_access
+        test_registered_memory_access()
+        audit_imports(paths,cfg,allow_cpu=True)
+        return 0
     if args.mode=="terminal-test":
         from projects.prp import test_video_terminal
         suite=test_video_terminal.suite(paths)

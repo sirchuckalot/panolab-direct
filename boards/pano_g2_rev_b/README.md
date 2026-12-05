@@ -31,11 +31,11 @@ still needs the applicable mandatory PMC timing and path coverage.
 
 ### PRP experimental knowledge (2026-12-04)
 
-The following findings are from the private, non-deployable PRP candidate
-derived from the published PMC baseline. They are not a claim that the
-candidate code is already in this published tree or physically accepted.
-Retain the implementation and exact evidence in the private engineering
-workspace until the applicable gate publication boundary.
+The following findings originated in the private, non-deployable PRP
+candidate derived from the published PMC baseline. The reconciled source
+is now in the canonical PRP tree; see the [project checkpoints](../../projects/prp/README.md).
+Retain exact historical route evidence privately. Source recovery is not
+physical acceptance or evidence of a new route.
 
 * Target: Rev B, XC6SLX150-2-FGG484, ISE 14.7, 125 MHz reference/system
   clocks; preserve inherited 2 ns RX input setup/valid window, 8 ns fastest
@@ -52,7 +52,7 @@ workspace until the applicable gate publication boundary.
   views. These narrow margins are not measured physical operating margins.
   Slot 0 ICAP fixture also covered all 17 2 ns launch-route constraints
   (maximum 1.926 ns); the Slot 1 fixture had ICAP inhibited.
-* The private common management attachment is
+* The common management attachment is
   `attach_g2_management` in `bsp.py`; it applies the board-level
   constraints and instantiates the unchanged shared PMC. Its packaging
   refactor regenerated both Slot 0 fixtures equivalently apart from
@@ -106,25 +106,31 @@ After the normal six-stage vendor job completes, preserve the original
 NCD, PCF, TWR and bitstream hashes in the trusted job evidence. Supply that
 record, the explicit ICAP/video configuration, and a separate analysis
 directory. Do not reconstruct an expected digest from a suspect artifact.
-On the authorized ISE worker, stage the reviewed checker as a data file
-in a private analysis directory using the existing trusted maintenance
-interface (verify the staged file hash against the selected source).
-Do not install it into ISE or change the worker. The approved maintenance
-route limits individual command arguments to 8192 characters; stage a
-source file rather than passing the entire program as an argument.
+The checker requires access to the original artifact and a private analysis
+directory on the authorized ISE worker, with the checker digest verified.
+Use the normal authenticated engineering interface under AGENTS.md. At the
+PRP-5/R5 recovery checkpoint, the normal interface does not supply required
+artifact/path inspection or alternate TRACE collection; affected diagnosis
+is INFRASTRUCTURE_BLOCKED. Historical maintenance collection does not
+constitute a standing authorization to bypass the normal interface. The
+following command documents the checker contract, not an alternate execution
+path or an authorization to alter the worker.
 
 For a new routed image, with the existing ISE settings loaded:
 
 ```sh
 python /path/to/timing_check.py ORIGINAL_JOB_DIR FRESH_ANALYSIS_DIR \
   --original-hashes "$ORIGINAL_HASHES_JSON" \
-  --icap disabled --video enabled --collect
+  --icap disabled --video enabled --terminal disabled --collect
 ```
 
 The original-hashes JSON must map exactly `design.ncd`, `design.pcf`,
 `design.twr`, and `design.bit` to independently recorded SHA-256 digests.
 Choose enabled/disabled from the actual source configuration, not from
-the desired verdict. The collect operation checks the original report
+the desired verdict. Set --terminal enabled for the recovered combined Slot 2
+terminal profile to check both nine-bit Gray-pointer first-stage path groups
+against their 4 ns DATAPATHONLY bounds; mapped second-stage/reset scope and
+applicable timing checks remain necessary. The collect operation checks the original report
 first, skips further analysis if it fails, and otherwise creates a fresh
 directory, copies the routed NCD/PCF and runs the three established
 alternate TRACE views. It modifies only the authorized view-specific
@@ -172,4 +178,7 @@ ICAP route 1796418034076603668. All expected verdicts matched, nine
 deterministic regression tests passed, a controlled collection on the
 retained Slot 1 route succeeded, and the failing-route collection
 preflight was verified to skip all new TRACE execution. No FPGA
-recompilation was necessary. Independent Codex review is still required.
+recompilation was necessary. At the subsequent source recovery checkpoint,
+all eleven maintained regression tests (including the terminal profile) passed
+in the normal development environment. No fresh routed worker check occurred.
+Independent Codex review is still required.

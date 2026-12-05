@@ -118,6 +118,40 @@ class TimingChecks(unittest.TestCase):
             self.assertEqual(result["alternate_collection"], "SKIPPED_ORIGINAL_FINDING")
             self.assertFalse((root/"never-created").exists())
 
+    def test_terminal_gray_profile(self):
+        text = ""
+        for d in tc.GRAY_DIRECTIONS:
+            for stage in ("src", "first"):
+                n = "prp_gray_" + d + "_" + stage
+                text += "TIMEGRP %s = %s;\n" % (n, " ".join('BEL "%s_%d"' % (n,i) for i in range(9)))
+            text += tc.gray_key(d) + "\n"
+        tc.check_terminal_profile(text, True)
+        for bad in ("",text.replace("4 ns", "8 ns"),
+                    text.replace('BEL "prp_gray_video_sys_first_8"', 'BEL "prp_gray_video_sys_second_8"')):
+            with self.assertRaises(ValueError):
+                tc.check_terminal_profile(bad, True)
+        with self.assertRaises(ValueError):
+            tc.check_terminal_profile(text, False)
+
+    def test_terminal_gray_views(self):
+        groups = {}
+        for d in tc.GRAY_DIRECTIONS:
+            prefix = "prp_gray_" + d
+            groups[tc.gray_key(d)] = (
+                "9 paths analyzed, 9 endpoints analyzed, 0 failing endpoints\n"
+                "0 timing errors detected. (0 setup errors, 0 hold errors)\n"
+                "Maximum delay is 1.700ns.\nSource: %s_src_0 (FF)\n"
+                "Destination: %s_first_0 (FF)\n" % (prefix,prefix))
+        self.assertEqual(tc.check_terminal_view(groups, True)["gray_sys_video_slack_ns"],2.3)
+        for old,new in (("9 paths","8 paths"),("1.700ns","4.001ns"),
+                        ("_first_0","_second_0"),("_first_0","_first_1")):
+            with self.assertRaises(ValueError):
+                tc.check_terminal_view({k:v.replace(old,new) for k,v in groups.items()},True)
+        with self.assertRaises(ValueError):
+            tc.check_terminal_view({},True)
+        with self.assertRaises(ValueError):
+            tc.check_terminal_view(groups,False)
+
     def test_evidence_integrity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

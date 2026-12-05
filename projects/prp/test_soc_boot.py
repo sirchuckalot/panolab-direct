@@ -206,3 +206,81 @@ endmodule
               "Actual CPU startup and native main-RAM self-test observed through bounded CSR-only router, no fixture memory master; console prompt and software loading remain open" if csr_local else "Native ROM and SRAM/main RAM boundary read/write tested via fixture master; CPU startup banner observed. Native main-RAM self-test must pass; console prompt and software loading remain open"]}
     (out/"evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print(result)
+
+def test_registered_memory_access():
+    """Native SRAM adapter: byte enables, successive beats, and abort drain."""
+    from types import SimpleNamespace
+    from litex.gen import LiteXModule
+    from litex.soc.interconnect import wishbone
+    from migen.sim import run_simulation
+    from projects.prp.qualification import register_integrated_memory
+
+    class Harness(LiteXModule):
+        def __init__(self):
+            self.bus=SimpleNamespace(slaves={})
+            for name in ("rom","sram","main_ram"):
+                ram=wishbone.SRAM(64, read_only=(name=="rom"), init=[0]*16)
+                setattr(self,name,ram)
+                self.bus.slaves[name]=ram.bus
+            register_integrated_memory(self)
+    d=Harness()
+    bus=d.bus.slaves["main_ram"]
+    target=d.main_ram.bus
+    count=[0]
+    def access(addr,data=None,sel=15):
+        yield bus.adr.eq(addr)
+        yield bus.dat_w.eq(0 if data is None else data)
+        yield bus.sel.eq(sel)
+        yield bus.we.eq(data is not None)
+        yield bus.stb.eq(1)
+        yield
+        for _ in range(12):
+            if (yield bus.err):
+                raise AssertionError("unexpected native RAM error")
+            if (yield bus.ack):
+                return (yield bus.dat_r)
+            yield
+        raise AssertionError("missing registered response")
+
+    def proc():
+        yield bus.cyc.eq(1)
+        yield from access(0,0x11223344)
+        # CYC and STB stay asserted across these distinct beats.
+        yield from access(0,0xAABBCCDD,5)
+        assert (yield from access(0))==0x11BB33DD
+        yield from access(1,0x76543210)
+        assert (yield from access(1))==0x76543210
+        yield bus.cyc.eq(0)
+        yield bus.stb.eq(0)
+        for _ in range(4):yield
+        assert count[0]==5,count
+        # Withdraw an already admitted read during its downstream issue.
+        yield bus.adr.eq(1)
+        yield bus.we.eq(0)
+        yield bus.cyc.eq(1)
+        yield bus.stb.eq(1)
+        for _ in range(5):
+            yield
+            if (yield target.cyc):break
+        else:raise AssertionError("request never reached native RAM")
+        yield bus.cyc.eq(0)
+        yield bus.stb.eq(0)
+        for _ in range(5):
+            yield
+            assert not (yield bus.ack) and not (yield bus.err)
+        assert count[0]==6,count
+        yield bus.cyc.eq(1)
+        assert (yield from access(0))==0x11BB33DD
+        yield bus.cyc.eq(0)
+        yield bus.stb.eq(0)
+        for _ in range(4):yield
+        assert count[0]==7,count
+
+    from migen.sim import passive
+    @passive
+    def observe():
+        while True:
+            if (yield target.cyc) and (yield target.stb):count[0]+=1
+            yield
+    run_simulation(d,[proc(),observe()])
+    print("REGISTERED_NATIVE_MEMORY_ACCESS=PASS seven single-beat downstream issues")

@@ -287,3 +287,40 @@ def add_dvi_reference_timing(platform, ref, pads):
     platform.add_platform_command(
         'TIMEGRP "prp_dvi_ddr_outputs" OFFSET = OUT AFTER "{ref}" REFERENCE_PIN "{clk}" RISING;',
         ref=ref,clk=pads.clk_p)
+
+def constrain_terminal_gray_cdc(platform, cdc):
+    """Bound only native terminal FIFO Gray-pointer synchronizer inputs.
+
+    The 125 MHz system and 40 MHz video domains use a native asynchronous
+    FIFO. Related PLL edge analysis otherwise imposes a 1 ns setup
+    relationship on the first synchronizer stage, not a synchronous
+    transfer. Use explicit datapath bounds (half the fast period) on
+    both nine-bit pointer groups; retain all second-stage and ordinary
+    synchronous timing. Verify mapped endpoints and coverage in TRACE.
+    No change to native pointer/FIFO logic or other PMC crossings.
+    """
+    from migen.genlib.cdc import MultiReg, MultiRegImpl
+    wrappers=[m for _,m in cdc._submodules if isinstance(m,stream.AsyncFIFO)]
+    if len(wrappers)!=1:
+        raise ValueError("unexpected native terminal CDC wrapper")
+    fifo=wrappers[0].fifo
+    regs=[s for s in fifo._fragment.specials if isinstance(s,MultiReg)]
+    if len(regs)!=2 or {s.odomain for s in regs}!={"read","write"}:
+        raise ValueError("unexpected native terminal FIFO pointer synchronizers")
+    for mr in sorted(regs,key=lambda x:x.odomain):
+        if mr.n!=2 or len(mr.i)!=9 or len(mr.o)!=9:
+            raise ValueError("unexpected native terminal pointer width/stages")
+        direction="sys_video" if mr.odomain=="read" else "video_sys"
+        src="prp_gray_"+direction+"_src"
+        dst="prp_gray_"+direction+"_first"
+        mr.i.name_override=src
+        mr.i.attr.add("keep")
+        impl=MultiRegImpl(mr.i,mr.o,mr.odomain,mr.n,mr.reset)
+        for n,reg in enumerate(impl.regs):
+            reg.name_override=dst if n==0 else "prp_gray_"+direction+"_second"
+            reg.attr.update({"keep","async_reg","no_shreg_extract","no_retiming"})
+        fifo._fragment.specials.remove(mr)
+        fifo.submodules += impl
+        platform.add_platform_command('INST "'+src+'_*" TNM = "'+src+'";')
+        platform.add_platform_command('INST "'+dst+'_*" TNM = "'+dst+'";')
+        platform.add_platform_command('TIMESPEC "TS_prp_gray_'+direction+'" = FROM "'+src+'" TO "'+dst+'" 4 ns DATAPATHONLY;')

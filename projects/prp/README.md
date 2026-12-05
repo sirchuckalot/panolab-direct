@@ -2,6 +2,8 @@
 
 The [PRP v1.0 specification](../../specs/PANOLAB_REFERENCE_PLATFORM_V1_0.txt) and [gate/revision plan](../../specs/PANOLAB_PRP_GATE_AND_REVISION_EXECUTION_PLAN_V1_0.txt) govern this project. PRP inherits the PMC baseline at `c1216032cc4bbb9a7807cdfcb8cb871548cd61d6`.
 
+The recovered source checkpoints below are cumulative; the current source baseline is the PRP-5/R5 registered-memory candidate, with timing diagnosis and physical acceptance open.
+
 ## PRP-2/R2 — offline configuration source checkpoint
 
 The build-time MAC allocation helper preserves the factory management address, validates 48-bit unicast arithmetic and explicit overrides, and checks supplied network inventory for conflicts. It has no hardware access and does not discover or authenticate a device. Run the standalone regression on the laptop:
@@ -75,3 +77,66 @@ The native LiteX VideoTerminal and native UART byte-tap CDC mirror are recovered
 Use the normal project entry point with terminal-test and soc-terminal-build (fresh output and verified BIOS evidence/hash map as for soc-management-build). Both terminal tests passed in 17.878 s: native terminal text storage and 512 bytes of binary UART delivery while display FIFO saturation was observed. The combined source build with actual native SoC, PMC, UART, terminal and shared video adapter passed with unchanged generated CSR map; 15 artifacts retained. All 50 management/admission regressions and eight video tests passed again (36.648 s and 2.550 s). Source-evidence.json in /workspace/prp-recovered-slot2-terminal-4e443c7 has SHA-256 `62bd1ae489422b2e39c1af6b79c49dfecadf15810b92b4fdf61a73df67bbb3e1`.
 
 This R4 functional/source checkpoint excludes later timing-specific memory and Gray-pointer adaptations. It is not a routed or physical qualification of Slot 2; the earlier failing combined routes and their evidence remain preserved for R5 diagnosis. Physical terminal behavior, receiver margins, interactive software loading and independent Codex review remain open.
+
+
+## PRP-5/R5 — recovered registered-memory timing candidate (timing open)
+
+The owner-directed source recovery selects the earlier registered native-memory
+response and terminal Gray-pointer adaptation, not the later readback experiment.
+The complete generated Slot 2 Verilog matches retained job 1796431554275610893
+after excluding only exact generated timestamp lines (normalized SHA-256
+`a06da2e0953057b8c4db34c4077e71ab04213b6260d291d0c455e844f44063b0`).
+UCF SHA-256 `9cc71ae6e4d225b001bc6ed7e5a9df5216205db62c1dc189b24dce15ceeda903`
+and all six initialization files match byte-for-byte. The three CSR CSV maps
+match except timestamps. This establishes regenerated source equivalence,
+not identity of the reconstructed Python text or a new routed artifact.
+The inherited PMC and upstream source snapshots remain unchanged.
+
+The registered adapter captures the response only for an active transaction,
+returns it in RESPONSE, and preserves byte enables and abort/drain behavior.
+Terminal first-stage Gray-pointer crossings receive narrow 4 ns DATAPATHONLY
+bounds on nine source and first-stage bits in each direction. The board
+checker adds a terminal-specific profile; mapped connectivity/reset scope
+and all applicable timing checks remain required.
+
+The final canonical candidate passed all 50 management/admission, eight video,
+five UART, ten device-configuration, two terminal and eleven timing-checker
+regressions, and the registered-memory single-beat test (seven transactions).
+Both native VexRiscv compiled simulations passed BIOS CRC and the 128 KiB
+memory test (841 bytes each), with independent memory-boundary and restricted
+CSR-only fixtures. Both Slot 0 variants and Slot 1 regenerated equivalent
+HDL/CSR maps (timestamps only) and byte-identical UCFs. Nine pinned
+dependencies verified.
+
+Retained evidence (SHA-256):
+- `/workspace/prp-recovered-slot2-registered-a90daaf/source-evidence.json`:
+  `8680e0958d941dd2bfee33982fc168015b6412bcf35e8c0cfecfe1b891f01979`
+- `/workspace/prp-recovered-registered-memory-sim-a90daaf/evidence.json`:
+  `781178cb2825bcba3507377043722bb994ccf48bd24ac81609b98973d40ed3be`
+- `/workspace/prp-recovered-registered-csr-sim-a90daaf/evidence.json`:
+  `c6d258e7e811dbcecc168f87ec6aff3136c048a83212a32b96807e8b3da6cab9`
+
+Use the existing declared entry point for memory-test, terminal-test,
+soc-terminal-build, bios-sim and bios-csr-sim; the existing board checker
+regression command is unchanged. Generated products belong outside the source
+checkout and are not additional source trees.
+
+Historical job 1796431554275610893 reported 134 timing errors (130 system,
+two TX, two RX input), setup score 54430, hold score 0, system minimum
+period 9.993 ns. Its original NCD, PCF, TWR and bitstream digests are:
+`ca28cd8728108a8d4f1c615af9f04b829374e4b63004ab8c5ab8f37b98280d5b`,
+`95389191e56619bdc314b10995dfd3a0590409617161c94d6d05b04eff185410`,
+`5e3e776d4904bfb9991ecfa0e66030a993ce590decacb628e980b4aeb040f191`,
+`334b269f29a73333c5bbe59e018e6e71627d95bd38fcd7b19173718b9bd929b7`.
+The later readback trial (1796442060435764483, 315 errors) and rejected
+62.5 MHz clock experiment are excluded. Both 125 MHz clocks are retained.
+No new vendor route or physical operation was performed in source recovery.
+
+The authoritative implementation is now the canonical published PRP branch;
+the old private candidate is historical evidence, not a build dependency.
+R5 diagnosis is INFRASTRUCTURE_BLOCKED: the normal vendor interface cannot
+provide detailed failing paths, required routed artifacts or alternate TRACE
+collection. Repair the intended interface under the owner-approved process
+before resuming affected diagnosis. No maintenance bypass, timing waiver,
+gate advancement, physical qualification or independent Codex acceptance
+is inferred from this source checkpoint.
