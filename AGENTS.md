@@ -326,6 +326,25 @@ does not change product acceptance criteria or reserved owner approvals.
    final acceptance and reserved operations remain subject to the
    existing approval rules.
 
+### Owner-directed PRP single-source discipline (2026-12-05 UTC)
+
+The owner explicitly directs that PRP development use the single existing
+canonical laptop checkout on the approved `prp` branch, synchronized with
+GitHub. This supersedes the private candidate-source provisions of the
+gate-based workflow above and PRP execution plan section 0.3 for PRP only.
+Do not create or retain a separate candidate source tree, copied upstream
+tree, disposable PRP checkout, source backup, or competing implementation.
+Make bounded source changes in the canonical checkout; verify and publish
+each coherent reviewed development checkpoint promptly, with incomplete
+qualification stated explicitly. Git history is the source rollback and
+revision mechanism. Do not leave competing source copies in the workspace.
+Generated build/simulation outputs, exact vendor reports, unique evidence
+and private operational/recovery inputs remain outside the source checkout;
+they are not source authority. Preserve existing verification, security,
+independent review and physical-operation boundaries. No branch promotion,
+force-push or history rewrite is authorized. This owner-directed exception
+does not reopen or change unrelated project workflows.
+
 ### Owner-directed reusable board engineering baseline (2026-12-04)
 
 Treat each supported physical board revision, FPGA part/package/speed grade

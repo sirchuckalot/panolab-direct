@@ -133,7 +133,7 @@ The later readback trial (1796442060435764483, 315 errors) and rejected
 No new vendor route or physical operation was performed in source recovery.
 
 The authoritative implementation is now the canonical published PRP branch;
-the old private candidate is historical evidence, not a build dependency.
+the old private source tree and loose source backups have been deleted at the owner's direction. Historical generated artifacts and reports are evidence only, not build dependencies. All source changes now occur in the single canonical checkout under the owner-directed PRP single-source policy in AGENTS.md.
 R5 diagnosis is INFRASTRUCTURE_BLOCKED: the normal vendor interface cannot
 provide detailed failing paths, required routed artifacts or alternate TRACE
 collection. Repair the intended interface under the owner-approved process

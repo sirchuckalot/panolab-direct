@@ -684,3 +684,17 @@ inspection and alternate TRACE remains INFRASTRUCTURE_BLOCKED; no
 maintenance workaround is authorized. The private candidate is retained
 only for historical evidence, not as active source or a build prerequisite.
 Independent Codex review and all earlier physical dependencies remain open.
+
+## PRP obsolete source retirement — 2026-12-05 UTC
+
+At the owner's explicit direction, the redundant private PRP source tree
+and nine loose source copies/drafts were deleted after verifying the clean,
+synchronized published source checkpoint 72e09c3 and absence of active PRP
+writers. All 4,762 candidate-tree files had canonical counterparts; only
+four differed, reflecting superseded source or documentation. No archive of
+the retired source was created. The published Git history is the source
+revision mechanism. Generated build outputs, unique timing and simulation
+evidence and protected recovery inputs are not competing source trees.
+The owner-directed PRP single-source rule in AGENTS.md supersedes prior
+private candidate-source provisions for PRP. R5 timing and independent
+review remain open.
