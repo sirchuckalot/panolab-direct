@@ -563,3 +563,19 @@ The [input contract](TOOLCHAIN_MCP_CONTRACT.md#declared-ise-project-input-closur
 defines limits and supported syntax. No new agent-facing worker operation,
 physical operation or change to the authorization boundary occurred.
 Independent Codex review and the remaining Slot 2 qualification are open.
+
+## Docker replacement retirement discipline — 2026-12-05 UTC
+
+[Lifecycle and installation procedure](https://github.com/sirchuckalot/panolab-direct/commit/cc6b09c1d7e4bee1f7d16445613a1cd1f773e1f1)
+supersedes retention of obsolete Docker rollback objects after successful live
+verification and publication. The ISE staging repair completed the actual
+Slot 2 six-stage vendor build (1796428818560386330), validated the existing
+license and produced a nonempty bitstream. Product timing failed (912 reported
+timing errors); infrastructure acceptance does not establish product timing
+acceptance. Exact-ID cleanup removed one stopped superseded worker, four
+obsolete/test images and three duplicate tags, including the already
+superseded repository-gateway image. Seven intended services remain running,
+with canonical images and reusable build dependencies. Private persistent data
+and retained engineering evidence were preserved. Existing Docker recipes
+incorporate the published staging source and tests; full fresh-host
+installation and independent Codex review remain unverified.
