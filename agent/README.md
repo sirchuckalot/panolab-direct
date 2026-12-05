@@ -1,8 +1,7 @@
 # Managed Codex jobs
 
 Use Python 3.9+ in the existing Linux development container. The deployed
-launcher lives at `/workspace/codex-job-control/launcher.py` and uses the
-`jobs/` directory next to the resolved script. Each start requires an absolute
+launcher is executed directly from `/repo/agent/launcher.py` in restricted mode; use `/repo` as its workdir and put its temporary prompt, prerequisites and job records in ignored `/repo/build/`. The previous private launcher is not active source. Each start requires an absolute
 workdir, a UTF-8 prompt, and a JSON prerequisite manifest. Declare every
 required input and tool for the assigned task and pin expected SHA-256 values
 when the task requires a specific file revision.

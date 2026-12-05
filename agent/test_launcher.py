@@ -48,7 +48,7 @@ sys.exit(int(os.environ["FAKE_EXIT"]))
 
 class LauncherTest(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(dir=HERE)
+        temporary = tempfile.TemporaryDirectory(dir=os.environ.get('PANOLAB_TEST_TMP', '/workspace'))
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.launcher = self.root / "launcher.py"
@@ -57,6 +57,8 @@ class LauncherTest(unittest.TestCase):
         self.policy = repo / "AGENTS.md"
         self.policy.write_bytes(b"# Fixture policy\r\nExact canonical bytes.\n")
         source = (HERE / "launcher.py").read_text().replace(
+            'Path("/workspace")', f"Path({str(self.root)!r})",
+        ).replace(
             'REPO = Path("/repo")',
             f"REPO = Path({str(repo)!r})",
         )
@@ -79,7 +81,9 @@ class LauncherTest(unittest.TestCase):
         fake = self.root / "codex"
         fake.write_text(f"#!{sys.executable}\n" + FAKE_CODEX)
         fake.chmod(0o700)
-        self.env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
+        self.env = dict(os.environ, PATH=str(self.root), PANOLAB_SINGLE_TREE='0')
+        self.assertTrue(os.access(fake, os.X_OK), 'synthetic executable is not runnable')
+        self.assertEqual(__import__('shutil').which('codex', path=self.env['PATH']), str(fake))
         self.env["FAKE_VERDICT"] = '{"outcome":"COMPLETED"}'
         self.job_id = None
         self.addCleanup(self.release_job)

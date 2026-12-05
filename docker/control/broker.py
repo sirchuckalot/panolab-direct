@@ -5,6 +5,7 @@ The MCP manager communicates through private RPC, not via direct Docker access.
 """
 import json, os, socket, subprocess, threading
 import select
+import re
 import time
 from pathlib import Path
 import dev_source
@@ -20,7 +21,8 @@ CODEX_AUTH=os.environ["PANOLAB_CODEX_AUTH_HOST"]
 # existing private 0700 mounts without changing host permissions.
 # Enforce rootless Engine identity before honoring this owner-mapped mode.
 ROOTLESS_MODE=os.environ.get("PANOLAB_ROOTLESS_MODE") == "1"
-TRUSTED_MAINTENANCE=ROOTLESS_MODE and os.environ.get("PANOLAB_TRUSTED_MAINTENANCE") == "1"
+SINGLE_TREE=os.environ.get("PANOLAB_SINGLE_TREE") == "1"
+TRUSTED_MAINTENANCE=ROOTLESS_MODE and not SINGLE_TREE and os.environ.get("PANOLAB_TRUSTED_MAINTENANCE") == "1"
 MAINTENANCE="panolab-direct-trusted-maintenance"
 CONTAINER_DEV_USER="0:0" if ROOTLESS_MODE else "1000:1000"
 DEV="panolab-direct-dev-1"
@@ -77,13 +79,16 @@ def repo_configured(name):
     if not result["ok"]:
         raise ValueError("could not inspect dev mounts")
     mounts, end = json.JSONDecoder().raw_decode(result["stdout"])
-    return dev_source.mount_layout(mounts, json.loads(result["stdout"][end:]),
-                                   REPO, W, CODEX_AUTH)
+    tmpfs=json.loads(result["stdout"][end:])
+    if SINGLE_TREE:
+        return (W == REPO + "/build" and
+                dev_source.single_tree_layout(mounts,tmpfs,REPO,CODEX_AUTH))
+    return dev_source.mount_layout(mounts,tmpfs,REPO,W,CODEX_AUTH)
 
 def verify_dev_sources(name):
     return repo_configured(name) and command(
         ["docker", "exec", "--user", CONTAINER_DEV_USER, name,
-         "/bin/sh", "-ec", dev_source.PROBE], 30)["ok"]
+         "/bin/sh", "-ec", dev_source.SINGLE_TREE_PROBE if SINGLE_TREE else dev_source.PROBE], 30)["ok"]
 
 def maintenance_identity(command_fn):
     # This is explicitly owner-trusted and temporary. The sidecar has the
@@ -95,13 +100,119 @@ def maintenance_identity(command_fn):
         "/"+MAINTENANCE+"|true|panolab-direct-external|none|false"):
         raise ValueError("trusted maintenance service unavailable or misconfigured")
 
+# No new job database: consult the existing worker record and the actual
+# development process namespace. The manager serializes request admission.
+DEV_BUSY_PROBE = r"""
+import os
+me = os.getpid()
+for name in os.listdir("/proc"):
+    if not name.isdigit() or int(name) in (1, me):
+        continue
+    try:
+        with open("/proc/"+name+"/stat") as stream:
+            state = stream.read().rsplit(")",1)[1].split()[0]
+        if state != "Z":
+            print("busy")
+            break
+    except (IOError, IndexError):
+        continue
+else:
+    print("idle")
+"""
+ISE_BUSY_PROBE = r"""
+import os,json
+root="/results/jobs"
+ids=sorted([n for n in os.listdir(root) if n.isdigit() and
+            os.path.isdir(os.path.join(root,n))],key=int)
+if not ids:
+    print(json.dumps({"job_id":"","state":"idle"}))
+else:
+    ident=ids[-1]
+    f=open(os.path.join(root,ident,"job.json"))
+    try:
+        record=json.load(f)
+    finally:
+        f.close()
+    if record.get("job_id")!=ident:
+        raise ValueError("job record identity")
+    print(json.dumps({"job_id":ident,"state":record["state"]}))
+"""
+
+def engineering_idle():
+    try:
+        if not repo_configured(DEV):
+            return {"ok":False,"error":"DEVELOPMENT_MOUNT_POLICY_FAILED"}
+        dev=command(["docker","exec","--user",CONTAINER_DEV_USER,DEV,
+                     "python3","-B","-c",DEV_BUSY_PROBE],15)
+        state=dev.get("stdout","").strip()
+        if not dev.get("ok") or state not in ("busy","idle"):
+            return {"ok":False,"error":"ENGINEERING_STATE_UNAVAILABLE"}
+        if state=="busy":
+            return {"ok":False,"error":"ENGINEERING_BUSY"}
+        ise_proxy.validate_worker(command)
+        vendor=command(["docker","exec","--user","0:0",ise_proxy.WORKER,
+                        "python","-c",ISE_BUSY_PROBE],15)
+        if not vendor.get("ok"):
+            return {"ok":False,"error":"ENGINEERING_STATE_UNAVAILABLE"}
+        rec=json.loads(vendor["stdout"])
+        if set(rec)!={"job_id","state"}:
+            return {"ok":False,"error":"ENGINEERING_STATE_UNAVAILABLE"}
+        if rec["state"]=="running":
+            # The established worker status operation reconciles a stale
+            # running record after an interrupted worker restart.
+            status=ise_proxy.call_worker({"tool":"build_status",
+                       "arguments":{"ID":rec["job_id"]}},command)
+            if not status.get("ok"):
+                return {"ok":False,"error":"ENGINEERING_STATE_UNAVAILABLE"}
+            rec["state"]=status["state"]
+        if rec["state"]=="running":
+            return {"ok":False,"error":"ENGINEERING_BUSY"}
+        if rec["state"] not in ("idle","succeeded","failed","cancelled","interrupted"):
+            return {"ok":False,"error":"ENGINEERING_STATE_UNAVAILABLE"}
+        return {"ok":True}
+    except (OSError,ValueError,TypeError,KeyError):
+        return {"ok":False,"error":"ENGINEERING_STATE_UNAVAILABLE"}
+
+def managed_read(argv):
+    return (isinstance(argv,list) and len(argv) in (5,7) and
+            argv[:3]==["python3","-B","/repo/agent/launcher.py"] and
+            argv[3] in ("status","result","tail") and
+            isinstance(argv[4],str) and re.fullmatch("[0-9a-f]{32}",argv[4]) and
+            (len(argv)==5 or (argv[3]=="tail" and argv[5]=="--bytes" and
+                            isinstance(argv[6],str) and argv[6].isdigit())))
+
+def single_tree_admission(r):
+    a=r.get("action")
+    if a=="engineering_idle":
+        return engineering_idle()
+    if a=="ise_stage" or (a=="ise_rpc" and r.get("tool")=="build_start"):
+        return engineering_idle()
+    if a=="exec":
+        argv=r.get("argv")
+        if not isinstance(argv,list) or not argv:
+            return None
+        if argv[0]=="@maintenance":
+            return {"ok":False,"error":"OWNER_LOCAL_INFRASTRUCTURE_REQUIRED"}
+        if argv[0]=="@ise14":
+            if len(argv)>1 and argv[1] in ("stage","build_start"):
+                return engineering_idle()
+        elif argv[0] not in ("@setup","@ise-e2e") and not managed_read(argv):
+            return engineering_idle()
+    return None
+
 def dispatch(r):
     a=r.get("action")
+    if globals().get("SINGLE_TREE",False):
+        admitted=single_tree_admission(r)
+        if admitted is not None and (a=="engineering_idle" or not admitted.get("ok")):
+            return admitted
     if a=="status":
         return command(["docker","ps","-a","--filter","name=panolab-direct","--format","{{.Names}} {{.Status}}"],20)
     if a in ("build","pull","create","attach_checkout"):
         return {"ok":False,"error":"OWNER_LOCAL_INFRASTRUCTURE_REQUIRED"}
     if a=="lifecycle":
+        if globals().get("SINGLE_TREE",False):
+            return {"ok":False,"error":"OWNER_LOCAL_INFRASTRUCTURE_REQUIRED"}
         op=r.get("operation")
         if op not in ("start","stop","restart"):
             raise ValueError("unsupported lifecycle action")

@@ -15,16 +15,17 @@ services:
       PANOLAB_CONFIG_DIR: ${PANOLAB_CONFIG_DIR:?Required external config directory}
       PANOLAB_DATA_DIR: ${PANOLAB_DATA_DIR:?Required external data directory}
       PANOLAB_ISE_TARBALL: ${PANOLAB_ISE_TARBALL:?Required approved ISE media}
-      PANOLAB_WORKSPACE_HOST: ${PANOLAB_WORKSPACE_HOST:?Missing PanoLab workspace}
+      PANOLAB_WORKSPACE_HOST: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/build
+      PANOLAB_SINGLE_TREE: "1"
       PANOLAB_REPO_HOST: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}
       PANOLAB_CODEX_AUTH_HOST: ${PANOLAB_CODEX_AUTH_HOST:?Missing protected Codex auth path}
-      PANOLAB_TRUSTED_MAINTENANCE: "1"
+      PANOLAB_TRUSTED_MAINTENANCE: "0"
     volumes:
       - type: bind
         source: ${PANOLAB_ROOTLESS_SOCKET:?Set user rootless Docker socket}
         target: /var/run/docker.sock
       - type: bind
-        source: ${PANOLAB_WORKSPACE_HOST:?Missing PanoLab workspace}/ise-staging
+        source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/build/ise-staging
         target: /workspace/ise-staging
         read_only: true
         bind:
@@ -115,6 +116,7 @@ services:
     user: "1000:1000"
     environment:
       HOME: /tmp
+      PANOLAB_SINGLE_TREE: "1"
     volumes:
       - management-rpc:/rpc
       - type: bind
@@ -124,8 +126,9 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${PANOLAB_DATA_DIR:?Required external data directory}/agent-workspace
+        source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/build
         target: /workspace
+        read_only: true
         bind:
           create_host_path: false
       - type: bind

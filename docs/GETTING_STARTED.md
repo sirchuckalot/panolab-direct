@@ -171,6 +171,36 @@ deployment and the proposed six-service topology. The earlier
 test does not prove unattended headless startup before login or a
 fresh-host installation.
 
+### Restricted sequential engineering experiment
+
+The approved restricted configuration uses the canonical checkout as the
+only persistent writable development location. Git already ignores root
+`build/`; `/workspace` is only a compatibility mount of that same directory.
+The Git gateway retains publication ownership and the developer container masks
+`.git`, protects upstream and frozen history, and uses a read-only private
+Codex credential mount with ephemeral runtime state. The manager does not
+advertise workspace writes, branch creation/switching, infrastructure
+changes or installation starts. The broker rejects remote maintenance in
+restricted mode. Existing ISE staging and job results remain in the isolated
+vendor store; no second active product source tree is authorized.
+
+The change requires an owner-authorized deployment of the manager and broker
+images plus the guarded modern-container mount migration (the existing modern
+toolchain image need not be rebuilt). From the existing checkout on the laptop, as its ordinary owner (not sudo), run:
+
+```bash
+bash ./panolab-install.sh --activate-single-tree
+```
+
+This checks idle workers, builds the two management images, migrates the dev
+mounts with the existing rollback procedure, and replaces only the manager
+and broker. Remote maintenance is then disabled. This activation path is
+not yet live-verified. Verify the normal authenticated MCP path,
+mount and write denials, serial admission, Git operations and ordinary builds
+before accepting the experiment. If the restricted deployment fails, recover
+using the owner-local prior Git revision and its existing deployment recipe,
+never by creating a private source clone.
+
 ### Temporary management recovery
 
 The unrestricted remote maintenance route remains intentionally available

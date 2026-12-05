@@ -29,6 +29,11 @@ def masked(mounts):
 
 
 def layout(root, workspace, auth, case):
+    if case == "single_tree":
+        return [dict(Type="bind", Source=str(src), Destination=dst, RW=rw)
+                for src, dst, rw in [(root, "/repo", True), (f"{root}/build", "/workspace", True),
+                    (auth, "/codex-auth", False)] + [(f"{root}/{p}", f"/repo/{p}", False)
+                    for p in dev_source.PROTECTED]]
     paths = [(workspace, "/workspace", True), (auth, "/codex-auth", True)]
     if case in ("legacy", "previous"):
         for rel in RELS:
@@ -89,6 +94,15 @@ class CanonicalSourceAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unapproved source entry"):
             dev_source.checkout(self.root)
 
+    def test_single_tree_requires_exact_mounts(self):
+        mounts = layout("/canonical", "/work", "/auth", "single_tree")
+        self.assertTrue(dev_source.single_tree_layout(mounts, TMPFS, "/canonical", "/auth"))
+        for index in range(len(mounts)):
+            wrong = [dict(m) for m in mounts]
+            wrong[index]["RW"] = not wrong[index]["RW"]
+            self.assertFalse(dev_source.single_tree_layout(wrong, TMPFS, "/canonical", "/auth"))
+        self.assertFalse(dev_source.single_tree_layout(mounts + [{"Type":"bind","Source":"/old","Destination":"/old","RW":True}], TMPFS, "/canonical", "/auth"))
+
     def test_incorrect_git_mask_is_rejected(self):
         mounts = layout("/canonical", "/work", "/auth", "current")
         self.assertTrue(dev_source.mount_layout(mounts, TMPFS, "/canonical", "/work", "/auth"))
@@ -144,7 +158,7 @@ docker() {
         *'State.Status'*) echo "$ROLLBACK_STATE|true";;
         *'.Image'*) echo sha256:current;;
         *'.HostConfig.Memory'*) echo '0:0:0';;
-        *'.HostConfig.ReadonlyRootfs'*) [[ "$CASE" == current || -f "$MOCK_LOG.created" ]] && echo true || echo false;;
+        *'.HostConfig.ReadonlyRootfs'*) [[ "$CASE" == single_tree || -f "$MOCK_LOG.created" ]] && echo true || echo false;;
         *'.Config.Env'*) echo '["HOME=/tmp","XDG_CACHE_HOME=/tmp/.cache","PYTHONDONTWRITEBYTECODE=1"]';;
         *'/repo/research'*) echo "bind|$MOCK_ROOT/research|$REPLACEMENT_WRITABLE";;
         *) return 99;;
@@ -198,14 +212,15 @@ class HostResearchUpgradeTests(unittest.TestCase):
             inspect = base / "inspect.json"
             inspect.write_text(json.dumps([{
                 "Config": {"Labels": {"panolab.managed": "true"}, "User": "0:0",
-                           "WorkingDir": "/workspace", "Env": ["CODEX_HOME=/codex-auth"]},
+                           "WorkingDir": "/repo" if case == "single_tree" else "/workspace",
+                           "Env": ["CODEX_HOME=/tmp/panolab-codex" if case == "single_tree" else "CODEX_HOME=/codex-auth"]},
                 "HostConfig": {"Privileged": False, "SecurityOpt": ["no-new-privileges:true"],
                                "CapDrop": ["ALL"], "Tmpfs": TMPFS},
                 "Mounts": layout(repo, str(work), str(auth), case),
             }]))
             replacement = base / "replacement"
             replacement.write_text(json.dumps(layout(repo, str(work), str(auth),
-                                         "writable" if replacement_writable else "current")) +
+                                         "writable" if replacement_writable else "single_tree")) +
                                    " " + json.dumps(TMPFS))
             log = base / "calls"
             sock = str(base / "fake.sock")
@@ -233,12 +248,13 @@ class HostResearchUpgradeTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("DEV_UPGRADE_RESULT=PASS", result.stdout)
                 run = next(line for line in calls.splitlines() if line.startswith("run -d"))
-                self.assertIn("dst=/repo,readonly", run)
+                self.assertIn("dst=/repo ", run)
+                self.assertIn("dst=/codex-auth,readonly", run)
                 self.assertIn("--tmpfs /repo/.git:" + dev_source.MASK, run)
                 self.assertIn("--restart unless-stopped", run)
                 self.assertIn("--read-only",run)
                 self.assertIn("--env HOME=/tmp",run)
-                self.assertTrue(run.endswith("sha256:current sleep infinity"))
+                self.assertIn("sha256:current", run)
                 for path in ("/repo/docker/private", "/repo/docker/.env"):
                     self.assertNotIn(path, run)
                     self.assertIn("test ! -e " + path, calls)
@@ -248,7 +264,7 @@ class HostResearchUpgradeTests(unittest.TestCase):
                     self.assertIn("ROLLBACK_CONTAINER=", result.stdout)
 
     def test_current_layout_returns_without_replacement(self):
-        result, calls = self.run_upgrade("current", True)
+        result, calls = self.run_upgrade("single_tree", True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("DEV_IMAGE_AND_SOURCE_MOUNTS_ALREADY_CURRENT=1", result.stdout)
         self.assertNotIn("\nstop ", calls)

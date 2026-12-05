@@ -16,12 +16,13 @@ import sys
 import tempfile
 import uuid
 
-WORKSPACE = Path("/workspace")
+SINGLE_TREE = os.environ.get("PANOLAB_SINGLE_TREE") == "1"
 REPO = Path("/repo")
+WORKSPACE = REPO / "build" if SINGLE_TREE else Path("/workspace")
 POLICY = REPO / "AGENTS.md"
 MAX_INPUT = 1024 * 1024
 SCRIPT = Path(__file__).resolve()
-JOB_ROOT = SCRIPT.parent / "jobs"
+JOB_ROOT = WORKSPACE / "codex-jobs" if SINGLE_TREE else SCRIPT.parent / "jobs"
 CODEX = ("codex", "exec", "--skip-git-repo-check",
          "--dangerously-bypass-approvals-and-sandbox", "-")
 MAX_TAIL_BYTES = 1024 * 1024
@@ -285,6 +286,8 @@ def verdict(path):
 
 
 def start(workdir, prompt_file, manifest):
+    if SINGLE_TREE and (workdir != REPO or not prompt_file.is_relative_to(WORKSPACE) or not manifest.is_relative_to(WORKSPACE)):
+        raise ValueError("Managed development must use the canonical checkout and ignored build directory")
     checks, policy, prompt = admit(workdir, prompt_file, manifest)
     JOB_ROOT.mkdir(mode=0o700, exist_ok=True)
     if scoped(JOB_ROOT) != JOB_ROOT:

@@ -50,5 +50,27 @@ class TrustedMaintenanceRouteTests(unittest.TestCase):
                     self.dispatch({"action":"exec","argv":args})
         self.assertFalse(self.seen)
 
+class SingleTreeAdmissionTests(unittest.TestCase):
+    def test_busy_rejects_mutations_and_maintenance(self):
+        tree=ast.parse(SOURCE.read_text())
+        funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in
+               ("dispatch","single_tree_admission","managed_read")]
+        import re
+        ns={"SINGLE_TREE":True,"re":re,
+            "engineering_idle":lambda:{"ok":False,"error":"ENGINEERING_BUSY"}}
+        exec(compile(ast.Module(body=funcs,type_ignores=[]),"single-tree-test","exec"),ns)
+        dispatch=ns["dispatch"]
+        for request in ({"action":"exec","argv":["python3","test.py"]},
+                        {"action":"ise_stage"},{"action":"ise_rpc","tool":"build_start"},
+                        {"action":"exec","argv":["@ise14","build_start"]},
+                        {"action":"engineering_idle"}):
+            self.assertEqual(dispatch(request)["error"],"ENGINEERING_BUSY")
+        for request in ({"action":"exec","argv":["@maintenance","docker","ps"]},
+                        {"action":"lifecycle"},{"action":"create"}):
+            self.assertEqual(dispatch(request)["error"],"OWNER_LOCAL_INFRASTRUCTURE_REQUIRED")
+        self.assertIsNone(ns["single_tree_admission"]({"action":"exec","argv":
+            ["python3","-B","/repo/agent/launcher.py","status","a"*32]}))
+        self.assertIsNone(ns["single_tree_admission"]({"action":"ise_rpc","tool":"build_status"}))
+
 if __name__=="__main__":
     unittest.main()

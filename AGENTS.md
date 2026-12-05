@@ -326,24 +326,47 @@ does not change product acceptance criteria or reserved owner approvals.
    final acceptance and reserved operations remain subject to the
    existing approval rules.
 
-### Owner-directed PRP single-source discipline (2026-12-05 UTC)
+### Owner-directed single-source, sequential engineering experiment (2026-12-05 UTC)
 
-The owner explicitly directs that PRP development use the single existing
-canonical laptop checkout on the approved `prp` branch, synchronized with
-GitHub. This supersedes the private candidate-source provisions of the
-gate-based workflow above and PRP execution plan section 0.3 for PRP only.
-Do not create or retain a separate candidate source tree, copied upstream
-tree, disposable PRP checkout, source backup, or competing implementation.
-Make bounded source changes in the canonical checkout; verify and publish
-each coherent reviewed development checkpoint promptly, with incomplete
-qualification stated explicitly. Git history is the source rollback and
-revision mechanism. Do not leave competing source copies in the workspace.
-Generated build/simulation outputs, exact vendor reports, unique evidence
-and private operational/recovery inputs remain outside the source checkout;
-they are not source authority. Preserve existing verification, security,
-independent review and physical-operation boundaries. No branch promotion,
-force-push or history rewrite is authorized. This owner-directed exception
-does not reopen or change unrelated project workflows.
+The owner directs a conventional single-checkout Git workflow and explicitly
+authorizes the restricted MCP/development-container experiment. This section
+supersedes conflicting private-candidate, workspace and publication provisions
+above and in the PRP execution plan for the active objective. The infrastructure
+work is authorized on the existing prp branch; independent Codex review remains
+required, and no physical operations or unrelated project work are authorized.
+
+- Use the existing canonical checkout on the active approved branch. Git is
+  the source history and recovery mechanism. Never create a second source
+  checkout, candidate tree, copied dependency tree or source backup.
+- Complete one engineering objective sequentially. Do not start the next
+  revision while a prerequisite remains unresolved. The restricted MCP manager
+  and broker admit one engineering operation and consult existing active-job
+  state before allowing further mutations.
+- Use the root Git-ignored build/ directory for generated output. The legacy
+  /workspace mount is an alias of that same directory, not another location.
+  Reuse the current build outputs; do not accumulate per-attempt source or build
+  trees. Preserve unique qualified evidence and protected recovery material
+  separately under owner control. Formal deliverables use approved releases.
+- Commit and push meaningful, coherent verified progress at revision and gate
+  boundaries (not empty or repetitive commits). Publish substantial coherent
+  work before an extended interruption, explicitly identifying open tests.
+  Record material engineering decisions and results, not discussions and
+  routine failed attempts. Use Git comparisons and revision IDs for tracked
+  source, not independent inventories of source file checksums.
+- Routine agent access cannot change infrastructure, switch/create work
+  branches, or write the old private workspace. The dev container masks .git,
+  protects pinned dependencies and frozen history, and has no writable
+  persistent development mount outside the checkout. The private Codex
+  credential store is read-only; its runtime state is ephemeral. The isolated
+  vendor worker retains its existing protected staging/result interfaces.
+  Owner-local maintenance is the rollback path; no normal remote maintenance
+  exception applies after activation.
+
+The restrictions are experimental until the live deployment and its positive
+and negative access tests have passed. Do not claim that ordinary writable
+source paths intrinsically prevent redundant files within the checkout.
+Preserve all technical acceptance, security, independent-review and physical
+approval requirements. Only the owner can approve relaxing the experiment.
 
 ### Owner-directed reusable board engineering baseline (2026-12-04)
 

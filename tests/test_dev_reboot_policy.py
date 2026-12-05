@@ -38,7 +38,7 @@ r() {
             bad_workspace|bad_auth|bad_source|missing_research|writable_research|wrong_research)
               echo '[] {}';;
             *)
-              printf '[{"Type":"bind","Source":"%s","Destination":"/repo","RW":false},{"Type":"bind","Source":"/test/ws","Destination":"/workspace","RW":true},{"Type":"bind","Source":"/test/auth","Destination":"/codex-auth","RW":true}] {"/tmp":"","/home":"","/repo/.git":"ro,nosuid,nodev,noexec,size=64k"}\n' "$root";;
+              printf '[{"Type":"bind","Source":"%s","Destination":"/repo","RW":true},{"Type":"bind","Source":"%s/build","Destination":"/workspace","RW":true},{"Type":"bind","Source":"/test/auth","Destination":"/codex-auth","RW":false},{"Type":"bind","Source":"%s/third_party","Destination":"/repo/third_party","RW":false},{"Type":"bind","Source":"%s/projects/rescue","Destination":"/repo/projects/rescue","RW":false},{"Type":"bind","Source":"%s/research","Destination":"/repo/research","RW":false}] {"/tmp":"","/home":"","/repo/.git":"ro,nosuid,nodev,noexec,size=64k"}\n' "$root" "$root" "$root" "$root" "$root";;
           esac;;
         *'ReadonlyRootfs'*) [[ "$CASE" == existing_writable_root ]] && echo false || echo true;;
         *'RestartPolicy.Name'*)
@@ -91,9 +91,11 @@ class RestartPolicyContract(unittest.TestCase):
         self.assertIn("run -d --name panolab-direct-dev-1 --restart unless-stopped", output)
 
         self.assertIn("--read-only", output)
-        self.assertIn("dst=/repo,readonly", output)
+        self.assertIn("dst=/repo ", output)
+        self.assertIn("dst=/codex-auth,readonly", output)
+        self.assertIn("dst=/repo/third_party,readonly", output)
         self.assertIn("--tmpfs /repo/.git:ro,nosuid,nodev,noexec,size=64k", output)
-        for target in ("/repo/docker/private", "/repo/docker/.env", "dst=/repo "):
+        for target in ("/repo/docker/private", "/repo/docker/.env"):
             self.assertNotIn(target, output)
 
     def test_existing_dev_without_research_requires_controlled_upgrade(self):

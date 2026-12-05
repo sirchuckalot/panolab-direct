@@ -7,7 +7,7 @@ umask 077
 export PYTHONDONTWRITEBYTECODE=1
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 mode="${1:---install}"
-case "$mode" in --install|--check|--status|--fresh-host-check|--upgrade-dev|--finalize-maintenance|--enable-github-push|--help) ;; *) echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--finalize-maintenance|--enable-github-push|--help]" >&2; exit 2;; esac
+case "$mode" in --install|--check|--status|--fresh-host-check|--upgrade-dev|--activate-single-tree|--finalize-maintenance|--enable-github-push|--help) ;; *) echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-single-tree|--finalize-maintenance|--enable-github-push|--help]" >&2; exit 2;; esac
 if [[ "$mode" == --fresh-host-check ]]; then
   # Read-only prerequisite inventory, BEFORE requiring Docker or private inputs.
   if ! command -v python3 >/dev/null 2>&1; then
@@ -16,7 +16,7 @@ if [[ "$mode" == --fresh-host-check ]]; then
   fi
   exec python3 "$root/host/fresh-host-audit.py" "$root"
 fi
-if [[ "$mode" == --help ]]; then echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--finalize-maintenance|--enable-github-push|--help]"; exit 0; fi
+if [[ "$mode" == --help ]]; then echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-single-tree|--finalize-maintenance|--enable-github-push|--help]"; exit 0; fi
 fail() { echo "PANOLAB ROOTLESS BLOCKED: $*" >&2; exit 9; }
 say() { echo "PanoLab rootless: $*"; }
 [[ "$(id -u)" != 0 ]] || fail "Run as ordinary laptop user, never sudo."
@@ -101,6 +101,13 @@ done
 export PANOLAB_WORKSPACE_HOST="$(realpath "$data/agent-workspace")"
 export PANOLAB_CODEX_AUTH_HOST="$(realpath "$private/codex-auth")"
 export PANOLAB_REPO_HOST="$root"
+# The only persistent development output is the ignored repository build/.
+if [[ "$mode" == --install || "$mode" == --upgrade-dev || "$mode" == --activate-single-tree ]]; then
+  [[ ! -L "$root/build" && ! -L "$root/build/ise-staging" ]] ||
+    fail "Build output directory must not be a symlink."
+  git -C "$root" check-ignore -q build/ || fail "Root build/ must be Git ignored."
+  mkdir -p "$root/build/ise-staging"
+fi
 export PANOLAB_ISE_TARBALL="$(realpath "${media[0]}")"
 # Start only the known owner-user rootless service when the socket is unavailable.
 if [[ "$mode" == --install ]] && ! rootless_ok; then
@@ -141,7 +148,7 @@ UNIT
 fi
 rootless_ok || fail "The user rootless Engine (systemd cgroup v2) is not running."
 # Existing staging roots are required before the broker is provisioned.
-for dir in "$PANOLAB_WORKSPACE_HOST/ise-staging" "$data/ise-work/worker/projects"; do
+for dir in "$root/build/ise-staging" "$data/ise-work/worker/projects"; do
   [[ -d "$dir" && ! -L "$dir" && -O "$dir" ]] ||
     fail "Required staging directory missing or unsafe: $dir"
 done
@@ -170,7 +177,7 @@ fi
 # Explicit final owner maintenance, not part of the generic installer. Verify
 # rootless Engine, image and all services before removing exact old rollback.
 if [[ "$mode" == --finalize-maintenance ]]; then
-  bash "$root/host/finalize-dev-maintenance.sh" "$root" "$sock" "$PANOLAB_WORKSPACE_HOST"
+  bash "$root/host/finalize-dev-maintenance.sh" "$root" "$sock" "$root/build"
   exit $?
 fi
 # Explicitly requested dev-only image upgrade. Management services are not
@@ -178,6 +185,24 @@ fi
 if [[ "$mode" == --upgrade-dev ]]; then
   bash "$root/host/upgrade-dev-image.sh" "$root" "$sock" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST"
   exit $?
+fi
+# Explicit owner-local activation; never performed by routine engineering.
+if [[ "$mode" == --activate-single-tree ]]; then
+  for n in "$prefix-docker-broker-1" "$prefix-manager-1"; do
+    new_exists "$n" && new_valid "$n" && running_new "$n" || fail "Existing management service unavailable: $n"
+  done
+  dev_valid "$rootless" && running_new "$dev" || fail "Existing managed dev unavailable."
+  r exec "$dev" python3 -B -c 'import os; assert all(not n.isdigit() or int(n) in (1,os.getpid()) or open("/proc/"+n+"/stat").read().rsplit(")",1)[1].split()[0]=="Z" for n in os.listdir("/proc"))' || fail "Development is not idle."
+  r exec panolab-direct-ise14-worker-1 python -c 'import os,json; p="/results/jobs"; ids=[n for n in os.listdir(p) if n.isdigit()]; assert not ids or json.load(open(os.path.join(p,max(ids,key=int),"job.json")))["state"] in ("succeeded","failed","cancelled","interrupted")' || fail "Vendor worker is not confirmed idle."
+  r buildx inspect default | grep -Eq '^Driver:[[:space:]]+docker$' || fail "Default embedded Docker builder required."
+  DOCKER_BUILDKIT=1 "${compose[@]}" build docker-broker manager
+  bash "$root/host/upgrade-dev-image.sh" "$root" "$sock" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST"
+  "${compose[@]}" up -d --no-build --no-deps --force-recreate docker-broker manager
+  for n in "$prefix-docker-broker-1" "$prefix-manager-1"; do
+    running_new "$n" || fail "Restricted management service unavailable: $n"
+  done
+  say "Restricted services started. Verify authenticated MCP admission and build access before engineering resumes."
+  exit 0
 fi
 # Establish restart-on-login without sudo. A manually running Docker daemon
 # cannot be adopted by systemd; never kill an unknown process to force a swap.
@@ -262,24 +287,16 @@ options="$(r exec "$broker" docker info --format '{{json .SecurityOptions}}' 2>/
 # laptop owner, allowing access to existing owner-only credentials.
 # Do not change host permissions or treat namespace root as host root.
 if ! new_exists "$dev"; then
-  cmd=(run -d --name "$dev" --restart unless-stopped --label panolab.managed=true
-    --user 0:0 --workdir /workspace --cap-drop ALL --read-only
-    --security-opt no-new-privileges:true
-    --pids-limit 256
-    --tmpfs /tmp:rw,nosuid,nodev,size=256m
-    --tmpfs /home:rw,nosuid,nodev,size=64m
-    --mount "type=bind,src=$PANOLAB_WORKSPACE_HOST,dst=/workspace"
-    --mount "type=bind,src=$PANOLAB_CODEX_AUTH_HOST,dst=/codex-auth"
-    --env CODEX_HOME=/codex-auth --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/.cache
-    --env PYTHONDONTWRITEBYTECODE=1)
-  cmd+=(--mount "type=bind,src=$root,dst=/repo,readonly"
-        --tmpfs /repo/.git:ro,nosuid,nodev,noexec,size=64k)
-  r "${cmd[@]}" panolab-direct-modern:local sleep infinity >/dev/null
+  mapfile -d '' -t dev_args < <(python3 -B "$root/docker/control/dev_source.py" --single-run-args "$root" "$PANOLAB_CODEX_AUTH_HOST")
+  [[ ${#dev_args[@]} -gt 0 ]] || fail "Single-tree mount recipe unavailable."
+  dev_start="$(python3 -B "$root/docker/control/dev_source.py" --single-start)"
+  r run -d --name "$dev" --restart unless-stopped --label panolab.managed=true \
+    "${dev_args[@]}" panolab-direct-modern:local /bin/sh -ec "$dev_start" >/dev/null
 else
   [[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]] ||
     fail "Existing dev root filesystem is writable. Use the guarded upgrade."
   r inspect --format '{{json .Mounts}} {{json .HostConfig.Tmpfs}}' "$dev" |
-    python3 -B "$root/docker/control/dev_source.py" --mounts "$root" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST" ||
+    python3 -B "$root/docker/control/dev_source.py" --single-mounts "$root" "$PANOLAB_CODEX_AUTH_HOST" ||
     fail "Existing dev differs from the approved root mount. Use the guarded upgrade."
 fi
 # Repair pre-policy dev containers in place; never recreate or discard work.
@@ -303,7 +320,7 @@ else
     'test -s /opt/panolab/litex/env.sh && command -v riscv64-unknown-elf-gcc && command -v meson' >/dev/null ||
     fail "New development image lacks the pinned LiteX toolchain."
 fi
-probe="$(python3 -B "$root/docker/control/dev_source.py" --probe)"
+probe="$(python3 -B "$root/docker/control/dev_source.py" --single-probe)"
 r exec "$dev" /bin/sh -ec "$probe" >/dev/null ||
   fail "Rootless canonical source probe failed."
 r exec "$dev" /bin/sh -ec 'command -v yosys && command -v iverilog && command -v verilator && test -x /usr/local/bin/codex' >/dev/null ||

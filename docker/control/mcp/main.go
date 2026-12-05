@@ -14,6 +14,7 @@ import (
  "os"
  "path/filepath"
  "strings"
+ "sync"
  "time"
  "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -27,8 +28,21 @@ type Path struct { Path string }
 type Write struct { Path string; Content string }
 type Out map[string]any
 var workspace *os.Root
+var singleTree = os.Getenv("PANOLAB_SINGLE_TREE") == "1"
+var engineering sync.Mutex
+
+func beginEngineering() bool {
+ if !singleTree { return true }
+ return engineering.TryLock()
+}
+func endEngineering() { if singleTree { engineering.Unlock() } }
 
 func broker(data Out)(*mcp.CallToolResult,Out,error){
+ if !beginEngineering(){return nil,Out{"ok":false,"error":"ENGINEERING_BUSY"},nil}
+ defer endEngineering()
+ return brokerRPC(data)
+}
+func brokerRPC(data Out)(*mcp.CallToolResult,Out,error){
  c,e:=net.DialTimeout("unix","/rpc/panolab.sock",3*time.Second)
  if e!=nil{return nil,nil,e}
  defer c.Close()
@@ -85,6 +99,16 @@ type RepoCommit struct { Paths []string; Message string }
 type RepoBranch struct { Branch string }
 
 func repoService(in Out)(*mcp.CallToolResult,Out,error){
+ if !beginEngineering(){return nil,Out{"ok":false,"error":"ENGINEERING_BUSY"},nil}
+ defer endEngineering()
+ if singleTree {
+  switch in["action"] {
+  case "write","commit","push","sync","branch_create","branch_switch":
+   _,ready,err:=brokerRPC(Out{"action":"engineering_idle"})
+   if err!=nil{return nil,nil,err}
+   if ready["ok"]!=true{return nil,ready,nil}
+  }
+ }
  c,e:=net.DialTimeout("unix","/repo-rpc/panolab-git.sock",3*time.Second)
  if e!=nil{return nil,nil,e}
  defer c.Close()
@@ -115,6 +139,14 @@ func repoRead(_ context.Context,_ *mcp.CallToolRequest,in Path)(*mcp.CallToolRes
  return repoService(Out{"action":"read","path":in.Path})
 }
 func repoWrite(_ context.Context,_ *mcp.CallToolRequest,in Write)(*mcp.CallToolResult,Out,error){
+ if singleTree {
+  path:=filepath.Clean(in.Path)
+  for _,protected:=range []string{"third_party","projects/rescue","research","build"}{
+   if path==protected||strings.HasPrefix(path,protected+"/"){
+    return nil,Out{"ok":false,"error":"PROTECTED_OR_GENERATED_PATH"},nil
+   }
+  }
+ }
  return repoService(Out{"action":"write","path":in.Path,"content":in.Content})
 }
 func repoSync(_ context.Context,_ *mcp.CallToolRequest,_ Empty)(*mcp.CallToolResult,Out,error){
@@ -137,25 +169,25 @@ func main(){
  s:=mcp.NewServer(&mcp.Implementation{Name:"panolab-manager",Version:"0.1.0"},nil)
  mcp.AddTool(s,&mcp.Tool{Name:"lab_status",Description:"Read PanoLab service status"},status)
  mcp.AddTool(s,&mcp.Tool{Name:"lab_logs",Description:"Read 100 log lines from a known PanoLab service"},logs)
- mcp.AddTool(s,&mcp.Tool{Name:"lab_lifecycle",Description:"Start, stop, or restart named PanoLab services only"},lifecycle)
- mcp.AddTool(s,&mcp.Tool{Name:"image_build_modern",Description:"Build the approved PanoLab development image"},build)
- mcp.AddTool(s,&mcp.Tool{Name:"image_pull_approved",Description:"Pull approved Ubuntu/Python container image"},pull)
- mcp.AddTool(s,&mcp.Tool{Name:"dev_create",Description:"Create one restricted development container"},create)
+ if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"lab_lifecycle",Description:"Start, stop, or restart named PanoLab services only"},lifecycle) }
+ if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"image_build_modern",Description:"Build the approved PanoLab development image"},build) }
+ if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"image_pull_approved",Description:"Pull approved Ubuntu/Python container image"},pull) }
+ if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"dev_create",Description:"Create one restricted development container"},create) }
  mcp.AddTool(s,&mcp.Tool{Name:"dev_exec",Description:"Execute an argument array inside dev container, never host"},exec)
- mcp.AddTool(s,&mcp.Tool{Name:"workspace_list",Description:"List files in the PanoLab-only workspace"},listing)
- mcp.AddTool(s,&mcp.Tool{Name:"workspace_read",Description:"Read a workspace file (up to 1 MiB)"},read)
- mcp.AddTool(s,&mcp.Tool{Name:"workspace_write",Description:"Write a workspace file (up to 1 MiB)"},write)
+ mcp.AddTool(s,&mcp.Tool{Name:"workspace_list",Description:"List generated files in the canonical ignored build directory"},listing)
+ mcp.AddTool(s,&mcp.Tool{Name:"workspace_read",Description:"Read a generated build file (up to 1 MiB)"},read)
+ if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"workspace_write",Description:"Write a workspace file (up to 1 MiB)"},write) }
  mcp.AddTool(s,&mcp.Tool{Name:"repo_status",Description:"Read existing laptop Git checkout branch, commit and changes"},repoStatus)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_list",Description:"List approved source paths in the existing laptop checkout"},repoList)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_read",Description:"Read approved source file (no secrets or symlinks)"},repoRead)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_write",Description:"Write approved source file in the owner local clone; not a second checkout"},repoWrite)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_branches",Description:"List approved branches and local and published revisions"},repoBranches)
- mcp.AddTool(s,&mcp.Tool{Name:"repo_branch_create",Description:"Create and switch to an approved new local work branch from synchronized development; publish with repo_push"},repoBranchCreate)
- mcp.AddTool(s,&mcp.Tool{Name:"repo_branch_switch",Description:"Switch a clean, published checkout to an approved published branch; fast-forward only"},repoBranchSwitch)
+ if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"repo_branch_create",Description:"Create and switch to an approved new local work branch from synchronized development; publish with repo_push"},repoBranchCreate) }
+ if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"repo_branch_switch",Description:"Switch a clean, published checkout to an approved published branch; fast-forward only"},repoBranchSwitch) }
  mcp.AddTool(s,&mcp.Tool{Name:"repo_sync",Description:"Fetch and fast-forward the clean current approved branch"},repoSync)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_commit",Description:"Commit selected source files on the current approved branch"},repoCommit)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_push",Description:"Non-force push the clean current approved work branch; main protected"},repoPush)
- mcp.AddTool(s,&mcp.Tool{Name:"dev_attach_checkout",Description:"Safely reconfigure PanoLab dev container with selected bind mounts from existing laptop clone"},attachDev)
+ if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"dev_attach_checkout",Description:"Safely reconfigure PanoLab dev container with selected bind mounts from existing laptop clone"},attachDev) }
  registerSetupTools(s,newSetupProxy(string(token)))
  registerISETools(s, iseCall)
  handler:=mcp.NewStreamableHTTPHandler(func(_ *http.Request)*mcp.Server{return s},&mcp.StreamableHTTPOptions{Stateless:true,JSONResponse:true})

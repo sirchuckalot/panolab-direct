@@ -20,21 +20,26 @@ storage="$(python3 -B "$root/host/storage_paths.py" "$root")" || die "External s
 [[ "$workspace" == "${storage#*$'\n'}/agent-workspace" && "$auth" == "${storage%%$'\n'*}/codex-auth" ]] ||
   die "Unexpected private bind paths."
 python3 -B "$root/docker/control/dev_source.py" "$root" || die "Canonical source admission failed."
-source_probe="$(python3 -B "$root/docker/control/dev_source.py" --probe)"
+source_probe="$(python3 -B "$root/docker/control/dev_source.py" --single-probe)"
 old_present=0; old_running=false; old_layout=absent
 if r container inspect "$dev" >/dev/null 2>&1; then
   old_present=1
   old_layout="$(r inspect "$dev" | python3 -c '
 import json,sys
 sys.path.insert(0,sys.argv[1]+"/docker/control")
-from dev_source import mount_layout
+from dev_source import mount_layout, single_tree_layout
 c=json.load(sys.stdin)[0]; root,work,auth=sys.argv[1:]
 assert c["Config"]["Labels"].get("panolab.managed")=="true"
-assert c["Config"]["User"]=="0:0" and c["Config"]["WorkingDir"]=="/workspace"
-assert "CODEX_HOME=/codex-auth" in c["Config"]["Env"]
+assert c["Config"]["User"]=="0:0"
 assert not c["HostConfig"]["Privileged"]
 assert any("no-new-privileges" in s for s in c["HostConfig"].get("SecurityOpt",[]))
 assert any(s.lower()=="all" for s in c["HostConfig"].get("CapDrop",[]))
+if single_tree_layout(c["Mounts"],c["HostConfig"].get("Tmpfs") or {},root,auth):
+    assert c["Config"]["WorkingDir"]=="/repo"
+    assert "CODEX_HOME=/tmp/panolab-codex" in c["Config"]["Env"]
+    print("single-tree"); sys.exit(0)
+assert c["Config"]["WorkingDir"]=="/workspace"
+assert "CODEX_HOME=/codex-auth" in c["Config"]["Env"]
 expected={"/workspace":(work,False),"/codex-auth":(auth,False)}
 legacy=(("gateware",False),("agent",False),("boards",True),
         ("specs",True),("tests",True),("docs",True),("host",True),
@@ -87,7 +92,7 @@ same_image=false
 if (( old_present )); then
   if [[ "$(r inspect -f '{{.Image}}' "$dev")" == "$new_id" ]]; then
     same_image=true
-    if [[ "$old_layout" == canonical ]] &&
+    if [[ "$old_layout" == single-tree ]] &&
        [[ "$(r inspect -f '{{.HostConfig.Memory}}:{{.HostConfig.NanoCpus}}:{{.HostConfig.MemorySwap}}' "$dev")" == "0:0:0" ]] &&
        [[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]] &&
        [[ "$(r inspect -f '{{json .Config.Env}}' "$dev" | python3 -c 'import json,sys; print("yes" if {"HOME=/tmp","XDG_CACHE_HOME=/tmp/.cache","PYTHONDONTWRITEBYTECODE=1"} <= set(json.load(sys.stdin)) else "no")')" == yes ]]; then
@@ -136,27 +141,19 @@ if (( old_present )); then
   r rename "$dev" "$backup"
   renamed=1
 fi
-cmd=(run -d --name "$dev" --restart unless-stopped --label panolab.managed=true
-  --user 0:0 --workdir /workspace --cap-drop ALL --read-only
-  --security-opt no-new-privileges:true
-  --pids-limit 256
-  --tmpfs /tmp:rw,nosuid,nodev,size=256m
-  --tmpfs /home:rw,nosuid,nodev,size=64m
-  --mount "type=bind,src=$workspace,dst=/workspace"
-  --mount "type=bind,src=$auth,dst=/codex-auth"
-  --env CODEX_HOME=/codex-auth --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/.cache
-    --env PYTHONDONTWRITEBYTECODE=1)
-cmd+=(--mount "type=bind,src=$root,dst=/repo,readonly"
-  --tmpfs /repo/.git:ro,nosuid,nodev,noexec,size=64k)
-say "Starting replacement dev with new source mounts, unchanged quotas, security and name."
-r "${cmd[@]}" "$new_id" sleep infinity >/dev/null
+mapfile -d '' -t dev_args < <(python3 -B "$root/docker/control/dev_source.py" --single-run-args "$root" "$auth")
+[[ ${#dev_args[@]} -gt 0 ]] || die "Single-tree mount recipe unavailable."
+dev_start="$(python3 -B "$root/docker/control/dev_source.py" --single-start)"
+say "Starting replacement dev with the canonical writable checkout and ignored build root."
+r run -d --name "$dev" --restart unless-stopped --label panolab.managed=true \
+  "${dev_args[@]}" "$new_id" /bin/sh -ec "$dev_start" >/dev/null
 [[ "$(r inspect -f '{{.State.Running}}' "$dev")" == true ]]
 [[ "$(r inspect -f '{{.Image}}' "$dev")" == "$new_id" ]]
 [[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]]
-r exec "$dev" /bin/sh -ec 'test "$HOME" = /tmp && test -w "$HOME" && test -w /workspace && test -w /codex-auth && ! test -w /usr/local/bin'
+r exec "$dev" /bin/sh -ec 'test "$HOME" = /tmp && test -w "$HOME" && test -w /repo/build && ! test -w /codex-auth && ! test -w /usr/local/bin'
 
 r inspect --format '{{json .Mounts}} {{json .HostConfig.Tmpfs}}' "$dev" |
-  python3 -B "$root/docker/control/dev_source.py" --mounts "$root" "$workspace" "$auth"
+  python3 -B "$root/docker/control/dev_source.py" --single-mounts "$root" "$auth"
 r exec "$dev" /bin/sh -ec "$source_probe"
 say "Testing new dev tools, source, Codex credentials and firmware."
 r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec '
@@ -171,7 +168,8 @@ done
 r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec \
   'cd /repo && python3 shared/source_registry.py verify --project projects/rescue/project.toml' >/dev/null
 # No flashing or ISE invocation: source-only BIOS/HDL compilation.
-out="/workspace/panolab-rescue-upgrade-$(date -u +%Y%m%dT%H%M%SZ)"
+out="/repo/build/upgrade-smoke"
+r exec "$dev" /bin/sh -ec 'test ! -e /repo/build/upgrade-smoke'
 r exec -e PANOLAB_LAB_MAC=02:00:00:00:00:fa \
   -e PANOLAB_RESCUE_OUT="$out" -e PYTHONDONTWRITEBYTECODE=1 \
   "$dev" bash /repo/projects/rescue/build.sh >/dev/null
@@ -181,7 +179,7 @@ r exec "$dev" /bin/sh -ec \
 trap - ERR INT TERM
 say "DEV_UPGRADE_RESULT=PASS; unified tools image accepted."
 say "IMAGE_ID=$new_id"
-say "BIOS_AND_HDL_ARTIFACTS=$out"
+say "BIOS_AND_HDL_ARTIFACTS=$out (temporary smoke build; not a source tree)"
 if (( old_present )); then
   say "ROLLBACK_CONTAINER=$backup (stopped; preserved temporarily, not another service)."
 fi

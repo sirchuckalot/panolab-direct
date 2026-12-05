@@ -65,6 +65,7 @@ func registerSetupTools(s *mcp.Server, p *setupProxy) {
 				return p.call(ctx, tool.downstream, in)
 			})
 	}
+	if singleTree { return }
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "ise_install_start",
 		Description: "Start ISE installation only with explicit owner approval for the inspected SHA256 and vendor terms",
