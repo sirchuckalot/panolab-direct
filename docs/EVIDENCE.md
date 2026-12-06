@@ -783,3 +783,7 @@ not full PRP-5 acceptance. Resource utilization, video DDR falling-edge
 and receiver/PCB margins, mapped preset scope, terminal second-stage
 connectivity and reset/CDC behavior, real-device identity and physical
 qualification remain open. Synthetic fixtures are not deployment images.
+
+## PRP-2 owner-local JTAG detection baseline — 2026-12-06 UTC
+
+The [published detect-only source milestone](https://github.com/sirchuckalot/panolab-direct/commit/ceb9466297e3df567a7985054277fce49b5b9078) retains the owner-local cold-start detection wrapper, bounded argument-free operation, regression tests, and reproducible openFPGALoader v1.2.0 XC6SLX150 device-table correction. Owner-supplied physical diagnostic output established cold USB `03fd:000d`, ISE 14.7 `xusb_emb.hex` FX2 RAM initialization, warm USB `03fd:0008`, a connected cable at 750 kHz and one XC6SLX150 (reported normalized IDCODE `0401d093`, IR length 6). The earlier raw IDCODE was `3401d093`. Codex implemented and reconciled the source; ChatGPT independently reviewed it and reran all 12 synthetic laptop regressions and the extra-argument rejection. See [owner-local qualification](GETTING_STARTED.md#owner-local-jtag-cable-qualification). This is a verified source and direct diagnostic milestone, not PRP-2/R1 or R3 acceptance. The installed binary/firmware digests, integrated cold-start operation, host isolation, authenticated native MCP routing, actual board revision/package/speed grade and independent recovery remain open. No FPGA programming or SPI modification was performed.
