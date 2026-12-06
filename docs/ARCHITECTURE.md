@@ -331,3 +331,18 @@ but **its participation as a test executor invalidates acceptance**.
 See [independent installation evidence](EVIDENCE.md#disposable-ise-installation).
 The regular broker's Docker-socket authority still requires long-term
 hardening independently of the temporary maintenance retirement.
+
+### Owner-local JTAG detection
+
+The PRP-2 detect entry point runs under a dedicated host identity with an
+owner-installed loader, private firmware and enrollment, and a shared
+operation lock. Host USB permissions grant that identity write access to
+the enrolled physical port and the enrolled cable identities. This matters
+because the loader selects the cable by VID/PID across cold and warm
+enumeration. The command verifies both observations and an ordered IDCODE
+chain. Host installation and hotplug qualification are prerequisites to
+physical use. [Owner-local qualification](GETTING_STARTED.md#owner-local-jtag-cable-qualification)
+
+A future native MCP route needs authenticated transport and authorization
+to this host boundary. The current entry point is owner-local and leaves
+USB device access outside the engineering containers.

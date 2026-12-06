@@ -15,6 +15,7 @@ See [architecture](../docs/ARCHITECTURE.md) for current operation and
 | `migrate-external-storage.py` | Historical owner-local storage transaction | See the [cutover and rollback procedure](../docs/GETTING_STARTED.md#owner-local-storage-recovery) |
 | `rootless-install.sh` | Current supported host launcher | Ordinary-user, rootless Docker, already provisioned private inputs; default setup remains on demand |
 | `fresh-host-audit.py` | Current read-only diagnostic | `panolab-install.sh --fresh-host-check`; **never** treats prerequisite readiness as a successful fresh-host install |
+| `jtag-detect.py` | Owner-local qualification source | [Enrolled XPCU cold-start and detect-only JTAG](../docs/GETTING_STARTED.md#owner-local-jtag-cable-qualification) |
 | `compose.rootless-laptop.yaml` | Current host-specific Compose overlay | Rootless owner mapping, safe private mounts and resource policy |
 | `test_fresh_host_audit.py` | Regression tests | Clean-home/credential-exclusion/source validation |
 | `upgrade-dev-image.sh` | Guarded explicit maintenance | Modern tool image upgrade only after version and rollback checks |

@@ -641,3 +641,169 @@ previous source, names, tags and restart policies by recorded ID, start only
 the original running set with the tunnel last, and verify the original
 authenticated interface. Keep services quiescent and retain the journal if
 a rename cannot be reconciled.
+
+## Owner-local JTAG cable qualification
+
+The source entry point [host/jtag-detect.py](../host/jtag-detect.py) supports
+one operation for PRP-2/R1 and R3. It initializes the enrolled cable's FX2
+RAM from a cold start and checks the target's ordered JTAG IDCODEs. Reserve
+physical use for a separately approved target, operation and recovery path.
+The command takes no arguments and returns one bounded JSON result. A
+successful result has `status: detected` and an ordered `idcodes` array
+of zero-padded words reported by the loader. The wrapper requests 750 kHz.
+A rejection has `status: rejected`, a bounded `reason` and nonzero exit.
+An attempt may load the cable's volatile firmware before rejecting a later
+check. Power-cycle the cable after a rejected attempt and resolve the failure
+before trying again.
+
+### December 6, 2026 owner-local diagnostic
+
+The owner observed cold USB identity `03fd:000d` at the privately recorded
+port. `fxload -t fx2` loaded the ISE 14.7 `xusb_emb.hex` into FX2 RAM
+(7,458 bytes across 85 segments), then reset the FX2 CPU. The cable
+reenumerated on the same port as Platform Cable USB II, `03fd:0008`.
+The initial warm-PID override failed because the driver tried its default
+firmware. The working diagnostic used openFPGALoader v1.2.0 (tag commit
+`befbab4`) with XPCU enabled, the cold PID, and explicit firmware:
+
+```sh
+./approved-openFPGALoader --cable xilinxPlatformCableUsb --pid 0x000d \
+  --probe-firmware ./xusb_emb.hex --freq 750000 --detect
+```
+
+Before the source change below, the loader reported unknown IDCODE
+`0x3401d093` (raw revision nibble `3`). With the change it reported one
+device at index 0, `idcode 0x401d093`, manufacturer `xilinx`, family
+`spartan6`, model `xc6slx150` and IR length 6. It reported FX2 version
+`0404`, CPLD version `1200`, status `43` connected, and an actual rate
+of 750,000 Hz. The zero-padded normalized IDCODE `0401d093` provides no
+raw revision reading, board revision, FPGA package or speed grade.
+
+Apply this single guarded change from the owner-local v1.2.0 source root
+before building with XPCU enabled. Both hashes are observed Git blob
+prefixes for `src/part.hpp`.
+
+```sh
+python3 - <<'PY'
+from hashlib import sha1
+from pathlib import Path
+
+def blob(data):
+    return sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+
+path = Path("src/part.hpp")
+original = path.read_bytes()
+anchor = b"\t/* Xilinx Spartan7 */"
+entry = b'\t{0x0401d093, {"xilinx", "spartan6", "xc6slx150", 6}},\n'
+if not blob(original).startswith("6b28741") or original.count(anchor) != 1:
+    raise SystemExit("unexpected upstream src/part.hpp")
+patched = original.replace(anchor, entry + anchor, 1)
+if not blob(patched).startswith("bdb6ad6"):
+    raise SystemExit("unexpected patched src/part.hpp")
+path.write_bytes(patched)
+PY
+```
+
+The diagnostic did not capture source, binary or firmware SHA-256 values.
+For the next approved owner-local repeat, record
+`sha256sum src/part.hpp ./approved-openFPGALoader ./xusb_emb.hex` in
+the private qualification record using those exact inputs. Power-cycle the
+cable, confirm `03fd:000d` at the enrolled port, then run the command above
+directly from cold and record the warm identity and scan. The December 6
+observations leave integrated cold detection, runtime USB isolation and
+independent recovery unverified.
+
+### Enroll and install locally
+
+1. Independently establish the target, ordered IDCODEs and cable model from
+   applicable BSP, device and recovery evidence. Obtain the vendor cable
+   firmware privately and record its provenance. Inspect and qualify the
+   exact openFPGALoader v1.2.0 build with the XPCU backend enabled. Record
+   its version, build options and digest. The upstream XPCU backend looks up
+   the selected cold VID/PID and subsequently opens `03fd:0008` by VID/PID.
+   Its two USB opens are not port-bound. Confirm that the selected cold
+   pair and firmware actually produce the expected warm pair on this
+   cable. The observed Platform Cable USB II profile uses `03fd:000d`
+   and ISE 14.7 `xusb_emb.hex`. Inspect
+   [the release driver](https://github.com/trabucayre/openFPGALoader/blob/v1.2.0/src/xilinxPlatformCableUSB.cpp)
+   and [FX2 initialization](https://github.com/trabucayre/openFPGALoader/blob/v1.2.0/src/fx2_ll.cpp).
+2. Use a dedicated non-login host account and private group, both named
+   `panolab-jtag` in the commands below. Give that account no agent,
+   container, deployment or other device-access groups. Use owner-controlled
+   host USB policy to grant its group read/write access only on the enrolled
+   physical port and only for the verified cold and warm identities.
+   For udev, match `SUBSYSTEM=="usb"`, `ENV{DEVTYPE}=="usb_device"`, the
+   **full exact** controller/port `DEVPATH` (canonical sysfs path with
+   `/sys` removed), and `ATTR{idVendor}`/`ATTR{idProduct}` in one rule per
+   allowed pair. Assign the private group and mode `0660` to those nodes.
+
+   ```text
+   SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", DEVPATH=="<enrolled DEVPATH>", ATTR{idVendor}=="<vid>", ATTR{idProduct}=="<pid>", GROUP="panolab-jtag", MODE="0660"
+   ```
+
+   Check effective ACLs and rule ordering, including generic programmer
+   rules and login-session grants. All other usbfs nodes must deny writes
+   to the service account for the entire operation, including after
+   hotplug. The script's before/after permission checks complement this
+   continuously enforced host boundary. Keep the enrolled cable attached
+   to the board and under owner physical control during the operation.
+3. From the administrator's local session, stage **reviewed** source and
+   approved inputs outside the agent-writable checkout. The following
+   installation commands use `./reviewed-jtag-detect.py`,
+   `./approved-openFPGALoader`, `./private-cable.hex` and
+   `./enrollment.json` from that staging directory. They assume a
+   systemd Linux host with Python 3.11 or newer.
+
+   ```sh
+   install -d -o root -g root -m 0755 /usr/local/libexec/panolab-jtag
+   install -d -o root -g panolab-jtag -m 0750 /etc/panolab-jtag
+   install -o root -g root -m 0755 ./reviewed-jtag-detect.py /usr/local/libexec/panolab-jtag/detect
+   install -o root -g root -m 0755 ./approved-openFPGALoader /usr/local/libexec/panolab-jtag/openFPGALoader
+   chgrp panolab-jtag /usr/local/libexec/panolab-jtag
+   chmod 0750 /usr/local/libexec/panolab-jtag
+   install -o root -g panolab-jtag -m 0640 ./private-cable.hex /usr/local/libexec/panolab-jtag/cable.hex
+   install -o root -g panolab-jtag -m 0640 ./enrollment.json /etc/panolab-jtag/enrollment.json
+   test -e /etc/panolab-jtag/detect.lock ||
+     install -o root -g panolab-jtag -m 0640 /dev/null /etc/panolab-jtag/detect.lock
+   ```
+
+   Enrollment contains exactly these keys. Use the dedicated account's
+   numeric `uid`, the observed full canonical USB sysfs `port`, the
+   observed lowercase `cold` VID:PID, the lowercase SHA-256 values
+   `loader_sha256` and `firmware_sha256`, and a nonempty ordered `chain`.
+   Each chain item has an eight-digit lowercase hexadecimal `idcode`
+   (without `0x`) and a boolean `ignore_revision`. Default that boolean
+   to false. Set it true only with a device-specific justification for
+   ignoring bits 31:28. Keep the qualification record and firmware private.
+   For the measured loader profile enroll `0401d093` with
+   `ignore_revision: false` to match the exact normalized word. This
+   setting compares the reported word and cannot verify the raw nibble.
+   Perform installation changes while the operation is idle.
+4. With physical approval in place, first qualify the effective isolation
+   under hotplug. Verify that an identical cable on a different port,
+   including one connected after launch, cannot be opened for USB writes
+   by the runtime identity. Test this under the actual launch isolation
+   and repeat it after replugging and after a reboot. Confirm access for
+   both USB identities on the enrolled port. Check that a cable on the
+   wrong port, an ambiguous preflight and a changed enrollment reject.
+   If the permissions are broader than intended, stop before detection.
+5. With the enrolled target attached and the cable power-cycled, use the
+   following fixed administrator-local launch. Record cold and warm
+   observations, the exact pinned binary and firmware identities, and
+   the resulting IDCODEs. Repeat from a cold cable to qualify reconnect.
+   End physical verification at IDCODE and retain evidence for the
+   separately evaluated R1 identity and R3 independent recovery criteria.
+
+   ```sh
+   systemd-run --quiet --wait --pipe --collect --unit=panolab-jtag-detect \
+     -p User=panolab-jtag -p Group=panolab-jtag -p NoNewPrivileges=yes \
+     -p PrivateNetwork=yes -p ProtectSystem=strict -p ProtectHome=yes \
+     -p RuntimeMaxSec=30s -p TimeoutStopSec=2s \
+     /usr/local/libexec/panolab-jtag/detect
+   ```
+
+The fixed operation is suitable for an eventual approved native MCP route
+with empty input and this same bounded result. That route requires a
+separately admitted authenticated transport to the host-owned execution
+boundary and physical authorization enforced at admission. The existing
+ISE endpoint and development service keep their current responsibilities.
