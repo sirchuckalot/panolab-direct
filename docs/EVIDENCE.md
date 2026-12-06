@@ -756,3 +756,30 @@ service health, q1 capability and unchanged retained depth-64 diagnostic
 and Slot 0 reference evidence identities. Infrastructure retirement is
 closed; independent Codex review and PRP timing/physical acceptance remain
 open.
+
+## PRP-5/R5 offline reference timing baseline — 2026-12-06 UTC
+
+Published in dependency order: [native ISE implementation and bounded MAP cost-table profiles](https://github.com/sirchuckalot/panolab-direct/commit/d1f552b072b264728440bb1f6ec72b4bbe1f9e9e), then [banked RAM and native PMC UDP receive buffering with offline reference timing closure](https://github.com/sirchuckalot/panolab-direct/commit/59985b5eba661f1eefafb8adc0750a759b7a2afe).
+Standard VexRiscv, the 125 MHz system clock, 128 KiB RAM, pinned dependencies
+and timing constraints are retained. The approved fixed MAP cost tables
+2–4 add no arbitrary vendor command access. Both image build-stage Go
+suites and guarded owner-local refresh passed; 32 broker, 27 timing and
+one installer regression passed. The live legacy broker still lacks
+summary projections for the new placement profiles; native identity and
+timing evidence are supported. Exact superseded image retirement remains
+pending under the owner-local procedure.
+
+The [PRP offline timing evidence](../projects/prp/README.md#prp-5r5-offline-reference-timing-closure)
+records exact stages, routed identities, implementation and reference jobs,
+and qualification limits. All four synthetic configurations (Slot 0,
+Slot 0 ICAP, Slot 1, Slot 2 native t4) passed all four same-route views
+with zero timing errors and zero setup/hold scores. System slack was
++0.317, +0.335, +0.338 and +0.059 ns respectively; RX input setup margins
+are 1–5 ps. The nine pinned dependencies, banked memory/BIOS evidence,
+51 PMC, two terminal, five UART and eight video regressions were reviewed.
+Codex's focused independent source/evidence review completed; it did not
+replay vendor jobs. This is an authoritative offline engineering baseline,
+not full PRP-5 acceptance. Resource utilization, video DDR falling-edge
+and receiver/PCB margins, mapped preset scope, terminal second-stage
+connectivity and reset/CDC behavior, real-device identity and physical
+qualification remain open. Synthetic fixtures are not deployment images.
