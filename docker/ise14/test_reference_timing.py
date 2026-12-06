@@ -62,6 +62,20 @@ class NativeTiming(unittest.TestCase):
             self.run_job()
         self.assertEqual(len(self.calls), 3)
 
+    def test_litex_original_supports_both_analysis_modes(self):
+        profiles = ("ise14-implementation-litex", "ise14-implementation-litex-t2",
+                    "ise14-implementation-litex-t3", "ise14-implementation-litex-t4")
+        for index, profile in enumerate(profiles):
+            self.write_record(self.old, "succeeded", 0, profile)
+            for offset, mode, status in ((0, "reference", "REFERENCE_CHECK_PASS"),
+                                         (1, "diagnostic", "DIAGNOSTIC_ONLY")):
+                with self.subTest(profile=profile, mode=mode):
+                    self.job = self.root / str(1000000010 + 2 * index + offset)
+                    self.job.mkdir()
+                    self.write_record(self.job, "running", -1, rt.PROFILES[mode])
+                    self.assertEqual(self.run_job(mode)["status"], status)
+                    self.assertEqual(rt.identities(str(self.old)), self.expected)
+
     def test_original_failure_does_not_execute_trace(self):
         (self.old / "design.twr").write_text(report("design").replace(
             "Timing errors: 0 Score: 0 (Setup/Max: 0, Hold: 0)",

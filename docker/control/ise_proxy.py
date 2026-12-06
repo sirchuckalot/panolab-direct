@@ -19,6 +19,13 @@ TOOLS={"toolchain_info", "build_start", "build_status", "build_result", "build_c
 NAME=re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 JOB=re.compile(r"^[0-9]{10,25}$")
 ARTIFACTS={"xst.log","ngdbuild.log","map.log","par.log","trce.log","bitgen.log","design.bit","design.twr"}
+IMPLEMENTATION_PROFILES = (
+    "ise14-implementation",
+    "ise14-implementation-litex",
+    "ise14-implementation-litex-t2",
+    "ise14-implementation-litex-t3",
+    "ise14-implementation-litex-t4",
+)
 TIMING_ARTIFACT = "design.twr"
 PATH_SELECTOR = re.compile(r"design\.twr:paths:(0|[1-9][0-9]{0,3})")
 PATH_PAGE_SIZE = 16
@@ -357,7 +364,7 @@ def report_page_size(artifact):
 
 def timing_result(metadata, identity, command, deadline):
     if (not isinstance(identity.get("project"), str) or not NAME.fullmatch(identity["project"]) or
-            identity.get("profile") != "ise14-implementation"):
+            identity.get("profile") not in IMPLEMENTATION_PROFILES):
         return fail("ISE_RESULT_INVALID")
     if metadata["state"] == "running":
         return fail("ISE_TIMING_JOB_NOT_COMPLETE")
@@ -509,7 +516,7 @@ def parse_failing_paths(content):
 
 def timing_paths_result(metadata, identity, command, deadline, page):
     if (not isinstance(identity.get("project"), str) or not NAME.fullmatch(identity["project"]) or
-            identity.get("profile") != "ise14-implementation"):
+            identity.get("profile") not in IMPLEMENTATION_PROFILES):
         return fail("ISE_RESULT_INVALID")
     if metadata["state"] == "running":
         return fail("ISE_TIMING_JOB_NOT_COMPLETE")

@@ -8,16 +8,23 @@ import (
  "bytes"
  "os"
  "path/filepath"
+ "reflect"
  "strings"
  "testing"
 )
 
 func TestBuildRejectsUnapprovedProfile(t *testing.T) {
- _,_,err:=start(context.Background(),nil,StartInput{Profile:"shell",Project:"counter"})
- if err==nil || !strings.Contains(err.Error(),"unsupported build profile"){t.Fatalf("unexpected error: %v",err)}
+ for _,profile:=range []string{"shell","ise14-implementation-litex-t1","ise14-implementation-litex-t5",litexT2Profile+" -w"}{
+  _,_,err:=start(context.Background(),nil,StartInput{Profile:profile,Project:"counter"})
+  if err==nil || !strings.Contains(err.Error(),"unsupported build profile"){t.Fatalf("%s: unexpected error: %v",profile,err)}
+ }
 }
 func TestProjectNamesStayInsideApprovedRoot(t *testing.T) {
- for _,id:=range []string{"","../etc","/tmp/demo","counter;rm -rf /","bad name"}{
+ for _,profile:=range []string{implementationProfile,litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile}{
+  _,_,err:=start(context.Background(),nil,StartInput{Profile:profile,Project:"../counter"})
+  if err==nil||err.Error()!="invalid project ID"{t.Fatalf("%s: unexpected admission result: %v",profile,err)}
+ }
+ for _,id:=range []string{"","../etc","/tmp/demo","counter;rm -rf /","bad name","counter:t2"}{
   if _,_,err:=loadProject(id);err==nil{t.Errorf("accepted unsafe project name %q",id)}
  }
 }
@@ -27,9 +34,17 @@ func TestPrepareBuildFilesNoVendorExecution(t *testing.T) {
  if err:=os.Mkdir(out,0700);err!=nil{t.Fatal(err)}
  if err:=os.WriteFile(filepath.Join(base,"counter.v"),[]byte("module counter_top(); endmodule\n"),0600);err!=nil{t.Fatal(err)}
  p:=projectSpec{Top:"counter_top",Part:"xc6slx150-fgg484-2",Verilog:[]string{"counter.v"}}
- if err:=prepare(out,base,p);err!=nil{t.Fatal(err)}
- raw,err:=os.ReadFile(filepath.Join(out,"design.xst"));if err!=nil{t.Fatal(err)}
- if !strings.Contains(string(raw),"-p xc6slx150-fgg484-2")||!strings.Contains(string(raw),"-top counter_top"){t.Fatal("incorrect build inputs")}
+ for _,tc:=range []struct{profile,want string}{
+  {implementationProfile,"run\n-ifn design.prj\n-ifmt mixed\n-ofn design\n-ofmt NGC\n-p xc6slx150-fgg484-2\n-top counter_top\n-opt_mode Speed\n-opt_level 1\n"},
+  {litexImplementationProfile,"run\n-ifn design.prj\n-top counter_top\n-ifmt MIXED\n-use_new_parser yes\n-opt_mode SPEED\n-register_balancing yes\n-ofn design.ngc\n-p xc6slx150-fgg484-2\n"},
+  {litexT2Profile,"run\n-ifn design.prj\n-top counter_top\n-ifmt MIXED\n-use_new_parser yes\n-opt_mode SPEED\n-register_balancing yes\n-ofn design.ngc\n-p xc6slx150-fgg484-2\n"},
+  {litexT3Profile,"run\n-ifn design.prj\n-top counter_top\n-ifmt MIXED\n-use_new_parser yes\n-opt_mode SPEED\n-register_balancing yes\n-ofn design.ngc\n-p xc6slx150-fgg484-2\n"},
+  {litexT4Profile,"run\n-ifn design.prj\n-top counter_top\n-ifmt MIXED\n-use_new_parser yes\n-opt_mode SPEED\n-register_balancing yes\n-ofn design.ngc\n-p xc6slx150-fgg484-2\n"},
+ }{
+  if err:=prepare(out,base,p,tc.profile);err!=nil{t.Fatal(err)}
+  raw,err:=os.ReadFile(filepath.Join(out,"design.xst"))
+  if err!=nil||string(raw)!=tc.want{t.Fatalf("%s: incorrect XST text: %q (%v)",tc.profile,raw,err)}
+ }
 }
 func TestRejectUnknownJobIDs(t *testing.T){
  for _,id:=range []string{"","../../etc","12;rm -rf /","123abc","999999999999999999"}{
@@ -94,20 +109,41 @@ func TestRejectSymlinkProjectInputs(t *testing.T){
 func TestSimulatedSixStageISEPipelineAndUCF(t *testing.T){
  dir:=t.TempDir()
  p:=projectSpec{Part:"xc6slx150-fgg484-2",Top:"counter_top",UCF:"board.ucf"}
- var called []string
- var ngd []string
- fake:=func(ctx context.Context,location,stage string,args ...string)error{
-  called=append(called,stage)
-  if stage=="ngdbuild"{ngd=append([]string{},args...)}
-  if stage=="bitgen"{
-   return os.WriteFile(filepath.Join(location,"design.bit"),[]byte("FAKE CONTENT; NOT A VENDOR BITSTREAM"),0600)
+ for _,tc:=range []struct{profile string; mapArgs,parArgs []string}{
+  {implementationProfile,
+   []string{"map","-w","-p",p.Part,"-o","design_map.ncd","design.ngd","design.pcf"},
+   []string{"par","-w","design_map.ncd","design.ncd","design.pcf"}},
+  {litexImplementationProfile,
+   []string{"map","-ol","high","-w","-p",p.Part,"-o","design_map.ncd","design.ngd","design.pcf"},
+   []string{"par","-ol","high","-w","design_map.ncd","design.ncd","design.pcf"}},
+  {litexT2Profile,
+   []string{"map","-ol","high","-w","-t","2","-p",p.Part,"-o","design_map.ncd","design.ngd","design.pcf"},
+   []string{"par","-ol","high","-w","design_map.ncd","design.ncd","design.pcf"}},
+  {litexT3Profile,
+   []string{"map","-ol","high","-w","-t","3","-p",p.Part,"-o","design_map.ncd","design.ngd","design.pcf"},
+   []string{"par","-ol","high","-w","design_map.ncd","design.ncd","design.pcf"}},
+  {litexT4Profile,
+   []string{"map","-ol","high","-w","-t","4","-p",p.Part,"-o","design_map.ncd","design.ngd","design.pcf"},
+   []string{"par","-ol","high","-w","design_map.ncd","design.ncd","design.pcf"}},
+ }{
+  var got [][]string
+  fake:=func(ctx context.Context,location,stage string,args ...string)error{
+   got=append(got,append([]string{stage},args...))
+   if stage=="bitgen"{
+    return os.WriteFile(filepath.Join(location,"design.bit"),[]byte("synthetic bitstream"),0600)
+   }
+   return nil
   }
-  return nil
+  if err:=runBuildWith(context.Background(),dir,p,tc.profile,fake);err!=nil{t.Fatal(err)}
+  want:=[][]string{
+   {"xst","-ifn","design.xst","-ofn","design.syr"},
+   {"ngdbuild","-p",p.Part,"-uc","design.ucf","design.ngc","design.ngd"},
+   tc.mapArgs,tc.parArgs,
+   {"trce","-v","3","design.ncd","-o","design.twr","design.pcf"},
+   {"bitgen","-w","design.ncd","design.bit"},
+  }
+  if !reflect.DeepEqual(got,want){t.Fatalf("%s: stage argv = %v, want %v",tc.profile,got,want)}
  }
- if err:=runBuildWith(context.Background(),dir,p,fake);err!=nil{t.Fatal(err)}
- expected:=[]string{"xst","ngdbuild","map","par","trce","bitgen"}
- if !strings.EqualFold(strings.Join(called,","),strings.Join(expected,",")){t.Fatalf("wrong stage order: %v",called)}
- if !strings.Contains(strings.Join(ngd," " ),"-uc design.ucf"){t.Fatalf("UCF ignored by NGDBuild: %v",ngd)}
 }
 func TestSimulatedISEPipelineStopsOnFailure(t *testing.T){
  dir:=t.TempDir()
@@ -117,7 +153,7 @@ func TestSimulatedISEPipelineStopsOnFailure(t *testing.T){
   if stage=="map"{return errors.New("synthetic MAP failure")}
   return nil
  }
- err:=runBuildWith(context.Background(),dir,projectSpec{Part:"xc6slx150-fgg484-2"},fake)
+ err:=runBuildWith(context.Background(),dir,projectSpec{Part:"xc6slx150-fgg484-2"},implementationProfile,fake)
  if err==nil||!strings.Contains(err.Error(),"map"){t.Fatalf("missing MAP failure: %v",err)}
  if strings.Join(called,",")!="xst,ngdbuild,map"{t.Fatalf("later stages executed after failure: %v",called)}
  if _,err:=os.Stat(filepath.Join(dir,"design.bit"));!os.IsNotExist(err){t.Fatal("fake bitstream unexpectedly present")}
@@ -201,7 +237,7 @@ func TestLicenseProofRequiresCurrentSuccessfulPersistedBuild(t *testing.T) {
  }
  complete := func(ctx context.Context, id string, rc int, gen uint64) {
   t.Helper()
-  finishJob(ctx, &job{id: id, state: "running"}, rc, true, gen)
+  finishJob(ctx, &job{id: id, state: "running", profile: litexImplementationProfile}, rc, true, gen)
  }
  ctx := context.Background()
  expect("unavailable", "")
@@ -226,7 +262,7 @@ func TestLicenseProofRequiresCurrentSuccessfulPersistedBuild(t *testing.T) {
  complete(ctx, "1000000006", 1, current)
  expect("validated", "1000000005")
  reset()
- if j, err := lookup("1000000005"); err != nil || j.state != "succeeded" {
+ if j, err := lookup("1000000005"); err != nil || j.state != "succeeded" || j.profile != litexImplementationProfile {
   t.Fatalf("successful job was not persisted: %v", err)
  }
  t.Cleanup(func() {
@@ -254,7 +290,7 @@ func TestMemoryInitManifestAndPrepare(t *testing.T){
  }
  for n,b:=range data{if err:=os.WriteFile(filepath.Join(base,n),b,0600);err!=nil{t.Fatal(err)}}
  p,found,err:=loadProject("demo");if err!=nil||found!=base{t.Fatalf("load: %v",err)}
- if err=prepare(out,base,p);err!=nil{t.Fatal(err)}
+ if err=prepare(out,base,p,implementationProfile);err!=nil{t.Fatal(err)}
  for _,n:=range []string{"design.v","rom.init","empty.init"}{
   got,err:=os.ReadFile(filepath.Join(out,n));if err!=nil||!bytes.Equal(got,data[n]){t.Fatalf("copy %s: %v",n,err)}
  }

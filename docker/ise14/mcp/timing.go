@@ -25,6 +25,10 @@ const (
  referenceProfile = "ise14-reference-timing"
  diagnosticProfile = "ise14-diagnostic-timing"
  implementationProfile = "ise14-implementation"
+ litexImplementationProfile = "ise14-implementation-litex"
+ litexT2Profile = "ise14-implementation-litex-t2"
+ litexT3Profile = "ise14-implementation-litex-t3"
+ litexT4Profile = "ise14-implementation-litex-t4"
  timingProgram = "/usr/local/lib/panolab-ise/reference_timing.py"
  timingEvidenceName = "timing-evidence.json"
  timingEvidenceLimit = 22000
@@ -43,6 +47,18 @@ type timingRequest struct {
  hashes map[string]string
  query string
 }
+func isImplementationProfile(profile string) bool {
+ return profile == implementationProfile || isLiteXImplementationProfile(profile)
+}
+
+func isLiteXImplementationProfile(profile string) bool {
+ switch profile {
+ case litexImplementationProfile, litexT2Profile, litexT3Profile, litexT4Profile:
+  return true
+ }
+ return false
+}
+
 func isTimingProfile(profile string) bool {
  return profile == referenceProfile || profile == diagnosticProfile
 }
@@ -153,7 +169,7 @@ func timingFile(path string, limit int64, capture bool) (string, []byte, error) 
  return hex.EncodeToString(hash.Sum(nil)),data,nil
 }
 func routedIdentity(j job) (map[string]string,error) {
- if !timingID.MatchString(j.id) || j.profile!=implementationProfile ||
+ if !timingID.MatchString(j.id) || !isImplementationProfile(j.profile) ||
     j.state!="succeeded" || j.exit!=0 {
   return nil,errors.New("successful implementation job required")
  }

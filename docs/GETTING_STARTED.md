@@ -303,8 +303,8 @@ verified superseded worker container and rebinds with unchanged private
 mounts. It recreates the Manager only if its image changes. No additional
 persistent container is created and no image is deleted by the refresh.
 The original first-cutover rollback pair remains preserved until
-acceptance. The local authenticated canary must advertise both profiles
-and q1 runtime-query support. On failure restoration is attempted from
+acceptance. The local authenticated canary must advertise all five implementation profiles,
+both timing profiles and q1 runtime-query support. On failure restoration is attempted from
 the immediately preceding images. After live qualification and approved
 publication, retire only the exact superseded resources under the
 existing retirement procedure. Normal runtime requests do not need any

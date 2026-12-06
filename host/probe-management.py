@@ -41,7 +41,10 @@ for i,tool in enumerate(tools,2):
     elif tool == "ise_toolchain_info":
         assert details.get("ok") is True and details.get("ise_available") is True, tool
         assert details.get("license_available") is True and details.get("programming_supported") is False, tool
-        assert set(details.get("profiles", [])) == {"ise14-implementation", "ise14-reference-timing", "ise14-diagnostic-timing"}, tool
+        assert set(details.get("profiles", [])) == {"ise14-implementation", "ise14-implementation-litex",
+                                                   "ise14-implementation-litex-t2", "ise14-implementation-litex-t3",
+                                                   "ise14-implementation-litex-t4", "ise14-reference-timing",
+                                                   "ise14-diagnostic-timing"}, tool
         assert details.get("timing_query_version") == "q1", tool
     elif len(sys.argv) > 1 and not native_ise:
         assert details.get("branch") == "development" and details.get("head") == sys.argv[1], tool
@@ -50,4 +53,4 @@ for i,tool in enumerate(tools,2):
         assert details.get("head") and not details.get("git_error"), tool
 print('PASS: private authenticated MCP, anonymous request rejected, status and repo tools')
 if native_ise:
-    print("PASS: authenticated direct ISE MCP advertises both native timing profiles and q1 runtime queries")
+    print("PASS: authenticated direct ISE MCP advertises all five implementation profiles, both timing profiles and q1 runtime queries")

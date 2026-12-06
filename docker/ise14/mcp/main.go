@@ -231,7 +231,7 @@ func toolchain(ctx context.Context,r *mcp.CallToolRequest,in Empty)(*mcp.CallToo
  } else if proof != "" {
   validation = "validated"
  }
- return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
+ return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
 }
 func loadProject(name string)(projectSpec,string,error){
  if !safeName.MatchString(name){return projectSpec{},"",errors.New("invalid project ID")}
@@ -244,7 +244,8 @@ func loadProject(name string)(projectSpec,string,error){
  if _,err=validateInputs(base,p);err!=nil{return p,"",err}
  return p,base,nil
 }
-func prepare(dir,base string,p projectSpec)error{
+func prepare(dir,base string,p projectSpec,profile string)error{
+ if !isImplementationProfile(profile){return errors.New("unsupported build profile")}
  inputs,err:=validateInputs(base,p);if err!=nil{return err}
  var prj strings.Builder
  for _,name:=range p.Verilog{
@@ -259,6 +260,9 @@ func prepare(dir,base string,p projectSpec)error{
  for _,name:=range p.MemoryInit{if err:=os.WriteFile(filepath.Join(dir,name),inputs[name],0600);err!=nil{return err}}
  if err:=os.WriteFile(filepath.Join(dir,"design.prj"),[]byte(prj.String()),0600);err!=nil{return err}
  xst:=fmt.Sprintf("run\n-ifn design.prj\n-ifmt mixed\n-ofn design\n-ofmt NGC\n-p %s\n-top %s\n-opt_mode Speed\n-opt_level 1\n",p.Part,p.Top)
+ if isLiteXImplementationProfile(profile) {
+  xst=fmt.Sprintf("run\n-ifn design.prj\n-top %s\n-ifmt MIXED\n-use_new_parser yes\n-opt_mode SPEED\n-register_balancing yes\n-ofn design.ngc\n-p %s\n",p.Top,p.Part)
+ }
  return os.WriteFile(filepath.Join(dir,"design.xst"),[]byte(xst),0600)
 }
 var vendorStages=map[string]bool{"xst":true,"ngdbuild":true,"map":true,"par":true,"trce":true,"bitgen":true}
@@ -279,18 +283,27 @@ func runStage(ctx context.Context,dir,stage string,args ...string)error{
  cmd.Stdout=f;cmd.Stderr=f
  return cmd.Run()
 }
-func runBuild(ctx context.Context,dir string,p projectSpec)error{
- return runBuildWith(ctx,dir,p,runStage)
-}
-func runBuildWith(ctx context.Context,dir string,p projectSpec,stageRunner func(context.Context,string,string,...string)error)error{
+func runBuildWith(ctx context.Context,dir string,p projectSpec,profile string,stageRunner func(context.Context,string,string,...string)error)error{
+ if !isImplementationProfile(profile){return errors.New("unsupported build profile")}
+ mapPAROptions:=[]string{"-w"}
+ if isLiteXImplementationProfile(profile) {mapPAROptions=[]string{"-ol","high","-w"}}
+ mapOptions:=mapPAROptions
+ switch profile {
+ case litexT2Profile:
+  mapOptions=append(mapOptions,"-t","2")
+ case litexT3Profile:
+  mapOptions=append(mapOptions,"-t","3")
+ case litexT4Profile:
+  mapOptions=append(mapOptions,"-t","4")
+ }
  ngdArgs:=[]string{"-p",p.Part}
  if p.UCF!=""{ngdArgs=append(ngdArgs,"-uc","design.ucf")}
  ngdArgs=append(ngdArgs,"design.ngc","design.ngd")
  stages:=[]struct{name string;args []string}{
   {"xst",[]string{"-ifn","design.xst","-ofn","design.syr"}},
   {"ngdbuild",ngdArgs},
-  {"map",[]string{"-w","-p",p.Part,"-o","design_map.ncd","design.ngd","design.pcf"}},
-  {"par",[]string{"-w","design_map.ncd","design.ncd","design.pcf"}},
+  {"map",append(mapOptions,"-p",p.Part,"-o","design_map.ncd","design.ngd","design.pcf")},
+  {"par",append(mapPAROptions,"design_map.ncd","design.ncd","design.pcf")},
   {"trce",[]string{"-v","3","design.ncd","-o","design.twr","design.pcf"}},
   {"bitgen",[]string{"-w","design.ncd","design.bit"}},
  }
@@ -303,7 +316,7 @@ func runBuildWith(ctx context.Context,dir string,p projectSpec,stageRunner func(
 }
 func start(ctx context.Context,r *mcp.CallToolRequest,in StartInput)(*mcp.CallToolResult,StartOutput,error){
  if isTimingProfile(in.Profile){return startTiming(ctx,in)}
- if in.Profile!=implementationProfile{return nil,StartOutput{},errors.New("unsupported build profile")}
+ if !isImplementationProfile(in.Profile){return nil,StartOutput{},errors.New("unsupported build profile")}
  p,base,err:=loadProject(in.Project);if err!=nil{return nil,StartOutput{},err}
  if _,err=os.Stat("/opt/Xilinx/14.7/ISE_DS/settings64.sh");err!=nil{return nil,StartOutput{},errors.New("ISE environment unavailable")}
  jobs.Lock()
@@ -318,7 +331,7 @@ func start(ctx context.Context,r *mcp.CallToolRequest,in StartInput)(*mcp.CallTo
  jobs.items[id]=j
  jobs.Unlock()
  dir:=filepath.Join(root,id)
- if err=os.MkdirAll(dir,0700);err==nil {err=prepare(dir,base,p)}
+ if err=os.MkdirAll(dir,0700);err==nil {err=prepare(dir,base,p,j.profile)}
  if err==nil{err=persistJob(j)}
  if err!=nil{cancelFn();jobs.Lock();delete(jobs.items,id);jobs.Unlock();return nil,StartOutput{},err}
  go func(){
@@ -331,7 +344,7 @@ func start(ctx context.Context,r *mcp.CallToolRequest,in StartInput)(*mcp.CallTo
    finishJob(jobctx, j, 1, false, generation)
    return
   }
-  err:=runBuild(jobctx,dir,p)
+  err:=runBuildWith(jobctx,dir,p,j.profile,runStage)
   rc:=0;if err!=nil{rc=1;var e *exec.ExitError;if errors.As(err,&e){rc=e.ExitCode()}}
   finishJob(jobctx, j, rc, true, generation)
  }()
@@ -359,7 +372,7 @@ func finishJob(ctx context.Context, j *job, rc int, licenseAvailable bool, gener
   log.Print("failed to persist job: ", err)
   return
  }
- if j.state == "succeeded" && licenseAvailable && available && generation == jobs.licenseGeneration {
+ if j.state == "succeeded" && isImplementationProfile(j.profile) && licenseAvailable && available && generation == jobs.licenseGeneration {
   jobs.licenseJob = j.id
  }
 }

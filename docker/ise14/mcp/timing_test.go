@@ -49,6 +49,18 @@ func TestNativeTimingSelectorAndAdmission(t *testing.T) {
   if _,err:=parseTimingProject(bad);err==nil{t.Fatal("accepted invalid selector")}
  }
  if _,err=timingOriginal(r);err!=nil{t.Fatal(err)}
+ for _,profile:=range []string{litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile}{
+  j.profile=profile
+  if err:=persistJob(&j);err!=nil{t.Fatal(err)}
+  jobs.Lock()
+  delete(jobs.items,j.id)
+  jobs.Unlock()
+  if _,err=timingOriginal(r);err!=nil{t.Fatal("retained LiteX implementation rejected",err)}
+  _,out,err:=result(context.Background(),nil,JobInput{ID:j.id,Artifact:"design.twr:identity"})
+  if err!=nil||out.Profile!=profile||!equalTimingHashes(out.RoutedSHA256,r.hashes){
+   t.Fatal("invalid retained LiteX identity",out,err)
+  }
+ }
  r.hashes["design.ncd"]=strings.Repeat("a",64)
  if _,err=timingOriginal(r);err==nil{t.Fatal("accepted mismatched original digest")}
 }

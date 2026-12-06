@@ -19,6 +19,13 @@ import (
  "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+const (
+ nativeLiteXImplementationProfile = "ise14-implementation-litex"
+ nativeLiteXT2Profile = "ise14-implementation-litex-t2"
+ nativeLiteXT3Profile = "ise14-implementation-litex-t3"
+ nativeLiteXT4Profile = "ise14-implementation-litex-t4"
+)
+
 const nativeISEURL = "http://panolab-direct-ise14-worker-1:8765/mcp"
 const nativeISESecret = "/run/secrets/ise-worker-token"
 const nativeISEResponseLimit = 64 << 10
@@ -70,6 +77,12 @@ func nativeTimingRequest(tool string,args Out)bool{
 
 func nativeISEDispatch(tool string,args Out,configured bool) bool {
  if nativeTimingRequest(tool,args){return true}
+ if tool=="build_start" {
+  switch args["Profile"] {
+  case nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile:
+   return true
+  }
+ }
  if !configured{return false}
  switch tool{
  case "toolchain_info","build_start","build_status","build_cancel":
@@ -107,7 +120,7 @@ func nativeISEArguments(tool string,args Out)(Out,error){
   project,jok:=args["Project"].(string)
   if len(args)!=2||!pok||!jok{return nil,invalid}
   switch profile{
-  case "ise14-implementation":
+  case "ise14-implementation",nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile:
    if !nativeISEProject.MatchString(project){return nil,invalid}
   case "ise14-reference-timing":
    if !nativeISETimingProject.MatchString(project){return nil,invalid}
@@ -234,7 +247,7 @@ func projectNativeISE(tool string,args,data Out)(Out,error){
   if !ok{return nil,bad}
   allowed:=[]string{}
   for _,v:=range profiles{
-   switch v{case "ise14-implementation","ise14-reference-timing","ise14-diagnostic-timing":allowed=append(allowed,v.(string));default:return nil,bad}
+   switch v{case "ise14-implementation",nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile,"ise14-reference-timing","ise14-diagnostic-timing":allowed=append(allowed,v.(string));default:return nil,bad}
   }
   out["profiles"]=allowed
   if version,ok:=data["timing_query_version"].(string);ok&&version=="q1"{out["timing_query_version"]=version}
@@ -266,7 +279,13 @@ func projectNativeISE(tool string,args,data Out)(Out,error){
  // expose raw chunks, logs, arbitrary metadata or the private request.
  switch args["artifact"]{
  case "design.twr:identity":
-  if data["profile"]!="ise14-implementation"||!nativeIdentity(data["routed_sha256"]){return nil,bad}
+  switch data["profile"]{
+  case "ise14-implementation":
+  case nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile:
+   out["profile"]=data["profile"]
+  default:return nil,bad
+  }
+  if !nativeIdentity(data["routed_sha256"]){return nil,bad}
   out["routed_sha256"]=data["routed_sha256"]
  case "timing-evidence":
   e,ok:=data["timing_evidence"].(map[string]any)

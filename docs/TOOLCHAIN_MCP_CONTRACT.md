@@ -26,6 +26,36 @@ smoke test. External clients decide pass/fail and retrieve verifiable
 artifacts. The worker remains running across multiple jobs and
 retains bounded durable job status; do not recreate it per build.
 
+The native Manager additionally admits `ise14-implementation-litex` for
+the same staged projects. Use
+`ise_toolchain_info` to discover it and supply its name as `Profile` to
+`ise_build_start`. The recipe uses the pinned LiteX ISE backend's XST
+settings (`MIXED`, new parser, `SPEED`, register balancing, and the
+vendor default optimization level) and `-ol high -w` for MAP and PAR.
+It retains the worker's explicit part, staged paths, six stages,
+TRACE options and `design.bit` contract. LiteX's `Binary:Yes` would
+produce a separate raw binary and is omitted. Inputs and request
+fields follow the existing allowlist.
+
+The fixed profiles `ise14-implementation-litex-t2`,
+`ise14-implementation-litex-t3` and `ise14-implementation-litex-t4`
+use the LiteX recipe and give Spartan-6 MAP the starting placer cost
+table `-t 2`, `-t 3` or `-t 4`, respectively. PAR and the other stages
+retain the LiteX arguments. Use the same staged project ID with each
+profile. PRP-5/R5 tries the profiles in ascending order, one job at a
+time, and stops at the first route with verified timing closure.
+
+The worker durably records the selected recipe. All five implementation
+profiles are eligible for `design.twr:identity` and subsequent native
+reference and diagnostic timing with the existing four-digest check.
+The Manager's identity response explicitly reports `profile` for the
+LiteX recipes. Legacy summary and failing-path readers accept all five
+profiles when built with the updated broker source. The guarded
+native Manager/worker refresh leaves the deployed broker image in
+place, so its legacy readers for newly created LiteX jobs require a
+separate broker deployment. Use the native identity and timing
+operations to qualify the new recipe through the guarded refresh.
+
 A successful `build_result` does **not** authorize programming any
 FPGA. Programming/JTAG/SPI/flash operations require an independent
 explicit approval boundary. Vendor MAC/HOSTID requirements must be

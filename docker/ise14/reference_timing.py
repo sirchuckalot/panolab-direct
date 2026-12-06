@@ -48,6 +48,13 @@ def checked(condition, code, message):
         raise TimingFailure(code, message)
 JOB = re.compile(r"^[0-9]{10,25}\Z")
 DIGEST = re.compile(r"^[a-f0-9]{64}\Z")
+IMPLEMENTATION_PROFILES = (
+    "ise14-implementation",
+    "ise14-implementation-litex",
+    "ise14-implementation-litex-t2",
+    "ise14-implementation-litex-t3",
+    "ise14-implementation-litex-t4",
+)
 PROFILES = {"reference": "ise14-reference-timing",
             "diagnostic": "ise14-diagnostic-timing"}
 
@@ -442,7 +449,7 @@ def run(root, mode, original_id, job_id, flags, expected, run_trace=native_trace
     old = record(original)
     active = record(job)
     require(old.get("job_id") == original_id and old.get("state") == "succeeded"
-            and old.get("exit_code") == 0 and old.get("profile") == "ise14-implementation",
+            and old.get("exit_code") == 0 and old.get("profile") in IMPLEMENTATION_PROFILES,
             "original job is not a successful implementation")
     require(active.get("job_id") == job_id and active.get("state") == "running"
             and active.get("exit_code") == -1 and active.get("profile") == PROFILES[mode],

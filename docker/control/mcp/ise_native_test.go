@@ -21,6 +21,10 @@ func TestNativeISEDispatchNoFallback(t *testing.T) {
   {"build_status",Out{},true,true},
   {"build_cancel",Out{},true,true},
   {"build_start",Out{"Profile":"ise14-implementation"},true,true},
+  {"build_start",Out{"Profile":nativeLiteXImplementationProfile},false,true},
+  {"build_start",Out{"Profile":nativeLiteXT2Profile},false,true},
+  {"build_start",Out{"Profile":nativeLiteXT3Profile},false,true},
+  {"build_start",Out{"Profile":nativeLiteXT4Profile},false,true},
   {"build_result",Out{"Artifact":"design.twr"},true,false},
   {"diagnose",Out{},true,false},
  }{
@@ -29,9 +33,11 @@ func TestNativeISEDispatchNoFallback(t *testing.T) {
 }
 
 func TestNativeISEAuthenticatedIdentityProjection(t *testing.T){
+ profiles:=[]string{"ise14-implementation",nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile}
  calls:=0
  digest:=strings.Repeat("a",64)
  server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  profile:=profiles[calls]
   calls++
   if r.URL.Path!="/mcp"||r.Method!="POST"||r.Header.Get("Authorization")!="Bearer "+nativeTestToken||
      r.Header.Get("MCP-Protocol-Version")!="2025-06-18"{t.Error("incorrect native HTTP request")}
@@ -40,7 +46,7 @@ func TestNativeISEAuthenticatedIdentityProjection(t *testing.T){
     req.Params.Arguments["job_id"]!=nativeTestJob||req.Params.Arguments["artifact"]!="design.twr:identity"{t.Error("incorrect native MCP request")}
   w.Header().Set("Content-Type","application/json")
   _=json.NewEncoder(w).Encode(Out{"jsonrpc":"2.0","id":1,"result":Out{"structuredContent":Out{
-    "job_id":nativeTestJob,"state":"succeeded","exit_code":0,"profile":"ise14-implementation",
+    "job_id":nativeTestJob,"state":"succeeded","exit_code":0,"profile":profile,
     "routed_sha256":Out{"design.ncd":digest,"design.pcf":digest,"design.twr":digest,"design.bit":digest},
     "chunk_base64":"private artifact","log_tail":"private log",
   },"content":[]any{}}})
@@ -48,11 +54,30 @@ func TestNativeISEAuthenticatedIdentityProjection(t *testing.T){
  defer server.Close()
  p:=newNativeISEProxy(nativeTestToken)
  p.url=server.URL+"/mcp"
- got,err:=p.call(context.Background(),"build_result",Out{"ID":nativeTestJob,"Artifact":"design.twr:identity"})
- if err!=nil||got["ok"]!=true||!nativeIdentity(got["routed_sha256"]){t.Fatal("identity request rejected",err)}
- if got["chunk_base64"]!=nil||got["log_tail"]!=nil{t.Fatal("private content escaped")}
- if _,err=p.call(context.Background(),"build_result",Out{"ID":nativeTestJob,"Artifact":"design.bit"});err==nil{t.Fatal("raw artifact accepted")}
- if calls!=1{t.Fatal("invalid request reached worker")}
+ for _,profile:=range []any{nil,nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile}{
+  got,err:=p.call(context.Background(),"build_result",Out{"ID":nativeTestJob,"Artifact":"design.twr:identity"})
+  if err!=nil||got["ok"]!=true||got["profile"]!=profile||!nativeIdentity(got["routed_sha256"]){t.Fatal("identity request rejected",err)}
+  if got["chunk_base64"]!=nil||got["log_tail"]!=nil{t.Fatal("private content escaped")}
+ }
+ if _,err:=p.call(context.Background(),"build_result",Out{"ID":nativeTestJob,"Artifact":"design.bit"});err==nil{t.Fatal("raw artifact accepted")}
+ if calls!=len(profiles){t.Fatal("invalid request reached worker")}
+}
+
+func TestNativeImplementationAdmission(t *testing.T){
+ for _,profile:=range []string{"ise14-implementation",nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile}{
+  got,err:=nativeISEArguments("build_start",Out{"Profile":profile,"Project":"fixture"})
+  if err!=nil||got["profile"]!=profile||got["project"]!="fixture"{t.Fatal("profile not forwarded",got,err)}
+  for _,bad:=range []Out{
+   {"Profile":profile,"Project":"../fixture"},
+   {"Profile":profile,"Project":"fixture","Flags":"-w"},
+   {"Profile":profile+"-custom","Project":"fixture"},
+   {"Profile":profile,"Project":"fixture:t2"},
+   {"Profile":"ise14-implementation-litex-t1","Project":"fixture"},
+   {"Profile":"ise14-implementation-litex-t5","Project":"fixture"},
+  }{
+   if _,err:=nativeISEArguments("build_start",bad);err==nil{t.Fatal("accepted invalid build",bad)}
+  }
+ }
 }
 
 func TestNativeISEInvalidTimingRequestRejected(t *testing.T){
@@ -97,13 +122,16 @@ func TestNativeRuntimeTimingEnvelope(t *testing.T){
 
 func TestNativeQueryVersionDiscovery(t *testing.T){
  data:=Out{"vendor":"Xilinx","toolchain_version":"ISE 14.7","programming_supported":false,
-  "license_available":true,"ise_available":true,"profiles":[]any{"ise14-implementation","ise14-reference-timing","ise14-diagnostic-timing"},
+  "license_available":true,"ise_available":true,"profiles":[]any{"ise14-implementation",nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile,"ise14-reference-timing","ise14-diagnostic-timing"},
   "timing_query_version":"q1"}
  got,err:=projectNativeISE("toolchain_info",Out{},data)
  if err!=nil||got["timing_query_version"]!="q1"{t.Fatal("query version unavailable",err)}
+ if profiles,ok:=got["profiles"].([]string);!ok||len(profiles)!=7||profiles[2]!=nativeLiteXT2Profile||profiles[3]!=nativeLiteXT3Profile||profiles[4]!=nativeLiteXT4Profile{t.Fatal("missing LiteX capability",got)}
  delete(data,"timing_query_version")
  got,err=projectNativeISE("toolchain_info",Out{},data)
  if err!=nil||got["timing_query_version"]!=nil{t.Fatal("legacy worker misrepresented",err)}
+ data["profiles"]=append(data["profiles"].([]any),"ise14-implementation-litex-t5")
+ if _,err=projectNativeISE("toolchain_info",Out{},data);err==nil{t.Fatal("unapproved capability accepted")}
 }
 
 func TestNativeTimingFailureProjection(t *testing.T){

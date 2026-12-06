@@ -279,6 +279,17 @@ Destination: soc/secret_token
         self.assertEqual(self.result("design.twr:paths:0")["error"],
                          "ISE_TIMING_ARTIFACT_INTEGRITY_FAILED")
 
+    def test_litex_retained_reports_use_existing_projections(self):
+        for profile in ("ise14-implementation-litex", "ise14-implementation-litex-t2",
+                        "ise14-implementation-litex-t3", "ise14-implementation-litex-t4"):
+            self.identity["profile"] = self.metadata["profile"] = profile
+            for selector in ("design.twr", "design.twr:paths:0"):
+                with self.subTest(profile=profile, selector=selector):
+                    response = self.result(selector)
+                    self.assertTrue(response["ok"], response)
+        self.identity["profile"] = self.metadata["profile"] = "unapproved"
+        self.assertEqual(self.result()["error"], "ISE_RESULT_INVALID")
+
     def test_metadata_only(self):
         response = self.result("")
         self.assertEqual(response, {"ok": True, "tool": "build_result", "job_id": JOB,
