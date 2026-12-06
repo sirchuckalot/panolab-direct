@@ -1,0 +1,2420 @@
+======================================================================
+PANOLAB DIRECT
+ZERO-TRUST NATIVE MCP ENGINEERING PLATFORM
+THREE-CONTAINER SYSTEM ARCHITECTURE
+AND IMPLEMENTATION EXECUTION PLAN
+VERSION 1.0 — FINAL DRAFT
+======================================================================
+
+REVIEW STATUS
+
+    ChatGPT systems architecture review:
+        COMPLETED.
+
+    Independent Codex architecture review:
+        COMPLETED.
+
+    Independent review identifier:
+        5cf93bbdb2064c6299f1172402266cfa
+
+    Reviewed canonical branch:
+        prp
+
+    Reviewed canonical revision:
+        4f64af21c9ecc9e875363299c627a9f3b74124e7
+
+    Owner requirements:
+        FIXED.
+
+    Three-container architectural objective:
+        ESTABLISHED.
+
+    Host-only authentication implementation qualification:
+        OUTSTANDING.
+
+    Live system qualification:
+        OUTSTANDING.
+
+The owner requirements are authoritative.
+
+Neither engineering agent is authorized to relax, reinterpret,
+circumvent, or replace those requirements to simplify its own
+implementation responsibilities.
+
+
+======================================================================
+1. SYSTEM OBJECTIVE
+======================================================================
+
+PanoLab Direct SHALL provide one coherent engineering platform
+through which ChatGPT and Codex collaboratively accomplish
+owner-directed FPGA engineering objectives.
+
+The platform SHALL preserve:
+
+    Systems engineering.
+    Source development.
+    HDL development.
+    Firmware development.
+    Simulation.
+    Regression testing.
+    Licensed FPGA implementation.
+    Engineering verification.
+    Engineering documentation.
+    Autonomous Git commitment and publication.
+    Sequential gate and revision development.
+    Engineering continuity.
+
+The platform SHALL accomplish these objectives within an
+owner-controlled zero-trust security architecture.
+
+The owner SHALL NOT be responsible for routine engineering
+execution, debugging, testing, Git commits, Git pushes,
+or intermediate engineering coordination.
+
+
+======================================================================
+2. GOVERNING ZERO-TRUST MODEL
+======================================================================
+
+The owner is the authoritative security and administrative
+decision-maker.
+
+The owner-controlled host operating system and explicitly
+approved host processes constitute the trusted boundary.
+
+The following SHALL be considered untrusted:
+
+    ChatGPT.
+    Codex.
+    All Docker containers.
+    All processes running inside Docker containers.
+    Agent-generated software.
+    Agent-generated engineering instructions.
+    Agent-generated operational requests.
+
+No process SHALL be classified as trusted merely because
+it runs an MCP server or belongs to an infrastructure image.
+
+The security architecture SHALL remain effective even when
+an engineering agent or container process attempts to exceed
+its assigned authority.
+
+Instructions and engineering policy remain necessary for
+normal collaboration.
+
+They SHALL NOT constitute the sole security boundary.
+
+Enforce infrastructure restrictions outside the untrusted
+environment.
+
+
+======================================================================
+3. FUNDAMENTAL ARCHITECTURAL PRINCIPLES
+======================================================================
+
+Eliminate unnecessary capabilities.
+
+Do not introduce powerful general-purpose mechanisms and
+then construct additional mechanisms to police their use.
+
+Use:
+
+    Native MCP.
+    Standard engineering applications.
+    Standard Git.
+    Standard authentication mechanisms.
+    Host-controlled network restrictions.
+    Host-controlled filesystem permissions.
+    Existing rootless Docker isolation.
+    One canonical source repository.
+    Explicit component ownership.
+
+Do not introduce:
+
+    Backdoors.
+    Hidden communication paths.
+    Generic remote command execution.
+    Arbitrary host execution.
+    Remote infrastructure administration.
+    Docker socket exposure.
+    Temporary maintenance bridges.
+    Replacement brokers.
+    Replacement Git gateways.
+    Hidden credential relays.
+    Duplicate engineering environments.
+    Unnecessary services.
+
+The design SHALL minimize available authority rather than
+rely upon agents voluntarily declining to exercise it.
+
+
+======================================================================
+4. COMPLETE SYSTEM ARCHITECTURE
+======================================================================
+
+The permanent platform SHALL contain exactly three
+engineering containers.
+
+    1. PanoLab MCP Access.
+
+    2. PanoLab Modern Development.
+
+    3. PanoLab Licensed Vendor.
+
+The three containers SHALL operate as siblings under the
+existing owner-controlled rootless Docker Engine.
+
+No Docker-in-Docker architecture SHALL be introduced.
+
+
+----------------------------------------------------------------------
+
+                         EXTERNAL CHATGPT
+                                |
+                                |
+                    CONTROLLED EXTERNAL PINHOLE
+                                |
+                                |
+======================================================================
+                      OWNER-CONTROLLED HOST
+======================================================================
+
+    HOST SECURITY AND AUTHENTICATION BOUNDARY
+
+        Network permissions.
+        Private credentials.
+        Filesystem permissions.
+        Infrastructure configuration.
+        Docker lifecycle.
+        Owner administration.
+
+    +----------------------------------------------------------+
+    | CONTAINER 1                                              |
+    | PANOLAB MCP ACCESS                                       |
+    |                                                          |
+    |     OpenAI Tunnel Client                                 |
+    |              |                                           |
+    |         Localhost MCP                                    |
+    |              |                                           |
+    |         MCP Manager                                      |
+    +--------------------------+-------------------------------+
+                               |
+                    CONTROLLED INTERNAL PINHOLE
+                               |
+                    APPROVED PRIVATE MCP NETWORK
+                               |
+                 +-------------+-------------+
+                 |                           |
+    +------------+-------------+  +----------+-----------------+
+    | CONTAINER 2              |  | CONTAINER 3               |
+    | MODERN DEVELOPMENT       |  | LICENSED VENDOR           |
+    |                          |  |                           |
+    | Native MCP               |  | Native MCP                |
+    | Codex                    |  | Xilinx ISE 14.7           |
+    | Git                      |  | Licensed implementation   |
+    | Modern FPGA tools        |  | Timing analysis           |
+    | Simulation               |  | Protected build results   |
+    | Firmware tools           |  |                           |
+    +------------+-------------+  +---------------------------+
+                 |
+                 |
+         ONE CANONICAL SOURCE TREE
+
+             /repo
+
+         GENERATED ENGINEERING OUTPUT
+
+             /repo/build
+
+
+    EXPLICIT ADDITIONAL EXTERNAL COMMUNICATION
+
+        Approved Codex provider communication.
+        Approved GitHub communication.
+
+    All other communication SHALL be denied unless
+    specifically authorized by the owner.
+
+======================================================================
+
+----------------------------------------------------------------------
+
+This diagram represents logical security and communication
+boundaries.
+
+It does not authorize unrestricted networking between
+containers or access to the host operating system.
+
+The external tunnel is an outbound-initiated connection
+that carries authorized incoming MCP requests.
+
+No public inbound laptop listener is required for that
+tunnel arrangement.
+
+
+======================================================================
+5. HOST-CONTROLLED SECURITY BOUNDARY
+======================================================================
+
+The host SHALL establish and retain authority over:
+
+    Container creation.
+    Container destruction.
+    Container configuration.
+    Container networking.
+    Container filesystem mounts.
+    Private credentials.
+    Infrastructure configuration.
+    Deployment.
+    Security policy.
+    Resource recovery.
+
+No container SHALL receive the authority necessary to
+modify these boundaries.
+
+No container SHALL receive:
+
+    Docker socket access.
+    Docker Engine API access.
+    Host administration credentials.
+    Host root authority.
+    Broad host filesystem mounts.
+    Owner home directory access.
+    Unrestricted host execution.
+    Host security configuration write access.
+
+The host SHALL enforce the applicable permissions before
+the containers begin operation.
+
+The host security configuration SHALL NOT be modifiable
+through ordinary engineering MCP operations.
+
+Agents MAY prepare proposed infrastructure changes.
+
+They SHALL NOT independently apply those changes to
+the trusted host environment.
+
+
+======================================================================
+6. PINHOLE NETWORK ARCHITECTURE
+======================================================================
+
+The platform SHALL use explicitly defined and
+owner-controlled communication paths.
+
+Default communication policy:
+
+    DENY unless specifically permitted.
+
+
+----------------------------------------------------------------------
+
+6.1 EXTERNAL ACCESS PINHOLE
+----------------------------------------------------------------------
+
+Provide one authoritative external engineering access
+connection through the existing Secure MCP Tunnel mechanism.
+
+No additional remote engineering entrance SHALL exist.
+
+Do not expose:
+
+    Remote host shells.
+    Docker administration.
+    Maintenance endpoints.
+    Arbitrary proxy destinations.
+    Direct public development listeners.
+    Direct public ISE listeners.
+
+
+----------------------------------------------------------------------
+
+6.2 INTERNAL MCP PINHOLE
+----------------------------------------------------------------------
+
+The MCP Access container SHALL communicate only with the
+approved native MCP endpoints of:
+
+    Modern Development.
+
+    Licensed Vendor.
+
+The Manager SHALL use fixed service destinations.
+
+It SHALL NOT accept arbitrary caller-selected network
+destinations or become a general-purpose network proxy.
+
+Engineering containers SHALL NOT acquire administrative
+authority over one another.
+
+Direct lateral communication SHALL be denied unless
+required by an explicitly declared architectural contract.
+
+
+----------------------------------------------------------------------
+
+6.3 NECESSARY EXTERNAL ENGINEERING COMMUNICATION
+----------------------------------------------------------------------
+
+Explicitly accommodate:
+
+    Codex communication with its authorized provider.
+
+    Standard Git communication with the approved
+    GitHub repository.
+
+These are required engineering communication paths.
+
+They SHALL NOT justify unrestricted Internet access.
+
+The exact destinations, protocols, and permitted
+communication mechanisms SHALL be established by the
+owner-controlled network configuration.
+
+Do not silently introduce another external connection.
+
+
+----------------------------------------------------------------------
+
+6.4 HOST ENFORCEMENT
+----------------------------------------------------------------------
+
+Network restrictions SHALL be established outside Docker.
+
+Docker network membership alone SHALL NOT be considered
+sufficient proof of pinhole isolation.
+
+Account for the actual rootless Docker networking
+implementation, including any aggregation of container
+traffic through host networking processes.
+
+The host SHALL be capable of distinguishing and
+restricting the necessary workload communication.
+
+Verify actual permitted and denied network flows.
+
+Do not claim that a configuration provides isolation
+merely because its intended network diagram appears correct.
+
+
+======================================================================
+7. CONTAINER 1 — PANOLAB MCP ACCESS
+======================================================================
+
+Combine the existing OpenAI tunnel client and PanoLab
+MCP Manager into one functional container.
+
+Retain their distinct software responsibilities.
+
+The combined access container SHALL contain:
+
+    Existing OpenAI tunnel-client application.
+
+    Existing PanoLab Go-based MCP Manager.
+
+    Minimum required process lifecycle management.
+
+
+----------------------------------------------------------------------
+
+7.1 TUNNEL RESPONSIBILITY
+----------------------------------------------------------------------
+
+The tunnel SHALL provide the authorized external
+communication connection.
+
+It SHALL forward the applicable MCP requests to the
+Manager inside the same container.
+
+Use local communication between the two processes.
+
+Prefer the existing supported localhost MCP interface.
+
+Do not introduce another tunnel protocol or another
+external access mechanism.
+
+
+----------------------------------------------------------------------
+
+7.2 MANAGER RESPONSIBILITY
+----------------------------------------------------------------------
+
+The Manager SHALL:
+
+    Receive authorized engineering requests.
+
+    Route requests to approved native MCP servers.
+
+    Coordinate sequential engineering execution.
+
+    Report engineering service availability.
+
+    Return bounded engineering results.
+
+    Report infrastructure blockers.
+
+The Manager SHALL NOT:
+
+    Execute arbitrary host commands.
+
+    Execute vendor tools.
+
+    Execute development tools as an alternative executor.
+
+    Administer Docker.
+
+    Possess private GitHub credentials.
+
+    Manage host authentication credentials.
+
+    Modify host network permissions.
+
+    Provide a general-purpose proxy.
+
+    Provide a remote maintenance interface.
+
+
+----------------------------------------------------------------------
+
+7.3 COMBINED PROCESS LIFECYCLE
+----------------------------------------------------------------------
+
+The combined container SHALL use conventional process
+startup, termination, and health management.
+
+The tunnel and Manager SHALL have a coherent
+startup and shutdown lifecycle.
+
+Verify:
+
+    Startup ordering.
+    Localhost connectivity.
+    Process failure detection.
+    Clean shutdown.
+    Restart recovery.
+    Preservation of engineering operation state.
+
+Do not introduce a separate permanent process-management
+container.
+
+
+======================================================================
+8. CONTAINER 2 — PANOLAB MODERN DEVELOPMENT
+======================================================================
+
+Maintain the existing single modern FPGA development
+environment.
+
+The container SHALL contain:
+
+    Native development MCP server.
+
+    Codex.
+
+    Standard Git.
+
+    Standard OpenSSH support as applicable.
+
+    HDL generation tools.
+
+    HDL simulation tools.
+
+    Firmware development tools.
+
+    Existing modern FPGA engineering dependencies.
+
+The native development service SHALL own the required
+engineering execution capabilities.
+
+These include:
+
+    Source inspection.
+    Permitted source modification.
+    Source generation.
+    Compilation.
+    Simulation.
+    Regression testing.
+    Engineering analysis.
+    Managed Codex execution.
+    Standard Git operations.
+    Engineering result retrieval.
+
+The development environment SHALL NOT require Docker
+administration authority.
+
+Do not reproduce the retired broker's generic remote
+execution interface.
+
+Codex SHALL retain legitimate local engineering tool
+execution within the assigned container.
+
+The container and all of its processes remain untrusted
+from the host's perspective.
+
+
+======================================================================
+9. CONTAINER 3 — PANOLAB LICENSED VENDOR
+======================================================================
+
+Preserve the existing licensed Xilinx ISE 14.7 environment.
+
+The container SHALL contain:
+
+    Native vendor MCP server.
+
+    Licensed ISE installation.
+
+    Required legacy runtime.
+
+    Protected vendor build-result storage.
+
+Preserve the established five-tool native MCP contract:
+
+    toolchain_info
+    build_start
+    build_status
+    build_result
+    build_cancel
+
+Preserve the existing implementation profile:
+
+    ise14-implementation
+
+The Manager SHALL communicate directly with the native
+vendor MCP server.
+
+All licensed vendor execution SHALL occur within the
+vendor environment.
+
+Do not execute vendor tools through Docker exec,
+the Manager, or a replacement broker.
+
+The build_result operation SHALL remain read-only.
+
+Future reference-timing analysis SHALL use an approved
+native vendor execution profile and the established
+vendor job lifecycle.
+
+That extension remains outside the initial platform
+migration scope.
+
+
+======================================================================
+10. HOST-ONLY PRIVATE AUTHENTICATION
+======================================================================
+
+All private authentication credentials SHALL remain
+outside Docker.
+
+This requirement applies to the entire platform,
+not merely GitHub.
+
+Account for:
+
+    GitHub authentication.
+
+    OpenAI tunnel authentication.
+
+    Codex provider authentication.
+
+    Internal MCP authentication.
+
+    Other applicable private authentication material.
+
+Do not mount private credentials into a container.
+
+Do not copy credentials into ephemeral container storage.
+
+Do not provide credentials through:
+
+    Environment variables.
+
+    Command arguments.
+
+    Container images.
+
+    Engineering source files.
+
+    Agent prompts.
+
+    MCP results.
+
+    Engineering logs.
+
+A read-only credential mount is NOT an acceptable
+credential-confidentiality boundary.
+
+An ephemeral credential copy is NOT an acceptable
+host-only credential arrangement.
+
+The owner SHALL authorize the applicable authentication
+initially.
+
+Routine engineering operations SHALL reuse that authorization
+without repeated owner participation.
+
+Credential revocation or exceptional renewal remains
+under owner control.
+
+
+----------------------------------------------------------------------
+
+10.1 AUTHENTICATION MATERIAL VERSUS AUTHORITY
+----------------------------------------------------------------------
+
+Distinguish possession of a private credential from
+permission to perform an authorized operation.
+
+Autonomous engineering necessarily requires some delegated
+operational authority.
+
+That authority SHALL be limited to its intended purpose.
+
+It SHALL NOT provide:
+
+    Private credential extraction.
+
+    Arbitrary authenticated requests.
+
+    Access to unrelated repositories.
+
+    Host command execution.
+
+    Administrative operations.
+
+    Authority to expand its own permitted scope.
+
+All host authentication interfaces SHALL be explicitly
+documented and approved.
+
+No hidden credential relay SHALL be introduced.
+
+
+----------------------------------------------------------------------
+
+10.2 EXISTING AUTHENTICATION DEFICIENCIES
+----------------------------------------------------------------------
+
+The currently deployed system does not satisfy the new
+host-only credential requirement.
+
+The existing tunnel client consumes its runtime API key.
+
+The existing tunnel-to-Manager connection uses a shared
+MCP bearer credential.
+
+The existing development bootstrap copies Codex login
+credentials into the development container.
+
+The existing native vendor HTTP interface uses a
+worker authentication bearer.
+
+These are existing architectural deficiencies relative
+to the new owner requirements.
+
+They SHALL be resolved explicitly during migration.
+
+Do not retain them as undisclosed exceptions.
+
+
+======================================================================
+11. STANDARD GIT AND AUTONOMOUS PUBLICATION
+======================================================================
+
+Eliminate the dedicated Git container.
+
+Eliminate the custom Git gateway and its RPC interface.
+
+Standard Git SHALL remain the version-control application.
+
+Both agents SHALL continue operating against the same
+canonical Git repository.
+
+
+----------------------------------------------------------------------
+
+11.1 STANDARD HOST-SIDE AUTHENTICATION
+----------------------------------------------------------------------
+
+Use established host-side authentication mechanisms
+rather than transferring private Git credentials into
+the development container.
+
+The preferred qualification candidate is:
+
+    Standard Git.
+
+    Standard OpenSSH.
+
+    An owner-controlled host SSH agent.
+
+    One repository-specific GitHub deploy key.
+
+    Destination-restricted authentication.
+
+    Independently enforced repository and branch permissions.
+
+The private key SHALL remain entirely on the host.
+
+GitHub retains authorization for the corresponding
+public key.
+
+The engineering environment receives only the explicitly
+authorized authentication capability.
+
+The SSH agent interface SHALL NOT expose the owner's
+general-purpose credentials.
+
+Do not expose a general-purpose SSH agent containing
+unrelated keys.
+
+Do not provide SSH access to the host itself.
+
+
+----------------------------------------------------------------------
+
+11.2 REQUIRED AUTHORITY QUALIFICATION
+----------------------------------------------------------------------
+
+An SSH signing interface does not disclose the private key.
+
+However, access to that interface grants usable
+authentication authority.
+
+A destination-restricted SSH key is not automatically
+restricted to one Git branch or one type of commit.
+
+Therefore, qualify the actual publication identity against:
+
+    The approved PanoLab repository.
+
+    The approved active work branch.
+
+    Protected branches.
+
+    Non-force publication.
+
+    Prohibited branch creation or deletion.
+
+    Protected infrastructure publication requirements.
+
+Use available GitHub-native repository protections.
+
+Do not assume that the applicable GitHub account or
+repository supports every required protection.
+
+If the standard SSH arrangement cannot enforce the
+necessary authority boundaries, resolve the deficiency
+before activating it.
+
+Do not introduce a replacement Git gateway.
+
+Do not transfer routine Git operations to the owner.
+
+Do not expose broader credentials to make publication work.
+
+
+----------------------------------------------------------------------
+
+11.3 AUTONOMOUS ENGINEERING RESPONSIBILITY
+----------------------------------------------------------------------
+
+Codex SHALL:
+
+    Implement engineering changes.
+
+    Execute applicable tests.
+
+    Supply actual engineering evidence.
+
+    Identify the proposed coherent commit scope.
+
+ChatGPT SHALL:
+
+    Independently verify the implementation.
+
+    Independently verify the engineering evidence.
+
+    Establish applicable engineering acceptance.
+
+    Determine meaningful milestone grouping.
+
+    Direct standard Git commitment.
+
+    Direct standard Git publication.
+
+    Verify the published source revision.
+
+    Maintain the curated engineering milestone ledger.
+
+The owner SHALL NOT perform routine commits or pushes.
+
+
+----------------------------------------------------------------------
+
+11.4 NATURAL PUBLICATION CADENCE
+----------------------------------------------------------------------
+
+Preserve the current canonical AGENTS.md requirements.
+
+Publish meaningful, coherent, verified engineering progress
+at natural stopping points.
+
+These include:
+
+    Completed revisions.
+
+    Completed gates.
+
+    Meaningful functional milestones.
+
+    Permitted coherent progress before an extended interruption.
+
+Do not publish every:
+
+    Source edit.
+
+    Experiment.
+
+    Failed test.
+
+    Simulation.
+
+    Debugging attempt.
+
+    Codex assignment.
+
+    Progress report.
+
+Preserve the existing requirements concerning incomplete
+work, provisional acceptance, independent review,
+and material outstanding limitations.
+
+
+----------------------------------------------------------------------
+
+11.5 PUBLICATION SEQUENCE
+----------------------------------------------------------------------
+
+At an applicable milestone:
+
+    Verify the approved active branch.
+
+    Verify the expected canonical parent.
+
+    Quiesce conflicting engineering activity.
+
+    Review the exact source difference.
+
+    Select the coherent finalized changes.
+
+    Stage explicit reviewed paths.
+
+    Verify the staged difference.
+
+    Create the meaningful Git commit.
+
+    Verify the complete outgoing commit range.
+
+    Push normally to the approved branch.
+
+    Verify the actual published GitHub revision.
+
+    Verify the expected clean canonical checkout.
+
+    Continue the authorized engineering objective.
+
+Do not force-push.
+
+Do not rewrite published history.
+
+Do not automatically stash, reset, or discard live work.
+
+Reconcile interrupted operations before repeating them.
+
+Do not create duplicate commits merely because a
+publication response was lost.
+
+
+======================================================================
+12. TUNNEL AND CODEX AUTHENTICATION QUALIFICATION
+======================================================================
+
+The owner requirement for host-only credentials SHALL
+apply to both OpenAI communication paths.
+
+The existing pinned tunnel client requires a runtime
+authentication key.
+
+The existing managed Codex execution requires provider
+authentication.
+
+The currently deployed credential-mount arrangements
+SHALL NOT be retained in the final architecture.
+
+
+----------------------------------------------------------------------
+
+12.1 IMPLEMENTATION DIRECTION
+----------------------------------------------------------------------
+
+Evaluate supported host-side authentication mechanisms
+using the actual pinned software versions.
+
+Where an officially supported authenticated host endpoint
+is available, it SHALL:
+
+    Retain its private credentials outside Docker.
+
+    Use a fixed approved upstream destination.
+
+    Permit only the required protocol operations.
+
+    Reject caller-selected destinations.
+
+    Reject arbitrary authenticated requests.
+
+    Prevent credential retrieval.
+
+    Preserve normal service operation.
+
+    Preserve applicable authentication renewal.
+
+    Preserve owner-controlled revocation.
+
+Use established host applications and supported
+configuration wherever possible.
+
+Do not introduce a generic authenticated proxy.
+
+Do not introduce TLS interception.
+
+Do not introduce undocumented authentication bypasses.
+
+Do not silently substitute a different Codex provider,
+subscription, account, or billing arrangement.
+
+
+----------------------------------------------------------------------
+
+12.2 REQUIRED PROOF
+----------------------------------------------------------------------
+
+Before accepting the authentication architecture,
+demonstrate that the actual supported clients operate
+without container-readable private credentials.
+
+Verify:
+
+    Initial authenticated operation.
+
+    Normal subsequent operation.
+
+    Streaming and asynchronous job communication.
+
+    Restart recovery.
+
+    Authentication renewal where applicable.
+
+    Owner-controlled revocation.
+
+    Denial of unauthorized uses.
+
+If a required client does not support the necessary
+host-controlled authentication arrangement, identify
+the exact missing capability.
+
+Resolve it through a supported native implementation
+or supported authentication extension.
+
+Do not relax the owner requirement.
+
+Do not label an unverified authentication design as
+operational.
+
+Do not create another route simply to bypass the
+missing supported capability.
+
+
+======================================================================
+13. INTERNAL MCP AUTHENTICATION AND LICENSING
+======================================================================
+
+Internal native MCP communication SHALL remain limited
+to the declared engineering relationships.
+
+Use host-enforced communication isolation and supported
+native transport authentication.
+
+Do not rely upon reusable private bearer credentials
+being readable inside untrusted containers.
+
+Do not replace authentication with an unrestricted
+shared Docker network.
+
+The exact internal communication and caller-isolation
+implementation SHALL be qualified from outside Docker.
+
+
+----------------------------------------------------------------------
+
+13.1 LICENSED VENDOR MATERIAL
+----------------------------------------------------------------------
+
+Preserve:
+
+    Existing licensed ISE installation.
+
+    Existing license entitlement.
+
+    Required Ethernet MAC identity.
+
+    Original protected vendor artifacts.
+
+    Existing vendor job identities.
+
+The existing ISE license file SHALL be evaluated
+separately from reusable authentication credentials.
+
+Determine whether the exact entitlement supports an
+owner-controlled host licensing mechanism.
+
+Do not assume a node-locked entitlement can be
+converted into a floating license.
+
+Do not alter the license identity merely to simplify
+the container architecture.
+
+Do not expose or migrate private licensing material
+without establishing its proper authorized boundary.
+
+
+======================================================================
+14. ONE CANONICAL SOURCE REPOSITORY
+======================================================================
+
+Preserve the existing laptop Git checkout.
+
+Expose the same actual source tree to the development
+environment at:
+
+    /repo
+
+Generated engineering output SHALL reside under:
+
+    /repo/build
+
+The build directory SHALL remain Git ignored.
+
+Do not create:
+
+    Another source checkout.
+
+    A candidate source tree.
+
+    Another maintained engineering workspace.
+
+    A duplicate dependency tree.
+
+    A separate Git source authority.
+
+    Per-attempt maintained source copies.
+
+Git SHALL provide normal revision history and
+source recovery.
+
+
+----------------------------------------------------------------------
+
+14.1 HOST-CONTROLLED SOURCE PERMISSIONS
+----------------------------------------------------------------------
+
+The host SHALL protect the applicable:
+
+    AGENTS.md.
+
+    Infrastructure source.
+
+    Container deployment definitions.
+
+    Host installation procedures.
+
+    Host security configuration.
+
+    Trusted host runtime.
+
+    Git execution-related host configuration.
+
+    Pinned upstream dependencies.
+
+    Frozen historical source.
+
+    Private credentials.
+
+    Protected operational data.
+
+Grant ordinary engineering write access only where needed.
+
+Protect against replacement, rename, and deletion through
+writable parent directories.
+
+Do not classify repository contents as trusted merely
+because they were created by an engineering agent or
+published to GitHub.
+
+
+----------------------------------------------------------------------
+
+14.2 GIT METADATA AND HOST EXECUTION
+----------------------------------------------------------------------
+
+Git metadata writable by an untrusted container SHALL
+also be considered untrusted.
+
+The trusted host environment SHALL NOT execute arbitrary
+Git hooks, filters, helpers, scripts, or other configuration
+controlled by an untrusted container.
+
+Host deployment SHALL use owner-approved source identities
+and owner-controlled installation procedures.
+
+Publishing source code SHALL NOT authorize its execution
+as host infrastructure.
+
+
+======================================================================
+15. NATIVE VENDOR INPUT HANDOFF
+======================================================================
+
+Use the existing generated staging location:
+
+    /repo/build/ise-staging
+
+The vendor environment SHALL receive only the declared
+generated inputs needed for an admitted build.
+
+Reuse the existing manifest and input-closure model.
+
+The native vendor service SHALL:
+
+    Validate the requested profile.
+
+    Validate the applicable FPGA target.
+
+    Validate the declared input closure.
+
+    Reject unsafe paths and file types.
+
+    Enforce applicable input-size limits.
+
+    Verify the complete input digest.
+
+    Capture the exact admitted input bytes.
+
+    Execute against those verified bytes.
+
+Subsequent staging changes SHALL NOT alter an admitted job.
+
+A vendor job input snapshot is an execution artifact.
+
+It is not another maintained source tree.
+
+Preserve existing vendor results, reports, and artifact
+identities.
+
+Do not introduce another staging service.
+
+
+======================================================================
+16. CHATGPT AND CODEX ENGINEERING RELATIONSHIP
+======================================================================
+
+Preserve the existing owner-directed relationship
+defined in canonical AGENTS.md.
+
+Neither agent SHALL independently alter that relationship.
+
+
+----------------------------------------------------------------------
+
+16.1 CHATGPT
+----------------------------------------------------------------------
+
+ChatGPT SHALL own:
+
+    Systems engineering.
+
+    Requirements analysis.
+
+    Architecture analysis.
+
+    Engineering direction.
+
+    Gate and revision planning.
+
+    Dependency analysis.
+
+    Engineering assignment definition.
+
+    Cross-service orchestration.
+
+    Engineering correction direction.
+
+    Independent verification.
+
+    Applicable engineering acceptance.
+
+    Milestone publication.
+
+    Curated milestone-ledger ownership.
+
+
+----------------------------------------------------------------------
+
+16.2 CODEX
+----------------------------------------------------------------------
+
+Codex SHALL own:
+
+    Engineering implementation.
+
+    Source development.
+
+    HDL implementation.
+
+    Firmware development.
+
+    Engineering refactoring.
+
+    Simulation implementation.
+
+    Test implementation.
+
+    Test execution.
+
+    Engineering debugging.
+
+    Technical implementation documentation.
+
+    Implementation evidence.
+
+
+----------------------------------------------------------------------
+
+16.3 COLLABORATIVE RESPONSIBILITY
+----------------------------------------------------------------------
+
+Both agents SHALL:
+
+    Understand the complete system.
+
+    Work toward the same engineering objective.
+
+    Operate on the same canonical source.
+
+    Reuse existing components.
+
+    Challenge unnecessary complexity.
+
+    Resolve ordinary implementation decisions together.
+
+    Preserve established acceptance requirements.
+
+    Verify actual engineering evidence.
+
+    Preserve the owner-controlled security boundary.
+
+Do not transfer ordinary engineering responsibilities
+to the owner.
+
+
+----------------------------------------------------------------------
+
+16.4 NORMAL ENGINEERING EXECUTION CYCLE
+----------------------------------------------------------------------
+
+STEP 1
+
+    ChatGPT admits the authorized engineering objective.
+
+    Recover the exact canonical revision, requirements,
+    completed gates, and unresolved findings.
+
+
+STEP 2
+
+    ChatGPT defines the next bounded Codex assignment
+    with measurable acceptance criteria.
+
+
+STEP 3
+
+    Codex implements the assignment in the canonical
+    source tree.
+
+    Codex executes the applicable engineering tests.
+
+
+STEP 4
+
+    Codex returns durable implementation and test evidence.
+
+    If vendor execution is required, identify the exact
+    declared generated inputs and required vendor profile.
+
+
+STEP 5
+
+    ChatGPT invokes the native vendor MCP service through
+    the MCP Access container.
+
+    The vendor environment executes the required operation.
+
+
+STEP 6
+
+    ChatGPT evaluates actual vendor results.
+
+    Return applicable engineering findings to Codex.
+
+
+STEP 7
+
+    Codex performs the corrective implementation and
+    verification iteration.
+
+    Repeat until the applicable requirements are satisfied.
+
+
+STEP 8
+
+    ChatGPT independently verifies the completed milestone.
+
+
+STEP 9
+
+    ChatGPT directs standard Git commitment and publication.
+
+    Verify matching local and published source identities.
+
+
+STEP 10
+
+    Continue the next authorized dependent revision or gate.
+
+
+----------------------------------------------------------------------
+
+16.5 ENGINEERING CONTINUITY
+----------------------------------------------------------------------
+
+Preserve the existing managed Codex job mechanism.
+
+Preserve durable job identifiers and results.
+
+Preserve the existing applicable read-only hourly
+supervision.
+
+ChatGPT SHALL continue active engineering orchestration
+while the execution platform permits.
+
+Do not require redundant owner prompting.
+
+Do not introduce another orchestration framework.
+
+Event-driven wake-up SHALL be considered operational only
+after supported end-to-end delivery is demonstrated.
+
+Preserve existing provider-capacity hard stops.
+
+Container-generated evidence SHALL NOT constitute proof
+of host security enforcement.
+
+
+======================================================================
+17. SEQUENTIAL ENGINEERING COORDINATION
+======================================================================
+
+Preserve one active engineering objective and sequential
+engineering development.
+
+Coordinate conflicting operations involving:
+
+    Source mutation.
+
+    Managed Codex execution.
+
+    Development tests.
+
+    Licensed vendor execution.
+
+    Git commitment.
+
+    Git publication.
+
+Use the existing native service job identities.
+
+Maintain only the required durable coordination state.
+
+Do not construct another general-purpose scheduling
+or job-tracking system.
+
+Reconcile:
+
+    Simultaneous requests.
+
+    Duplicate requests.
+
+    Lost responses.
+
+    Detached execution.
+
+    Service restart.
+
+    Interrupted execution.
+
+    Incomplete cancellation.
+
+    Interrupted publication.
+
+Unknown operation state SHALL NOT be treated as idle.
+
+Do not advance dependent work on unresolved prerequisites.
+
+Preserve read-only supervision where safe.
+
+
+======================================================================
+18. ENGINEERING AND INFRASTRUCTURE FAILURE HANDLING
+======================================================================
+
+Distinguish engineering findings from infrastructure
+failures.
+
+
+----------------------------------------------------------------------
+
+18.1 ENGINEERING FINDINGS
+----------------------------------------------------------------------
+
+A valid test exposing a design defect or unmet engineering
+requirement SHALL enter the established corrective loop.
+
+Determine the root cause.
+
+Correct the appropriate source owner.
+
+Execute the applicable verification.
+
+Repeat until the requirement is satisfied or an actual
+reserved decision or infrastructure blocker is reached.
+
+
+----------------------------------------------------------------------
+
+18.2 INFRASTRUCTURE FAILURES
+----------------------------------------------------------------------
+
+If a required authoritative operation is unavailable:
+
+    Stop the affected operation.
+
+    Preserve source and evidence.
+
+    Identify the exact failed interface.
+
+    Determine the appropriate root-cause correction.
+
+    Obtain applicable reserved infrastructure approval.
+
+    Correct the authoritative implementation.
+
+    Verify the original required operation.
+
+    Re-admit the affected engineering objective.
+
+Do not introduce another path around the failure.
+
+Do not ask the owner to enable temporary unrestricted
+access.
+
+Do not restore a retired broker.
+
+Do not restore a retired Git gateway.
+
+Do not transfer routine engineering execution to the
+owner.
+
+
+======================================================================
+19. REQUIRED COMPONENT ELIMINATION
+======================================================================
+
+Permanently eliminate the following after the replacement
+system passes its required qualification:
+
+
+----------------------------------------------------------------------
+
+19.1 DOCKER BROKER
+----------------------------------------------------------------------
+
+Remove:
+
+    Broker container.
+
+    Broker image.
+
+    Docker socket mounts.
+
+    Broker RPC interface.
+
+    Broker-side development execution.
+
+    Broker-side vendor execution.
+
+    Broker-owned staging.
+
+    Generic remote command execution.
+
+    Obsolete deployment definitions.
+
+    Obsolete installation procedures.
+
+
+----------------------------------------------------------------------
+
+19.2 DEDICATED GIT SERVICE
+----------------------------------------------------------------------
+
+Remove:
+
+    repo-git container.
+
+    repo-git image.
+
+    Custom Git gateway.
+
+    Private Git RPC socket.
+
+    Custom Git credential-handling implementation.
+
+    Obsolete credential-container mounts.
+
+    Obsolete publication overlays.
+
+    Obsolete Git gateway activation procedures.
+
+Do not recreate these components on the host or inside
+another container under different names.
+
+
+----------------------------------------------------------------------
+
+19.3 SEPARATE TUNNEL AND MANAGER CONTAINERS
+----------------------------------------------------------------------
+
+Replace the separate runtime arrangement with the
+single MCP Access container.
+
+Preserve the required tunnel and Manager functionality.
+
+Remove obsolete separate container deployment definitions
+and superseded images after successful qualification.
+
+Retain required reproducible upstream software dependencies.
+
+
+----------------------------------------------------------------------
+
+19.4 TEMPORARY MAINTENANCE MECHANISMS
+----------------------------------------------------------------------
+
+Remove:
+
+    Temporary trusted remote maintenance.
+
+    Remote administrative execution paths.
+
+    Obsolete compatibility aliases.
+
+    Hidden or inactive agent-accessible fallback paths.
+
+Historical implementations MAY remain in Git history.
+
+They SHALL NOT remain available as active operational
+alternatives.
+
+
+======================================================================
+20. IMPLEMENTATION OWNERS
+======================================================================
+
+Use the existing canonical repository structure.
+
+Do not create competing architectural owners.
+
+
+MCP ACCESS
+
+    docker/control/mcp/
+
+    docker/control/Manager.Dockerfile
+
+    docker/compose.manage.yaml
+
+    docker/compose.setup.yaml
+
+        Reconcile the existing tunnel and Manager into
+        the combined access container.
+
+        Establish direct native MCP routing.
+
+        Remove broker and Git RPC dependencies.
+
+
+MODERN DEVELOPMENT
+
+    docker/modern/Dockerfile
+
+    docker/control/dev_source.py
+
+    agent/launcher.py
+
+        Preserve the existing development toolchain.
+
+        Establish native development MCP.
+
+        Reuse managed Codex execution.
+
+        Remove direct private credential exposure.
+
+        Establish standard Git functionality.
+
+
+LICENSED VENDOR
+
+    docker/ise14/mcp/main.go
+
+    Existing vendor deployment owners.
+
+        Preserve the five-tool contract.
+
+        Establish direct native MCP communication.
+
+        Preserve vendor licensing and MAC identity.
+
+        Establish verified native input admission.
+
+
+HOST INFRASTRUCTURE
+
+    host/rootless-install.sh
+
+    host/compose.rootless-laptop.yaml
+
+    host/upgrade-dev-image.sh
+
+    Existing applicable installation owners.
+
+        Establish owner-controlled security boundaries.
+
+        Establish approved communication pinholes.
+
+        Establish private authentication ownership.
+
+        Establish the three-container deployment.
+
+        Remove unnecessary runtime capabilities.
+
+
+DOCUMENTATION
+
+    AGENTS.md
+    docs/ARCHITECTURE.md
+    docs/GETTING_STARTED.md
+    docs/TOOLCHAIN_MCP_CONTRACT.md
+    agent/README.md
+    docs/EVIDENCE.md
+
+        Reconcile the existing canonical documentation.
+
+        Preserve established engineering responsibilities.
+
+        Remove superseded broker, Git gateway,
+        credential-mount, and maintenance provisions.
+
+Do not create another policy or evidence ledger.
+
+
+======================================================================
+21. MIGRATION EXECUTION PRINCIPLES
+======================================================================
+
+Perform the migration sequentially.
+
+Preserve the functioning existing platform until the
+required replacement capabilities have been verified.
+
+Do not expand either legacy service during migration.
+
+Do not introduce temporary administrative access.
+
+Do not combine unrelated product engineering changes
+with infrastructure migration.
+
+Do not create another canonical checkout.
+
+The final architecture SHALL satisfy the owner
+requirements before legacy component retirement.
+
+A missing prerequisite SHALL be resolved before dependent
+implementation proceeds.
+
+The owner retains infrastructure approval and
+deployment authority.
+
+The engineering agents retain ordinary engineering
+and approved Git publication responsibilities.
+
+
+======================================================================
+GATE A — ARCHITECTURE AND BASELINE
+======================================================================
+
+OBJECTIVE
+
+    Establish the authoritative three-container
+    zero-trust system requirements and migration baseline.
+
+OPERATIONS
+
+    Review all owner requirements.
+
+    Complete ChatGPT and Codex architecture review.
+
+    Establish exact canonical source identity.
+
+    Establish actual deployed component identities.
+
+    Identify existing credential exposures.
+
+    Identify existing communication paths.
+
+    Identify existing legacy-service dependencies.
+
+    Establish the implementation qualification sequence.
+
+ACCEPTANCE
+
+    Owner requirements preserved without relaxation.
+
+    Three-container architectural objective established.
+
+    Exact migration baseline reconciled.
+
+    Required authentication and network proofs identified.
+
+CURRENT DISPOSITION
+
+    Owner requirements established.
+
+    ChatGPT architecture review completed.
+
+    Codex architecture review completed.
+
+    Canonical local and remote source identity verified.
+
+    Existing credential dependencies identified.
+
+    Exact deployed identity reconciliation remains open.
+
+    Host-only authentication feasibility remains open.
+
+
+======================================================================
+GATE B — HOST SECURITY AND AUTHENTICATION FOUNDATION
+======================================================================
+
+OBJECTIVE
+
+    Demonstrate that the intended platform can operate
+    within the fixed host-controlled zero-trust boundary.
+
+This gate SHALL precede dependent container migration.
+
+OPERATIONS
+
+    Establish the actual host-controlled network
+    enforcement mechanism.
+
+    Establish the required source and filesystem
+    permissions.
+
+    Qualify standard Git host-side authentication.
+
+    Qualify supported host-only tunnel authentication.
+
+    Qualify supported host-only Codex authentication.
+
+    Qualify internal native MCP caller isolation.
+
+    Establish the applicable vendor licensing boundary.
+
+    Verify that required private credentials do not
+    become readable inside Docker.
+
+    Identify and reject unintended authentication
+    capabilities.
+
+ACCEPTANCE
+
+    Required host-only authentication demonstrated.
+
+    Autonomous standard Git publication supported.
+
+    Required Codex provider operation supported.
+
+    Required tunnel operation supported.
+
+    Host-controlled network pinholes demonstrated.
+
+    No unrestricted credential relay.
+
+    No routine owner credential entry.
+
+    No requirement for another administrative container.
+
+    No relaxation of owner security requirements.
+
+A missing required supported authentication capability
+SHALL prevent acceptance of this gate.
+
+
+======================================================================
+GATE C — COMBINED MCP ACCESS
+======================================================================
+
+OBJECTIVE
+
+    Establish the single combined access container.
+
+OPERATIONS
+
+    Package the existing tunnel client and Manager
+    into one access image.
+
+    Establish local communication between them.
+
+    Establish the approved external pinhole.
+
+    Establish the approved internal MCP pinhole.
+
+    Remove arbitrary routing and legacy execution
+    dependencies.
+
+    Establish conventional startup and failure recovery.
+
+ACCEPTANCE
+
+    One combined access container.
+
+    Existing external MCP access remains functional.
+
+    Internal native MCP routing works.
+
+    Host-only authentication remains intact.
+
+    No administrative execution capability exists.
+
+
+======================================================================
+GATE D — NATIVE MODERN DEVELOPMENT AND GIT
+======================================================================
+
+OBJECTIVE
+
+    Establish complete native development execution
+    without broker or Git gateway participation.
+
+OPERATIONS
+
+    Establish native development MCP.
+
+    Reuse managed Codex execution.
+
+    Preserve ordinary development tools.
+
+    Establish canonical source permissions.
+
+    Establish standard Git operations.
+
+    Establish approved host-side authentication.
+
+    Verify autonomous milestone commitment and publication.
+
+ACCEPTANCE
+
+    Source inspection and permitted modification work.
+
+    Managed Codex execution works.
+
+    Source generation works.
+
+    Simulation and regression execution work.
+
+    Applicable firmware compilation works.
+
+    Standard Git commitment and publication work.
+
+    No routine owner Git intervention is required.
+
+    No private credentials are exposed inside Docker.
+
+    No replacement broker or Git gateway exists.
+
+
+======================================================================
+GATE E — DIRECT NATIVE LICENSED VENDOR
+======================================================================
+
+OBJECTIVE
+
+    Establish native licensed vendor execution without
+    broker participation.
+
+OPERATIONS
+
+    Establish approved direct native MCP communication.
+
+    Preserve the five-tool vendor contract.
+
+    Preserve the licensed installation and MAC identity.
+
+    Establish verified native input admission.
+
+    Verify historical evidence retrieval.
+
+    Verify licensed implementation and job lifecycle.
+
+ACCEPTANCE
+
+    Native vendor execution works.
+
+    Licensed operation remains valid.
+
+    Exact admitted input identity is preserved.
+
+    Existing required evidence remains accessible.
+
+    No vendor operation requires Docker exec or broker
+    participation.
+
+
+======================================================================
+GATE F — COMPLETE SYSTEM INTEGRATION
+======================================================================
+
+OBJECTIVE
+
+    Demonstrate the complete collaborative engineering
+    workflow.
+
+OPERATIONS
+
+    Exercise ChatGPT-to-Codex assignment.
+
+    Exercise managed Codex implementation and testing.
+
+    Exercise native vendor handoff.
+
+    Exercise vendor evidence feedback.
+
+    Exercise engineering correction.
+
+    Exercise independent verification.
+
+    Exercise standard Git commitment and publication.
+
+    Verify local and published source reconciliation.
+
+    Verify sequential admission.
+
+    Verify restart and interruption handling.
+
+ACCEPTANCE
+
+    Complete collaborative engineering cycle demonstrated.
+
+    Autonomous Git publication demonstrated.
+
+    Existing engineering process preserved.
+
+    No routine owner engineering intervention required.
+
+    No required operation depends on legacy services.
+
+
+======================================================================
+GATE G — CUTOVER AND ZERO-TRUST QUALIFICATION
+======================================================================
+
+OBJECTIVE
+
+    Operate the complete three-container system without
+    either legacy service.
+
+
+POSITIVE QUALIFICATION
+
+    External MCP communication works.
+
+    Combined access container works.
+
+    Native development MCP works.
+
+    Managed Codex works.
+
+    Standard Git commitment works.
+
+    Authenticated Git publication works.
+
+    Native ISE implementation works.
+
+    Engineering evidence retrieval works.
+
+    Sequential engineering coordination works.
+
+    Interrupted-operation recovery works.
+
+    The complete engineering feedback loop works.
+
+
+NEGATIVE QUALIFICATION
+
+    No engineering access to private host credentials.
+
+    No engineering access to the Docker socket.
+
+    No engineering access to the Docker Engine API.
+
+    No remote host administration.
+
+    No unrestricted host execution.
+
+    No generic remote maintenance.
+
+    No replacement broker.
+
+    No replacement Git gateway.
+
+    No unintended credential relay.
+
+    No unauthorized external network communication.
+
+    No unauthorized internal network communication.
+
+    No unauthorized protected-source modification.
+
+    No unauthorized protected-branch publication.
+
+    No ability for a container to change its own
+    host-established security boundary.
+
+
+QUALIFICATION VENUE
+
+    Verify host security enforcement from outside Docker.
+
+    Do not accept untrusted container self-reports as
+    sufficient evidence of security enforcement.
+
+    Verify actual positive and negative operations.
+
+    Do not substitute policy text for access tests.
+
+    Do not introduce unnecessary FPGA smoke projects.
+
+    Do not create meaningless Git commits.
+
+    Use genuine approved engineering milestones.
+
+    Do not perform physical FPGA programming without
+    applicable separate authorization.
+
+
+ACCEPTANCE
+
+    Complete engineering functionality demonstrated.
+
+    All required security boundaries demonstrated.
+
+    Both legacy services remain stopped.
+
+    Three-container architecture operational.
+
+    Owner approves permanent retirement.
+
+
+======================================================================
+GATE H — PERMANENT RETIREMENT
+======================================================================
+
+OBJECTIVE
+
+    Complete the final simplified system.
+
+OPERATIONS
+
+    Remove verified obsolete broker resources.
+
+    Remove verified obsolete Git service resources.
+
+    Remove superseded separate tunnel and Manager resources.
+
+    Remove obsolete private RPC interfaces.
+
+    Remove obsolete Docker socket mounts.
+
+    Remove obsolete credential-container mounts.
+
+    Remove obsolete maintenance interfaces.
+
+    Remove obsolete active execution definitions.
+
+    Reconcile installation and recovery procedures.
+
+    Reconcile canonical AGENTS.md.
+
+    Reconcile existing architecture and operations documents.
+
+    Publish the approved final infrastructure milestone
+    using standard Git.
+
+    Verify final deployed and published source identities.
+
+ACCEPTANCE
+
+    Exactly three permanent engineering containers.
+
+    No Docker broker.
+
+    No dedicated Git service.
+
+    No replacement gateway.
+
+    No hidden administrative capability.
+
+    No private credentials inside Docker.
+
+    Host-controlled pinhole networking.
+
+    One canonical source tree.
+
+    Native MCP engineering execution.
+
+    Autonomous Git commitment and publication.
+
+    Complete collaborative engineering workflow.
+
+    Verified final infrastructure identity.
+
+
+======================================================================
+22. OWNER-EXCLUSIVE CHANGE CONTROL
+======================================================================
+
+The owner retains exclusive authority over:
+
+    System architecture.
+
+    Engineering process.
+
+    Security model.
+
+    Host security configuration.
+
+    Network communication permissions.
+
+    Credential authorization.
+
+    Infrastructure deployment.
+
+    Container lifecycle.
+
+    Infrastructure recovery.
+
+    Reserved physical operations.
+
+Infrastructure implementation, commitment, publication,
+deployment, and retirement remain subject to their
+applicable explicit owner approvals.
+
+Neither agent SHALL authorize its own security
+boundary changes.
+
+Neither agent SHALL use an engineering requirement as
+justification for introducing unauthorized authority.
+
+Owner approval and engineering execution are distinct
+responsibilities.
+
+The owner SHALL NOT perform routine Git operations
+or routine engineering tasks.
+
+
+======================================================================
+23. RECOVERY AND PRODUCT ENGINEERING CONTINUATION
+======================================================================
+
+Recovery SHALL remain owner-controlled.
+
+Use:
+
+    Approved Git history.
+
+    Reproducible existing container recipes.
+
+    Protected host configuration.
+
+    Existing licensed vendor installation.
+
+    Preserved engineering evidence.
+
+Do not maintain permanent remote administrative recovery
+mechanisms.
+
+Do not automatically reopen retired services.
+
+Do not globally prune Docker resources.
+
+Do not delete unrelated operational data or unique
+engineering evidence.
+
+Following successful platform qualification, recover
+the existing PMC and PRP engineering objectives.
+
+Preserve their established source, requirements, gates,
+revisions, and engineering evidence.
+
+The previously published broker-side timing extension
+SHALL remain undeployed until separately reconciled.
+
+Do not conceal unrelated product corrections inside
+the platform migration.
+
+
+======================================================================
+24. FINAL SYSTEM REQUIREMENTS
+======================================================================
+
+The completed platform SHALL be:
+
+    ZERO TRUST.
+
+    HOST CONTROLLED.
+
+    THREE CONTAINERS.
+
+    PINHOLE NETWORKED.
+
+    NATIVE MCP DRIVEN.
+
+    BROKER FREE.
+
+    GIT GATEWAY FREE.
+
+    PRIVATE CREDENTIALS OUTSIDE DOCKER.
+
+    STANDARD GIT BASED.
+
+    AUTONOMOUSLY PUBLISHING.
+
+    SINGLE SOURCE.
+
+    SEQUENTIAL.
+
+    COLLABORATIVE.
+
+    REPRODUCIBLE.
+
+    RECOVERABLE.
+
+
+OWNER RESPONSIBILITIES
+
+    Product direction.
+
+    Initial authorization.
+
+    Reserved architecture and infrastructure approvals.
+
+    Trusted host administration.
+
+
+CHATGPT AND CODEX RESPONSIBILITIES
+
+    Complete collaborative engineering execution.
+
+    Implementation.
+
+    Testing.
+
+    Debugging.
+
+    Independent verification.
+
+    Engineering correction.
+
+    Routine Git commitment and publication.
+
+    Natural milestone progression.
+
+
+======================================================================
+25. FINAL GOVERNING PRINCIPLE
+======================================================================
+
+Neither ChatGPT nor Codex SHALL be trusted with the
+authority to change the security boundaries within
+which they operate.
+
+No container SHALL be trusted to enforce its own
+ultimate security boundary.
+
+The trusted host SHALL establish those boundaries.
+
+The engineering platform SHALL provide the capabilities
+necessary to accomplish legitimate engineering objectives.
+
+It SHALL NOT provide unnecessary capabilities that allow
+the agents to circumvent the intended architecture.
+
+A missing engineering capability SHALL be resolved at
+its proper architectural owner.
+
+It SHALL NOT justify:
+
+    A workaround.
+
+    A backdoor.
+
+    An unrestricted interface.
+
+    A replacement broker.
+
+    A replacement gateway.
+
+    A hidden credential relay.
+
+    A relaxation of the zero-trust security model.
+
+The owner requirements SHALL remain fixed.
+
+ChatGPT and Codex SHALL work together to satisfy them.
+
+
+======================================================================
+END OF SYSTEM ARCHITECTURE AND IMPLEMENTATION EXECUTION PLAN
+======================================================================
