@@ -702,3 +702,25 @@ review remain open.
 ## Restricted ISE failing-path evidence retrieval — 2026-12-05 UTC
 
 The owner-authorized [bounded failing-path projection](https://github.com/sirchuckalot/panolab-direct/commit/fb8dfa785e64fc92eacf4a0222a38063856aecd6) passed 31 broker, four maintenance-boundary and eleven reference-checker regressions. Owner-local activation passed the manager/broker image build and test stages without replacing the developer or ISE worker. Normal authenticated retrieval for retained job 1796431554275610893 verified the recorded TWR digest and returned six complete endpoint pairs. These establish native management TX CRC and application RAM-response timing violations; see the [PRP checkpoint](../projects/prp/README.md#prp-5r5--recovered-registered-memory-timing-candidate-timing-open). The limited projection does not cover all 134 errors or the RX input failure details. Routed-artifact and alternate TRACE access, original-route timing closure, independent Codex review and physical acceptance remain open. No new vendor run or hardware operation occurred.
+
+## Native ISE runtime timing interface — 2026-12-06 UTC
+
+The [published native timing milestone](https://github.com/sirchuckalot/panolab-direct/commit/73f42e7d12b7bce18fc7ff47f9f9f96291113cbc)
+replaces broker-side timing execution with direct authenticated Manager-to-ISE
+MCP operations. The generic q1 interface selects bounded TRACE depth,
+constraint, endpoint/clock, slack and pagination parameters at runtime.
+Both rootless image builds and coordinated activation/refresh passed;
+19 native timing-core, 11 board-checker and one installer regression passed.
+Live tests recovered both Slot 2 RX setup endpoints, exercised parameterized
+queries on passing and failing routes, verified original identities, rejected
+invalid inputs, and preserved prior results across restart. The fresh Slot 0
+fixture passed all four reference timing views. See the [toolchain contract](TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
+for exact jobs, digests, results, limits and the agent-facing interface.
+The milestone includes permanent AGENTS.md usage guidance without temporary
+permission grants. Queries cover reported samples, not the complete timing
+graph; legacy staging and report projections retain their existing interfaces.
+This supersedes the previous missing native timing-interface blocker, not the
+134 Slot 2 timing errors. Independent Codex review, deliberately untested
+live rollback failure behavior, exact superseded Docker resource retirement,
+and physical product qualification remain outstanding. No product gate or
+hardware acceptance is implied.
