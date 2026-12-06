@@ -162,11 +162,10 @@ file selector are exposed.
 
 ### Bounded same-route reference timing
 
-**Owner-authorized native refinement; implementation and live qualification
-pending.** On 2026-12-06 UTC the owner authorized ChatGPT to implement, test,
-commit and push this permanent tool refinement on prp. This section defines
-the required correction, not a claim of a deployed capability. The preserved
-three-container architecture draft is outside its scope.
+**Native refinement; implementation and live qualification pending.**
+This section defines the required technical correction, not a claim of a
+deployed capability. The preserved three-container architecture draft is
+outside its scope.
 
 The broker-side implementation published at `4f64af2` is superseded as
 an implementation direction and must not be activated. Its synthetic tests

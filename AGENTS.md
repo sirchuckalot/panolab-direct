@@ -105,41 +105,6 @@ approvals remain binding. Anchor remains paused. This authorization is
 independent of the existing PMC fallback; it does not reopen PMC or grant
 a general fallback for other projects.
 
-## Owner-authorized native ISE timing-interface refinement (2026-12-06 UTC)
-
-The owner explicitly authorizes ChatGPT to implement, test, commit and push
-the bounded native ISE timing-evidence interface correction on the existing
-prp branch. This is a durable tool-refinement authorization, not a temporary
-PRP bypass. Repeated approval for the same in-scope source correction,
-regressions and publication is not required. The owner directs ChatGPT-only
-execution for the current PRP work and this correction; do not launch Codex
-until the owner explicitly instructs otherwise. Preserve the independent
-audit obligation. The owner has paused the three-container architecture
-proposal; do not implement or modify that draft.
-
-The scope is the fixed original routed-artifact identities, sufficient
-bounded diagnostic timing evidence, and the established board-owned
-same-route reference TRACE checks through the existing five native ISE
-MCP operations, as specified in the
-[toolchain contract](docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing).
-Vendor execution belongs to the embedded native ISE server and its managed
-job lifecycle; build_result remains read-only. Any existing transport
-adaptation is limited to forwarding the declared typed operations and
-returning bounded results. Do not expand broker execution capability,
-activate the broker-side timing runner published at 4f64af2, expose raw
-private artifacts, add maintenance access, or relax timing/security rules.
-
-This authorization does not include live infrastructure deployment, image
-build/pull/replacement on the host, credentials, container lifecycle,
-physical hardware operations, unrelated platform redesign, branch
-promotion or changes to the established acceptance criteria. Existing
-reserved-operation and infrastructure hard stops remain binding. The
-native implementation must be compiled and tested using the existing
-checksum-locked ISE Go build stage and qualified through normal MCP before
-PRP timing acceptance. Preserve the exact source revision and evidence;
-do not describe an authorization record or untested implementation as
-an operational tool.
-
 ## Owner-exclusive process change authority
 
 The owner alone owns and approves changes to the established engineering process and agent interaction model. Neither ChatGPT nor Codex is authorized to unilaterally change, replace, bypass, relax, or reinterpret that process, including the division of work, handoff protocol, feedback loop, verification sequence, escalation path, or interaction between ChatGPT and Codex. Delegated authority to make routine engineering or product implementation decisions does **not** confer authority to change the process by which those decisions are executed and reviewed.
