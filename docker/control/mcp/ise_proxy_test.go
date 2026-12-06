@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -33,7 +32,7 @@ func TestISEBuildResultOptionalTimingSelector(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer session.Close()
-	for _, selector := range []string{"", "design.twr", "design.twr:paths:0", "design.twr:identity", "design.twr:reference:011:"+strings.Repeat(strings.Repeat("a", 64)+":", 3)+strings.Repeat("a", 64)} {
+	for _, selector := range []string{"", "design.twr"} {
 		args := Out{"ID": job}
 		if selector != "" {
 			args["Artifact"] = selector

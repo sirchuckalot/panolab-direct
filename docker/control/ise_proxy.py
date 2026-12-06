@@ -10,8 +10,6 @@ import base64
 from decimal import Decimal
 import hashlib
 import json
-from pathlib import Path
-import math
 import re
 import time
 
@@ -24,11 +22,6 @@ ARTIFACTS={"xst.log","ngdbuild.log","map.log","par.log","trce.log","bitgen.log",
 TIMING_ARTIFACT = "design.twr"
 PATH_SELECTOR = re.compile(r"design\.twr:paths:(0|[1-9][0-9]{0,3})")
 PATH_PAGE_SIZE = 16
-ROUTED_NAMES = ("design.ncd", "design.pcf", "design.twr", "design.bit")
-ROUTED_IDENTITY = "design.twr:identity"
-REFERENCE_SELECTOR = re.compile(
-    r"design\.twr:reference:([01]{3}):([a-f0-9]{64}):([a-f0-9]{64}):([a-f0-9]{64}):([a-f0-9]{64})")
-REFERENCE_CHECKER = Path("/usr/local/bin/timing_check.py")
 CHUNK_BYTES = 8192
 LOG_PAGE_BYTES = 49152
 MAX_REPORT = 1024 * 1024
@@ -223,279 +216,10 @@ def validate_tool(request):
         if {"ID","job_id"} <= args.keys() or {"Artifact","artifact"} <= args.keys():
             raise ValueError("UNEXPECTED_RESULT_ARGS")
         artifact=args.get("Artifact",args.get("artifact",""))
-        if not isinstance(artifact, str):
+        if not isinstance(artifact, str) or (artifact not in ("", TIMING_ARTIFACT) and not PATH_SELECTOR.fullmatch(artifact)):
             raise ValueError("INVALID_RESULT_ARGUMENTS")
-        reference = REFERENCE_SELECTOR.fullmatch(artifact)
-        if (artifact not in ("", TIMING_ARTIFACT, ROUTED_IDENTITY) and
-                not PATH_SELECTOR.fullmatch(artifact) and not reference):
-            raise ValueError("INVALID_RESULT_ARGUMENTS")
-        if reference and reference[1][2] == "1" and reference[1][1] != "1":
-            raise ValueError("INVALID_REFERENCE_PROFILE")
         return name,{"job_id":jobid,"artifact":artifact}
     raise ValueError("UNKNOWN_TOOL")
-
-# This is an installed, fixed worker-side program, not a caller-supplied
-# command. Only a terminal numeric job and the fixed board profile/digests
-# are accepted. The board checker is baked into the owner-built broker.
-# Python 2.6 compatible, including the worker's legacy JSON decoder.
-ROUTED_RUNNER = r'''
-import base64,hashlib,json,os,re,signal,stat,subprocess,sys
-ROOT="/results/jobs"
-NAMES=("design.ncd","design.pcf","design.twr","design.bit")
-VIEWS=("mii","design-duty","mii-duty")
-LIMIT=128*1024*1024
-REPORT_LIMIT=1024*1024
-class Deadline(Exception): pass
-def alarm(signum,frame): raise Deadline()
-def need(condition):
-    if not condition: raise ValueError("invalid evidence")
-def directory(path):
-    need(os.path.realpath(path)==path and stat.S_ISDIR(os.lstat(path).st_mode))
-def regular(path,limit=LIMIT):
-    info=os.lstat(path)
-    need(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and 0<info.st_size<=limit)
-    return info
-def read(path,limit):
-    before=regular(path,limit)
-    f=open(path,"rb")
-    try:
-        info=os.fstat(f.fileno())
-        need((info.st_dev,info.st_ino,info.st_size)==(before.st_dev,before.st_ino,before.st_size))
-        data=f.read(limit+1)
-        need(len(data)==before.st_size)
-        return data
-    finally:
-        f.close()
-def hashes(path,names):
-    result={}
-    for name in names:
-        result[name]=hashlib.sha256(read(os.path.join(path,name),
-                 REPORT_LIMIT if name.endswith(".twr") else LIMIT)).hexdigest()
-    return result
-def run():
-    req=json.loads(sys.argv[1])
-    job=req["job_id"]
-    need(re.match(r"^[0-9]{10,25}$",job) is not None)
-    need(req["mode"] in ("identity","reference"))
-    need(type(req["seconds"])==int and 0<req["seconds"]<=80)
-    signal.signal(signal.SIGALRM,alarm)
-    signal.alarm(req["seconds"])
-    directory(ROOT)
-    original=os.path.join(ROOT,job)
-    directory(original)
-    record=json.loads(read(os.path.join(original,"job.json"),8192))
-    for key in ("job_id","state","exit_code","project","profile"):
-        need(record[key]==req[key])
-    need(record["state"]=="succeeded" and record["exit_code"]==0 and
-         record["profile"]=="ise14-implementation")
-    observed=hashes(original,NAMES)
-    need(observed["design.bit"]==req["metadata"]["design.bit"] and
-         observed["design.twr"]==req["metadata"]["design.twr"])
-    if req["mode"]=="identity":
-        return {"status":"ROUTED_IDENTITY","original_sha256":observed}
-    need(observed==req["expected"])
-    flags=req["flags"]
-    need(re.match(r"^[01]{3}$",flags) is not None and
-         (flags[2]=="0" or flags[1]=="1"))
-    # The checker code is an immutable broker image input, never request data.
-    source=base64.b64decode(CHECKER_SOURCE_B64)
-    checker_hash=hashlib.sha256(source).hexdigest()
-    namespace={"__name__":"panolab_g2_timing_check"}
-    exec(compile(source,"panolab_g2_timing_check.py","exec"),namespace)
-    analysis=os.path.join(ROOT,job+"-reference")
-    saved=os.path.join(analysis,"reference.json")
-    alt=None
-    if os.path.lexists(analysis):
-        directory(analysis)
-        prior=json.loads(read(saved,8192))
-        need(set(prior)==set(("original_sha256","alternate_sha256","flags")))
-        need(prior["original_sha256"]==observed and prior["flags"]==flags)
-        alt=prior["alternate_sha256"]
-        need(isinstance(alt,dict) and set(alt)==set(v+".twr" for v in VIEWS))
-        need(hashes(analysis,tuple(v+".twr" for v in VIEWS))==alt)
-        for name in ("design.ncd","design.pcf")+tuple(v+".pcf" for v in VIEWS):
-            regular(os.path.join(analysis,name))
-    def trace(args,cwd,stdout,stderr):
-        need(cwd==analysis and any(args==["trce","-v","5","design.ncd","-o",
-                                      v+".twr",v+".pcf"] for v in VIEWS))
-        # Only the existing six-stage ISE environment and the fixed TRACE
-        # executable; the board checker supplies the exact view arguments.
-        command=["/bin/bash","-c",'. /opt/Xilinx/14.7/ISE_DS/settings64.sh && exec "$@"',
-                 "panolab-reference","/opt/Xilinx/14.7/ISE_DS/ISE/bin/lin64/trce"]+args[1:]
-        child=subprocess.Popen(command,cwd=cwd,stdout=stdout,stderr=stderr,preexec_fn=os.setsid)
-        try:
-            rc=child.wait()
-        finally:
-            if child.poll() is None:
-                try: os.killpg(child.pid,signal.SIGKILL)
-                except OSError: pass
-                child.wait()
-        need(rc==0)
-        regular(os.path.join(analysis,args[5]),REPORT_LIMIT)
-        return rc
-    result=namespace["verify"](original,analysis,observed,alt,
-                  flags[0]=="1",flags[1]=="1",alt is None,flags[2]=="1",
-                  run_trace=trace,checker_sha256=checker_hash)
-    need(hashes(original,NAMES)==observed)
-    if alt is None and result.get("alternate_sha256") is not None:
-        # Save only the immutable digest record for repeat verification.
-        # An interrupted collection is never overwritten or silently reused.
-        data={"original_sha256":observed,"alternate_sha256":result["alternate_sha256"],"flags":flags}
-        fd=os.open(saved,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-        f=os.fdopen(fd,"w")
-        try:
-            json.dump(data,f,sort_keys=True)
-            f.flush()
-            os.fsync(f.fileno())
-        finally:
-            f.close()
-    # The trusted broker projects checker findings into fixed categories;
-    # this private transport is not the agent-facing response.
-    return result
-try:
-    answer=run()
-    print(json.dumps({"ok":True,"data":answer},sort_keys=True))
-except Deadline:
-    print(json.dumps({"ok":False,"category":"ISE_REFERENCE_TIMEOUT"}))
-except Exception:
-    print(json.dumps({"ok":False,"category":"ISE_REFERENCE_EVIDENCE_INVALID"}))
-finally:
-    signal.alarm(0)
-'''
-
-
-def routed_metadata(metadata, identity):
-    if (metadata["state"] != "succeeded" or metadata["exit_code"] != 0 or
-            identity.get("profile") != "ise14-implementation" or
-            not isinstance(identity.get("project"), str) or not NAME.fullmatch(identity["project"])):
-        raise ValueError("ISE_REFERENCE_JOB_NOT_COMPLETE")
-    artifacts = {a["name"]: a for a in metadata["artifacts"]}
-    if any(name not in artifacts or not artifacts[name]["bytes"]
-           for name in ("design.twr", "design.bit")):
-        raise ValueError("ISE_REFERENCE_ARTIFACT_MISSING")
-    return {name: artifacts[name]["sha256"] for name in ("design.twr", "design.bit")}
-
-
-REFERENCE_METRICS = {
-    "timing_errors", "setup_score", "hold_score", "sys_paths", "sys_slack_ns",
-    "rx_paths", "rx_hold_errors", "rx_setup_slack_ns", "mii_paths", "mii_slack_ns",
-    "gmii_paths", "gmii_skew_ns", "icap_nets", "icap_max_route_ns",
-    "video_c0_outputs", "video_paths", "video_slack_ns",
-} | {clock + suffix for clock in ("TSclk125", "TSeth_clocks_rx", "TSeth_clocks_tx", "TSeth_tx_clk")
-     for suffix in ("_paths", "_slack_ns")} | {
-    "gray_" + direction + suffix for direction in ("sys_video", "video_sys")
-    for suffix in ("_paths", "_max_ns", "_slack_ns")
-}
-
-
-def reference_finding(item):
-    """Project only checker-owned finding categories and fixed numeric facts."""
-    if not isinstance(item, dict):
-        raise ValueError("ISE_REFERENCE_RESPONSE_INVALID")
-    if set(item) == {"profile"}:
-        return {"scope": "profile", "category": "profile_review_required"}
-    if set(item) != {"view", "reason"} or item["view"] not in ("design", "mii", "design-duty", "mii-duty"):
-        raise ValueError("ISE_REFERENCE_RESPONSE_INVALID")
-    reason = item["reason"]
-    if not isinstance(reason, str):
-        raise ValueError("ISE_REFERENCE_RESPONSE_INVALID")
-    result = {"scope": item["view"], "category": "view_review_required"}
-    match = re.fullmatch(r"nonzero timing errors/score: \(([0-9]+), ([0-9]+), ([0-9]+), ([0-9]+)\)", reason)
-    if match:
-        result.update(category="nonzero_timing_errors_or_score",
-                      timing_errors=int(match[1]), timing_score=int(match[2]),
-                      setup_score=int(match[3]), hold_score=int(match[4]))
-    elif reason.startswith("constraint has failures:"):
-        result["category"] = "constraint_failed"
-    elif reason.startswith("missing") or reason.startswith("zero path coverage"):
-        result["category"] = "coverage_missing"
-    return result
-
-
-def routed_result(metadata, identity, selector, command, deadline):
-    expected_meta = routed_metadata(metadata, identity)
-    match = REFERENCE_SELECTOR.fullmatch(selector)
-    flags = match[1] if match else None
-    expected = dict(zip(ROUTED_NAMES, match.groups()[1:])) if match else None
-    if expected and any(expected[name] != digest for name, digest in expected_meta.items()):
-        return fail("ISE_REFERENCE_METADATA_MISMATCH")
-    remaining = int(deadline - time.monotonic()) - 5
-    if remaining <= 0:
-        return fail("ISE_RPC_DEADLINE")
-    request = {key: identity[key] for key in ("job_id", "state", "exit_code", "project", "profile")}
-    request.update(mode="reference" if match else "identity", seconds=min(80, remaining),
-                   metadata=expected_meta, flags=flags, expected=expected)
-    try:
-        checker = REFERENCE_CHECKER.read_bytes()
-    except OSError:
-        return fail("ISE_REFERENCE_CHECKER_UNAVAILABLE")
-    if not 0 < len(checker) <= 65536:
-        return fail("ISE_REFERENCE_CHECKER_INVALID")
-    checker_hash = hashlib.sha256(checker).hexdigest()
-    # Encode only the installed checker, not user text, in the fixed program.
-    program = "CHECKER_SOURCE_B64 = " + repr(base64.b64encode(checker).decode("ascii")) + "\n" + ROUTED_RUNNER
-    run = command(["docker", "exec", "--user", "0:0", WORKER, "python", "-c",
-                   program, json.dumps(request, sort_keys=True)], min(remaining + 4, 85))
-    if time.monotonic() >= deadline or run.get("error") == "timeout":
-        return fail("ISE_REFERENCE_TIMEOUT")
-    if not run.get("ok") or len((run.get("stdout") or "").encode("utf-8")) >= MAX_RPC_OUTPUT:
-        return fail("ISE_REFERENCE_RESPONSE_INVALID")
-    try:
-        reply = json.loads(run["stdout"], object_pairs_hook=unique_keys)
-        if reply.get("ok") is False and reply.get("category") in (
-                "ISE_REFERENCE_TIMEOUT", "ISE_REFERENCE_EVIDENCE_INVALID"):
-            return fail(reply["category"])
-        data = reply["data"]
-        if reply.get("ok") is not True or not isinstance(data, dict):
-            raise ValueError()
-        actual = data["original_sha256"]
-        if (set(actual) != set(ROUTED_NAMES) or
-                any(not isinstance(v, str) or not DIGEST.fullmatch(v) for v in actual.values()) or
-                any(actual[name] != digest for name, digest in expected_meta.items())):
-            raise ValueError()
-        answer = {"ok": True, "tool": "build_result", "job_id": metadata["job_id"],
-                  "state": metadata["state"], "original_sha256": actual, "status": data["status"]}
-        if not match:
-            if set(data) != {"status", "original_sha256"} or data["status"] != "ROUTED_IDENTITY":
-                raise ValueError()
-            return answer
-        if (actual != expected or data["checker_sha256"] != checker_hash or
-                data["schema"] != "panolab-g2-reference-timing-v1" or
-                data["status"] not in ("REFERENCE_CHECK_PASS", "REVIEW_REQUIRED") or
-                any(data[name] is not (flags[i] == "1") for i, name in enumerate(("icap", "video", "terminal")))):
-            raise ValueError()
-        views = data["views"]
-        all_views = {"design", "mii", "design-duty", "mii-duty"}
-        if (not isinstance(views, dict) or set(views) - all_views or
-                any(not isinstance(metrics, dict) or len(metrics) > 64 or
-                    any(k not in REFERENCE_METRICS or type(v) not in (int, float) or not math.isfinite(v)
-                        for k, v in metrics.items()) for metrics in views.values())):
-            raise ValueError()
-        alt = data["alternate_sha256"]
-        if alt is not None and (not isinstance(alt, dict) or set(alt) != {v + ".twr" for v in all_views - {"design"}} or
-                                any(not isinstance(v, str) or not DIGEST.fullmatch(v) for v in alt.values())):
-            raise ValueError()
-        if not isinstance(data["findings"], list) or len(data["findings"]) > 8:
-            raise ValueError()
-        findings = [reference_finding(item) for item in data["findings"]]
-        skipped = data.get("alternate_collection")
-        if alt is None:
-            if skipped != "SKIPPED_ORIGINAL_FINDING" or not findings or set(views) - {"design"}:
-                raise ValueError()
-        elif skipped is not None:
-            raise ValueError()
-        if data["status"] == "REFERENCE_CHECK_PASS" and (alt is None or findings or set(views) != all_views):
-            raise ValueError()
-        if data["status"] == "REVIEW_REQUIRED" and not findings:
-            raise ValueError()
-        answer.update(checker_sha256=checker_hash, flags=flags, alternate_sha256=alt,
-                      views=views, findings=findings, alternate_collection=skipped or "VERIFIED")
-        if len(json.dumps(answer)) > MAX_EVIDENCE:
-            raise ValueError()
-        return answer
-    except (ValueError, KeyError, TypeError, AttributeError):
-        return fail("ISE_REFERENCE_RESPONSE_INVALID")
-
 
 def validate_worker(command):
     show=command(["docker","inspect","--format",
@@ -726,18 +450,13 @@ def parse_failing_paths(content):
     current = None
     records = []
     incomplete = 0
-    failing_constraints = {c["index"] for c in summary["constraints"] if c.get("timing_errors", 0) > 0}
 
     def finish():
         nonlocal current, incomplete
         if current is not None:
-            complete = bool(current.get("source") and current.get("destination"))
-            # An untyped Slack value is not itself a path classification.
-            # Admit only a paired logical endpoint sample in a failing group.
-            if current["kind"] != "untyped" or complete:
-                if not complete:
-                    incomplete += 1
-                records.append(current)
+            if not current.get("source") or not current.get("destination"):
+                incomplete += 1
+            records.append(current)
         current = None
 
     for raw in content.decode("utf-8", errors="replace").splitlines():
@@ -760,10 +479,6 @@ def parse_failing_paths(content):
                 value, kind = ns(*typed.groups()[1:]), typed[1].lower()
             elif plain and SLACK_FORM_KEYS.get(plain[3]) == "worst_reported_data_path_slack_ns":
                 value, kind = ns(plain[1], plain[2]), "data_path"
-            elif plain and plain[3] not in SLACK_FORM_KEYS and index in failing_constraints:
-                value, kind = ns(plain[1], plain[2]), "untyped"
-            elif index in failing_constraints and (bare := re.fullmatch(r"Slack:[ \t]*"+TIME, line)):
-                value, kind = ns(*bare.groups()), "untyped"
             else:
                 continue
             if value < 0:
@@ -1437,8 +1152,6 @@ def call_worker(request,command):
         if name == "build_result" and result["ok"]:
             if result["job_id"] != args["job_id"]:
                 return fail("ISE_RESULT_JOB_MISMATCH")
-            if selector == ROUTED_IDENTITY or REFERENCE_SELECTOR.fullmatch(selector):
-                return routed_result(result, data, selector, bounded_command, deadline)
             if paths:
                 return timing_paths_result(result, data, bounded_command, deadline, int(paths[1]))
             if timing:

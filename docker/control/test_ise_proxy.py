@@ -5,13 +5,10 @@ import base64
 from contextlib import redirect_stdout
 import hashlib
 import io
-import importlib.util
 import json
 import os
 import select
 import subprocess
-import tempfile
-import signal
 import time
 from pathlib import Path
 import sys
@@ -263,25 +260,6 @@ Destination: soc/secret_token
         self.assertIsNone(result["next_page"])
         self.assertEqual(self.result("design.twr:paths:1")["error"],
                          "ISE_TIMING_PATH_PAGE_OUT_OF_RANGE")
-
-    def test_negative_untyped_slack_requires_paired_endpoints_in_failing_group(self):
-        self.report = REPORT_HEAD.replace(
-            b"  Source: /private/customer/SUPER_SECRET\n",
-            b"Slack: -0.025ns (offset-specific vendor expression)\n"
-            b"Source: eth_rx_er (PAD)\nDestination: capture_rx_er (FF)\n"
-            b"Slack: -0.300ns (unclassified expression)\n"
-            b"Source: /private/SUPER_SECRET\n"
-            b"Slack: -0.400ns (period - min period limit)\n"
-            b"Source: x\nDestination: y\n") + REPORT_TAIL
-        self.artifact.update(bytes=len(self.report), sha256=hashlib.sha256(self.report).hexdigest())
-        result = self.result("design.twr:paths:0")
-        self.assertTrue(result["ok"], result)
-        self.assertEqual([p for p in result["paths"] if p["kind"] == "untyped"], [{
-            "constraint_index": 1, "slack_ns": "-0.025", "kind": "untyped",
-            "source": "eth_rx_er", "source_type": "PAD",
-            "destination": "capture_rx_er", "destination_type": "FF"}])
-        self.assertNotIn("SUPER_SECRET", json.dumps(result))
-        self.assertNotIn("offset-specific", json.dumps(result))
 
     def test_failing_path_pages_are_bounded_and_digest_verified(self):
         detail = b"Slack (setup path): -0.375ns (requirement - data path)\nSource: cpu/reg_a\nDestination: cpu/reg_b\n"
@@ -895,151 +873,6 @@ class PrivateCaptureContracts(unittest.TestCase):
                          {"ok": False, "error": "ISE_RPC_RESPONSE_TOO_LARGE"})
         self.assertEqual(capture([sys.executable, "-c", "import time; time.sleep(10)"], 0.1),
                          {"ok": False, "error": "timeout"})
-
-
-
-class RoutedReferenceContracts(unittest.TestCase):
-    """Synthetic routes exercise the exact installed checker and fixed runner."""
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
-        self.original = self.root / JOB
-        self.original.mkdir()
-        self.analysis = self.root / (JOB + "-reference")
-        checker = ise_proxy.REFERENCE_CHECKER
-        fixtures = Path(__file__).with_name("test_g2_timing_check.py")
-        if not checker.is_file():
-            checker = Path(__file__).resolve().parents[2] / "boards/pano_g2_rev_b/timing_check.py"
-            fixtures = checker.with_name("test_timing_check.py")
-        self.checker = checker
-        spec = importlib.util.spec_from_file_location("timing_check", checker)
-        tc = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(tc)
-        with mock.patch.dict(sys.modules, {"timing_check": tc}):
-            spec = importlib.util.spec_from_file_location("reference_fixtures", fixtures)
-            self.fixture = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.fixture)
-        self.identity = {"job_id": JOB, "state": "succeeded", "exit_code": 0,
-                         "project": "fixture", "profile": "ise14-implementation"}
-        (self.original / "job.json").write_text(json.dumps(self.identity))
-        for name, data in (("design.ncd", b"synthetic route"),
-                           ("design.bit", b"synthetic bit"),
-                           ("design.pcf", self.fixture.pcf().encode()),
-                           ("design.twr", self.fixture.report("design").encode())):
-            (self.original / name).write_bytes(data)
-        self.calls = []
-        self.refresh()
-
-    def refresh(self):
-        self.expected = {name: hashlib.sha256((self.original / name).read_bytes()).hexdigest()
-                         for name in ise_proxy.ROUTED_NAMES}
-        self.metadata = dict(self.identity, artifacts=[
-            {"name": name, "sha256": self.expected[name], "bytes": (self.original / name).stat().st_size}
-            for name in ("design.twr", "design.bit")])
-
-    def selector(self, flags="000", hashes=None):
-        return "design.twr:reference:" + flags + ":" + ":".join(
-            (hashes or self.expected)[name] for name in ise_proxy.ROUTED_NAMES)
-
-    def command(self, argv, timeout):
-        self.assertEqual(argv[:7], ["docker", "exec", "--user", "0:0",
-                                    ise_proxy.WORKER, "python", "-c"])
-        request = json.loads(argv[-1])
-        self.assertLessEqual(request["seconds"], 80)
-        self.assertLessEqual(timeout, 85)
-        # Only the test substitutes its synthetic result directory. The
-        # production runner does not accept a root/path argument.
-        program = argv[-2].replace('ROOT="/results/jobs"', "ROOT="+repr(str(self.root)), 1)
-        def trace(command, *, cwd, stdout, stderr, preexec_fn):
-            self.assertEqual(Path(cwd), self.analysis)
-            self.assertEqual(command[:5], ["/bin/bash", "-c",
-                '. /opt/Xilinx/14.7/ISE_DS/settings64.sh && exec "$@"',
-                "panolab-reference", "/opt/Xilinx/14.7/ISE_DS/ISE/bin/lin64/trce"])
-            self.assertEqual(command[5:9], ["-v", "5", "design.ncd", "-o"])
-            view = command[9].removesuffix(".twr")
-            self.assertIn(view, ("mii", "design-duty", "mii-duty"))
-            self.assertEqual(command[10], view+".pcf")
-            self.calls.append(view)
-            (self.analysis / (view+".twr")).write_text(self.fixture.report(view))
-            return mock.Mock(wait=mock.Mock(return_value=0), poll=mock.Mock(return_value=0))
-        output = io.StringIO()
-        with mock.patch.object(sys, "argv", ["-c", argv[-1]]), \
-             mock.patch.object(subprocess, "Popen", trace), \
-             mock.patch.object(signal, "signal"), mock.patch.object(signal, "alarm"), \
-             redirect_stdout(output):
-            exec(compile(program, "routed-reference-fixture", "exec"), {})
-        return {"ok": True, "stdout": output.getvalue()}
-
-    def result(self, selector=None, command=None):
-        with mock.patch.object(ise_proxy, "REFERENCE_CHECKER", self.checker):
-            return ise_proxy.routed_result(self.metadata, self.identity,
-                    selector or self.selector(), command or self.command, time.monotonic()+110)
-
-    def test_exact_routed_identity_and_reference_collection_reuse(self):
-        identity = self.result(ise_proxy.ROUTED_IDENTITY)
-        self.assertEqual(identity["original_sha256"], self.expected)
-        self.assertEqual(identity["status"], "ROUTED_IDENTITY")
-        self.assertEqual(self.calls, [])
-        first = self.result()
-        self.assertEqual(first.get("status"), "REFERENCE_CHECK_PASS", first)
-        self.assertEqual(self.calls, ["mii", "design-duty", "mii-duty"])
-        self.assertEqual(set(first["views"]), {"design", "mii", "design-duty", "mii-duty"})
-        self.assertEqual(first["views"]["mii"]["mii_paths"], 5)
-        self.assertTrue((self.analysis/"reference.json").is_file())
-        self.calls.clear()
-        self.assertEqual(self.result(), first)
-        self.assertEqual(self.calls, [])
-        self.assertEqual(self.result(ise_proxy.ROUTED_IDENTITY)["original_sha256"], self.expected)
-        (self.analysis/"mii.twr").write_bytes(b"changed")
-        self.assertEqual(self.result()["error"], "ISE_REFERENCE_EVIDENCE_INVALID")
-        self.assertEqual(self.calls, [])
-
-    def test_failing_original_never_executes_trace(self):
-        report = self.fixture.report("design").replace(
-            "Timing errors: 0 Score: 0 (Setup/Max: 0, Hold: 0)",
-            "Timing errors: 134 Score: 54430 (Setup/Max: 54430, Hold: 0)")
-        (self.original/"design.twr").write_text(report)
-        self.refresh()
-        result = self.result()
-        self.assertEqual(result.get("status"), "REVIEW_REQUIRED", result)
-        self.assertEqual(result["alternate_collection"], "SKIPPED_ORIGINAL_FINDING")
-        self.assertEqual(result["findings"], [{
-            "scope": "design", "category": "nonzero_timing_errors_or_score",
-            "timing_errors": 134, "timing_score": 54430, "setup_score": 54430, "hold_score": 0}])
-        self.assertFalse(self.analysis.exists())
-        self.assertEqual(self.calls, [])
-
-    def test_reference_rejects_wrong_artifacts_links_and_incomplete_analysis(self):
-        self.assertEqual(self.result(self.selector(hashes=dict(self.expected,
-            **{"design.twr": "0"*64})))["error"], "ISE_REFERENCE_METADATA_MISMATCH")
-        self.assertEqual(self.result(self.selector(hashes=dict(self.expected,
-            **{"design.ncd": "0"*64})))["error"], "ISE_REFERENCE_EVIDENCE_INVALID")
-        route = self.original/"design.ncd"
-        route.rename(self.root/"route")
-        route.symlink_to(self.root/"route")
-        self.assertEqual(self.result()["error"], "ISE_REFERENCE_EVIDENCE_INVALID")
-        route.unlink()
-        (self.root/"route").rename(route)
-        self.analysis.mkdir()
-        self.assertEqual(self.result()["error"], "ISE_REFERENCE_EVIDENCE_INVALID")
-        self.assertEqual(self.calls, [])
-
-    def test_selector_and_response_fail_closed(self):
-        for selector in ("design.twr:reference:001:"+":".join(self.expected.values()),
-                         "design.twr:reference:000:../../private", "design.ncd", "design.twr:identity:extra"):
-            with self.subTest(selector=selector), self.assertRaises(ValueError):
-                ise_proxy.validate_tool({"tool": "build_result", "arguments": {"ID": JOB, "Artifact": selector}})
-        for selector in (ise_proxy.ROUTED_IDENTITY, self.selector()):
-            self.assertEqual(ise_proxy.validate_tool({"tool":"build_result",
-                "arguments":{"ID":JOB,"Artifact":selector}})[1]["artifact"], selector)
-        malformed = lambda *_: {"ok": True, "stdout": json.dumps({
-            "ok": True, "data": {"original_sha256": self.expected, "status": "REFERENCE_CHECK_PASS"}})}
-        self.assertEqual(self.result(command=malformed)["error"], "ISE_REFERENCE_RESPONSE_INVALID")
-        self.assertEqual(ise_proxy.reference_finding({"view":"design",
-            "reason":"missing constraint: /private/SUPER_SECRET"}), {
-            "scope":"design","category":"coverage_missing"})
-        self.assertEqual(self.calls, [])
 
 
 if __name__=="__main__":

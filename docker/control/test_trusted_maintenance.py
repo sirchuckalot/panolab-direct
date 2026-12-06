@@ -63,8 +63,6 @@ class SingleTreeAdmissionTests(unittest.TestCase):
         for request in ({"action":"exec","argv":["python3","test.py"]},
                         {"action":"ise_stage"},{"action":"ise_rpc","tool":"build_start"},
                         {"action":"exec","argv":["@ise14","build_start"]},
-                        {"action":"ise_rpc","tool":"build_result","arguments":{"Artifact":"design.twr:reference:000:"+"a"*64}},
-                        {"action":"exec","argv":["@ise14","build_result","1796431554275610893","design.twr:reference:000:"+"a"*64]},
                         {"action":"engineering_idle"}):
             self.assertEqual(dispatch(request)["error"],"ENGINEERING_BUSY")
         for request in ({"action":"exec","argv":["@maintenance","docker","ps"]},

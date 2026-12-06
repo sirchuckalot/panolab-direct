@@ -162,14 +162,15 @@ file selector are exposed.
 
 ### Bounded same-route reference timing
 
-**Native refinement; implementation and live qualification pending.**
-This section defines the required technical correction, not a claim of a
-deployed capability. The preserved three-container architecture draft is
-outside its scope.
+**Native timing-job core implemented and regression-tested; native MCP
+integration, image build and live qualification pending.** The preserved
+three-container architecture draft is outside this scope.
 
-The broker-side implementation published at `4f64af2` is superseded as
-an implementation direction and must not be activated. Its synthetic tests
-do not establish native ISE operation. The observed live
+The rejected broker-side execution published at `4f64af2` has been removed
+from the active source tree. The pre-extension broker, manager and host
+recipe sources are restored to their exact verified earlier versions;
+the board-owned checker retains its fixed TRACE test seam. This is a
+source correction, not an image activation or a new execution route. The observed live
 `ise_build_result` request with `Artifact: "design.twr:identity"` for
 retained job `1796431554275610893` returns `INVALID_RESULT_ARGUMENTS`.
 The existing summary and failing-path projections remain available, with
@@ -218,12 +219,45 @@ material, raw log or bitstream may be supplied or exposed through this
 refinement. Do not synthesize, MAP, PAR or program hardware merely to
 analyze an existing route.
 
+The independently testable native timing-job core is
+[`docker/ise14/reference_timing.py`](../docker/ise14/reference_timing.py).
+It validates the fixed successful source-job record, running native
+analysis-job record and exact admitted request, verifies the four
+original artifact digests, and writes a fresh bounded evidence record
+only after analysis and final digest verification. Reference jobs reuse
+the board checker and its three exact TRACE -v 5 views. Diagnostic jobs
+use the unmodified original NCD/PCF copies and one fixed TRACE -v 16
+report, require the same original timing summary and constraint set, and
+are explicitly diagnostic-only. Neither diagnostic report verbosity nor
+the number of reported samples proves full endpoint coverage.
+
+The native job core uses the private, fixed positional argument sequence
+`mode original_job_id analysis_job_id IVT NCD PCF TWR BIT`; the analysis
+job record must identify the corresponding profile
+`ise14-reference-timing` or `ise14-diagnostic-timing` and exact project
+selector `original_job_id:IVT:NCD:PCF:TWR:BIT`. The future embedded
+worker admission must validate this selector, persist it, start the
+installed worker program with the existing ISE environment, manage the
+entire inherited process group and deadline, and expose sanitized
+read-only results. This private argument syntax is not an available
+agent-facing operation or authorization for standalone execution.
+
+On the normal laptop development container, 11/11 native timing-job core
+tests, 11/11 existing board checker tests, and 72/72 restored broker Python
+tests passed; both restored host scripts passed Bash syntax checks.
+The timing-job tests use synthetic reports and an injected local test
+runner, not real vendor TRACE. The native worker core is not yet packaged
+or wired to the embedded MCP job lifecycle. Its Python 2.6 runtime and
+real licensed execution remain unverified.
+
 The existing ISE image recipe uses its checksum-locked Go builder and
 `go test ./...` before compiling the native server. The normal modern
-development container does not supply Go (confirmed by `go: not found`);
-do not install an ad hoc compiler or use a remote maintenance route.
-Native source compilation, regression execution, owner-authorized
-deployment and normal-path live qualification remain outstanding.
+development container does not supply Go (confirmed by `go: not found`
+and absence at the standard executable locations); do not install an ad
+hoc compiler or use a remote maintenance route. The native Go admission,
+result projection, cancellation and process-group supervision, immutable
+image packaging, compilation, regression execution and normal-path
+live qualification remain outstanding.
 Qualification must include retained identity and digest mismatch rejection,
 bounded diagnostic evidence, passing/failing reference preflight,
 alternate execution, cancellation/restart, result-read non-mutation,

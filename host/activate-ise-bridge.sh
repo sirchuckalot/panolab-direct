@@ -88,7 +88,6 @@ grep -Fq '["@ise14"]' "$ROOT/docker/control/broker.py" ||
 log "Preflight passed; building tested candidate management images."
 
 d buildx build --builder default --load -t "$BROKER_NEXT" \
-  --build-context "board=$ROOT/boards/pano_g2_rev_b" \
   -f "$ROOT/docker/control/Broker.Dockerfile" "$ROOT/docker/control" ||
   fail "Broker candidate image/unit tests failed. Live system unchanged."
 d buildx build --builder default --load -t "$MANAGER_NEXT" \

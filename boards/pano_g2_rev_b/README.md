@@ -109,12 +109,13 @@ directory. Do not reconstruct an expected digest from a suspect artifact.
 The checker requires access to the original artifact and a private analysis
 directory on the authorized ISE worker, with the checker digest verified.
 Use the normal authenticated engineering interface under AGENTS.md.
-The owner-authorized [routed identity and reference selectors](../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
-connect this existing checker to the normal ISE result interface.
-The selector source and synthetic integration regressions are implemented;
-owner-local activation and live qualification on the legacy worker remain
-required. Historical maintenance collection is not authorization to bypass
-the normal interface. The following command documents the checker contract,
+The [native timing-job refinement](../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
+defines the required normal MCP interface. The private native analysis
+core is implemented and tested with synthetic evidence; integration
+with the embedded ISE server, image packaging, compilation and live
+qualification remain outstanding. The superseded broker-side execution
+has been removed from the source baseline. Historical maintenance
+collection is not an alternate normal execution path. The following command documents the checker contract,
 not an alternate execution path or an authorization to alter the worker.
 
 For a new routed image, with the existing ISE settings loaded:

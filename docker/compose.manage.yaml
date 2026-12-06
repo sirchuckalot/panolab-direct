@@ -7,8 +7,6 @@ services:
     build:
       context: ./control
       dockerfile: Broker.Dockerfile
-      additional_contexts:
-        board: ../boards/pano_g2_rev_b
     image: panolab-direct-broker:local
     # Run the installed broker, never agent-editable source.
     entrypoint: ["python3", "-u", "/usr/local/bin/panolab-broker.py"]

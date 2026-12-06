@@ -106,7 +106,6 @@ case "$ACTION" in
       new_broker="panolab-direct-broker:remote-candidate-$stamp"
       new_manager="panolab-direct-manager:remote-candidate-$stamp"
       docker buildx build --builder default --load -t "$new_broker" \
-        --build-context "board=$REPO/boards/pano_g2_rev_b" \
         -f "$REPO/docker/control/Broker.Dockerfile" "$REPO/docker/control" ||
         { status failed "Broker candidate build/tests failed; running services untouched"; exit 9; }
       docker buildx build --builder default --load -t "$new_manager" \
