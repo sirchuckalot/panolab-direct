@@ -162,53 +162,76 @@ file selector are exposed.
 
 ### Bounded same-route reference timing
 
-The owner-authorized normal result interface also accepts:
+**Owner-authorized native refinement; implementation and live qualification
+pending.** On 2026-12-06 UTC the owner authorized ChatGPT to implement, test,
+commit and push this permanent tool refinement on prp. This section defines
+the required correction, not a claim of a deployed capability. The preserved
+three-container architecture draft is outside its scope.
 
-- `design.twr:identity` — returns the verified SHA-256 digests of the four
-  fixed original routed artifacts (`design.ncd`, `design.pcf`, `design.twr`,
-  `design.bit`) for a successful terminal job. Existing recorded digests
-  remain the authority for retained jobs; do not replace them with newly
-  observed identities merely to obtain a match.
-- `design.twr:reference:IVT:NCD:PCF:TWR:BIT` — substitute three explicit binary
-  flags (ICAP, video, terminal, e.g. `011` for the combined terminal fixture),
-  then four colon-separated, lowercase SHA-256 digests in the stated order.
-  The terminal profile requires video. The flags must match the actual
-  generated configuration. This is an alternate timing analysis of the
-  exact existing route, never synthesis, MAP, PAR, programming or a new
-  vendor build job.
+The broker-side implementation published at `4f64af2` is superseded as
+an implementation direction and must not be activated. Its synthetic tests
+do not establish native ISE operation. The observed live
+`ise_build_result` request with `Artifact: "design.twr:identity"` for
+retained job `1796431554275610893` returns `INVALID_RESULT_ARGUMENTS`.
+The existing summary and failing-path projections remain available, with
+their existing reported-samples-only limitation.
 
-The owner-local broker build includes the existing board-owned
-`boards/pano_g2_rev_b/timing_check.py` from its explicit named build context.
-The immutable installed checker is the only analysis program admitted.
-The broker runs a fixed worker-side operation using the numeric terminal
-job identity, validates the recorded job and original artifact identities,
-and invokes only the existing approved TRACE views. No caller-supplied
-script, executable, host path, constraint file, environment, or TRACE flag
-is accepted. The analysis operation is serialized with development and
-vendor build mutations by the restricted admission policy.
+Required native refinement:
 
-The checker validates the original report and profile before running any
-alternate view; it returns `REVIEW_REQUIRED` and
-`SKIPPED_ORIGINAL_FINDING` when the original has a finding. The original
-artifacts remain unchanged. On a passing original, the three existing
-alternate reports and exact transformed PCFs are retained in the isolated
-worker's result storage under one fixed analysis directory per routed job.
-The retained digest record is used for repeat verification without another
-TRACE run; missing, changed or interrupted evidence fails closed and is
-never overwritten. Each original artifact is bounded at 128 MiB, each TWR
-at 1 MiB, and the fixed analysis operation at 80 seconds inside the existing
-110-second broker deadline. A timed-out TRACE process group is terminated.
-Only bounded digest, profile, checker metric and finding-category evidence
-crosses the normal agent-facing interface. No raw logs, PCF text, license
-material or binary artifacts are returned.
+- Return verified SHA-256 identities of the fixed original
+  `design.ncd`, `design.pcf`, `design.twr` and `design.bit` for a
+  successful terminal implementation job. Preserve the read-only
+  `design.twr:identity` selector at the normal agent-facing interface.
+  Existing independent recorded identities remain authoritative for retained
+  jobs; do not replace them with newly observed values to obtain a match.
+- Provide a bounded native diagnostic operation for sufficient failing-path
+  evidence, including the presently missing RX input endpoints. Extra
+  TRACE execution, if required, is a managed native job, not a result read.
+  Distinguish reported samples from full path/constraint coverage; do not
+  claim missing or unreported paths pass.
+- Run the existing board-owned `boards/pano_g2_rev_b/timing_check.py`
+  reference checks and the three established alternate TRACE views
+  (`mii`, `design-duty`, `mii-duty`) inside the licensed worker. Bind
+  the installed checker identity, exact original routed-artifact hashes,
+  successful original job identity, and explicit ICAP/video/terminal
+  profile. Terminal requires video. The existing numerical requirements,
+  constraint transformations and board checker verdicts are unchanged.
+- Admit any execution through `build_start` as an approved bounded
+  reference/diagnostic profile; use the existing managed job status,
+  cancellation, exclusivity, deadline and durable-result mechanisms.
+  `build_result` is read-only and returns only validated bounded metadata
+  and evidence. Retain exactly the five native vendor tools. Do not run
+  an injected Python program or TRACE through broker-side Docker exec.
+  Existing adapters may forward the fixed typed native requests, but
+  must not own vendor execution or gain administrative capability.
 
-`REFERENCE_CHECK_PASS` is the existing board reference-check verdict for
-the exact artifact and profile, not PRP gate, physical or independent
-acceptance. The source-level synthetic integration regressions cover
-identity, preflight, all three alternate invocations, reuse, artifact
-integrity and rejection. Live legacy-worker execution and the owner-local
-broker/manager image build remain required before relying on the new
-interface.
+Preserve originals and separate verified analysis artifacts. Retain exact
+profile, original/checker/alternate hashes and bounded numeric metrics and
+finding categories. Preserve the existing checker preflight behavior:
+an original finding prevents reference-pass collection and yields
+`REVIEW_REQUIRED` / `SKIPPED_ORIGINAL_FINDING`; a separate diagnostic
+job does not constitute reference acceptance. Missing, changed or
+interrupted evidence fails closed. Keep the prior 128 MiB original-artifact,
+1 MiB report, 24,000-byte remote evidence and bounded execution limits.
+Terminate timed-out vendor process groups. No arbitrary executable,
+script, host path, constraint file, TRACE flag, environment, license
+material, raw log or bitstream may be supplied or exposed through this
+refinement. Do not synthesize, MAP, PAR or program hardware merely to
+analyze an existing route.
+
+The existing ISE image recipe uses its checksum-locked Go builder and
+`go test ./...` before compiling the native server. The normal modern
+development container does not supply Go (confirmed by `go: not found`);
+do not install an ad hoc compiler or use a remote maintenance route.
+Native source compilation, regression execution, owner-authorized
+deployment and normal-path live qualification remain outstanding.
+Qualification must include retained identity and digest mismatch rejection,
+bounded diagnostic evidence, passing/failing reference preflight,
+alternate execution, cancellation/restart, result-read non-mutation,
+original-artifact preservation and denial of unsupported inputs.
+`REFERENCE_CHECK_PASS` applies only to the exact artifact and profile;
+it is not PRP gate, physical or independent acceptance. Do not advance
+PRP-5/R5 on missing evidence.
 
 When the job advertises XST, NGDBuild, MAP, PAR, TRACE or BitGen
 logs, the broker reads those allowlisted artifacts under the same
