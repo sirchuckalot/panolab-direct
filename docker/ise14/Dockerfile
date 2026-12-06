@@ -36,6 +36,11 @@ RUN sed -i \
 RUN printf '%s\n' 'ise soft nproc 16384' > /etc/security/limits.d/99-pano-ise-nproc.conf
 COPY --from=mcp-builder /panolab-ise-mcp /usr/local/bin/panolab-ise-mcp
 COPY entrypoint.sh /usr/local/bin/panolab-ise-entrypoint
+# Install the board-owned checker and the native timing job core, not a
+# broker-side copy. The board build context is supplied by the host recipe.
+COPY --from=board timing_check.py /usr/local/lib/panolab-ise/timing_check.py
+COPY reference_timing.py /usr/local/lib/panolab-ise/reference_timing.py
+RUN PYTHONPATH=/usr/local/lib/panolab-ise /usr/bin/python -B -c "import reference_timing"
 RUN chmod 0755 /usr/local/bin/panolab-ise-mcp /usr/local/bin/panolab-ise-entrypoint && \
     mkdir -p /opt/Xilinx /home/ise /results/jobs /projects
 

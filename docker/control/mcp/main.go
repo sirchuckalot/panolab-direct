@@ -188,6 +188,7 @@ func main(){
  mcp.AddTool(s,&mcp.Tool{Name:"repo_commit",Description:"Commit selected source files on the current approved branch"},repoCommit)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_push",Description:"Non-force push the clean current approved work branch; main protected"},repoPush)
  if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"dev_attach_checkout",Description:"Safely reconfigure PanoLab dev container with selected bind mounts from existing laptop clone"},attachDev) }
+ directISE,e=loadNativeISEProxy();if e!=nil{log.Fatal(e)}
  registerSetupTools(s,newSetupProxy(string(token)))
  registerISETools(s, iseCall)
  handler:=mcp.NewStreamableHTTPHandler(func(_ *http.Request)*mcp.Server{return s},&mcp.StreamableHTTPOptions{Stateless:true,JSONResponse:true})

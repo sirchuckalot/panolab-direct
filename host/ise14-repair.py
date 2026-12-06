@@ -104,6 +104,7 @@ def build_setup(b):
     # This Dockerfile runs the pinned Go unit tests in the build stage.
     b.d("buildx","build","--builder","default","--load",
         "--platform","linux/amd64","--target","setup-runtime","-t",NEW_IMAGE,
+        "--build-context",f"board={ROOT / 'boards/pano_g2_rev_b'}",
         "-f",str(ROOT/"docker/ise14/Dockerfile"),
         str(ROOT/"docker/ise14"),timeout=1800)
     print("PATCHED_ISE_SETUP_IMAGE=BUILT_AND_TESTED",flush=True)

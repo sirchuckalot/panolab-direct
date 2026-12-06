@@ -82,6 +82,127 @@ class NativeTiming(unittest.TestCase):
                          (self.old / "design.pcf").read_bytes())
         self.assertEqual(rt.identities(str(self.old)), self.expected)
 
+    def test_diagnostic_prioritizes_rx_and_redacts_private_endpoints(self):
+        body = ("Slack: -0.005ns (requirement - (data path - clock path skew + uncertainty))\n"
+                "Source: eth_rx_er (PAD)\nDestination: capture_rx_er (FF)\n"
+                "Data Path Delay: 2.005ns (Levels of Logic = 1)\n"
+                "Slack (setup path): -0.001ns\nSource: /private/secret (PAD)\n"
+                "Destination: capture_rx_dv (FF)\n")
+        data = rt.diagnostic_paths({checker.RX: body})
+        self.assertEqual(data["rx_reported_samples"], 2)
+        self.assertEqual(data["rx_complete_samples"], 1)
+        self.assertEqual(data["incomplete_path_samples"], 1)
+        self.assertEqual(data["paths"][0]["source"], "eth_rx_er")
+        self.assertEqual(data["paths"][0]["logic_levels"], 1)
+        self.assertNotIn("secret", json.dumps(data))
+
+    def test_rx_offset_equations_and_missing_detail_are_distinct(self):
+        body = ("2 timing errors detected. (2 setup errors, 0 hold errors)\n"
+                "Slack: -0.009ns (requirement - (data path - clock path - clock arrival + uncertainty))\n"
+                "Source: eth_rx_data<3> (PAD)\nDestination: capture_rx_data3 (FF)\n"
+                "Slack: -0.004ns (requirement - (data path - clock path - clock arrival + uncertainty))\n"
+                "Source: eth_rx_er (PAD)\nDestination: capture_rx_er (FF)\n"
+                "Slack: 0.005ns (requirement - (data path - clock path - clock arrival + uncertainty))\n"
+                "Source: eth_rx_dv (PAD)\nDestination: capture_rx_dv (FF)\n")
+        got = rt.diagnostic_paths({checker.RX: body})
+        self.assertEqual(got["rx_timing_errors"], 2)
+        self.assertEqual(got["rx_numeric_slack_headers"], 3)
+        self.assertEqual(got["rx_negative_slack_headers"], 2)
+        self.assertEqual(got["rx_complete_samples"], 2)
+        self.assertEqual(got["paths"][0]["kind"], "setup")
+        self.assertEqual(got["rx_unparsed_negative_headers"], 0)
+        unknown = body.replace(rt.RX_SETUP_FORM, "private unsupported equation")
+        got = rt.diagnostic_paths({checker.RX: unknown})
+        self.assertEqual(got["rx_unparsed_negative_headers"], 2)
+        self.assertEqual(got["rx_complete_samples"], 0)
+        self.assertNotIn("private", json.dumps(got))
+        omitted = rt.diagnostic_paths({checker.RX: body.split("Slack:")[0]})
+        self.assertEqual(omitted["rx_timing_errors"], 2)
+        self.assertEqual(omitted["rx_numeric_slack_headers"], 0)
+        self.assertEqual(omitted["rx_complete_samples"], 0)
+
+    def test_rx_hold_equation_is_distinct_from_setup(self):
+        body = ("Slack: -4ps (requirement - (clock path + clock arrival + uncertainty - data path))\n"
+                "Source: eth_rx_er (PAD)\nDestination: capture_rx_er (FF)\n")
+        got = rt.diagnostic_paths({checker.RX: body})
+        self.assertEqual(got["paths"][0]["kind"], "hold")
+        self.assertEqual(got["paths"][0]["slack_ns"], "-0.004")
+
+    def test_runtime_query_uses_arbitrary_design_names_and_positive_paths(self):
+        groups = {
+            "TSfoo = PERIOD TIMEGRP \"foo\" 10 ns;": (
+                "Slack: -0.100ns (requirement - (data path - clock path skew + uncertainty))\n"
+                "Source: arbitrary/ram_3 (RAM)\nDestination: compute/result_2 (FF)\n"
+                "Source Clock: compute_clk rising at 0.000ns\n"
+                "Destination Clock: compute_clk rising at 10.000ns\n"
+                "Data Path Delay: 10.100ns (Levels of Logic = 3)\n"
+                "Slack: 0.200ns (requirement - (data path - clock path skew + uncertainty))\n"
+                "Source: arbitrary/ram_4 (RAM)\nDestination: compute/result_3 (FF)\n"
+                "Destination Clock: compute_clk rising at 10.000ns\n"),
+            'TIMEGRP "video" OFFSET = OUT 5 ns AFTER COMP "vclk" RISING;': (
+                "Slack: -0.003ns (unrecognized vendor expression)\n"
+                "Source: video_data<3> (FF)\nDestination: output<3> (PAD)\n"),
+        }
+        order = list(groups)
+        opts = rt.parse_query("q1;kind=period;clock=compute_clk;source=arbitrary/ram_*;limit=1")
+        first = rt.query_paths(groups, order, opts)
+        self.assertEqual(first["matched_samples"], 2)
+        self.assertEqual(first["paths"][0]["slack_ns"], "-0.100")
+        self.assertEqual(first["next_offset"], 1)
+        opts["offset"] = first["next_offset"]
+        second = rt.query_paths(groups, order, opts)
+        self.assertEqual(second["paths"][0]["slack_ns"], "0.200")
+        self.assertIsNone(second["next_offset"])
+        opts = rt.parse_query("q1;kind=offset_out;slack_max_ps=0;destination=output<3>")
+        other = rt.query_paths(groups, order, opts)
+        self.assertEqual(other["matched_samples"], 1)
+        self.assertEqual(other["paths"][0]["kind"], "unknown")
+        self.assertEqual(other["paths"][0]["constraint_index"], 2)
+        self.assertNotIn("unrecognized vendor expression", json.dumps(other))
+        opts = rt.parse_query("q1;source=no_such_endpoint")
+        self.assertEqual(rt.query_paths(groups, order, opts)["matched_samples"], 0)
+        self.assertEqual(rt.query_paths(groups, order, opts)["coverage"], "reported_samples_only")
+
+    def test_runtime_query_admission_and_fixed_trace_depth(self):
+        query = "q1;depth=24;kind=period;limit=2"
+        self.write_record(self.job, "running", -1, rt.PROFILES["diagnostic"])
+        rec = json.loads((self.job / "job.json").read_text())
+        rec["project"] = rt.project_selector(self.old.name, "000", self.expected, query)
+        (self.job / "job.json").write_text(json.dumps(rec))
+        out = rt.run(str(self.root), "diagnostic", self.old.name, self.job.name,
+                     "000", self.expected, self.trace, query=query)
+        self.assertEqual(self.calls, [["trce", "-v", "24", "design.ncd",
+                                       "-o", "design.twr", "design.pcf"]])
+        self.assertEqual(out["query"], query)
+        self.assertEqual(out["query_options"]["depth"], 24)
+        self.assertEqual(rt.identities(str(self.old)), self.expected)
+
+    def test_runtime_query_rejects_unsafe_or_unbounded_values(self):
+        for query in ("q1;", "q1;depth=0", "q1;depth=65", "q1;limit=13",
+                      "q1;depth=2;depth=3", "q1;file=/etc/passwd",
+                      "q1;source=../private", "q1;clock=foo*bar",
+                      "q1;source=secret", "q1;kind=anything",
+                      "q1;offset=-1", "q1;source=foo;command=trce",
+                      "q1;source=foo$(id)", "q1;depth=01"):
+            with self.assertRaises(ValueError, msg=query):
+                rt.parse_query(query)
+        with self.assertRaises(ValueError):
+            rt.run(str(self.root), "reference", self.old.name, self.job.name,
+                   "000", self.expected, self.trace, query="q1;depth=8")
+        self.assertFalse(self.calls)
+
+    def test_known_profile_failure_has_fixed_category(self):
+        result = rt.sanitized_reference({"findings": [{"profile": "reusable RX placement missing"}]})
+        self.assertEqual(result["findings"], [{"category": "rx_placement_missing"}])
+
+    def test_reference_findings_do_not_expose_raw_report_strings(self):
+        raw = {"findings": [{"profile": "/private/license"},
+                            {"view": "design", "reason": "missing private /home/owner"}]}
+        got = rt.sanitized_reference(raw)
+        self.assertEqual(got["findings"], [{"category": "profile_check_failed"},
+            {"view": "design", "category": "view_check_failed"}])
+        self.assertNotIn("private", json.dumps(got))
+
     def test_diagnostic_changed_summary_rejected(self):
         self.write_record(self.job, "running", -1, rt.PROFILES["diagnostic"])
         def altered(args, cwd, stdout, stderr):

@@ -162,17 +162,20 @@ file selector are exposed.
 
 ### Bounded same-route reference timing
 
-**Native timing-job core implemented and regression-tested; native MCP
-integration, image build and live qualification pending.** The preserved
-three-container architecture draft is outside this scope.
+**Native ISE MCP transport, fixed reference collection and generalized
+q1 runtime diagnostic queries are live verified. Independent Codex
+revalidation remains pending.** The preserved three-container architecture
+draft is outside this scope.
 
 The rejected broker-side execution published at `4f64af2` has been removed
 from the active source tree. The pre-extension broker, manager and host
 recipe sources are restored to their exact verified earlier versions;
 the board-owned checker retains its fixed TRACE test seam. This is a
-source correction, not an image activation or a new execution route. The observed live
+source correction. The prior live
 `ise_build_result` request with `Artifact: "design.twr:identity"` for
-retained job `1796431554275610893` returns `INVALID_RESULT_ARGUMENTS`.
+retained job `1796431554275610893` returned `INVALID_RESULT_ARGUMENTS`;
+the direct native replacement now returns all four independently
+recorded original digests for that exact job.
 The existing summary and failing-path projections remain available, with
 their existing reported-samples-only limitation.
 
@@ -226,38 +229,280 @@ analysis-job record and exact admitted request, verifies the four
 original artifact digests, and writes a fresh bounded evidence record
 only after analysis and final digest verification. Reference jobs reuse
 the board checker and its three exact TRACE -v 5 views. Diagnostic jobs
-use the unmodified original NCD/PCF copies and one fixed TRACE -v 16
-report, require the same original timing summary and constraint set, and
-are explicitly diagnostic-only. Neither diagnostic report verbosity nor
+use unmodified original NCD/PCF copies and a bounded TRACE report
+(default -v 16; q1 permits depth 1–64), require the same original timing
+summary and constraint set, and are explicitly diagnostic-only. Neither diagnostic report verbosity nor
 the number of reported samples proves full endpoint coverage.
 
 The native job core uses the private, fixed positional argument sequence
 `mode original_job_id analysis_job_id IVT NCD PCF TWR BIT`; the analysis
 job record must identify the corresponding profile
 `ise14-reference-timing` or `ise14-diagnostic-timing` and exact project
-selector `original_job_id:IVT:NCD:PCF:TWR:BIT`. The future embedded
-worker admission must validate this selector, persist it, start the
-installed worker program with the existing ISE environment, manage the
-entire inherited process group and deadline, and expose sanitized
-read-only results. This private argument syntax is not an available
-agent-facing operation or authorization for standalone execution.
+selector `original_job_id:IVT:NCD:PCF:TWR:BIT` with an optional
+q1 suffix for diagnostics only. The private program takes the optional
+query as a ninth argument. The embedded
+worker's `mcp/timing.go` implements selector validation, original digest
+verification, native job admission, the two-minute job deadline,
+process-group cancellation and read-only result retrieval. Native
+`build_result` accepts `design.twr:identity` for a successful original
+implementation and `timing-evidence` for a completed timing job.
+The private program argument syntax is not a standalone agent-facing
+execution interface. The activated Manager routes these selectors and profiles directly
+to the native worker.
 
-On the normal laptop development container, 11/11 native timing-job core
-tests, 11/11 existing board checker tests, and 72/72 restored broker Python
-tests passed; both restored host scripts passed Bash syntax checks.
-The timing-job tests use synthetic reports and an injected local test
-runner, not real vendor TRACE. The native worker core is not yet packaged
-or wired to the embedded MCP job lifecycle. Its Python 2.6 runtime and
-real licensed execution remain unverified.
+On the normal laptop development container, 19/19 native timing-job core
+tests (including the RX equation and runtime-query corrections) and 11/11
+existing board checker tests passed; 72/72 restored broker
+Python tests passed at the preceding source milestone. The timing-job
+tests use synthetic reports and an injected local test runner, not real
+vendor TRACE. The legacy no-suffix projection prioritizes RX input
+samples; generic q1 queries do not require a board-specific signal.
+Both exclude unsafe endpoint names and retain reported-samples-only
+coverage. The unrelated repository baseline-documentation test
+still expects nine upstream snapshots although the unchanged registry
+contains ten.
 
-The existing ISE image recipe uses its checksum-locked Go builder and
-`go test ./...` before compiling the native server. The normal modern
-development container does not supply Go (confirmed by `go: not found`
-and absence at the standard executable locations); do not install an ad
-hoc compiler or use a remote maintenance route. The native Go admission,
-result projection, cancellation and process-group supervision, immutable
-image packaging, compilation, regression execution and normal-path
-live qualification remain outstanding.
+The owner-local rootless Docker build of the `final` ISE image completed
+successfully after the explicit `!reference_timing.py` build-context
+allowlist correction. The supplied build log shows all 27 steps completed,
+including `go test ./...`, both binary builds, installation of the
+board checker and timing-job core, and the legacy Python import check.
+The native timing Go regression suite was included in that build.
+The subsequent rootless build and deployment established live native
+MCP access and real licensed TRACE execution on the retained Slot 2
+route. The corrected RX parser was subsequently built and deployed by the
+owner-local worker refresh; retained job identities and prior evidence
+survived the restart.
+
+The permanent direct connection is implemented in
+`docker/control/mcp/ise_native.go` and the existing Manager registration.
+The owner-local `host/compose.ise-native.yaml` overlay attaches only
+the Manager to the existing internal ISE network, with a read-only mount
+of the existing ISE-specific owner-protected token. The rootless installer
+selects the overlay for a provisioned worker after checking token
+ownership/mode, network identity, permitted peers and the worker's exact
+credential mount. Unprovisioned initial installation retains the base
+management configuration. No public port, Docker socket, license or
+result-directory access is added to the Manager. The fixed native
+endpoint uses authenticated stateless MCP HTTP on port 8765; redirects
+are denied, requests and responses bounded, and no raw artifact or log
+chunks are forwarded by the native timing route.
+
+With the connection configured, the Manager sends build admission,
+status, cancellation, toolchain information, and the new routed
+identity and timing-evidence selectors directly to the embedded ISE
+server. The existing shared lab-wide engineering-idle check remains
+required before build admission; it does not execute the new timing
+operation. Existing staging, worker diagnostics and legacy report
+projections remain on their existing interfaces until independently
+migrated. They are not a fallback for native timing operations.
+The new timing profiles and selectors fail closed if the direct
+connection is not configured or unavailable. No new broker capability
+or maintenance route is introduced.
+
+The owner-local Manager candidate image build completed all 15 steps,
+including its Go regression suite and binary compilation. Both candidate
+images are now build-verified. The existing rootless installer provides
+a coordinated, owner-local `--activate-native-ise` operation for the
+exact tested image IDs, reusing the guarded ISE worker rebind recipe.
+It preserves all worker data binds and licensing identity, stops remote
+admission during cutover, retains the previous worker and image tags
+until acceptance, and checks the authenticated Manager capability
+probe. A failed local activation attempts rollback to the prior images.
+The coordinated activation completed successfully on the owner-user
+rootless Engine. The owner-local canary verified authenticated Manager
+access, anonymous Manager rejection, repository access and both native
+timing profiles. Six steady-state services run; the initial stopped
+ISE rollback container and rollback image tags remain until acceptance.
+The following actual normal-path operations were verified:
+
+- Retained Slot 2 original job 1796431554275610893: all four hashes
+  matched the recorded PRP evidence before and after analysis.
+  An intentional NCD digest mismatch was rejected.
+- Diagnostic job 1796524933029860769: succeeded, retained 134 timing
+  errors, setup score 54430, hold score 0; report SHA-256
+  8dd5498d8175ac0a69966f5cc19455726540aba4d1549ff78360f7bb6c95d2c0.
+  Twenty failing-path samples were recognized; none were RX inputs.
+  Repeated evidence retrieval returned identical structured results.
+- Reference job 1796524967682989298: REVIEW_REQUIRED and
+  SKIPPED_ORIGINAL_FINDING on the failing original.
+- Historical PMC fixture 1796263269792753027: independently recorded
+  four original hashes matched; reference jobs 1796525059170864434
+  and 1796525089178376106 returned a profile finding and did not
+  collect alternatives. The older fixture lacks the newer PRP RX
+  placement profile; a compatible passing route is needed.
+- Cancellation job 1796525528893743855: running -> cancelled,
+  exit 1; timing-evidence retrieval rejected. Original hashes still
+  matched. Malformed native selector and raw analysis artifact
+  requests were rejected.
+
+The owner-local parser refresh passed. Live diagnostic job
+1796525898646202736 recovered both RX setup violations:
+eth_rx_data<6> -> capture_rx_data_6 and eth_rx_data<2> ->
+capture_rx_data_2, each -0.001 ns. Ten numeric RX slack headers,
+two negative headers, two complete endpoints and zero unparsed
+negative headers were observed. Report SHA-256:
+33c4f37884d24a9673ae2c5b42fbed512bd3db248949a34905704befd6d44da1.
+All four original Slot 2 hashes and the earlier diagnostic report
+identity survived the worker restart. The total remains 134 timing
+errors; no product timing correction is inferred.
+
+Fresh non-deployable Slot 0 fixture staged with SHA-256
+ae86617cda51b055b99ee2130ccdf81668760f90e8cf3e5925958cfaf2fc68f9
+from the canonical generator and nine verified dependencies.
+Original implementation job 1796526066408510953 reported zero timing
+errors; reference job 1796527470597962618 returned
+REFERENCE_CHECK_PASS with zero errors and scores in all four views.
+Worst RX setup slack +0.003 ns; system slack +0.321 ns.
+Original routed identities (NCD, PCF, TWR, BIT):
+f7d3f572ce87cca3f59b70213b8f7a6e12ff5d45b948d40f8b61e028fd268881,
+5c6663864363da0bb0f8bdcca0f38bac622652f0d39528588890aa0d047a3173,
+e5c1b51c5ff4f55e8e47545ebf80046cfaba92bce516ece082236a72e518abe5,
+69f4cd1f913b70408fbddc45a5114119ea1bf49683dac90357b71690df56738b.
+Repeated original identity reads matched after all alternate views.
+Alternate TWR SHA-256 (mii, design-duty, mii-duty):
+408adcfc18857fceb6e35abbe6973f71b8f91a59f0b98da6ea111f0820954c17,
+9d240bf3aac16588f38351782d792587ef2af6d73e7106c143216c4812a5fc6f,
+cc2578d1200bc3d36f3ee10275f8053c46d9a1dffe544229d0160e0606908b37.
+This qualifies the fixed native reference collection, not a physical
+product or gate. Existing implementation warning categories remain
+separate from this infrastructure test.
+
+The generalized runtime-query source adds an optional versioned request
+suffix to the existing diagnostic profile. The worker validates the
+query before admission, binds it to the durable job record and evidence,
+and executes TRACE on copies of the exact original NCD/PCF. The
+Manager validates the bounded transport envelope and the worker owns
+semantic validation. No board or application-specific name is required
+by the generic query. The original no-suffix diagnostic remains a
+compatibility operation; the reference profile remains the fixed
+board-owned acceptance procedure. All 19 Python core regressions,
+11 board checker tests and the existing installer regression pass.
+The updated owner-local rootless image builds completed all 27 ISE
+steps and 15 Manager steps, including their Go regression suites and
+binary compilation. The legacy Python import check passed. The
+coordinated `--refresh-native-ise` operation passed with both images
+replaced and the authenticated canary advertising q1. No broker, dev,
+tunnel, private data or hardware change occurred. Initial and rolling
+rollback resources remain until approved publication and exact-resource
+retirement. The failure/rollback branch has not been deliberately
+fault-injected in the live system.
+
+Live q1 qualification (same installed images throughout):
+
+| Query job | Runtime selection | Verified result |
+| --- | --- | --- |
+| 1796528459059302543 | Slot 2, depth 16, OFFSET IN, exact eth_rx_data<6>, negative slack | 1 match; capture_rx_data_6; -0.001 ns; data delay 6.364 ns; one logic level |
+| 1796528480911360150 | Slot 2, depth 24, PERIOD, RAM source and response destination prefixes, negative slack, limit 2 | 20 matching samples; first two -1.993 and -1.951 ns; next_offset 2 |
+| 1796528503457289399 | Same RAM selection, offset 2 | 20 matching samples; distinct next two -1.734 and -1.526 ns; next_offset 4 |
+| 1796528530053533039 | Slot 0, depth 12, constraint 5, PERIOD, crg_clkout_buf, slack <=1000 ps, limit 3 | 12 matching samples; three positive-slack FF-to-RAM paths at +0.321 ns; zero original timing errors |
+
+Report SHA-256 values in job order:
+39e55887746b49924a46066dd33ca9bf2c8c5a878157f943094951b68bc6ccd6,
+7ac0e0ad5c5b3af40f47548492bd8ed6dc6d02604189e019f38d160a031c777f,
+ec17c1f066db09d6a0dbfe6bfa380e36078fb7ebe72984a9d2c4ca58ad4256bd,
+82d3460dff479f43cc34f10ea67dfe85ec33c856a8a4e9fbb0a9efcc2a1bad65.
+All four jobs succeeded with DIAGNOSTIC_ONLY and the exact admitted
+query. Invalid depth 65, traversal-shaped endpoint and duplicate
+depth options were rejected before admission. Repeated result reads
+returned the same report identities and query/count metadata. Both
+original four-artifact identities and the prior Slot 0 reference
+verdict and three alternate digests remained unchanged. The RAM
+query reported 177 incomplete/unknown-kind records among 287
+observed samples; these were not treated as matching complete paths.
+The passing-route query likewise counted 12 incomplete/unknown-kind
+records among 24 observed samples. Pagination reruns TRACE and does
+not promise a byte-identical report or exhaustive graph traversal.
+After worker restart toolchain_info reported license available but
+not yet validated (new-instance implementation proof is separate
+from successful licensed TRACE).
+
+The scoped runtime timing-query functionality is verified for the
+current supported interface. Independent Codex revalidation, product
+timing closure and physical acceptance remain separate obligations.
+Agent-facing operation guide (not an authority grant):
+
+1. Call `ise_toolchain_info`; confirm the native timing profiles are
+   present. For a completed implementation, use `ise_build_result`
+   with `ID` and `Artifact: "design.twr:identity"`. Record the four
+   digests in trusted evidence at original build completion; use the
+   previously recorded independent digests for historical routes.
+2. Call `ise_build_start` with `Profile: "ise14-diagnostic-timing"`
+   or `"ise14-reference-timing"` and `Project` equal to
+   `original_job_id:IVT:NCD:PCF:TWR:BIT`. Each digest is 64 lower-case
+   hexadecimal characters, IVT is three bits for ICAP, video, terminal
+   in that order, and terminal requires video. Choose the flags from the
+   actual source/manifest (e.g. Slot 2 with ICAP disabled is 011).
+   For a generic diagnostic query, append `:q1;` and the supported
+   options below. The IVT field remains for provenance/compatibility;
+   it does not select or restrict generic path filters.
+3. Poll `ise_build_status` for the returned job ID, then read
+   `ise_build_result` with `Artifact: "timing-evidence"` after success.
+   Use `ise_build_cancel` for the running job if necessary.
+   DIAGNOSTIC_ONLY and REVIEW_REQUIRED are not reference acceptance;
+   a successful job exit does not mean its route passed.
+4. The Manager forwards these fixed MCP operations to the native ISE
+   worker; the existing shared engineering-idle check and legacy
+   staging/summary interfaces remain separate. Never execute TRACE in
+   the broker, use a maintenance fallback, send arbitrary commands,
+   expose raw reports or change the original route. A missing
+   capability, report or required evidence remains a hard stop.
+
+#### Runtime timing query (live verified)
+
+Confirm `ise_toolchain_info` reports `timing_query_version: "q1"`.
+Use the existing `ise_build_start` diagnostic profile and append a
+versioned query suffix to the six-field Project selector:
+
+```text
+:q1;depth=32;kind=offset_in;clock=eth_rx_clk;source=eth_rx_data<6>;slack_max_ps=-1;limit=4
+```
+
+Options are semicolon-separated key=value pairs; order is immaterial,
+unknown or repeated keys are rejected. At most 1200 ASCII characters
+including q1. No arbitrary flags, expressions, commands or files.
+
+| Key | Meaning | Bounds/default |
+| --- | --- | --- |
+| depth | TRACE verbose items per constraint | 1–64 / 16 |
+| constraint | One-based primary constraint index (0 = all) | 0–4096 / 0 |
+| kind | Constraint type | all, period, offset_in, offset_out, from_to, other / all |
+| clock | Either reported source or destination clock | exact HDL name, trailing literal prefix *, or * / * |
+| source | Reported source endpoint | same name grammar / * |
+| destination | Reported destination endpoint | same name grammar / * |
+| slack_max_ps | Maximum included signed slack in picoseconds | -1000000000 to 1000000000 / 1000000000 |
+| offset | Zero-based matched sample offset | 0–4096 / 0 |
+| limit | Maximum returned complete records | 1–12 / 12 |
+
+Filters use AND across selected dimensions, except clock matches either
+clock. Negative-only uses `slack_max_ps=-1` for integer-ps failures;
+a threshold of zero also includes zero slack. Source/destination names
+are exact or literal prefix matches, not regular expressions. The report
+order defines the constraint index; lookup uses the original primary
+constraint order and requires the generated order to match. No
+constraint transformation is applied by this diagnostic profile.
+Numeric slack is returned with a recognized kind or explicit unknown
+kind; incomplete or redacted endpoints are counted rather than
+presented as complete records. Returned evidence contains the exact
+query, resolved defaults, all observed/matched/returned counts,
+next_offset, constraint indices, endpoint/clock/primitive names, slack,
+and available data-path delay and logic levels. A next page is another
+managed diagnostic request with the same options and changed offset;
+it currently reruns bounded TRACE rather than mutating a result read.
+The underlying original and new report digests are preserved. Evidence
+retains the 22,000-byte worker/24,000-byte Manager limits, 1 MiB report
+limit and two-minute native deadline.
+
+TRACE -v limits reported samples per constraint (Xilinx UG628 v14.7,
+Chapter 13). Filters apply to the reported samples, not to the
+underlying timing graph; an empty result is not proof of absence or
+timing acceptance. This is generic constrained-path investigation
+within the supported ISE 14.7 target, not unrestricted vendor-command,
+unconstrained-path, arbitrary constraint-editing, physical or
+all-device access. The live qualification above demonstrates different
+runtime requests on failing Slot 2 and passing Slot 0 routes,
+bad-query denial and preserved original and prior reference evidence.
+
 Qualification must include retained identity and digest mismatch rejection,
 bounded diagnostic evidence, passing/failing reference preflight,
 alternate execution, cancellation/restart, result-read non-mutation,

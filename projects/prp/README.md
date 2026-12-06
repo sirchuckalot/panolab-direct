@@ -134,24 +134,32 @@ No new vendor route or physical operation was performed in source recovery.
 
 The authoritative implementation is now the canonical published PRP branch;
 the old private source tree and loose source backups have been deleted at the owner's direction. Historical generated artifacts and reports are evidence only, not build dependencies. All source changes now occur in the single canonical checkout under the owner-directed PRP single-source policy in AGENTS.md.
-R5 diagnosis remains incomplete. The owner-authorized bounded failing-path
-projection in the normal ISE result interface is now live-verified against
-retained job 1796431554275610893 and its original TWR digest (above).
-It returned six negative data-path samples with complete endpoints: three
-native LiteEth management TX CRC paths (worst slack -0.176 ns, three logic
-levels), and three Slot 2 main RAM to registered-memory response paths
-(worst slack -1.993 ns, four logic levels). This establishes separate PMC
-and application timing deficiencies, not a classification of all 134
-reported errors. The two RX input errors still lack endpoint-level evidence.
-The original route remains unqualified; the existing reference checker
-requires a passing original before collecting alternate views. Complete
-required routed-artifact and alternate TRACE access remains
-INFRASTRUCTURE_BLOCKED until the
-[native timing-interface refinement](../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
-is integrated, built, deployed and live-qualified. The independently tested
-native analysis-job core is preserved and the rejected broker-side
-execution has been removed from the active source. Synthetic regression
-evidence does not qualify the actual route or establish the two missing
-RX input endpoints.
-No maintenance bypass, timing waiver, gate advancement, physical
-qualification or independent Codex acceptance is inferred.
+R5 timing diagnosis has identified all three failing groups, but not
+every individual failing path. Live native diagnostic job
+1796525898646202736 recovered the two missing RX setup violations:
+eth_rx_data<6> -> capture_rx_data_6 and eth_rx_data<2> ->
+capture_rx_data_2, each -0.001 ns. The total remains 134 errors
+(130 system, two TX, two RX input). Worst observed system RAM response
+slack is -1.993 ns; worst TX CRC slack is -0.176 ns. Twenty-two negative
+samples were recognized, including both RX failures, with zero unparsed
+negative RX headers. The four original hashes remain unchanged.
+
+The [native timing-interface refinement](../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
+is live verified for original identity, digest rejection, licensed
+diagnostic execution, stable evidence reads, cancellation and restart
+persistence. Fresh non-deployable Slot 0 implementation
+1796526066408510953 and native reference analysis 1796527470597962618
+passed all four reference views; exact artifact identities and
+metrics are in the toolchain contract. That is a tooling qualification
+fixture, not a physical product gate or acceptance of all vendor warnings.
+The owner-directed generic q1 runtime diagnostic candidate passed source
+tests, both updated image builds, coordinated refresh and live queries
+1796528459059302543, 1796528480911360150, 1796528503457289399 and
+1796528530053533039. Runtime endpoint, clock, constraint, depth, signed
+slack and paging selections worked without intervening image or source
+changes. Both original artifact identities and prior reference evidence
+were preserved. Independent Codex revalidation remains pending.
+R5 timing closure remains open; begin dependent work only from the
+verified synchronized tooling publication. No maintenance bypass, timing
+waiver, gate advancement, physical qualification or independent Codex
+acceptance is inferred.

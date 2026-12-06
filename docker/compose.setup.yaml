@@ -8,7 +8,11 @@ services:
     # be started through the normal PanoLab lab_lifecycle API.
     # The manager, tunnel and licensed worker must never require it online.
     profiles: ["ise-setup"]
-    build: {context: ./ise14, target: setup-runtime}
+    build:
+      context: ./ise14
+      target: setup-runtime
+      additional_contexts:
+        board: ../boards/pano_g2_rev_b
     image: panolab-direct-ise14-setup:local
     platform: linux/amd64
     user: "1000:1000"

@@ -217,10 +217,98 @@ checksum-locked Go suites and compile the binaries.
 
 ```sh
 docker buildx build --builder default --load --platform linux/amd64 --target mcp-builder \
+  --build-context board=boards/pano_g2_rev_b \
   -t panolab-direct-ise14-worker:coherence-test -f docker/ise14/Dockerfile docker/ise14
 docker buildx build --builder default --load --target build \
   -t panolab-direct-manager:coherence-test -f docker/control/Manager.Dockerfile docker
 ```
+
+For the native timing-interface refinement, build the complete ISE and
+Manager candidate images locally using the established image recipes,
+without replacing any running containers:
+
+```sh
+docker buildx build --builder default --load --platform linux/amd64 \
+  --target final --build-context board=boards/pano_g2_rev_b \
+  -t panolab-direct-ise14-worker:timing-candidate \
+  -f docker/ise14/Dockerfile docker/ise14
+docker buildx build --builder default --load --platform linux/amd64 \
+  -t panolab-direct-manager:timing-candidate \
+  -f docker/control/Manager.Dockerfile docker
+```
+
+The permanent `host/compose.ise-native.yaml` overlay is selected by
+the rootless installer for a provisioned ISE worker only after the
+private credential and existing internal network preflight. It does
+not itself activate or replace the worker. With both candidate image
+builds reviewed and the worker idle, use the owner-local activation mode
+with the exact tested image IDs:
+
+```sh
+bash ./panolab-install.sh --activate-native-ise \
+  "$(docker image inspect -f '{{.Id}}' panolab-direct-ise14-worker:timing-candidate)" \
+  "$(docker image inspect -f '{{.Id}}' panolab-direct-manager:timing-candidate)"
+```
+
+Use the same owner-user rootless Docker engine as the candidate builds.
+The installer verifies both candidate tags, existing service ownership,
+private mounts and job inactivity before replacing only the Manager and
+worker. It keeps the previous worker stopped and both previous image
+tags for rollback until live qualification and publication. A local
+activation failure attempts restoration; do not repeat the transition
+over unresolved rollback resources. The direct native timing
+route must be verified against the existing retained jobs before
+acceptance. The legacy report projection/staging interfaces and global
+engineering-idle admission remain unchanged. Do not use an ad hoc
+network attachment, remote maintenance operation or unverified image
+replacement as a substitute for coordinated owner-local activation.
+
+For a subsequent native interface correction, use the existing
+rootless Engine, installed ISE license/network and guarded rebind.
+The native Manager and worker can be refreshed together, or the
+existing Manager reused for a worker-only correction. Build and
+test the affected candidate images on the owner-user rootless Engine
+explicitly; do not rely on the default Docker context. Stage only
+reviewed new source entries so canonical source admission recognizes
+them; staging is not publication.
+
+```sh
+(
+  set -euo pipefail
+  unset DOCKER_CONTEXT DOCKER_HOST
+  ENGINE="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+  docker -H "$ENGINE" info --format '{{json .SecurityOptions}}' \
+    | grep -q '"name=rootless"'
+  docker -H "$ENGINE" buildx build --builder default --load \
+    --platform linux/amd64 --target final \
+    --build-context board=boards/pano_g2_rev_b \
+    -t panolab-direct-ise14-worker:timing-candidate \
+    -f docker/ise14/Dockerfile docker/ise14
+  docker -H "$ENGINE" buildx build --builder default --load \
+    --platform linux/amd64 -t panolab-direct-manager:timing-candidate \
+    -f docker/control/Manager.Dockerfile docker
+  bash ./panolab-install.sh --refresh-native-ise \
+    "$(docker -H "$ENGINE" image inspect -f '{{.Id}}' panolab-direct-ise14-worker:timing-candidate)" \
+    "$(docker -H "$ENGINE" image inspect -f '{{.Id}}' panolab-direct-manager:timing-candidate)"
+)
+```
+
+The refresh verifies the existing native Manager mount and network,
+candidate identities, initial rollback resources if present, and prior
+refresh image tags. It refuses rotation of a refresh image still in use.
+It pauses remote admission by stopping the existing Manager, checks
+durable ISE job state, preserves the exact immediately preceding images
+under the rolling refresh rollback tags, removes only the stopped
+verified superseded worker container and rebinds with unchanged private
+mounts. It recreates the Manager only if its image changes. No additional
+persistent container is created and no image is deleted by the refresh.
+The original first-cutover rollback pair remains preserved until
+acceptance. The local authenticated canary must advertise both profiles
+and q1 runtime-query support. On failure restoration is attempted from
+the immediately preceding images. After live qualification and approved
+publication, retire only the exact superseded resources under the
+existing retirement procedure. Normal runtime requests do not need any
+deployment action or permanent worker configuration change.
 
 Build the worker `final` image with `--platform linux/amd64` for the existing guarded worker rebind,
 with its exact image ID and restart policy. Before replacement, check the

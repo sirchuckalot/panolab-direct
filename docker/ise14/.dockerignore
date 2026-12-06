@@ -5,3 +5,5 @@
 !mcp/*.go
 !mcp/go.mod
 !mcp/go.sum
+
+!reference_timing.py

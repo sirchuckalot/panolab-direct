@@ -7,7 +7,7 @@ umask 077
 export PYTHONDONTWRITEBYTECODE=1
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 mode="${1:---install}"
-case "$mode" in --install|--check|--status|--fresh-host-check|--upgrade-dev|--activate-single-tree|--finalize-maintenance|--enable-github-push|--help) ;; *) echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-single-tree|--finalize-maintenance|--enable-github-push|--help]" >&2; exit 2;; esac
+case "$mode" in --install|--check|--status|--fresh-host-check|--upgrade-dev|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help) ;; *) echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help]" >&2; exit 2;; esac
 if [[ "$mode" == --fresh-host-check ]]; then
   # Read-only prerequisite inventory, BEFORE requiring Docker or private inputs.
   if ! command -v python3 >/dev/null 2>&1; then
@@ -16,7 +16,7 @@ if [[ "$mode" == --fresh-host-check ]]; then
   fi
   exec python3 "$root/host/fresh-host-audit.py" "$root"
 fi
-if [[ "$mode" == --help ]]; then echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-single-tree|--finalize-maintenance|--enable-github-push|--help]"; exit 0; fi
+if [[ "$mode" == --help ]]; then echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help]"; exit 0; fi
 fail() { echo "PANOLAB ROOTLESS BLOCKED: $*" >&2; exit 9; }
 say() { echo "PanoLab rootless: $*"; }
 [[ "$(id -u)" != 0 ]] || fail "Run as ordinary laptop user, never sudo."
@@ -147,6 +147,32 @@ UNIT
   done
 fi
 rootless_ok || fail "The user rootless Engine (systemd cgroup v2) is not running."
+# The native ISE route is an installed service-to-service interface, not
+# a remote maintenance feature. Before ISE provisioning, the base
+# management stack remains installable. Once the worker exists, require
+# its exact private network and owner-only token before selecting the
+# permanent overlay. No credential contents are printed.
+ise_network=panolab-direct-ise14-license-internal
+ise_worker=panolab-direct-ise14-worker-1
+ise_token="$data/ise-work/worker/worker-token"
+if [[ -e "$ise_token" || -L "$ise_token" ]] || new_exists "$ise_worker"; then
+  [[ -f "$ise_token" && ! -L "$ise_token" && -O "$ise_token" && -G "$ise_token" && "$(stat -c %a "$ise_token")" == 600 ]] ||
+    fail "Native ISE credential missing or unsafe."
+  [[ "$(r network inspect --format '{{.Internal}}|{{.Driver}}|{{index .Labels "panolab.managed"}}' "$ise_network" 2>/dev/null)" == "true|bridge|true" ]] ||
+    fail "Native ISE internal network missing or unsafe."
+  r network inspect --format '{{json .Containers}}' "$ise_network" | python3 -c '
+import json,sys
+peers=json.load(sys.stdin) or {}
+assert all(v.get("Name") in ("panolab-direct-ise14-worker-1","panolab-direct-connect-manager-1") for v in peers.values()), "unexpected ISE network member"
+' || fail "Unexpected peer on native ISE network."
+  if new_exists "$ise_worker"; then
+    [[ "$(r inspect -f '{{index .Config.Labels "panolab.managed"}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}' "$ise_worker")" == "true|$ise_network|false" ]] ||
+      fail "Unexpected native ISE worker identity."
+    [[ "$(r inspect -f '{{range .Mounts}}{{if eq .Destination "/run/secrets/ise-worker-token"}}{{.Source}}|{{.RW}}{{end}}{{end}}' "$ise_worker")" == "$ise_token|false" ]] ||
+      fail "Native ISE worker credential mount differs from approved file."
+  fi
+  compose+=(-f "$root/host/compose.ise-native.yaml")
+fi
 # Existing staging roots are required before the broker is provisioned.
 for dir in "$root/build/ise-staging" "$data/ise-work/worker/projects"; do
   [[ -d "$dir" && ! -L "$dir" && -O "$dir" ]] ||
@@ -185,6 +211,206 @@ fi
 if [[ "$mode" == --upgrade-dev ]]; then
   bash "$root/host/upgrade-dev-image.sh" "$root" "$sock" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST"
   exit $?
+fi
+# Coordinated owner-local ISE/Manager upgrade. Candidate images must already
+# have passed their normal image build/tests. Do not rebuild other services.
+if [[ "$mode" == --activate-native-ise || "$mode" == --refresh-native-ise ]]; then
+  refresh_native=0
+  if [[ "$mode" == --refresh-native-ise ]]; then refresh_native=1; fi
+  [[ "$#" == 3 && "$2" =~ ^sha256:[a-f0-9]{64}$ && "$3" =~ ^sha256:[a-f0-9]{64}$ ]] ||
+    fail "Provide exact tested ISE and Manager candidate image IDs."
+  candidate_worker="$2"; candidate_manager="$3"
+  worker_tag=panolab-direct-ise14-worker:local
+  manager_tag=panolab-direct-manager:local
+  worker_candidate_tag=panolab-direct-ise14-worker:timing-candidate
+  manager_candidate_tag=panolab-direct-manager:timing-candidate
+  worker_rollback_tag=panolab-direct-ise14-worker:timing-rollback
+  manager_rollback_tag=panolab-direct-manager:timing-rollback
+  manager="$prefix-manager-1"
+  rollback_worker="$ise_worker-timing-rollback"
+  [[ "$(r image inspect -f '{{.Id}}' "$worker_candidate_tag")" == "$candidate_worker" &&
+     "$(r image inspect -f '{{.Id}}' "$manager_candidate_tag")" == "$candidate_manager" ]] ||
+    fail "Candidate tag differs from the tested image ID."
+  for n in "$manager" "$prefix-docker-broker-1" "$prefix-repo-git-1" "$tunnel"; do
+    new_exists "$n" && new_valid "$n" && running_new "$n" ||
+      fail "Existing managed service unavailable: $n"
+  done
+  new_exists "$ise_worker" && running_new "$ise_worker" || fail "Existing ISE worker unavailable."
+  # A refresh updates the already-native services without another first
+  # cutover. Preserve the initial rollback pair and rotate only the
+  # immediately preceding, unused refresh image references.
+  if [[ "$refresh_native" == 1 ]]; then
+    if new_exists "$rollback_worker"; then
+      ! running_new "$rollback_worker" &&
+        [[ "$(r inspect -f '{{index .Config.Labels "panolab.managed"}}' "$rollback_worker")" == true &&
+           "$(r inspect -f '{{.Image}}' "$rollback_worker")" == "$(r image inspect -f '{{.Id}}' "$worker_rollback_tag")" ]] ||
+        fail "Unexpected initial worker rollback state."
+    fi
+    refresh_rollback_tag=panolab-direct-ise14-worker:timing-refresh-rollback
+    refresh_manager_rollback_tag=panolab-direct-manager:timing-refresh-rollback
+    # Exact prior tags may be rotated by this explicit owner-local update.
+    # Do not delete an image or any unrelated container. The original
+    # cutover rollback pair remains intact until final acceptance.
+    for tag in "$refresh_rollback_tag" "$refresh_manager_rollback_tag"; do
+      if r image inspect "$tag" >/dev/null 2>&1; then
+        prior="$(r image inspect -f '{{.Id}}' "$tag")"
+        [[ "$prior" =~ ^sha256:[a-f0-9]{64}$ && -z "$(r ps -aq --filter "ancestor=$prior")" ]] ||
+          fail "Prior refresh image still in use: $tag"
+      fi
+    done
+  else
+    ! new_exists "$rollback_worker" || fail "Prior ISE transition still present."
+    for tag in "$worker_rollback_tag" "$manager_rollback_tag"; do
+      if r image inspect "$tag" >/dev/null 2>&1; then fail "Prior transition image still present: $tag"; fi
+    done
+  fi
+  [[ -f "$ise_token" && ! -L "$ise_token" ]] || fail "Native ISE overlay not admitted."
+  # The existing worker must have exactly the expected private binds and
+  # no published ports or privileged access. Never print inspect JSON.
+  r inspect "$ise_worker" | python3 -c '
+import json,sys
+c=json.load(sys.stdin)[0]; data=sys.argv[1]
+h=c["HostConfig"]
+mounts={m["Destination"]:(m["Source"],m["RW"],m["Type"]) for m in c["Mounts"] if m["Type"]=="bind"}
+assert all(m["Type"]=="bind" or (m["Type"]=="tmpfs" and m["Destination"] in ("/tmp","/home/ise")) for m in c["Mounts"])
+assert set(h.get("Tmpfs") or {})=={"/tmp","/home/ise"}
+expected={"/opt/Xilinx":(data+"/Xilinx",False,"bind"),
+"/licenses/Xilinx.lic":(data+"/ise-work/worker/license/Xilinx.lic",False,"bind"),
+"/projects":(data+"/ise-work/worker/projects",False,"bind"),
+"/results":(data+"/ise-work/worker/results",True,"bind"),
+"/run/secrets/ise-worker-token":(data+"/ise-work/worker/worker-token",False,"bind")}
+assert mounts==expected and h["ReadonlyRootfs"] and not h["Privileged"]
+assert not h.get("PortBindings") and not h.get("PublishAllPorts")
+assert c["Config"]["Labels"]["panolab.managed"]=="true"
+' "$data" || fail "Existing ISE worker differs from the approved rebind recipe."
+  # The temporary rollback policy restores the old exact images if a
+  # local activation command fails; retain the stopped old worker on success
+  # only until live acceptance and explicit retirement.
+  old_worker="$(r inspect -f '{{.Id}}' "$ise_worker")"
+  old_worker_image="$(r inspect -f '{{.Image}}' "$ise_worker")"
+  old_manager_image="$(r inspect -f '{{.Image}}' "$manager")"
+  old_worker_restart="$(r inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$ise_worker")"
+  [[ "$old_worker_restart" == unless-stopped ]] || fail "Unexpected ISE restart policy."
+  [[ "$old_worker_image" != "$candidate_worker" ]] ||
+    fail "Candidate worker already active; verify instead of replacing again."
+  native_mount="$(r inspect -f '{{range .Mounts}}{{if eq .Destination "/run/secrets/ise-worker-token"}}{{.Source}}|{{.RW}}{{end}}{{end}}' "$manager")"
+  if [[ "$refresh_native" == 1 ]]; then
+    [[ "$native_mount" == "$ise_token|false" ]] ||
+      fail "Refresh requires the existing authenticated native Manager."
+    [[ "$(r inspect -f '{{if index .NetworkSettings.Networks "panolab-direct-ise14-license-internal"}}true{{end}}' "$manager")" == true ]] ||
+      fail "Existing native Manager network missing."
+  else
+    [[ "$old_manager_image" != "$candidate_manager" && -z "$native_mount" ]] ||
+      fail "First cutover requires the existing non-native Manager."
+  fi
+  dev_valid "$rootless" && running_new "$dev" || fail "Existing managed dev unavailable."
+  # Ensure no managed writer is present before interrupting the Manager.
+  r exec "$dev" python3 -B -c 'import os; assert all(not n.isdigit() or int(n) in (1,os.getpid()) or open("/proc/"+n+"/stat").read().rsplit(")",1)[1].split()[0]=="Z" for n in os.listdir("/proc"))' || fail "Development is not idle."
+  idle_worker() {
+    r exec "$ise_worker" python -c 'import os,json; p="/results/jobs"; ids=[n for n in os.listdir(p) if n.isdigit()]; assert all(json.load(open(os.path.join(p,n,"job.json")))["state"] in ("succeeded","failed","cancelled","interrupted") for n in ids)'
+  }
+  idle_worker || fail "Vendor worker is not confirmed idle."
+  # Retain rollback tags before any service change; no image deletion here.
+  if [[ "$refresh_native" == 1 ]]; then
+    r image tag "$old_worker_image" "$refresh_rollback_tag"
+    if [[ "$old_manager_image" != "$candidate_manager" ]]; then
+      r image tag "$old_manager_image" "$refresh_manager_rollback_tag"
+    fi
+  else
+    r image tag "$old_worker_image" "$worker_rollback_tag"
+    r image tag "$old_manager_image" "$manager_rollback_tag"
+  fi
+  base_compose=("${compose[@]:0:${#compose[@]}-2}")
+  rollback_native_activation() {
+    local rc="$?"
+    trap - EXIT
+    if [[ "$rc" == 0 ]]; then return; fi
+    set +e
+    say "Native ISE activation failed; restoring previous managed services."
+    if new_exists "$ise_worker" && [[ "$(r inspect -f '{{.Id}}' "$ise_worker")" != "$old_worker" ]]; then
+      if [[ "$(r inspect -f '{{.Image}}' "$ise_worker")" == "$candidate_worker" &&
+            "$(r inspect -f '{{index .Config.Labels "panolab.managed"}}' "$ise_worker")" == true ]]; then
+        r stop -t 20 "$ise_worker" >/dev/null
+        r rm "$ise_worker" >/dev/null
+      else
+        say "Unexpected worker identity; manual recovery required."
+        exit "$rc"
+      fi
+    fi
+    if [[ "$refresh_native" == 0 ]] && new_exists "$rollback_worker" && [[ "$(r inspect -f '{{.Id}}' "$rollback_worker")" == "$old_worker" ]] && ! new_exists "$ise_worker"; then
+      r rename "$rollback_worker" "$ise_worker"
+    fi
+    r image tag "$old_worker_image" "$worker_tag"
+    r image tag "$old_manager_image" "$manager_tag"
+    if new_exists "$ise_worker" && [[ "$(r inspect -f '{{.Id}}' "$ise_worker")" == "$old_worker" ]]; then
+      r update --restart "$old_worker_restart" "$ise_worker" >/dev/null
+      r start "$ise_worker" >/dev/null
+    fi
+    if [[ "$refresh_native" == 1 ]]; then
+      if ! new_exists "$ise_worker"; then
+        python3 -B "$root/host/ise14-bringup.py" rebind-worker --expected-worker-image "$old_worker_image" --worker-restart "$old_worker_restart"
+      fi
+      if new_exists "$manager" && [[ "$(r inspect -f '{{.Image}}' "$manager")" == "$old_manager_image" ]]; then
+        r start "$manager" >/dev/null
+      else
+        "${compose[@]}" up -d --no-build --no-deps --force-recreate manager
+      fi
+    else
+      "${base_compose[@]}" up -d --no-build --no-deps --force-recreate manager
+    fi
+    say "Rollback attempted. Verify service status before any further engineering."
+    exit "$rc"
+  }
+  trap rollback_native_activation EXIT
+  # Stop normal remote admission before moving the existing worker.
+  r stop -t 20 "$manager" >/dev/null
+  idle_worker || fail "Vendor worker became busy before cutover."
+  r stop -t 20 "$ise_worker" >/dev/null
+  r update --restart no "$ise_worker" >/dev/null
+  if [[ "$refresh_native" == 1 ]]; then
+    # The just-stopped candidate is reproducible from its exact preserved
+    # image and unchanged private binds; retain the initial rollback
+    # container and no additional stopped container for this refinement.
+    [[ "$(r inspect -f '{{.Id}}' "$ise_worker")" == "$old_worker" ]] &&
+      ! running_new "$ise_worker" || fail "Worker identity changed during refresh."
+    r rm "$ise_worker" >/dev/null
+  else
+    r rename "$ise_worker" "$rollback_worker"
+  fi
+  r image tag "$candidate_worker" "$worker_tag"
+  python3 -B "$root/host/ise14-bringup.py" rebind-worker --expected-worker-image "$candidate_worker" --worker-restart "$old_worker_restart"
+  if [[ "$refresh_native" == 1 && "$old_manager_image" == "$candidate_manager" ]]; then
+    r start "$manager" >/dev/null
+  else
+    r image tag "$candidate_manager" "$manager_tag"
+    "${compose[@]}" up -d --no-build --no-deps --force-recreate manager
+  fi
+  running_new "$manager" && running_new "$ise_worker" || fail "Candidate services not running."
+  [[ "$(r inspect -f '{{.Image}}' "$manager")" == "$candidate_manager" &&
+     "$(r inspect -f '{{.Image}}' "$ise_worker")" == "$candidate_worker" ]] ||
+    fail "Candidate service image identity mismatch."
+  # Existing local authenticated Manager canary, extended with the native
+  # profile check. The probe has no Docker socket and no ISE credential.
+  probe="$(cat "$root/host/probe-management.py")"
+  r run --rm --network "${project}_lab-backend" --read-only --cap-drop ALL \
+    --security-opt no-new-privileges:true \
+    --mount "type=bind,src=$private/mcp-bearer,dst=/run/secrets/mcp-bearer,readonly" \
+    --entrypoint python3 panolab-direct-broker:local -c "$probe" --native-ise ||
+    fail "Authenticated direct native ISE canary failed."
+  trap - EXIT
+  say "NATIVE_ISE_ACTIVATION=PASS (candidate services and authenticated capability probe)."
+  if [[ "$refresh_native" == 1 ]]; then
+    if [[ "$old_manager_image" == "$candidate_manager" ]]; then
+      say "NATIVE_ISE_REFRESH=PASS (same Manager; only worker image replaced)."
+    else
+      say "NATIVE_ISE_REFRESH=PASS (native Manager and worker images replaced)."
+    fi
+    say "Immediately previous exact images and initial rollback resources retained pending live qualification."
+  else
+    say "Previous worker and exact rollback image tags retained pending live timing qualification."
+  fi
+  say "No broker, development container, tunnel, hardware or private data changed."
+  exit 0
 fi
 # Explicit owner-local activation; never performed by routine engineering.
 if [[ "$mode" == --activate-single-tree ]]; then

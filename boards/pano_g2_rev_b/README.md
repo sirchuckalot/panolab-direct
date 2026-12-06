@@ -110,10 +110,15 @@ The checker requires access to the original artifact and a private analysis
 directory on the authorized ISE worker, with the checker digest verified.
 Use the normal authenticated engineering interface under AGENTS.md.
 The [native timing-job refinement](../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
-defines the required normal MCP interface. The private native analysis
-core is implemented and tested with synthetic evidence; integration
-with the embedded ISE server, image packaging, compilation and live
-qualification remain outstanding. The superseded broker-side execution
+defines the normal MCP interface and agent-facing request format.
+Direct authenticated transport and native retained-route diagnostic
+execution are live verified, including both missing RX endpoints,
+failing-reference preflight, cancellation, and all four passing
+reference views on the fresh non-deployable Slot 0 fixture.
+Generic runtime diagnostic filtering belongs to the worker contract,
+not the board acceptance policy. Its updated image builds and live
+query tests passed; independent Codex revalidation remains pending.
+The superseded broker-side execution
 has been removed from the source baseline. Historical maintenance
 collection is not an alternate normal execution path. The following command documents the checker contract,
 not an alternate execution path or an authorization to alter the worker.

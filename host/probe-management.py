@@ -26,7 +26,9 @@ except urllib.error.HTTPError as e:
     if e.code!=401: raise
 else:
     raise RuntimeError('Anonymous MCP call was accepted')
-for i,tool in enumerate(('lab_status','repo_status'),2):
+native_ise = sys.argv[1:] == ["--native-ise"]
+tools = ('lab_status','repo_status','ise_toolchain_info') if native_ise else ('lab_status','repo_status')
+for i,tool in enumerate(tools,2):
     code,obj=call({'jsonrpc':'2.0','id':i,'method':'tools/call',
                   'params':{'name':tool,'arguments':{}}})
     result = obj.get('result', {})
@@ -36,9 +38,16 @@ for i,tool in enumerate(('lab_status','repo_status'),2):
         details = json.loads(result["content"][0]["text"])
     if tool == "lab_status":
         assert details.get("ok") is True and details.get("exit_code") == 0, tool
-    elif len(sys.argv) > 1:
+    elif tool == "ise_toolchain_info":
+        assert details.get("ok") is True and details.get("ise_available") is True, tool
+        assert details.get("license_available") is True and details.get("programming_supported") is False, tool
+        assert set(details.get("profiles", [])) == {"ise14-implementation", "ise14-reference-timing", "ise14-diagnostic-timing"}, tool
+        assert details.get("timing_query_version") == "q1", tool
+    elif len(sys.argv) > 1 and not native_ise:
         assert details.get("branch") == "development" and details.get("head") == sys.argv[1], tool
         assert details.get("clean") is True, tool
     else:
         assert details.get("head") and not details.get("git_error"), tool
 print('PASS: private authenticated MCP, anonymous request rejected, status and repo tools')
+if native_ise:
+    print("PASS: authenticated direct ISE MCP advertises both native timing profiles and q1 runtime queries")

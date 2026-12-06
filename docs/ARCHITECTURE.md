@@ -80,6 +80,50 @@ real six-stage Spartan-6 builds and distinct bitstream hashes on
 the original [LM1 record](../specs/LAB_MILESTONE_1.md) remains historical
 and correctly excludes these later achievements.
 
+## Current PRP native ISE timing transport
+
+The 2026-12-05/06 PRP infrastructure refinement uses the six steady-state
+services, with a temporary stopped original ISE rollback container.
+The owner-local activation replaced the Manager and licensed worker;
+the broker, repo-git, dev and tunnel were unchanged. It is an incremental
+native transport correction, not the proposed three-container migration.
+
+```text
+ChatGPT -> authenticated tunnel -> Manager
+    Manager -> direct authenticated MCP -> native ISE worker
+    Manager -> existing broker -> legacy staging / summary / idle check
+    Manager -> existing repository gateway -> canonical Git checkout
+```
+
+The fixed direct interface owns vendor build admission, status,
+cancellation, toolchain information, routed identity and timing evidence.
+The native worker owns actual TRACE execution, immutable original
+identities, bounded managed jobs and read-only results. The Manager uses
+the existing ISE-specific credential through a read-only file mount and
+the existing internal ISE network, with no host socket, new listener or
+access to the private ISE installation, license or results directories.
+The Manager necessarily has service-level authority to call the five
+native ISE MCP tools; it does not thereby receive Docker administration.
+The existing shared engineering-idle admission is preserved. The
+new timing profiles and selectors have no broker fallback.
+
+The [toolchain contract](TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
+defines the exact agent-facing request format, verified live results
+and limitations. The [owner-local installer](GETTING_STARTED.md)
+owns coordinated activation and refresh. Native timing execution,
+identity, cancellation, restart persistence, both RX endpoint
+records and passing/failing reference collection are live verified.
+The generalized q1 diagnostic interface selects depth, constraints,
+endpoint/clock filters, signed slack and pagination per request.
+The worker validates and executes the bounded query, rather than
+hardcoding application names or changing installed configuration;
+the board checker retains its independent acceptance responsibility.
+The generalized candidate has passed both updated image builds,
+coordinated native refresh and live q1 queries on separate failing and
+passing routes, including bounded pagination. Independent Codex
+revalidation remains pending; no product gate acceptance is implied. The older deployment descriptions below
+are historical where superseded by this section.
+
 ## Accepted external storage and source mounts
 
 The laptop uses separate protected configuration and data roots. The canonical

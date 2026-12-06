@@ -1,9 +1,8 @@
 package main
 
-// ISE access is relayed through the existing restricted rootless Docker broker.
-// The manager never receives the worker's bearer token or a Docker socket.
-// These are *project build* operations only; there is no host shell or FPGA
-// programming tool in this interface.
+// New native timing operations are sent directly to the embedded ISE MCP
+// server. Existing staging and legacy result projections retain their
+// established owners. The Manager never receives a Docker socket.
 import (
  "context"
  "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,12 +17,13 @@ type ISEJobRequest struct {
 }
 type ISEResultRequest struct {
  ID string
- Artifact string `json:"Artifact,omitempty" jsonschema:"Optional design.twr summary or design.twr:paths:N for verified failing path samples"`
+ Artifact string `json:"Artifact,omitempty" jsonschema:"Optional design.twr summary, design.twr:paths:N, design.twr:identity, or timing-evidence"`
 }
 type ISEStageRequest struct {
  Project string
 }
 func iseCall(tool string, args Out)(*mcp.CallToolResult,Out,error){
+ if nativeISEDispatch(tool,args,directISE!=nil){return callNativeISE(tool,args)}
  return broker(Out{"action":"ise_rpc","tool":tool,"arguments":args})
 }
 func registerISETools(s *mcp.Server, call func(string, Out) (*mcp.CallToolResult, Out, error)){
@@ -39,7 +39,7 @@ func registerISETools(s *mcp.Server, call func(string, Out) (*mcp.CallToolResult
   func(_ context.Context,_ *mcp.CallToolRequest,in ISEStageRequest)(*mcp.CallToolResult,Out,error){
    return broker(Out{"action":"ise_stage","project":in.Project})
   })
- mcp.AddTool(s,&mcp.Tool{Name:"ise_build_start",Description:"Start a bounded ISE Spartan-6 build for a pre-staged approved project; no FPGA programming"},
+ mcp.AddTool(s,&mcp.Tool{Name:"ise_build_start",Description:"Start a bounded ISE Spartan-6 implementation or native timing profile; no FPGA programming"},
   func(_ context.Context,_ *mcp.CallToolRequest,in ISEBuildRequest)(*mcp.CallToolResult,Out,error){
    return call("build_start",Out{"Profile":in.Profile,"Project":in.Project})
   })

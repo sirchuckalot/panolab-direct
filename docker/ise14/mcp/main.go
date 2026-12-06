@@ -35,6 +35,7 @@ type Info struct {
  Vendor string `json:"vendor"`
  ToolchainVersion string `json:"toolchain_version"`
  Profiles []string `json:"profiles"`
+ TimingQueryVersion string `json:"timing_query_version,omitempty"`
  ISE bool `json:"ise_available"`
  License bool `json:"license_available"`
  LicenseValidated bool `json:"license_validated"`
@@ -47,7 +48,7 @@ type StartOutput struct { ID string `json:"job_id"`; State string `json:"state"`
 type JobInput struct { ID string `json:"job_id"`; Artifact string `json:"artifact,omitempty"`; Offset int64 `json:"offset,omitempty"` }
 type Status struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"` }
 type Artifact struct { Name string `json:"name"`; SHA256 string `json:"sha256"`; Bytes int64 `json:"bytes"`; MediaType string `json:"media_type"` }
-type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"` }
+type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"`; RoutedSHA256 map[string]string `json:"routed_sha256,omitempty"`; TimingEvidence map[string]any `json:"timing_evidence,omitempty"` }
 type projectSpec struct { Top string `json:"top"`; Part string `json:"part"`; Verilog []string `json:"verilog"`; UCF string `json:"ucf"`; MemoryInit []string `json:"memory_init,omitempty"` }
 type job struct { id, state, project, profile string; exit int; cancel context.CancelFunc }
 type jobRecord struct { ID string `json:"job_id"`; State string `json:"state"`; Exit int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"` }
@@ -230,7 +231,7 @@ func toolchain(ctx context.Context,r *mcp.CallToolRequest,in Empty)(*mcp.CallToo
  } else if proof != "" {
   validation = "validated"
  }
- return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{"ise14-implementation"},ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
+ return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
 }
 func loadProject(name string)(projectSpec,string,error){
  if !safeName.MatchString(name){return projectSpec{},"",errors.New("invalid project ID")}
@@ -301,7 +302,8 @@ func runBuildWith(ctx context.Context,dir string,p projectSpec,stageRunner func(
  return nil
 }
 func start(ctx context.Context,r *mcp.CallToolRequest,in StartInput)(*mcp.CallToolResult,StartOutput,error){
- if in.Profile!="ise14-implementation"{return nil,StartOutput{},errors.New("unsupported build profile")}
+ if isTimingProfile(in.Profile){return startTiming(ctx,in)}
+ if in.Profile!=implementationProfile{return nil,StartOutput{},errors.New("unsupported build profile")}
  p,base,err:=loadProject(in.Project);if err!=nil{return nil,StartOutput{},err}
  if _,err=os.Stat("/opt/Xilinx/14.7/ISE_DS/settings64.sh");err!=nil{return nil,StartOutput{},errors.New("ISE environment unavailable")}
  jobs.Lock()
@@ -402,6 +404,22 @@ func result(ctx context.Context,r *mcp.CallToolRequest,in JobInput)(*mcp.CallToo
  j,err:=lookup(in.ID);if err!=nil{return nil,BuildResult{},err}
  out:=BuildResult{ID:j.id,State:j.state,ExitCode:j.exit,Project:j.project,Profile:j.profile,Artifacts:[]Artifact{}}
  dir:=filepath.Join(root,j.id)
+ if in.Artifact=="design.twr:identity"{
+  if in.Offset!=0{return nil,BuildResult{},errors.New("invalid identity offset")}
+  out.RoutedSHA256,err=routedIdentity(j)
+  if err!=nil{return nil,BuildResult{},err}
+  return nil,out,nil
+ }
+ if isTimingProfile(j.profile){
+  if in.Offset!=0 || (in.Artifact!="" && in.Artifact!="timing-evidence"){
+   return nil,BuildResult{},errors.New("unknown timing artifact")
+  }
+  if j.state=="succeeded"{
+   out.TimingEvidence,err=readTimingEvidence(j)
+   if err!=nil{return nil,BuildResult{},err}
+  } else if in.Artifact!=""{return nil,BuildResult{},errors.New("timing evidence unavailable")}
+  return nil,out,nil
+ }
  // Chunk queries avoid regenerating artifact hashes for every page.
  if in.Artifact!=""{
   if !artifactNames[in.Artifact]{return nil,BuildResult{},errors.New("unknown artifact")}
@@ -459,9 +477,9 @@ func main(){
  if err:=os.MkdirAll(root,0700);err!=nil{log.Fatal(err)}
  s:=mcp.NewServer(&mcp.Implementation{Name:"panolab-ise14",Version:"0.2.0"},nil)
  mcp.AddTool(s,&mcp.Tool{Name:"toolchain_info",Description:"Read ISE toolchain and build profile availability"},toolchain)
- mcp.AddTool(s,&mcp.Tool{Name:"build_start",Description:"Run an approved project's generic ISE implementation build"},start)
+ mcp.AddTool(s,&mcp.Tool{Name:"build_start",Description:"Run a staged ISE implementation or fixed native same-route timing analysis job"},start)
  mcp.AddTool(s,&mcp.Tool{Name:"build_status",Description:"Read job state"},status)
- mcp.AddTool(s,&mcp.Tool{Name:"build_result",Description:"Read implementation report metadata, digests, and bounded stage logs"},result)
+ mcp.AddTool(s,&mcp.Tool{Name:"build_result",Description:"Read implementation metadata, routed identities or bounded native timing job evidence"},result)
  mcp.AddTool(s,&mcp.Tool{Name:"build_cancel",Description:"Cancel an active build"},cancel)
  if os.Getenv("PANOLAB_MCP_TRANSPORT")=="stdio"{
   if err:=s.Run(context.Background(),&mcp.StdioTransport{});err!=nil{log.Fatal(err)}

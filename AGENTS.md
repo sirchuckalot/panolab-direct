@@ -438,6 +438,58 @@ original vendor artifacts and timing requirements. The owner retains sole
 authority over temporary maintenance access and individually authorized
 infrastructure operations. No standing PRP maintenance exception applies.
 
+### Native ISE runtime engineering interface
+
+For ISE 14.7 engineering, both agents SHALL admit the current
+[toolchain contract](docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-same-route-reference-timing)
+and applicable board/project acceptance requirements. Discover live
+capabilities through `ise_toolchain_info`; `timing_query_version: "q1"`
+identifies the generic constrained-path query interface. The Manager
+forwards authenticated native build admission, status, cancellation,
+routed identity and timing evidence directly to the ISE worker.
+The worker owns vendor execution and bounded durable results. Legacy
+staging/report projections and the shared engineering-idle check retain
+their existing interfaces; they are not alternate native execution paths.
+
+- Obtain the exact completed original implementation job and its four
+  recorded SHA-256 identities (NCD, PCF, TWR, BIT). Retrieve
+  `ise_build_result` with `Artifact: "design.twr:identity"` and compare
+  independently recorded identities before analyzing retained routes.
+- Use `ise_build_start` with `Profile: "ise14-diagnostic-timing"` and
+  `Project: original_job_id:IVT:NCD:PCF:TWR:BIT:q1;key=value;...`.
+  IVT is the actual ICAP/video/terminal configuration; terminal requires
+  video. Choose the query options at runtime: depth (1–64), constraint
+  index, kind, clock, source, destination, signed slack_max_ps, offset
+  and limit (1–12). The contract defines exact syntax, defaults, bounds
+  and literal name/prefix matching. Do not hardcode application-specific
+  investigations into the permanent worker or rebuild it merely to
+  change supported query parameters.
+- Poll `ise_build_status`, cancel with `ise_build_cancel` if necessary,
+  and retrieve successful evidence using `ise_build_result` with
+  `Artifact: "timing-evidence"`. Check the exact admitted query,
+  original/report identities, matched/returned counts, incomplete
+  records and `next_offset`. Paging is a new managed bounded TRACE
+  request. Results describe reported samples, not exhaustive timing
+  graph coverage; an empty match is not proof of absence or a pass.
+- For the established G2 Rev B reference acceptance profile, use
+  `ise14-reference-timing` with the same six-field Project selector
+  without a q1 suffix. The existing BSP checker owns the required
+  original and three alternate views. DIAGNOSTIC_ONLY,
+  REVIEW_REQUIRED and successful job exit are not gate acceptance.
+  REFERENCE_CHECK_PASS is restricted to the exact route and profile.
+
+Preserve original artifacts, numerical requirements, native job
+exclusivity and existing hard stops. Never execute vendor analysis
+through broker-side Docker exec, arbitrary commands or a maintenance
+fallback. If a necessary investigation exceeds the supported interface,
+report the precise missing capability; only a separately authorized
+infrastructure correction may extend it. Image maintenance and
+deployment remain owner-local under the existing
+[operations procedure](docs/GETTING_STARTED.md); this guidance records
+technical capability and agent procedure, not a standing permission
+or change to the owner-exclusive authorization, physical operation,
+independent review or publication boundaries.
+
 ### Repository ownership
 
 Before creating any code or documentation file, inspect the existing structure
