@@ -24,7 +24,28 @@ ROOT = "/results/jobs"
 TRACE = "/opt/Xilinx/14.7/ISE_DS/ISE/bin/lin64/trce"
 NAMES = ("design.ncd", "design.pcf", "design.twr", "design.bit")
 ARTIFACT_LIMIT = 128 * 1024 * 1024
-REPORT_LIMIT = 1024 * 1024
+REPORT_LIMIT = 1024 * 1024  # Original and reference acceptance reports.
+DIAGNOSTIC_REPORT_LIMIT = 8 * 1024 * 1024
+TRACE_FILE_LIMIT = 32 * 1024 * 1024
+# Fixed exit codes consumed by the native worker; no exception text crosses MCP.
+TRACE_FILE_LIMIT_EXCEEDED = 20
+REPORT_LIMIT_EXCEEDED = 21
+TRACE_EXECUTION_FAILED = 22
+REPORT_PARSE_FAILED = 23
+ARTIFACT_IDENTITY_MISMATCH = 24
+EVIDENCE_LIMIT_EXCEEDED = 25
+UNCLASSIFIED_TIMING_FAILURE = 28
+
+
+class TimingFailure(ValueError):
+    def __init__(self, code, message):
+        ValueError.__init__(self, message)
+        self.code = code
+
+
+def checked(condition, code, message):
+    if not condition:
+        raise TimingFailure(code, message)
 JOB = re.compile(r"^[0-9]{10,25}\Z")
 DIGEST = re.compile(r"^[a-f0-9]{64}\Z")
 PROFILES = {"reference": "ise14-reference-timing",
@@ -41,12 +62,13 @@ def directory(path):
             stat.S_ISDIR(os.lstat(path).st_mode), "invalid job directory")
 
 
-def open_regular(path, limit):
+def open_regular(path, limit, limit_code=ARTIFACT_IDENTITY_MISMATCH):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         info = os.fstat(fd)
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
-                0 < info.st_size <= limit, "invalid artifact file")
+        checked(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
+                info.st_size > 0, ARTIFACT_IDENTITY_MISMATCH, "invalid artifact file")
+        checked(info.st_size <= limit, limit_code, "invalid artifact file: size limit")
         stream = os.fdopen(fd, "rb")
     except Exception:
         os.close(fd)
@@ -54,8 +76,8 @@ def open_regular(path, limit):
     return stream, info
 
 
-def artifact(path, limit, capture=False):
-    stream, before = open_regular(path, limit)
+def artifact(path, limit, capture=False, limit_code=ARTIFACT_IDENTITY_MISMATCH):
+    stream, before = open_regular(path, limit, limit_code)
     h = hashlib.sha256()
     size = 0
     chunks = []
@@ -65,19 +87,19 @@ def artifact(path, limit, capture=False):
             if not data:
                 break
             size += len(data)
-            require(size <= limit, "artifact size limit")
+            checked(size <= limit, limit_code, "artifact size limit")
             h.update(data)
             if capture:
                 chunks.append(data)
         after = os.fstat(stream.fileno())
         named = os.lstat(path)
         for info in (after, named):
-            require((info.st_dev, info.st_ino, info.st_size, info.st_mtime,
+            checked((info.st_dev, info.st_ino, info.st_size, info.st_mtime,
                      info.st_ctime, info.st_nlink) ==
                     (before.st_dev, before.st_ino, before.st_size,
                      before.st_mtime, before.st_ctime, before.st_nlink),
-                    "artifact identity changed")
-        require(size == before.st_size, "artifact size changed")
+                    ARTIFACT_IDENTITY_MISMATCH, "artifact identity changed")
+        checked(size == before.st_size, ARTIFACT_IDENTITY_MISMATCH, "artifact size changed")
         return h.hexdigest(), b"".join(chunks) if capture else None
     finally:
         stream.close()
@@ -124,7 +146,29 @@ def project_selector(original_id, flags, expected, query=""):
 def trace_file_limit():
     # The native supervisor must terminate the whole inherited process group
     # on deadline/cancel. No child starts a detached group.
-    resource.setrlimit(resource.RLIMIT_FSIZE, (REPORT_LIMIT, REPORT_LIMIT))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (TRACE_FILE_LIMIT, TRACE_FILE_LIMIT))
+
+
+def trace_cap_reached(cwd, report_name):
+    # TRACE may fail parsing a truncated intermediate XML rather than return
+    # SIGXFSZ. Inspect only known generated names; never expose their contents.
+    names = (report_name, os.path.splitext(report_name)[0] + ".twx",
+             "design.twx", "trace.log", os.path.splitext(report_name)[0] + ".log")
+    for name in names:
+        try:
+            info = os.lstat(os.path.join(cwd, name))
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_size >= TRACE_FILE_LIMIT:
+            return True
+    return False
+
+
+def parse_diagnostic_report(data):
+    try:
+        return checker.parse_report(data.decode("ascii"), "design")
+    except (ValueError, UnicodeError, TypeError, KeyError):
+        raise TimingFailure(REPORT_PARSE_FAILED, "diagnostic report parse failed")
 
 
 def native_trace(args, cwd, stdout, stderr):
@@ -407,7 +451,8 @@ def run(root, mode, original_id, job_id, flags, expected, run_trace=native_trace
             "analysis request differs from admitted job")
     # The expected original hashes come from the native admission request,
     # not from newly observed evidence selected after the fact.
-    require(identities(original) == expected, "original digest mismatch")
+    checked(identities(original) == expected, ARTIFACT_IDENTITY_MISMATCH,
+            "original digest mismatch")
     analysis = os.path.join(job, "analysis")
     evidence_path = os.path.join(job, "timing-evidence.json")
     require(not os.path.lexists(analysis) and not os.path.lexists(evidence_path),
@@ -421,9 +466,15 @@ def run(root, mode, original_id, job_id, flags, expected, run_trace=native_trace
     def bounded_trace(args, cwd, stdout, stderr):
         require(cwd == analysis, "wrong analysis directory")
         directory(cwd)
-        rc = run_trace(args, cwd=cwd, stdout=stdout, stderr=stderr)
-        require(rc == 0, "TRACE execution failed")
-        artifact(os.path.join(cwd, args[5]), REPORT_LIMIT)
+        try:
+            rc = run_trace(args, cwd=cwd, stdout=stdout, stderr=stderr)
+        except OSError:
+            raise TimingFailure(TRACE_EXECUTION_FAILED, "TRACE launch failed")
+        checked(not trace_cap_reached(cwd, args[5]), TRACE_FILE_LIMIT_EXCEEDED,
+                "TRACE file limit exceeded")
+        checked(rc == 0, TRACE_EXECUTION_FAILED, "TRACE execution failed")
+        limit = DIAGNOSTIC_REPORT_LIMIT if mode == "diagnostic" else REPORT_LIMIT
+        artifact(os.path.join(cwd, args[5]), limit, limit_code=REPORT_LIMIT_EXCEEDED)
         return rc
 
     if mode == "reference":
@@ -439,21 +490,24 @@ def run(root, mode, original_id, job_id, flags, expected, run_trace=native_trace
     else:
         # Retain original failing evidence and rerun only TRACE on exact
         # NCD/PCF copies. Increased verbosity is a diagnostic, not a waiver.
-        original_report = artifact(os.path.join(original, "design.twr"),
-                                   REPORT_LIMIT, True)[1].decode("ascii")
-        original_summary, original_groups = checker.parse_report(original_report, "design")
+        original_bytes = artifact(os.path.join(original, "design.twr"),
+                                  REPORT_LIMIT, True)[1]
+        original_summary, original_groups = parse_diagnostic_report(original_bytes)
+        original_report = original_bytes.decode("ascii")
         os.mkdir(analysis, 0o700)
         for name in ("design.ncd", "design.pcf"):
             observed, data = artifact(os.path.join(original, name), ARTIFACT_LIMIT, True)
-            require(observed == expected[name], "diagnostic copy digest mismatch")
+            checked(observed == expected[name], ARTIFACT_IDENTITY_MISMATCH,
+                    "diagnostic copy digest mismatch")
             write_new(os.path.join(analysis, name), data)
         with open(os.path.join(analysis, "trace.log"), "wb") as log:
             bounded_trace(["trce", "-v", str(options["depth"] if options else 16), "design.ncd", "-o",
                            "design.twr", "design.pcf"], analysis, log, log)
-        report_hash, report = artifact(os.path.join(analysis, "design.twr"), REPORT_LIMIT, True)
-        summary, groups = checker.parse_report(report.decode("ascii"), "design")
-        require(summary == original_summary and set(groups) == set(original_groups),
-                "diagnostic timing summary or constraint set changed")
+        report_hash, report = artifact(os.path.join(analysis, "design.twr"),
+                                       DIAGNOSTIC_REPORT_LIMIT, True, REPORT_LIMIT_EXCEEDED)
+        summary, groups = parse_diagnostic_report(report)
+        checked(summary == original_summary and set(groups) == set(original_groups),
+                ARTIFACT_IDENTITY_MISMATCH, "diagnostic timing summary or constraint set changed")
         result = {"schema": "panolab-ise-diagnostic-timing-v1",
                   "status": "DIAGNOSTIC_ONLY",
                   "checker_sha256": checker_hash,
@@ -463,19 +517,21 @@ def run(root, mode, original_id, job_id, flags, expected, run_trace=native_trace
                   "setup_score": summary[2], "hold_score": summary[3],
                   "coverage": "reported_samples_only"}
         if options is not None:
-            require(ordered_constraints(report.decode("ascii")) == ordered_constraints(original_report), "constraint order changed")
+            checked(ordered_constraints(report.decode("ascii")) == ordered_constraints(original_report),
+                    ARTIFACT_IDENTITY_MISMATCH, "constraint order changed")
             result.update(query_paths(groups, ordered_constraints(original_report), options))
             result["query"] = query
         else:
             result.update(diagnostic_paths(groups))
-    require(identities(original) == expected, "original changed during analysis")
+    checked(identities(original) == expected, ARTIFACT_IDENTITY_MISMATCH,
+            "original changed during analysis")
     if os.path.isdir(analysis):
         for name in ("design.ncd", "design.pcf"):
-            require(artifact(os.path.join(analysis, name), ARTIFACT_LIMIT)[0] ==
-                    expected[name], "analysis copy changed")
+            checked(artifact(os.path.join(analysis, name), ARTIFACT_LIMIT)[0] ==
+                    expected[name], ARTIFACT_IDENTITY_MISMATCH, "analysis copy changed")
     result.update(job_id=job_id, original_job_id=original_id, flags=flags)
     encoded = json.dumps(result, sort_keys=True).encode("utf-8")
-    require(len(encoded) <= 22000, "timing evidence limit")
+    checked(len(encoded) <= 22000, EVIDENCE_LIMIT_EXCEEDED, "timing evidence limit")
     write_new(evidence_path, encoded)
     return result
 
@@ -489,10 +545,11 @@ def main(argv):
         expected = dict(zip(NAMES, argv[4:8]))
         run(ROOT, mode, original, job, flags, expected, query=argv[8] if len(argv) == 9 else "")
         return 0
+    except TimingFailure as exc:
+        return exc.code
     except (ValueError, IOError, OSError, TypeError, KeyError):
         # No private paths, raw vendor output or secrets cross this boundary.
-        print("ISE_TIMING_EVIDENCE_INVALID", file=sys.stderr)
-        return 1
+        return UNCLASSIFIED_TIMING_FAILURE
 
 
 if __name__ == "__main__":

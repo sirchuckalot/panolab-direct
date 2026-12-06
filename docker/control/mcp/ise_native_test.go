@@ -105,3 +105,32 @@ func TestNativeQueryVersionDiscovery(t *testing.T){
  got,err=projectNativeISE("toolchain_info",Out{},data)
  if err!=nil||got["timing_query_version"]!=nil{t.Fatal("legacy worker misrepresented",err)}
 }
+
+func TestNativeTimingFailureProjection(t *testing.T){
+ args:=Out{"job_id":nativeTestJob,"artifact":"timing-evidence"}
+ for _,tc:=range []struct{exit float64;state,reason string}{
+  {20,"failed","TRACE_FILE_LIMIT_EXCEEDED"},{21,"failed","REPORT_LIMIT_EXCEEDED"},
+  {22,"failed","TRACE_EXECUTION_FAILED"},{23,"failed","REPORT_PARSE_FAILED"},
+  {24,"failed","ARTIFACT_IDENTITY_MISMATCH"},{25,"failed","EVIDENCE_LIMIT_EXCEEDED"},
+  {26,"cancelled","EXECUTION_TIMEOUT"},{27,"cancelled","EXECUTION_CANCELLED"},
+  {29,"failed","EVIDENCE_VALIDATION_FAILED"},{1,"failed","UNCLASSIFIED_TIMING_FAILURE"},
+  {125,"interrupted","UNCLASSIFIED_TIMING_FAILURE"},
+ }{
+  data:=Out{"job_id":nativeTestJob,"state":tc.state,"exit_code":tc.exit,
+   "profile":"ise14-diagnostic-timing","timing_failure":tc.reason,
+   "log_tail":"private log","project":"private selector","chunk_base64":"private artifact"}
+  got,err:=projectNativeISE("build_result",args,data)
+  if err!=nil||got["ok"]!=true||got["timing_failure"]!=tc.reason||
+     got["timing_evidence"]!=nil||got["log_tail"]!=nil||got["project"]!=nil||got["chunk_base64"]!=nil{
+   t.Fatal("failure projection rejected or leaked",tc,got,err)
+  }
+  data["timing_failure"]="/private/arbitrary error"
+  if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("accepted arbitrary reason")}
+  data["timing_failure"]=tc.reason
+  data["timing_evidence"]=Out{"status":"DIAGNOSTIC_ONLY"}
+  if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("accepted failure evidence")}
+  delete(data,"timing_evidence")
+  data["profile"]="ise14-implementation"
+  if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("accepted non-timing failure")}
+ }
+}

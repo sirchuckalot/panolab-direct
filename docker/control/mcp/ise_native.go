@@ -197,6 +197,25 @@ func nativeIdentity(data any)bool{
  return true
 }
 
+// Only fixed worker failure categories may cross the Manager boundary.
+func nativeTimingFailure(exit float64,state any)string{
+ if state=="cancelled"{
+  switch exit{case 26:return "EXECUTION_TIMEOUT";case 27:return "EXECUTION_CANCELLED"}
+  return "UNCLASSIFIED_TIMING_FAILURE"
+ }
+ if state=="interrupted"{return "UNCLASSIFIED_TIMING_FAILURE"}
+ if state!="failed"{return ""}
+ switch exit{
+ case 20:return "TRACE_FILE_LIMIT_EXCEEDED"
+ case 21:return "REPORT_LIMIT_EXCEEDED"
+ case 22:return "TRACE_EXECUTION_FAILED"
+ case 23:return "REPORT_PARSE_FAILED"
+ case 24:return "ARTIFACT_IDENTITY_MISMATCH"
+ case 25:return "EVIDENCE_LIMIT_EXCEEDED"
+ case 29:return "EVIDENCE_VALIDATION_FAILED"
+ default:return "UNCLASSIFIED_TIMING_FAILURE"
+ }
+}
 func projectNativeISE(tool string,args,data Out)(Out,error){
  bad:=errors.New("INVALID_NATIVE_ISE_RESPONSE")
  out:=Out{"ok":true,"tool":tool}
@@ -233,7 +252,16 @@ func projectNativeISE(tool string,args,data Out)(Out,error){
  if !validNativeExit(data["exit_code"],state){return nil,bad}
  out["exit_code"]=data["exit_code"]
  if tool!="build_result"{return out,nil}
- if state!="succeeded"||data["exit_code"]!=float64(0){return nil,bad}
+ if state!="succeeded"||data["exit_code"]!=float64(0){
+  if args["artifact"]!="timing-evidence"||
+     (data["profile"]!="ise14-reference-timing"&&data["profile"]!="ise14-diagnostic-timing")||
+     data["timing_evidence"]!=nil||data["exit_code"].(float64)<=0{return nil,bad}
+  reason:=nativeTimingFailure(data["exit_code"].(float64),state)
+  if reason==""||data["timing_failure"]!=reason{return nil,bad}
+  out["timing_failure"]=reason
+  return out,nil
+ }
+ if data["timing_failure"]!=nil{return nil,bad}
  // The native worker's structured results are the authority. Never
  // expose raw chunks, logs, arbitrary metadata or the private request.
  switch args["artifact"]{

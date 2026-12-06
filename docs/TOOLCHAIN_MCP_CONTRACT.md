@@ -437,8 +437,10 @@ Agent-facing operation guide (not an authority grant):
    options below. The IVT field remains for provenance/compatibility;
    it does not select or restrict generic path filters.
 3. Poll `ise_build_status` for the returned job ID, then read
-   `ise_build_result` with `Artifact: "timing-evidence"` after success.
-   Use `ise_build_cancel` for the running job if necessary.
+   `ise_build_result` with `Artifact: "timing-evidence"` after terminal state.
+   Use `ise_build_cancel` for the running job if necessary. A failed,
+   cancelled or interrupted native timing job returns terminal metadata
+   and a fixed `timing_failure` classification, never timing evidence.
    DIAGNOSTIC_ONLY and REVIEW_REQUIRED are not reference acceptance;
    a successful job exit does not mean its route passed.
 4. The Manager forwards these fixed MCP operations to the native ISE
@@ -490,8 +492,85 @@ and available data-path delay and logic levels. A next page is another
 managed diagnostic request with the same options and changed offset;
 it currently reruns bounded TRACE rather than mutating a result read.
 The underlying original and new report digests are preserved. Evidence
-retains the 22,000-byte worker/24,000-byte Manager limits, 1 MiB report
-limit and two-minute native deadline.
+retains the 22,000-byte worker/24,000-byte Manager limits and two-minute
+native deadline. Original implementation and alternate reference acceptance
+reports remain limited to 1 MiB. Generated diagnostic TWR files are limited
+to 8 MiB by both the Python reader and native Go verifier. TRACE subprocess
+writes have a separate 32 MiB per-file RLIMIT_FSIZE (including intermediate
+TWX and logs); this is not an aggregate storage quota. Filters and pagination
+do not reduce vendor report generation. The prior 1 MiB process-wide file cap
+truncated intermediate XML on retained Slot 2 job 1796530925441349426 at
+depth 64, after successful timing analysis. The larger bounded capacities are
+not a guarantee that every possible design or query fits.
+
+#### Native timing failure classification
+
+For a terminal unsuccessful timing job, the existing `timing-evidence`
+selector returns job ID, terminal state, exit code and `timing_failure`.
+`ok: true` means the result was retrieved, not that the job passed. No
+success evidence, raw error strings, private request, vendor logs or report
+contents are returned. The Manager independently validates the fixed
+category against the worker exit code and terminal state. The job record
+persists the exit code, so classifications survive worker restart.
+
+| Exit | Category |
+| --- | --- |
+| 20 | TRACE_FILE_LIMIT_EXCEEDED (known output reached the per-file cap) |
+| 21 | REPORT_LIMIT_EXCEEDED (generated TWR exceeds its profile limit) |
+| 22 | TRACE_EXECUTION_FAILED |
+| 23 | REPORT_PARSE_FAILED (diagnostic report grammar or decoding) |
+| 24 | ARTIFACT_IDENTITY_MISMATCH (digest, copied artifact or report identity changed) |
+| 25 | EVIDENCE_LIMIT_EXCEEDED |
+| 26 | EXECUTION_TIMEOUT (cancelled state) |
+| 27 | EXECUTION_CANCELLED (cancelled state) |
+| 29 | EVIDENCE_VALIDATION_FAILED (worker post-execution verification) |
+| Other | UNCLASSIFIED_TIMING_FAILURE (including historical failures and interrupted jobs) |
+
+A classification is not acceptance or permission to retry a hard stop.
+The reference checker retains its existing REVIEW_REQUIRED semantics for
+validly collected evidence with profile/view findings. Source regression
+qualification is separate from owner-local image build, live deployment and
+normal-path revalidation of the failed depth-64 query.
+
+**Resource-limit and failure-reporting correction, 2026-12-06 UTC.**
+Owner-local inspection of failed job 1796530925441349426 found a 1-byte
+TWR, a 1,048,576-byte TWX and TRACE's XML error (missing closing twDest
+tag) after the original 134 errors and setup score 54430 were reproduced.
+The subprocess file cap, not the final report parser, caused the failure.
+Both corrected image builds passed their mandatory Go tests and legacy
+Python import check; 26 timing-core, 11 board-checker, 31 ISE proxy and
+one MCP protocol regression passed before deployment. Guarded native
+refresh passed authenticated capability/anonymous-denial checks without
+changing the broker, modern developer, tunnel, hardware or private data.
+Live qualification on the refreshed images used only the native MCP route:
+
+| Job | Verification |
+| --- | --- |
+| 1796532595886956471 | Exact failed depth-64 query replay (kind=period, slack_max_ps=-1, limit=12); DIAGNOSTIC_ONLY; 698 reported samples, 68 matches, 12 returned, next_offset 12, 15 constraints; 134 timing errors, setup score 54430, hold 0 |
+| 1796532639242600167 | Fresh Slot 0 reference collection on original 1796526066408510953; all four views pass, zero errors/scores; system slack +0.321 ns, RX setup +0.003 ns |
+| 1796532679767836223 | Deliberate native cancellation; terminal cancelled, exit 27, EXECUTION_CANCELLED, no timing evidence |
+| 1796532718882760769 | Slot 2 failing-original reference preflight; REVIEW_REQUIRED, SKIPPED_ORIGINAL_FINDING, nonzero_timing finding |
+
+Replay report SHA-256:
+8cb15e3cac3c6ea5a2acc3457531b7d9ee44601a6e9d4f49bb46ffacd11d028f.
+Repeated reads preserved report identity and exact query; all four
+original identities for both Slot 2 and Slot 0 and the preceding Slot 0
+reference digests remained unchanged. Historical failed-job retrieval
+now yields UNCLASSIFIED_TIMING_FAILURE (old exit 1). Invalid depth 65
+and deliberate original digest mismatch were rejected before admission.
+The new Slot 0 alternate report SHA-256 values (mii, design-duty, mii-duty):
+1b1c828fcf120b89cbe8eb7d5823423bb806a6fc392ac74de443b7068cf80394,
+ce9b44ff68f8f1a75e2d9f419ce84c6193828453c669da0ca41376de6b77514f,
+b2b63ff0d72c46322bf30c10ed433c898093478106db757286f984a5e23e6fb5.
+The depth-64 replay counted 428 incomplete/unknown-kind samples; no
+exhaustive path coverage is inferred. Worst reported system RAM response
+slack -1.993 ns and TX CRC slack -0.176 ns remain engineering findings.
+The bounded file-limit and other failure classifications were tested
+with synthetic regression fixtures; no live resource exhaustion,
+timeout or rollback failure was deliberately induced. Independent Codex
+review and exact owner-local retirement of superseded resources remain
+outstanding. This closes the demonstrated diagnostic execution failure,
+not PRP-5/R5 timing or product acceptance.
 
 TRACE -v limits reported samples per constraint (Xilinx UG628 v14.7,
 Chapter 13). Filters apply to the reported samples, not to the

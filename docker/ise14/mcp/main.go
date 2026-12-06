@@ -48,7 +48,7 @@ type StartOutput struct { ID string `json:"job_id"`; State string `json:"state"`
 type JobInput struct { ID string `json:"job_id"`; Artifact string `json:"artifact,omitempty"`; Offset int64 `json:"offset,omitempty"` }
 type Status struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"` }
 type Artifact struct { Name string `json:"name"`; SHA256 string `json:"sha256"`; Bytes int64 `json:"bytes"`; MediaType string `json:"media_type"` }
-type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"`; RoutedSHA256 map[string]string `json:"routed_sha256,omitempty"`; TimingEvidence map[string]any `json:"timing_evidence,omitempty"` }
+type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"`; RoutedSHA256 map[string]string `json:"routed_sha256,omitempty"`; TimingEvidence map[string]any `json:"timing_evidence,omitempty"`; TimingFailure string `json:"timing_failure,omitempty"` }
 type projectSpec struct { Top string `json:"top"`; Part string `json:"part"`; Verilog []string `json:"verilog"`; UCF string `json:"ucf"`; MemoryInit []string `json:"memory_init,omitempty"` }
 type job struct { id, state, project, profile string; exit int; cancel context.CancelFunc }
 type jobRecord struct { ID string `json:"job_id"`; State string `json:"state"`; Exit int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"` }
@@ -342,8 +342,11 @@ func finishJob(ctx context.Context, j *job, rc int, licenseAvailable bool, gener
  defer jobs.Unlock()
  available := observeLicenseLocked()
  j.exit = rc
+ // Use a single terminal cancellation snapshot for state and exit code.
+ ctxErr:=ctx.Err()
+ if isTimingProfile(j.profile)&&ctxErr!=nil{j.exit=timingProcessExit(ctx,nil)}
  switch {
- case ctx.Err() != nil:
+ case ctxErr != nil:
   j.state = "cancelled"
  case rc == 0:
   j.state = "succeeded"
@@ -417,7 +420,10 @@ func result(ctx context.Context,r *mcp.CallToolRequest,in JobInput)(*mcp.CallToo
   if j.state=="succeeded"{
    out.TimingEvidence,err=readTimingEvidence(j)
    if err!=nil{return nil,BuildResult{},err}
-  } else if in.Artifact!=""{return nil,BuildResult{},errors.New("timing evidence unavailable")}
+  } else {
+   out.TimingFailure=timingFailureCode(j.exit,j.state)
+   if in.Artifact!=""&&out.TimingFailure==""{return nil,BuildResult{},errors.New("timing evidence unavailable")}
+  }
   return nil,out,nil
  }
  // Chunk queries avoid regenerating artifact hashes for every page.

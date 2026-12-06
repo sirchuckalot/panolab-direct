@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native timing-job core regression: synthetic data, no vendor execution."""
 import json
+import subprocess
+from unittest import mock
 import pathlib
 import sys
 import tempfile
@@ -270,6 +272,97 @@ class NativeTiming(unittest.TestCase):
     def test_failed_trace_not_published(self):
         with self.assertRaisesRegex(ValueError, "TRACE execution failed"):
             self.run_job(runner=lambda *a, **k: 1)
+        self.assertFalse((self.job / "timing-evidence.json").exists())
+
+    def test_trace_child_file_limit_is_separate_from_report_limit(self):
+        # Exercise the actual child RLIMIT, not just a fake TRACE return.
+        target = self.job / "child-output"
+        script = ("import sys; f=open(sys.argv[1], 'wb'); "
+                  "f.write(b'x' * (2 * 1024 * 1024)); f.close()")
+        subprocess.check_call([sys.executable, "-c", script, str(target)],
+                              preexec_fn=rt.trace_file_limit)
+        self.assertEqual(target.stat().st_size, 2 * 1024 * 1024)
+        # A small patched ceiling exercises real enforcement without a 32 MiB write.
+        with mock.patch.object(rt, "TRACE_FILE_LIMIT", 4096):
+            rc = subprocess.call([sys.executable, "-c", script, str(target)],
+                                 preexec_fn=rt.trace_file_limit,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.assertNotEqual(rc, 0)
+            self.assertEqual(target.stat().st_size, 4096)
+        self.assertEqual(rt.TRACE_FILE_LIMIT, 32 * 1024 * 1024)
+        self.assertEqual(rt.DIAGNOSTIC_REPORT_LIMIT, 8 * 1024 * 1024)
+
+    def test_depth64_intermediate_and_large_diagnostic_report(self):
+        query = "q1;depth=64;kind=period;slack_max_ps=-1;limit=12"
+        self.write_record(self.job, "running", -1, rt.PROFILES["diagnostic"])
+        rec = json.loads((self.job / "job.json").read_text())
+        rec["project"] = rt.project_selector(self.old.name, "000", self.expected, query)
+        (self.job / "job.json").write_text(json.dumps(rec))
+        def large_trace(args, cwd, stdout, stderr):
+            self.trace(args, cwd, stdout, stderr)
+            path = pathlib.Path(cwd)
+            (path / "design.twx").write_bytes(b"x" * (2 * rt.REPORT_LIMIT))
+            with (path / "design.twr").open("ab") as stream:
+                stream.write(b"\nDerived Constraint Report\n" + b"x" * rt.REPORT_LIMIT)
+            return 0
+        out = rt.run(str(self.root), "diagnostic", self.old.name, self.job.name,
+                     "000", self.expected, large_trace, query=query)
+        self.assertEqual(out["status"], "DIAGNOSTIC_ONLY")
+        self.assertEqual(out["query"], query)
+        self.assertEqual(self.calls[0][2], "64")
+        self.assertEqual(rt.identities(str(self.old)), self.expected)
+        self.assertGreater((self.job / "analysis/design.twr").stat().st_size, rt.REPORT_LIMIT)
+
+    def test_truncated_xml_classified_without_raw_log(self):
+        self.write_record(self.job, "running", -1, rt.PROFILES["diagnostic"])
+        def capped(args, cwd, stdout, stderr):
+            (pathlib.Path(cwd) / "design.twx").touch()
+            with (pathlib.Path(cwd) / "design.twx").open("r+b") as stream:
+                stream.truncate(rt.TRACE_FILE_LIMIT)
+            return 1
+        with self.assertRaises(rt.TimingFailure) as caught:
+            self.run_job("diagnostic", runner=capped)
+        self.assertEqual(caught.exception.code, rt.TRACE_FILE_LIMIT_EXCEEDED)
+        self.assertFalse((self.job / "timing-evidence.json").exists())
+
+    def test_diagnostic_report_limit_remains_enforced(self):
+        self.write_record(self.job, "running", -1, rt.PROFILES["diagnostic"])
+        def oversized(args, cwd, stdout, stderr):
+            with (pathlib.Path(cwd) / args[5]).open("wb") as stream:
+                stream.truncate(rt.DIAGNOSTIC_REPORT_LIMIT + 1)
+            return 0
+        with self.assertRaises(rt.TimingFailure) as caught:
+            self.run_job("diagnostic", runner=oversized)
+        self.assertEqual(caught.exception.code, rt.REPORT_LIMIT_EXCEEDED)
+        self.assertFalse((self.job / "timing-evidence.json").exists())
+
+    def test_failure_protocol_does_not_publish_exception_text(self):
+        for code in (rt.TRACE_FILE_LIMIT_EXCEEDED, rt.REPORT_LIMIT_EXCEEDED,
+                     rt.TRACE_EXECUTION_FAILED, rt.REPORT_PARSE_FAILED,
+                     rt.ARTIFACT_IDENTITY_MISMATCH, rt.EVIDENCE_LIMIT_EXCEEDED):
+            with mock.patch.object(rt, "run", side_effect=rt.TimingFailure(code, "/private/secret")):
+                self.assertEqual(rt.main(["diagnostic", self.old.name, self.job.name,
+                                          "000"] + ["a" * 64] * 4), code)
+        with mock.patch.object(rt, "run", side_effect=ValueError("/private/secret")):
+            self.assertEqual(rt.main(["diagnostic", self.old.name, self.job.name,
+                                      "000"] + ["a" * 64] * 4), rt.UNCLASSIFIED_TIMING_FAILURE)
+
+    def test_evidence_limit_remains_enforced(self):
+        self.write_record(self.job, "running", -1, rt.PROFILES["diagnostic"])
+        with mock.patch.object(rt, "diagnostic_paths", return_value={"fixture": "x" * 22001}):
+            with self.assertRaises(rt.TimingFailure) as caught:
+                self.run_job("diagnostic")
+        self.assertEqual(caught.exception.code, rt.EVIDENCE_LIMIT_EXCEEDED)
+        self.assertFalse((self.job / "timing-evidence.json").exists())
+
+    def test_invalid_diagnostic_report_classified(self):
+        self.write_record(self.job, "running", -1, rt.PROFILES["diagnostic"])
+        def malformed(args, cwd, stdout, stderr):
+            (pathlib.Path(cwd) / args[5]).write_bytes(b"invalid private report")
+            return 0
+        with self.assertRaises(rt.TimingFailure) as caught:
+            self.run_job("diagnostic", runner=malformed)
+        self.assertEqual(caught.exception.code, rt.REPORT_PARSE_FAILED)
         self.assertFalse((self.job / "timing-evidence.json").exists())
 
     def test_changed_original_during_trace_rejected(self):

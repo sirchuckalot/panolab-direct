@@ -4,9 +4,12 @@ import (
  "context"
  "encoding/json"
  "os"
+ "os/exec"
  "path/filepath"
  "strings"
+ "strconv"
  "testing"
+ "time"
 )
 
 func timingFixture(t *testing.T) (job,timingRequest) {
@@ -130,4 +133,64 @@ func TestRuntimeTimingEvidenceBindsAdmittedQuery(t *testing.T){
  data["query"]="q1;depth=1"
  write()
  if _,err=readTimingEvidence(j);err==nil{t.Fatal("mismatched query evidence accepted")}
+}
+
+func TestTimingFailureDurableAndNoRawEvidence(t *testing.T){
+ _,r:=timingFixture(t)
+ j:=job{id:"1000000002",state:"failed",exit:20,profile:diagnosticProfile,project:timingSelector(r)}
+ if err:=persistJob(&j);err!=nil{t.Fatal(err)}
+ // The durable job record, not an in-memory log, owns the classification.
+ _,out,err:=result(context.Background(),nil,JobInput{ID:j.id,Artifact:"timing-evidence"})
+ if err!=nil||out.TimingFailure!="TRACE_FILE_LIMIT_EXCEEDED"||out.TimingEvidence!=nil||
+    out.Logs!=""||out.ChunkBase64!=""{t.Fatal("failed job classification missing or leaked",err)}
+ for _,tc:=range []struct{exit int;state,want string}{
+  {21,"failed","REPORT_LIMIT_EXCEEDED"},{22,"failed","TRACE_EXECUTION_FAILED"},
+  {23,"failed","REPORT_PARSE_FAILED"},{24,"failed","ARTIFACT_IDENTITY_MISMATCH"},
+  {25,"failed","EVIDENCE_LIMIT_EXCEEDED"},{29,"failed","EVIDENCE_VALIDATION_FAILED"},
+  {26,"cancelled","EXECUTION_TIMEOUT"},{27,"cancelled","EXECUTION_CANCELLED"},
+  {1,"failed","UNCLASSIFIED_TIMING_FAILURE"},{125,"interrupted","UNCLASSIFIED_TIMING_FAILURE"},
+  {0,"succeeded",""},{-1,"running",""},
+ }{
+  if got:=timingFailureCode(tc.exit,tc.state);got!=tc.want{t.Fatalf("failure %v = %q",tc,got)}
+ }
+}
+func TestTimingChildExitProtocol(t *testing.T){
+ for _,code:=range []int{20,21,22,23,24,25,1,28,127}{
+  err:=exec.Command("sh","-c","exit "+strconv.Itoa(code)).Run()
+  want:=code
+  if code<20||code>25{want=28}
+  if got:=timingProcessExit(context.Background(),err);got!=want{t.Fatalf("child exit %d: got %d",code,got)}
+ }
+}
+func TestTimingDeadlineAndCancelClassifications(t *testing.T){
+ expired,cancel:=context.WithDeadline(context.Background(),time.Now().Add(-time.Second))
+ defer cancel()
+ if got:=timingProcessExit(expired,nil);got!=26{t.Fatal("deadline not classified",got)}
+ cancelled,stop:=context.WithCancel(context.Background())
+ stop()
+ if got:=timingProcessExit(cancelled,nil);got!=27{t.Fatal("cancellation not classified",got)}
+ if got:=timingProcessExit(context.Background(),nil);got!=0{t.Fatal("success changed",got)}
+}
+func TestDiagnosticReportBudgetSeparateFromOriginal(t *testing.T){
+ old,r:=timingFixture(t)
+ j:=job{id:"1000000002",state:"succeeded",exit:0,profile:diagnosticProfile,project:timingSelector(r)}
+ if err:=persistJob(&j);err!=nil{t.Fatal(err)}
+ dir:=filepath.Join(root,j.id)
+ analysis:=filepath.Join(dir,"analysis")
+ if err:=os.Mkdir(analysis,0700);err!=nil{t.Fatal(err)}
+ report:=filepath.Join(analysis,"design.twr")
+ if err:=os.WriteFile(report,[]byte(strings.Repeat("x",timingReportLimit+1)),0600);err!=nil{t.Fatal(err)}
+ digest,_,err:=timingFile(report,timingDiagnosticReportLimit,false)
+ if err!=nil{t.Fatal(err)}
+ data:=map[string]any{"schema":"panolab-ise-diagnostic-timing-v1","status":"DIAGNOSTIC_ONLY",
+  "job_id":j.id,"original_job_id":r.original,"flags":r.flags,
+  "checker_sha256":strings.Repeat("b",64),"original_sha256":r.hashes,"report_sha256":digest}
+ raw,err:=json.Marshal(data)
+ if err!=nil{t.Fatal(err)}
+ if err=os.WriteFile(filepath.Join(dir,timingEvidenceName),raw,0600);err!=nil{t.Fatal(err)}
+ if _,err=readTimingEvidence(j);err!=nil{t.Fatal("large bounded diagnostic rejected",err)}
+ if err=os.Truncate(report,timingDiagnosticReportLimit+1);err!=nil{t.Fatal(err)}
+ if _,err=readTimingEvidence(j);err==nil{t.Fatal("oversized diagnostic accepted")}
+ if err=os.Truncate(filepath.Join(root,old.id,"design.twr"),timingReportLimit+1);err!=nil{t.Fatal(err)}
+ if _,err=routedIdentity(old);err==nil{t.Fatal("oversized original accepted")}
 }

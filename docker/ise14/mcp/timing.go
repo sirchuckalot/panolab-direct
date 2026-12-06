@@ -28,7 +28,8 @@ const (
  timingProgram = "/usr/local/lib/panolab-ise/reference_timing.py"
  timingEvidenceName = "timing-evidence.json"
  timingEvidenceLimit = 22000
- timingReportLimit = 1 << 20
+ timingReportLimit = 1 << 20 // Original and reference acceptance reports.
+ timingDiagnosticReportLimit = 8 << 20
  timingArtifactLimit = 128 << 20
 )
 var timingID = regexp.MustCompile("^[0-9]{10,25}$")
@@ -182,6 +183,40 @@ func timingOriginal(r timingRequest) (job,error) {
  if !equalTimingHashes(actual,r.hashes){return job{},errors.New("original timing digest mismatch")}
  return j,nil
 }
+// Fixed exit codes are the durable failure protocol; no raw child output is retained
+// in the remote result. Old failed jobs remain readable as unclassified failures.
+func timingFailureCode(exit int, state string) string {
+ if state=="cancelled" {
+  if exit==26{return "EXECUTION_TIMEOUT"}
+  if exit==27{return "EXECUTION_CANCELLED"}
+  return "UNCLASSIFIED_TIMING_FAILURE"
+ }
+ if state=="interrupted"{return "UNCLASSIFIED_TIMING_FAILURE"}
+ if state!="failed"{return ""}
+ switch exit {
+ case 20:return "TRACE_FILE_LIMIT_EXCEEDED"
+ case 21:return "REPORT_LIMIT_EXCEEDED"
+ case 22:return "TRACE_EXECUTION_FAILED"
+ case 23:return "REPORT_PARSE_FAILED"
+ case 24:return "ARTIFACT_IDENTITY_MISMATCH"
+ case 25:return "EVIDENCE_LIMIT_EXCEEDED"
+ case 29:return "EVIDENCE_VALIDATION_FAILED"
+ default:return "UNCLASSIFIED_TIMING_FAILURE"
+ }
+}
+
+func timingProcessExit(ctx context.Context, err error) int {
+ if errors.Is(ctx.Err(),context.DeadlineExceeded){return 26}
+ if errors.Is(ctx.Err(),context.Canceled){return 27}
+ if err==nil{return 0}
+ var exitErr *exec.ExitError
+ if errors.As(err,&exitErr){
+  code:=exitErr.ExitCode()
+  if code>=20&&code<=25{return code}
+ }
+ return 28
+}
+
 func runTimingJob(ctx context.Context, dir string, j *job, r timingRequest) error {
  mode:="reference"
  if j.profile==diagnosticProfile {mode="diagnostic"}
@@ -228,10 +263,9 @@ func startTiming(ctx context.Context, in StartInput) (*mcp.CallToolResult,StartO
  jobs.Unlock()
  go func(){
   defer cancelFn()
-  rc:=0
-  if err:=runTimingJob(jobctx,dir,j,r);err!=nil{rc=1}
+  rc:=timingProcessExit(jobctx,runTimingJob(jobctx,dir,j,r))
   if rc==0 {
-   if _,err:=readTimingEvidence(*j);err!=nil{rc=1}
+   if _,err:=readTimingEvidence(*j);err!=nil{rc=29}
   }
   // Timing diagnostics never establish a new licensed implementation proof.
   finishJob(jobctx,j,rc,false,0)
@@ -280,7 +314,7 @@ func readTimingEvidence(j job) (map[string]any,error) {
   if evidence["schema"]!="panolab-ise-diagnostic-timing-v1"||evidence["status"]!="DIAGNOSTIC_ONLY"{
    return nil,errors.New("invalid diagnostic verdict")
   }
-  actual,_,err:=timingFile(filepath.Join(dir,"analysis","design.twr"),timingReportLimit,false)
+  actual,_,err:=timingFile(filepath.Join(dir,"analysis","design.twr"),timingDiagnosticReportLimit,false)
   if err!=nil||evidence["report_sha256"]!=actual{return nil,errors.New("diagnostic report digest mismatch")}
  }
  return evidence,nil
