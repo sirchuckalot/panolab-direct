@@ -3,7 +3,7 @@
 from migen import Signal, FSM, If, NextState, Cat, ClockDomain, ClockSignal, ResetSignal, ClockDomainsRenamer, ResetInserter
 from migen.genlib.cdc import MultiReg
 from litex.soc.interconnect import stream
-from liteeth.common import eth_phy_description, eth_mtu_default
+from liteeth.common import eth_phy_description, eth_mtu_default, eth_udp_user_description, udp_protocol
 from liteeth.fifo import PacketDropFIFO
 from .registers import validate_mac
 from litex.gen import LiteXModule
@@ -11,7 +11,7 @@ from liteeth.mac.core import LiteEthMACCore
 from liteeth.mac.common import LiteEthMACCrossbar, LiteEthMACPacketizer, LiteEthMACDepacketizer
 from liteeth.core.arp import LiteEthARP
 from liteeth.core.ip import LiteEthIP
-from liteeth.core.udp import LiteEthUDP
+from liteeth.core.udp import LiteEthUDPCrossbar, LiteEthUDPRX, LiteEthUDPTX
 from .admission import ManagementAdmission
 from .dhcp import DHCPAddress
 from .management import PMCManagementEndpoint
@@ -244,11 +244,23 @@ class NativeManagementNetwork(LiteXModule):
         # Native crossbar RX pipeline: cut the measured protocol-select
         # to UDP ready/first-state cone (R5 routed TRACE).
         self.ip.crossbar.with_pipelining = True
-        self.udp = LiteEthUDP(self.ip, ip, dw=dw,
+        self.udp = udp = LiteXModule()
+        udp.tx = LiteEthUDPTX(ip, dw)
+        udp.rx = LiteEthUDPRX(ip, dw)
+        ip_port = self.ip.crossbar.get_port(udp_protocol, dw)
+        udp.crossbar = LiteEthUDPCrossbar(dw, eth_mtu=eth_mtu_default,
             with_store_and_forward=mac.core.with_store_and_forward)
-        # TRACE shows UDP length/byte-enable logic reaching the Etherbone
-        # admission write-enable and feeding back into UDP RX control.
-        self.udp.crossbar.with_pipelining = True
+        udp.crossbar.with_pipelining = True
+        # Register the complete receive beat before destination-port dispatch.
+        udp.rx_buffer = stream.Buffer(eth_udp_user_description(dw),
+                                      pipe_valid=True, pipe_ready=True)
+        self.comb += [
+            udp.tx.source.connect(ip_port.sink),
+            ip_port.source.connect(udp.rx.sink),
+            udp.crossbar.master.source.connect(udp.tx.sink),
+            udp.rx.source.connect(udp.rx_buffer.sink),
+            udp.rx_buffer.source.connect(udp.crossbar.master.sink),
+        ]
 
 
 class PanoLabManagementCore(LiteXModule):

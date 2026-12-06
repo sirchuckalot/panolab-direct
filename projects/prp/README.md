@@ -2,7 +2,7 @@
 
 The [PRP v1.0 specification](../../specs/PANOLAB_REFERENCE_PLATFORM_V1_0.txt) and [gate/revision plan](../../specs/PANOLAB_PRP_GATE_AND_REVISION_EXECUTION_PLAN_V1_0.txt) govern this project. PRP inherits the PMC baseline at `c1216032cc4bbb9a7807cdfcb8cb871548cd61d6`.
 
-The recovered source checkpoints below are cumulative; the current source baseline is the PRP-5/R5 registered-memory candidate, with timing diagnosis and physical acceptance open.
+The recovered source checkpoints below are cumulative; the published source baseline is the PRP-5/R5 registered-memory candidate. The offline reference timing results for the subsequent banked-memory and UDP receive integration are recorded below. Physical qualification remains open.
 
 ## PRP-2/R2 — offline configuration source checkpoint
 
@@ -159,7 +159,119 @@ tests, both updated image builds, coordinated refresh and live queries
 slack and paging selections worked without intervening image or source
 changes. Both original artifact identities and prior reference evidence
 were preserved. Independent Codex revalidation remains pending.
-R5 timing closure remains open; begin dependent work only from the
-verified synchronized tooling publication. No maintenance bypass, timing
-waiver, gate advancement, physical qualification or independent Codex
-acceptance is inferred.
+
+
+### PRP-5/R5 offline reference timing closure
+
+The candidate on PRP base `b4cf81259058ce22fab94c5098cede63b93b52ca`
+retains Standard VexRiscv at 125 MHz and one 128 KiB main RAM region.
+Four native 32 KiB SRAM banks capture their replies before the return mux.
+A native LiteX UDP receive buffer registers the complete beat and backpressure
+in the existing PMC domain, with the existing per-port buffers retained.
+The integration adds no clock-domain crossing. Slot 2 uses
+`ise14-implementation-litex-t4` (MAP `-t 4`), while the simpler fixtures
+use `ise14-implementation`. The reference timing constraints are unchanged.
+
+| Fixture (ICAP/video/terminal) | Immutable stage | Implementation job | Same-route reference job |
+| --- | --- | --- | --- |
+| Slot 0 (`000`) | `prp-native-timing-fixture-21dbd97aed79` | `1796579306428668342` | `1796579453635956412` |
+| Slot 0 ICAP fixture (`100`) | `prp-native-timing-fixture-10285db9c6cf` | `1796579511623993443` | `1796579676048259069` |
+| Slot 1 video (`010`) | `prp-native-timing-fixture-dd2d61d4ce3e` | `1796579726045653079` | `1796579906640284880` |
+| Slot 2 video and terminal (`011`) | `prp-slot2-r5-091963e1d5bf` | `1796578789147639984` | `1796579201404682725` |
+
+
+The four views for each route (original, design duty, MII and MII duty)
+reported zero timing errors, zero setup and hold scores, and zero RX hold
+errors. System and RX input setup slack stayed the same across the four
+views of each route. Original-report path counts and slacks follow.
+
+| Fixture | System paths / slack (ns) | RX input paths / setup slack (ns) | RX clock paths / slack (ns) | TX clock paths / slack (ns) | 125 MHz reference paths / slack (ns) |
+| --- | --- | --- | --- | --- | --- |
+| Slot 0 | 507,164 / 0.317 | 10 / 0.005 | 25,295 / 0.400 | 10,696 / 0.499 | 7 / 6.448 |
+| Slot 0 ICAP fixture | 514,762 / 0.335 | 10 / 0.002 | 25,295 / 0.465 | 10,696 / 0.416 | 7 / 5.813 |
+| Slot 1 video | 516,483 / 0.338 | 10 / 0.001 | 25,336 / 1.294 | 10,824 / 1.101 | 14 / 5.988 |
+| Slot 2 video and terminal | 837,034 / 0.059 | 10 / 0.004 | 25,856 / 0.620 | 10,724 / 1.695 | 14 / 5.911 |
+
+
+The ICAP fixture reported 17 ICAP nets with a 1.926 ns maximum route.
+Slot 1 and Slot 2 reported 17 video C0 outputs each, with 2,938 and 35,434
+video paths and 17.333 ns and 12.969 ns slack, respectively. Slot 2 checked
+nine terminal Gray first-stage paths in each direction. The maximum delays
+were 1.293 ns system to video and 1.587 ns video to system against a 4 ns
+bound. Across the four fixtures the report-only GMII skew was 0.075–0.085 ns
+over ten paths each. The MII input period grouping can report zero direct
+paths. The reference checker verifies the actual MII outputs.
+
+<details>
+<summary>SHA-256 identities for the four exact routes</summary>
+
+The [board checker](../../boards/pano_g2_rev_b/timing_check.py) digest was
+`6085c367183fc0423133a3f9f5d91700a8126e743fd750486447d49b930be9a5`
+for all four references.
+
+**Slot 0**
+
+- `design.ncd` `b06605b05a3881c929770bd4ed85b4cd4258dd2dda5248b041d39988fb698d42`
+- `design.pcf` `1586953bd3803c1a36cb1f263fc1c9f24be33826720a36aaba8448aa82f6d0e6`
+- `design.twr` `671749f57259c8e2816a8e40397846648774bfc81be0bc75e1cc6bc8e94703e1`
+- `design.bit` `883df7666d6f3abc3cb58edf796d5bbefc7a39fa113fa3a7c5f8f4b807dc07d6`
+- `design-duty.twr` `69ebf63f45e57f07b5c144afe07c03703220435f6d204c46c8daa72479db2e1e`
+- `mii.twr` `1362bfbd907402752f965fdfb10871c85c4894d5a5f29f7555dacd829592b0ce`
+- `mii-duty.twr` `fc3e5994753f33705ae141de08f88d0c3738747daef4b0d913cdeaba2ef1741f`
+
+**Slot 0 ICAP fixture**
+
+- `design.ncd` `8d96cfcb0fccf110540c614261f77178ad5d47064ecb8f4fb4d77a2c423bf83d`
+- `design.pcf` `36ba84636bc4fb74bcf5512e06dd3e9fb075f9faea3a5f8a7045f44383fd058d`
+- `design.twr` `27e4a5697e34fd8e35ca5b88bfd5d56574af0167732e973d0d17dbc4b49f8aae`
+- `design.bit` `e24d940a5e6eab4c9eb2c1a527b95ad8fbc7586306ce7b4c51e076dd5daaf01b`
+- `design-duty.twr` `b5a32ab375ca187861b63e0a418628c09fab988a8e476e74ef18452caee3fc05`
+- `mii.twr` `4392b2a89127fc8d4827e882ef2a0f538c74305e47b1a7db8b25685ddbdb8072`
+- `mii-duty.twr` `d54be1fe0460ceea3db1e89f90b32693c1a4c73442a6db9476fe2d330e7ee020`
+
+**Slot 1 video**
+
+- `design.ncd` `96fffaa8c33f82fb4d86b808cc3ce1afdbded5e8bcb9f7d8b700ae064eff4542`
+- `design.pcf` `3e1e5b5f706186a291c7729012d315b7ead7a990148f5a9c2026d8b808c5dfe2`
+- `design.twr` `26df7a54109ff719d8809e75149bd4407cce6757d52662b2895e8a43f1055d28`
+- `design.bit` `18085847f4aec26cec1cc7f1931d9377d756dbb1078954ff0b65ea77e4e2ecb7`
+- `design-duty.twr` `f35fa37d73659937f1542d76a0fac8a803e349b88e6f9213124ee20affa2397a`
+- `mii.twr` `2d40a55ed987c7c823afcd3a92b6dbe35270793991ceda2b1db23264b825550e`
+- `mii-duty.twr` `caf1dc89639ab229b035958793582d5597e20019af38620bc0019fdffd2714ef`
+
+**Slot 2 video and terminal**
+
+- `design.ncd` `6f3d4b3e6bc99ab2364b669196208487f06562bb1622bd1f3622bbb4f0f4aa9d`
+- `design.pcf` `d119c75f0233fe4268d616fa54a29f25c65688a8d7b0837382849d3b3c9575e6`
+- `design.twr` `396568e8f6b3950fac3221c5992f7b059afb949e1b15a62486be5c06956051c9`
+- `design.bit` `c0a8589c80982d1f9895cdcfbfa0e8ea2b720a920726d248a202b6690e57c0ec`
+- `design-duty.twr` `648802d34972efcaca0d2d87905cc388b0363a50e8d52bcb14cc11a8cf304e68`
+- `mii.twr` `72ca9ba70676673ada2b639f6b506ad108eca0fd35853013a72f4c8e22ca1a54`
+- `mii-duty.twr` `9c08582133ba019c6c51c3436b2553646f9fd4d393a320a4609abe0400fd1373`
+
+</details>
+
+The route identities and four-view results came from authenticated native
+Manager/worker responses collected and cross-checked by ChatGPT after the
+owner's guarded refresh. Codex reviewed the retained compact record
+(SHA-256 `270a100c82c568c47a54d5b414ea9af8bd8e67fe0da273c89eb501b13cdef9a9`)
+and independently matched the local checker and retained Slot 1 and Slot 2
+stage inputs. The two Slot 0 immutable stages are identified by ChatGPT's
+staging records. Use native identity and timing evidence for the Slot 2
+profile. The deployed legacy broker needs a separate update to summarize it.
+
+The PRP source registry verified all nine pinned components. The staged
+Standard CPU matches the pinned source and both banked BIOS simulation
+records. Slot 2 retained the banked UCF, CSR maps and nine initialization
+files. Retained regression evidence records the banked Wishbone checks,
+native and CSR-local BIOS startup and RAM self-test, 51 PMC tests,
+two terminal tests, five UART tests and eight video tests. Placement-profile
+tests are recorded in the prior Codex handoff. The successful worker and
+Manager Go tests and authenticated refresh are owner-supplied results.
+
+These passes cover static board reference timing on these exact routes
+with synthetic fixture identities. RX input setup margins are 1–5 ps.
+Video DDR falling-edge and receiver/PCB margins, mapped preset scope,
+terminal Gray second-stage connectivity and reset/CDC behavior, and
+resource utilization require separate evidence. Physical qualification
+of the real images and full PRP-5 acceptance remain open.

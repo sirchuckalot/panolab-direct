@@ -3,12 +3,13 @@
 import struct
 import zlib
 import unittest
-from migen import Module, Signal
+from migen import Module, ResetInserter, Signal
 from litex.gen.sim import run_simulation, passive
 from litex.soc.interconnect import stream, wishbone
 from liteeth.common import eth_phy_description
 from litex.tools.remote.etherbone import EtherbonePacket, EtherboneRecord, EtherboneReads, EtherboneWrites
-from shared.pmc.core import PanoLabManagementCore, LeaseRestart, PHYBoundary, ApplicationTransmit, ApplicationReceive
+from shared.pmc.core import (ApplicationReceive, ApplicationTransmit, LeaseRestart,
+                             NativeManagementNetwork, PanoLabManagementCore, PHYBoundary)
 
 MAC=0x020000000001
 PEER=0x020000000002
@@ -71,6 +72,116 @@ class PHY(Module):
         self.sink=stream.Endpoint(eth_phy_description(8))
 
 class NetworkTest(unittest.TestCase):
+    def test_udp_rx_dispatch_preserves_buffered_frames(self):
+        top = Module()
+        top.submodules.phy = PHY()
+        top.submodules.admission = stream.Buffer(eth_phy_description(32))
+        domains = ('sys', 'eth_rx', 'eth_tx')
+        top.submodules.network = network = ResetInserter(domains)(NativeManagementNetwork(
+            top.phy, MAC, IP, 8192, top.admission))
+        udp = network.udp
+        ports = {number: udp.crossbar.get_port(number, dw=32).source
+                 for number in (68, 1234)}
+        incoming = []
+        dispatched = {port: [] for port in ports}
+        fields = ('first', 'last', 'data', 'be', 'error', 'src_port',
+                  'dst_port', 'ip_address', 'length')
+
+        def beat(endpoint):
+            values = []
+            for name in fields:
+                values.append((yield getattr(endpoint, name)))
+            return tuple(values)
+
+        @passive
+        def monitor():
+            while True:
+                sink = udp.rx_buffer.sink
+                if (yield sink.valid) and (yield sink.ready):
+                    incoming.append((yield from beat(sink)))
+                for number, source in ports.items():
+                    if (yield source.valid) and (yield source.ready):
+                        dispatched[number].append((yield from beat(source)))
+                yield
+
+        def send(*frames):
+            rx = top.phy.source
+            for frame in frames:
+                frame = bytes(frame).ljust(60, b'\0')
+                wire = PREAMBLE + frame + zlib.crc32(frame).to_bytes(4, 'little')
+                for index, byte in enumerate(wire):
+                    yield rx.valid.eq(1)
+                    yield rx.data.eq(byte)
+                    yield rx.be.eq(1)
+                    yield rx.first.eq(index == 0)
+                    yield rx.last.eq(index == len(wire) - 1)
+                    yield
+                    self.assertTrue((yield rx.ready))
+                yield rx.valid.eq(0)
+                for _ in range(12):
+                    yield
+
+        offer = dhcp(b'\x12\x34\x56\x78', 2)
+        request = ipv4(read_packet())
+
+        def exercise():
+            yield ports[1234].ready.eq(1)
+            yield from send(offer, request, ipv4(read_packet(), dst_port=1235))
+            self.assertTrue((yield udp.rx_buffer.source.valid))
+            self.assertFalse((yield udp.rx_buffer.source.ready))
+            self.assertFalse((yield udp.rx_buffer.sink.ready))
+            held = yield from beat(udp.rx_buffer.source)
+            for _ in range(5):
+                yield
+                self.assertEqual((yield from beat(udp.rx_buffer.source)), held)
+            yield ports[68].ready.eq(1)
+            yield from send(offer[:-1], offer + b'ignored padding')
+            for _ in range(400):
+                yield
+            for port in ports:
+                self.assertEqual(dispatched[port], [row for row in incoming if row[6] == port])
+            self.assertTrue(any(row[6] == 1235 for row in incoming))
+
+            def payload(port):
+                frames = []
+                data = bytearray()
+                for _, last, word, enables, error, src, dst, ip, length in dispatched[port]:
+                    self.assertEqual((src, dst, ip), (67 if port == 68 else 1234, port, SERVER))
+                    self.assertEqual(length, len(offer if port == 68 else request) - 42)
+                    data.extend(byte for lane, byte in enumerate(word.to_bytes(4, 'little'))
+                                if enables & (1 << lane))
+                    if last:
+                        frames.append((bytes(data), bool(error)))
+                        data.clear()
+                self.assertFalse(data)
+                return frames
+
+            self.assertEqual(payload(68), [(offer[42:], False), (offer[42:-1], True),
+                                           (offer[42:], False)])
+            self.assertEqual(payload(1234), [(request[42:], False)])
+
+            yield ports[68].ready.eq(0)
+            yield ports[1234].ready.eq(0)
+            yield from send(offer, ipv4(write_packet(0x18, 0)))
+            self.assertTrue((yield udp.rx_buffer.source.valid))
+            for domain in domains:
+                yield getattr(network, 'reset_' + domain).eq(1)
+            for _ in range(4):
+                yield
+            self.assertFalse((yield udp.rx_buffer.source.valid))
+            for domain in domains:
+                yield getattr(network, 'reset_' + domain).eq(0)
+            yield ports[68].ready.eq(1)
+            yield ports[1234].ready.eq(1)
+            for _ in range(200):
+                yield
+            self.assertEqual(payload(68), [(offer[42:], False), (offer[42:-1], True),
+                                           (offer[42:], False)])
+            self.assertEqual(payload(1234), [(request[42:], False)])
+
+        run_simulation(top, {'sys': [exercise(), monitor()]},
+                       clocks={'sys': 10, 'eth_rx': 10, 'eth_tx': 10})
+
     def test_dhcp_and_etherbone(self):
         self.exercise('normal')
 
@@ -255,9 +366,14 @@ class NetworkTest(unittest.TestCase):
                 self.assertNotEqual(new_xid,xid)
                 new_ip=IP if scenario=='app' else IP+1
                 yield d.reconfigure_ready.eq(1)
-                # Delayed ARP and protected command addressed to old lease.
+                # Old-lease traffic must not affect the new discovery.
                 yield from send(arp(2))
                 yield from send(ipv4(write_packet(0x18,0),target=IP))
+                yield from send(dhcp(xid,2))
+                yield from send(dhcp(xid,5))
+                for _ in range(200):yield
+                self.assertFalse((yield d.address_valid))
+                self.assertEqual(sent,[])
                 yield from send(dhcp(new_xid,2,offered=new_ip))
                 request=yield from wait_frame(0x0800)
                 self.assertEqual(request[46:50],new_xid)

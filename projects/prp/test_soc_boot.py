@@ -216,14 +216,15 @@ def test_registered_memory_access():
     class Harness(LiteXModule):
         def __init__(self):
             self.bus=SimpleNamespace(slaves={})
-            for name in ("rom","sram","main_ram"):
-                ram=wishbone.SRAM(64, read_only=(name=="rom"), init=[0]*16)
+            for name in ("rom","sram"):
+                init = [0xFEDCBA98] + [0]*15 if name == "rom" else [0]*16
+                ram=wishbone.SRAM(64, read_only=(name=="rom"), init=init)
                 setattr(self,name,ram)
                 self.bus.slaves[name]=ram.bus
             register_integrated_memory(self)
     d=Harness()
-    bus=d.bus.slaves["main_ram"]
-    target=d.main_ram.bus
+    bus=d.bus.slaves["sram"]
+    target=d.sram.bus
     count=[0]
     def access(addr,data=None,sel=15):
         yield bus.adr.eq(addr)
@@ -241,6 +242,7 @@ def test_registered_memory_access():
         raise AssertionError("missing registered response")
 
     def proc():
+        nonlocal bus
         yield bus.cyc.eq(1)
         yield from access(0,0x11223344)
         # CYC and STB stay asserted across these distinct beats.
@@ -274,6 +276,15 @@ def test_registered_memory_access():
         for _ in range(4):yield
         assert count[0]==7,count
 
+        bus = d.bus.slaves["rom"]
+        yield bus.cyc.eq(1)
+        assert (yield from access(0)) == 0xFEDCBA98
+        yield from access(0, 0)
+        assert (yield from access(0)) == 0xFEDCBA98
+        yield bus.cyc.eq(0)
+        yield bus.stb.eq(0)
+        yield
+
     from migen.sim import passive
     @passive
     def observe():
@@ -281,4 +292,129 @@ def test_registered_memory_access():
             if (yield target.cyc) and (yield target.stb):count[0]+=1
             yield
     run_simulation(d,[proc(),observe()])
-    print("REGISTERED_NATIVE_MEMORY_ACCESS=PASS seven single-beat downstream issues")
+    print("REGISTERED_NATIVE_MEMORY_ACCESS=PASS ROM read-only; seven single-beat SRAM issues")
+
+
+    from projects.prp.qualification import banked_main_ram, registered_memory_access
+
+    bank_words = 8192
+    initial = [0x12000000 + address for address in range(4 * bank_words)]
+    ram = banked_main_ram(wishbone.Interface, initial)
+    assert all(bank.mem.depth == bank_words for bank in ram.banks)
+    assert [bank.mem.init[0] for bank in ram.banks] == initial[::bank_words]
+    ram.init_contents([])
+    assert all(bank.mem.init == [] for bank in ram.banks)
+    ram.init_contents(initial)
+
+    bus = ram.bus
+    issues = []
+    phases = {phase: ram.access.fsm.ongoing(phase)
+              for phase in ("ISSUE", "CAPTURE", "RESPONSE")}
+
+    @passive
+    def observe_banks():
+        while True:
+            selected = []
+            for index, bank in enumerate(ram.banks):
+                if (yield bank.bus.cyc):
+                    assert (yield bank.bus.stb)
+                    selected.append(index)
+            assert len(selected) <= 1
+            issues.extend(selected)
+            assert not ((yield bus.ack) and (yield bus.err))
+            if (yield bus.ack) or (yield bus.err):
+                assert (yield phases["RESPONSE"])
+                assert (yield bus.cyc) and (yield bus.stb)
+            yield
+
+    def request(address, data=None, sel=15):
+        yield bus.adr.eq(address)
+        yield bus.dat_w.eq(0 if data is None else data)
+        yield bus.sel.eq(sel)
+        yield bus.we.eq(data is not None)
+        yield bus.cyc.eq(1)
+        yield bus.stb.eq(1)
+        yield
+
+    def transfer(address, data=None, sel=15):
+        before = len(issues)
+        yield from request(address, data, sel)
+        for _ in range(4):
+            assert not (yield bus.err)
+            if (yield bus.ack):
+                assert issues[before:] == [address // bank_words]
+                return (yield bus.dat_r)
+            yield
+        raise AssertionError("missing banked RAM response")
+
+    def idle():
+        yield bus.cyc.eq(0)
+        yield bus.stb.eq(0)
+        for _ in range(4):
+            yield
+            assert not (yield bus.ack) and not (yield bus.err)
+
+    def exercise_banks():
+        edges = [0, 4 * bank_words - 1]
+        for boundary in range(bank_words, 4 * bank_words, bank_words):
+            edges.extend((boundary - 1, boundary))
+        edges.sort()
+        for address in edges + edges[::-1]:
+            assert (yield from transfer(address)) == initial[address]
+
+        for index in range(4):
+            yield from transfer(index * bank_words, 0x11223344 + index)
+        yield from transfer(2 * bank_words, 0xAABBCCDD, 5)
+        yield from transfer(2 * bank_words, 0xFFFFFFFF, 0)
+        for index in range(4):
+            expected = 0x11BB33DD if index == 2 else 0x11223344 + index
+            assert (yield from transfer(index * bank_words)) == expected
+        yield from idle()
+
+        for index, phase in enumerate(phases):
+            before = len(issues)
+            yield from request(index * bank_words + 1, 0x12345678)
+            for _ in range(4):
+                if (yield phases[phase]):
+                    break
+                yield
+            else:
+                raise AssertionError(f"request did not reach {phase}")
+            yield from idle()
+            assert issues[before:] == [index]
+            assert (yield from transfer(3 * bank_words)) == 0x11223347
+            assert (yield from transfer(index * bank_words + 1)) == 0x12345678
+            yield from idle()
+
+    run_simulation(ram, [exercise_banks(), observe_banks()])
+
+    # Inject each native termination combination without changing SRAM behavior.
+    targets = [wishbone.Interface() for _ in range(4)]
+    adapter = registered_memory_access(*targets, bank_word_bits=13)
+    bus = adapter.bus
+
+    def exercise_termination():
+        for index, (ack, err) in enumerate(((1, 0), (0, 0), (0, 1), (1, 1))):
+            target = targets[index]
+            yield from request(index * bank_words)
+            for _ in range(4):
+                if (yield target.cyc):
+                    break
+                yield
+            else:
+                raise AssertionError(f"request never reached bank {index}")
+            assert not (yield bus.ack) and not (yield bus.err)
+            yield target.ack.eq(ack)
+            yield target.err.eq(err)
+            yield target.dat_r.eq(0xABCD0000 + index)
+            yield
+            assert not (yield target.cyc)
+            assert not (yield bus.ack) and not (yield bus.err)
+            yield
+            assert (yield bus.ack) == (ack and not err)
+            assert (yield bus.err) == (err or not ack)
+            assert (yield bus.dat_r) == 0xABCD0000 + index
+            yield from idle()
+
+    run_simulation(adapter, exercise_termination())
+    print("BANKED_NATIVE_MAIN_RAM=PASS boundaries, init, byte writes, isolation, aborts, ACK/ERR")

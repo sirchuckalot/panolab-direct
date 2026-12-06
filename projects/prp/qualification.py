@@ -269,7 +269,7 @@ def verify_bios_artifacts(paths,out,expected_hashes=None):
             "rom_binary_equivalent":True,"entry_point":0,
             "limits":"Native compiled BIOS and ROM evidence only; startup simulation and combined/physical qualification remain open."}
 
-def register_integrated_memory(soc):
+def registered_memory_access(*targets, bank_word_bits=None):
     """Register native classic Wishbone SRAM accesses, not memory internals.
 
     Each admitted beat has one downstream issue cycle. The native SRAM
@@ -283,46 +283,124 @@ def register_integrated_memory(soc):
     from litex.soc.interconnect import wishbone
 
     class RegisteredMemoryAccess(LiteXModule):
-        def __init__(self,target):
-            if not isinstance(target,wishbone.Interface) or target.bursting:
+        def __init__(self):
+            if any(not isinstance(target, wishbone.Interface) or target.bursting for target in targets):
                 raise ValueError("expected native non-bursting Wishbone SRAM")
-            self.bus=bus=wishbone.Interface.like(target)
-            adr=Signal.like(target.adr)
-            data=Signal.like(target.dat_w)
-            sel=Signal.like(target.sel)
-            we=Signal()
-            # Capture the native read response only for an admitted beat.
-            reply=Signal.like(bus.dat_r,reset_less=True)
-            failed=Signal()
-            active=bus.cyc & bus.stb
-            self.comb += [target.adr.eq(adr),target.dat_w.eq(data),
-                target.sel.eq(sel),target.we.eq(we),target.cti.eq(0),target.bte.eq(0)]
-            self.fsm=f=FSM(reset_state="IDLE")
-            f.act("IDLE",If(active,
-                NextValue(adr,bus.adr),NextValue(data,bus.dat_w),
-                NextValue(sel,bus.sel),NextValue(we,bus.we),
-                NextState("ISSUE")))
-            # Once admitted, issue exactly one beat to the native SRAM.
-            f.act("ISSUE",target.cyc.eq(1),target.stb.eq(1),
-                If(active,NextState("CAPTURE")).Else(NextState("DRAIN")))
-            f.act("CAPTURE",
-                If(active,NextValue(reply,target.dat_r),NextValue(failed,target.err | ~target.ack),
-                   NextState("RESPONSE")).Else(NextState("IDLE")))
-            f.act("DRAIN",NextState("IDLE"))
-            f.act("RESPONSE",bus.dat_r.eq(reply),bus.ack.eq(active & ~failed),bus.err.eq(active & failed),
-                NextState("IDLE"))
+            self.bus = bus = wishbone.Interface.like(targets[0])
+            adr = Signal.like(bus.adr)
+            data = Signal.like(bus.dat_w)
+            sel = Signal.like(bus.sel)
+            we = Signal()
+            failed = Signal()
+            active = bus.cyc & bus.stb
+            admit = [NextValue(adr, bus.adr), NextValue(data, bus.dat_w),
+                     NextValue(sel, bus.sel), NextValue(we, bus.we)]
+            if bank_word_bits is not None:
+                bank = Signal(max=len(targets))
+                admit.append(NextValue(bank, bus.adr[bank_word_bits:bank_word_bits + len(bank)]))
 
-    for name in ("rom","sram","main_ram"):
+            issue = []
+            capture = []
+            response = []
+            for index, target in enumerate(targets):
+                self.comb += [target.adr.eq(adr), target.dat_w.eq(data),
+                              target.sel.eq(sel), target.we.eq(we), target.cti.eq(0), target.bte.eq(0)]
+                reply = Signal.like(bus.dat_r, reset_less=True,
+                                    name="reply" if bank_word_bits is None else f"bank{index}_reply")
+                issue_bank = [target.cyc.eq(1), target.stb.eq(1)]
+                capture_bank = [NextValue(reply, target.dat_r), NextValue(failed, target.err | ~target.ack)]
+                response_bank = bus.dat_r.eq(reply)
+                if bank_word_bits is None:
+                    issue.extend(issue_bank)
+                    capture.extend(capture_bank)
+                    response.append(response_bank)
+                else:
+                    issue.append(If(bank == index, *issue_bank))
+                    capture.append(If(bank == index, *capture_bank))
+                    response.append(If(bank == index, response_bank))
+
+            self.fsm = f = FSM(reset_state="IDLE")
+            f.act("IDLE", If(active, *admit, NextState("ISSUE")))
+            f.act("ISSUE", *issue, If(active, NextState("CAPTURE")).Else(NextState("DRAIN")))
+            f.act("CAPTURE", If(active, *capture, NextState("RESPONSE")).Else(NextState("IDLE")))
+            f.act("DRAIN", NextState("IDLE"))
+            f.act("RESPONSE", *response, bus.ack.eq(active & ~failed), bus.err.eq(active & failed),
+                  NextState("IDLE"))
+
+    return RegisteredMemoryAccess()
+
+
+MAIN_RAM_BANK_BYTES = 0x8000
+MAIN_RAM_BANK_COUNT = 4
+
+
+def banked_main_ram(make_bus, contents, *, read_only=False):
+    from litex.gen import LiteXModule
+    from litex.soc.interconnect import wishbone
+
+    class BankedMainRAM(LiteXModule):
+        def __init__(self):
+            self.banks = []
+            for index in range(MAIN_RAM_BANK_COUNT):
+                name = f"main_ram_bank{index}"
+                bank = wishbone.SRAM(MAIN_RAM_BANK_BYTES, bus=make_bus(), read_only=read_only, name=name)
+                setattr(self, name, bank)
+                self.banks.append(bank)
+            self.autocsr_exclude = {f"main_ram_bank{index}" for index in range(MAIN_RAM_BANK_COUNT)}
+            self.access = registered_memory_access(*(bank.bus for bank in self.banks), bank_word_bits=13)
+            self.bus = self.access.bus
+            self.init_contents(contents)
+
+        def init_contents(self, words):
+            words = [] if words is None else words
+            bank_words = MAIN_RAM_BANK_BYTES // 4
+            if len(words) > MAIN_RAM_BANK_COUNT * bank_words:
+                raise ValueError("main RAM initialization exceeds 128 KiB")
+            for index, bank in enumerate(self.banks):
+                start = index * bank_words
+                bank.mem.init = words[start:start + bank_words]
+
+    return BankedMainRAM()
+
+
+def register_integrated_memory(soc):
+    from litex.soc.interconnect import wishbone
+
+    for name in ("rom","sram"):
         ram=getattr(soc,name)
         if not isinstance(ram,wishbone.SRAM) or soc.bus.slaves[name] is not ram.bus:
             raise ValueError("unexpected integrated native memory port")
-        adapter=RegisteredMemoryAccess(ram.bus)
+        adapter=registered_memory_access(ram.bus)
         setattr(soc,name+"_registered_access",adapter)
         soc.bus.slaves[name]=adapter.bus
 
 def create_native_soc(platform, freq, **kwargs):
     from projects.prp.uart_window import PRPDevelopmentSoC
-    soc=PRPDevelopmentSoC(platform,freq,cpu_type="vexriscv",cpu_variant="standard",
+    from litex.soc.integration.soc import SoCRegion
+    from litex.soc.interconnect import wishbone
+
+    class BankedPRPDevelopmentSoC(PRPDevelopmentSoC):
+        def add_ram(self, name, origin, size, contents=None, mode="rwx"):
+            if name != "main_ram":
+                return super().add_ram(name, origin, size, contents, mode)
+            if (size != MAIN_RAM_BANK_BYTES * MAIN_RAM_BANK_COUNT or self.bus.standard != "wishbone"
+                    or self.bus.data_width != 32 or self.bus.bursting):
+                raise ValueError("expected 128 KiB main RAM on classic 32-bit Wishbone")
+            self.check_if_exists(name)
+            ram = banked_main_ram(lambda: wishbone.Interface(
+                data_width=self.bus.data_width, address_width=self.bus.address_width),
+                contents, read_only="w" not in mode)
+            self.bus.add_slave(name=name, slave=ram.bus, region=SoCRegion(origin=origin, size=size, mode=mode))
+            self.add_module(name=name, module=ram)
+            if contents:
+                self.add_config(f"{name}_INIT", 1)
+
+        def init_ram(self, name, contents=None, auto_size=False):
+            if name != "main_ram":
+                return super().init_ram(name, contents, auto_size)
+            self.main_ram.init_contents(contents)
+
+    soc=BankedPRPDevelopmentSoC(platform,freq,cpu_type="vexriscv",cpu_variant="standard",
         integrated_rom_size=0x10000, integrated_sram_size=0x4000,
         integrated_main_ram_size=0x20000,uart_name="crossover",
         uart_fifo_depth=16,ident="PanoLab PRP development SoC",**kwargs)
