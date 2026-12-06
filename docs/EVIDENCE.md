@@ -724,3 +724,25 @@ This supersedes the previous missing native timing-interface blocker, not the
 live rollback failure behavior, exact superseded Docker resource retirement,
 and physical product qualification remain outstanding. No product gate or
 hardware acceptance is implied.
+
+## Native ISE report-limit and failure-classification repair — 2026-12-06 UTC
+
+The [published correction](https://github.com/sirchuckalot/panolab-direct/commit/37b186fd59a35b2bb63508530b4995e4130781e5)
+separates bounded TRACE intermediate-file writes from final diagnostic
+report limits after the confirmed 1 MiB TWX truncation on job
+1796530925441349426. Durable, allowlisted timing failure classifications
+now cross the native authenticated interface without exposing raw logs.
+All 69 scoped Python regressions and both image build-stage Go suites
+passed; owner-local guarded refresh passed. Exact depth-64 replay
+1796532595886956471 succeeded with 698 reported samples, 68 matches
+and 12 returned paths; fresh Slot 0 four-view reference job
+1796532639242600167 passed. Live cancellation returned EXECUTION_CANCELLED;
+failing-original reference preflight and negative admission checks
+behaved as required. Original identities and prior reference evidence
+were preserved. See the [toolchain contract](TOOLCHAIN_MCP_CONTRACT.md#native-timing-failure-classification)
+for complete bounded evidence and limitations. The demonstrated
+infrastructure execution blocker is resolved; PRP-5/R5 still has 134
+timing errors, incomplete diagnostic samples are not exhaustive coverage,
+and independent Codex review and exact owner-local retirement of
+superseded Docker resources remain outstanding. No modern-container
+modification, product gate advancement or physical operation occurred.
