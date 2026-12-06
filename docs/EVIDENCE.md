@@ -746,3 +746,13 @@ timing errors, incomplete diagnostic samples are not exhaustive coverage,
 and independent Codex review and exact owner-local retirement of
 superseded Docker resources remain outstanding. No modern-container
 modification, product gate advancement or physical operation occurred.
+
+Exact-resource retirement subsequently passed on 2026-12-06 UTC. The
+owner-local guarded operation removed the one stopped initial rollback
+container, four verified superseded images and two redundant candidate
+tags; the canonical ISE and Manager :local images and all six running
+services were retained. Post-retirement authenticated MCP checks confirmed
+service health, q1 capability and unchanged retained depth-64 diagnostic
+and Slot 0 reference evidence identities. Infrastructure retirement is
+closed; independent Codex review and PRP timing/physical acceptance remain
+open.
