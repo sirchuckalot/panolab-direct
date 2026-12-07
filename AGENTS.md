@@ -105,6 +105,30 @@ approvals remain binding. Anchor remains paused. This authorization is
 independent of the existing PMC fallback; it does not reopen PMC or grant
 a general fallback for other projects.
 
+## Owner-authorized native openFPGALoader engineering objective (2026-12-07 UTC)
+
+The owner pauses PRP development and authorizes the native openFPGALoader
+Pano Logic G2 Revision B objective on `openfpgaloader-pano-g2-rev-b`,
+created from published PRP commit `012c84504da3137e4294c2fb971f07e30806c87e`.
+Keep the existing single canonical checkout and approved restricted interfaces.
+No remote maintenance, second source checkout, unrelated project changes,
+force push, main promotion, or relaxation of protected mounts is authorized.
+The development-based creation operation must not create this branch.
+Owner-local gateway admission and activation of this exact published branch
+are authorized; preserve the original PRP baseline.
+
+For this objective only, while Codex capacity is unavailable, ChatGPT may
+perform implementation, tests, builds, integration, corrections, documentation
+and preliminary verified gate publication. Preserve exact evidence, open
+findings and independent Codex review obligations; no provider-limit retry or
+circumvention. Restore normal role separation when capacity is established.
+Use the owner-approved OFL-A through OFL-J plan and native upstream behavior.
+This exception does not transfer PMC/PRP authorization, waive qualification,
+license approval, physical-operation approval, or final independent review.
+Narrow source-import and ISE-interface repairs require the existing reviewed
+owner-local infrastructure process. Preserve upstream source provenance and
+owner-private recovery material; do not publish private flash contents.
+
 ## Owner-exclusive process change authority
 
 The owner alone owns and approves changes to the established engineering process and agent interaction model. Neither ChatGPT nor Codex is authorized to unilaterally change, replace, bypass, relax, or reinterpret that process, including the division of work, handoff protocol, feedback loop, verification sequence, escalation path, or interaction between ChatGPT and Codex. Delegated authority to make routine engineering or product implementation decisions does **not** confer authority to change the process by which those decisions are executed and reviewed.

@@ -121,6 +121,19 @@ class BranchWorkflow(unittest.TestCase):
         self.assertIn(("push", "origin", "HEAD:refs/heads/prp"), self.commands)
         self.assertEqual(gateway.switch_branch("pmc")["head"], self.base)
 
+    def test_ofl_published_admission(self):
+        branch = "openfpgaloader-pano-g2-rev-b"
+        with self.assertRaisesRegex(ValueError, "owner-approved PRP revision"):
+            gateway.create_branch(branch)
+        self.remote["prp"] = self.base
+        gateway.switch_branch("prp")
+        self.remote[branch] = self.base
+        self.assertEqual(gateway.switch_branch(branch)["head"], self.base)
+        self.assertEqual(gateway.status()["branch"], branch)
+        self.assertTrue(gateway.push()["ok"])
+        self.assertIn(("push", "origin", "HEAD:refs/heads/" + branch), self.commands)
+        self.assertEqual(gateway.switch_branch("prp")["head"], self.base)
+
     def test_list_approved(self):
         result = gateway.branches()
         self.assertEqual(result["current"], "development")

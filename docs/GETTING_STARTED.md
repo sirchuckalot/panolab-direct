@@ -431,7 +431,12 @@ to create and switch to a new approved local work branch from synchronized
 `development`, and `repo_branch_switch` to select an existing published branch.
 The owner-directed `prp` branch is established directly from the approved
 PMC baseline and selected as a published branch; the development-based
-creation operation does not create PRP.
+creation operation does not create PRP. The owner-directed
+`openfpgaloader-pano-g2-rev-b` branch is established from the approved
+published PRP baseline, not from development. In the restricted single-tree
+configuration, the owner selects published branches locally with the same
+clean/synchronized and engineering-idle prerequisites; remote branch
+creation/switching remain disabled.
 The current checkout must be clean and identical to its live GitHub branch
 before switching; commit and publish selected work first. Existing target
 branches may fast-forward only; unpublished or divergent targets are refused.
@@ -453,7 +458,7 @@ ${PANOLAB_CONFIG_DIR}/github-git-auth/github-push-token
 ```
 The containing directory is mode **0700**, token file **0600**. The opt-in [Compose overlay](../docker/compose.git-push.yaml) mounts **only that directory** read-only at `/run/panolab-git-auth` in the existing `repo-git` service. Owner credentials and operational data are stored in the external roots. No GitHub credential goes in the runtime `.env`, `~/.gitconfig`, a remote URL, git command-line argument, Dockerfile, test log or chat.
 
-The helper [`docker/control/github_askpass.py`](../docker/control/github_askpass.py) is enabled **only** for the gateway's allowlisted push. It reads the token directly from the read-only mount. The gateway continues to verify the expected GitHub origin and clean working tree, refuses force pushes, and permits direct pushes **only** to the active, approved work branch (`development`, `pmc`, `applications`, `anchor`, or `prp`); `main` remains protected. Remote branch protections and GitHub's normal permissions still apply.
+The helper [`docker/control/github_askpass.py`](../docker/control/github_askpass.py) is enabled **only** for the gateway's allowlisted push. It reads the token directly from the read-only mount. The gateway continues to verify the expected GitHub origin and clean working tree, refuses force pushes, and permits direct pushes **only** to the active, approved work branch (`development`, `pmc`, `applications`, `anchor`, `prp`, or `openfpgaloader-pano-g2-rev-b`); `main` remains protected. Remote branch protections and GitHub's normal permissions still apply.
 
 #### Owner-local setup and renewal
 
