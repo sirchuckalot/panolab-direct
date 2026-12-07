@@ -1,9 +1,6 @@
 # Pano G2 native openFPGALoader SPI bridge candidate
 
-Status: **licensed implementation and Gate E read-only physical admission**.
-Not a qualified persistent flash programmer. Only the exact verified bridge
-may be loaded in the owner-authorized Gate E campaign. Installed
-openFPGALoader remains stock.
+Status: **Gates A–F preliminarily accepted; Gate G operational qualification in progress.** The exact native bridge, readback, bounded single-sector erase/program/verify and original flash restoration were physically demonstrated on the authorized Rev B unit at 750 kHz. The mutation campaign is complete; no further physical operation is inferred. Installed openFPGALoader remains stock. Independent Codex audit remains required.
 
 ## Provenance and design decision
 
@@ -813,3 +810,70 @@ is restored and no further physical mutation is inferred.
 The temporary sector guard remains until a subsequent explicitly
 reviewed integration/qualification change. Independent Codex review
 is required, with the observable erase-extent limitation retained.
+
+
+## Gate G1 supported cable lifecycle — unchanged working implementation
+
+Use the existing stock cable firmware initialization procedure in
+[operations](../../../docs/GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification).
+The owner expressly directs preservation of the working cold-start mechanism.
+Cold cable identity is 03fd:000d; stock fxload with the original privately
+provided ISE 14.7 xusb_emb.hex initializes FX2 RAM, after which the same
+cable reenumerates as 03fd:0008. Resolve the current device node and
+identity before initialization; do not reload an already warm cable or
+automatically replay firmware writes. Existing owner-local evidence and
+USB forwarding qualification establish cold enumeration, firmware
+transfer, same-port reenumeration and disconnect/reconnect at the USB
+transport layer. A fresh loader process, not a same-process reopen, is
+the supported operating workflow. For previously authorized detect-only
+use on the warm cable, the established command is:
+
+```sh
+cd /repo
+build/pano-openfpgaloader/native-build/openFPGALoader \
+  -b pano_g2_rev_b --cable xilinxPlatformCableUsb --pid 0x000d \
+  --probe-firmware /run/panolab-usb/xusb_emb.hex --freq 750000 --detect -v
+```
+
+The cold PID selector is intentional even when the cable is warm. The
+native board listing and repeated fresh-process physical scans are
+already established by C3 and E/F; C3 logs are byte-identical
+(`765d59fe6fef70397586930547640a5b204479ca0a4b38bd2c9919c8b26d5aaf`).
+The original preliminary cold invocation logged completed firmware
+transfer followed by `FX2: fail to open device` and
+`JTAG init failed with: lowlevel init failed`; the next fresh process
+reported the connected cable, 750 kHz and the LX150. This is a
+known same-process limitation, not a failure of the separate
+initialization workflow. Section 6.2 of the parent objective explicitly
+permits a documented reliable stock initialization procedure rather
+than blocking otherwise valid board support on this unrelated issue.
+
+Owner-directed G1 restoration: all speculative unpublished cable changes
+were withdrawn, and the restored exact Gate F native executable was
+rebuilt and reverified at SHA-256
+`9e9168e7923184bd7cdb2ddcc3f5c2cfefd490bd10365f4ca6163303409b7ff0`.
+The bridge gzip remains
+`24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41`.
+Both original 16 MiB acquisitions still match the recorded full-chip
+hash. The maintained native CLI/TAP regression was rerun against the
+restored binary: 30/30 passed, including error reporting, failed
+transport, startup checks and negative input handling. A passive USB
+identity check observed 03fd:0008. No new hardware transaction, cold
+start experiment, cable driver change, physical reconnection or
+persistent mutation was performed in this review.
+
+G1 evidence is composite: physical cold and hotplug observations
+predate the current native binary, native repeated fresh-process
+communication is physically established, and offline failure handling
+is separately verified. A fresh end-to-end physical disconnect/reconnect
+test with this exact executable was not performed. Same-process automatic
+firmware reopen is not qualified and is not a required feature of the
+supported separate-initialization workflow. The owner has frozen the
+working cold-start path; do not reopen it merely for convenience.
+G1 preliminary operational acceptance is limited to this documented
+workflow, subject to independent Codex audit. No acceptance of other
+cable types or unsupported same-process operation is inferred. G2
+requires a separately authorized known board-compatible application
+SRAM qualification; the existing Gate F guard still rejects arbitrary
+SRAM inputs. Do not weaken it to perform physical programming without
+specific admission.
