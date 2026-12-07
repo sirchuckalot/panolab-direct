@@ -1147,3 +1147,61 @@ dependent integration remain open. Preserve private G5/G6 logs and
 existing recovery artifacts under ignored build storage. The G5
 physical qualification and G6 remote SRAM milestone are verified;
 eventual independent review remains pending.
+
+
+### G6 owner-directed raw JTAG recovery investigation (2026-12-07 UTC)
+
+The owner supersedes the proposed routine manual power-cycle recovery:
+investigate a nonpersistent raw JTAG sequence on the existing cable and
+FPGA before changing any production programming/reset routine. Previous
+successful reset/boot evidence remains historical, not current status.
+No new flash program/erase, CRC bypass, cold-start change, public listener
+or Codex invocation is authorized.
+
+Physical TAP access remains functional even when configuration fails.
+At 750 kHz a raw BYPASS test transferred 8,388,608 pseudorandom bits in
+22.97 s with zero comparison errors. This verifies that specific
+physical shift path, not every configuration transfer. The original
+4,220,212-byte bridge and 2,753,486-byte OPL3 payloads and production
+binary remained unchanged. All raw experiments used the existing local,
+exclusive XVC server, bypassing the native configuration routine.
+
+| Raw experiment | Observed result |
+| --- | --- |
+| JSHUTDOWN, 256 RTI clocks | IR 0x35 -> 0x15; DONE drops, internal INIT remains high. Subsequent normal bridge load failed. |
+| JPROGRAM held, then CFG_IN without BYPASS | Exact bridge failed, IR 0x11 and STAT 0x0301. |
+| CFG_IN RCRC and DESYNC | STAT 0x0305 remained; clearing the CRC accumulator alone did not recover configuration. |
+| JSHUTDOWN, 256 clocks, CFG_IN, exact bridge, JSTART | IR 0x11; no verified startup. |
+| Same sequence with exact previously successful OPL3 | Failed too; STAT 0x8305 (SWWD strikeout and CRC_ERROR). |
+| ISC_ENABLE, JPROGRAM, ISC_NOOP polling, ISC_DISABLE | IR 0x11, 0x19, 0x09, 0x19 captured internal INIT low/high transition; subsequent STAT 0x0305, strikeout indication no longer set, CRC_ERROR remains. |
+| Historical Spartan-6 IPROG command sequence | Pre/post STAT 0x0305, no verified normal boot. |
+| Full ISC flow with verified INIT low/high, exact bridge, JSTART, ISC_DISABLE | IR 0x19, no DONE; later STAT samples 0x0301, 0x2000, 0x0000, not stable healthy 0x373c. |
+| Exact bridge header through byte 157 (before WCFG/frame data) following measured INIT transition | COR1 read returned 0xBEEF rather than 0x3d02; COR2 0xBEEF rather than 0x09ee; STAT 0x1304. No configuration frames sent in this test. Native XVC reset timed out. |
+
+The physical IDCODE remained correct (0x3401d093). BOOTSTS and several
+other experimental configuration-register reads returned 0xBEEF; this
+value is not validated and is not evidence of a specific strike count.
+One raw diagnostic connection was closed after idle timeout, so its
+post-reset sample was not obtained. A preflight check was corrected to
+evaluate required flags rather than exact unrelated STAT bits. These
+are diagnostic limitations, not successful recovery results.
+
+UG380 v2.10 tables 5-30, 5-35, 6-5 and 10-4 distinguish configuration
+packets, status and JTAG state transitions. Its MultiBoot discussion
+states that IPROG does not clear the dedicated reconfiguration state
+or strike count, and identifies PROGRAM_B or power cycling for that
+hard reset. The accessible six-pin JTAG connector does not expose an
+independent PROGRAM_B line. This documents a possible hardware boundary,
+not proof that strikeout is the root cause or JTAG recovery is impossible.
+
+**Current state:** G6 recovery is blocked by configuration not reaching
+verified DONE/startup; G7 remains open. The prior normal boot restoration
+is superseded by the latest failed reset. TAP still responds; normal boot
+is NOT verified. All temporary servers terminated; no persistent SPI
+commands were sent. Original backup files retain their recorded hashes;
+this does not substitute for a new live readback. No production source
+change is justified by these experiments. Further work should discriminate
+the configuration-packet path and compare a vendor-reference sequence
+(e.g. iMPACT-generated SVF) before a new routine is adopted. Do not
+repeat full unchanged bitstreams blindly or request routine owner power
+cycling as the correction. Private logs remain in ignored gate-g output.
