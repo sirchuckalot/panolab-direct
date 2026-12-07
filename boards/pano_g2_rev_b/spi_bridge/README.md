@@ -1067,8 +1067,8 @@ flash backup hashes were rechecked. The source remains in the
 canonical tracked snapshot and BSP; generated artifacts are ignored.
 No physical operation was performed during this software qualification.
 
-Physical G5 remains open pending specific authorization of temporary
-loopback XVC operation on the existing warm cable and test unit.
+Physical G5 was subsequently authorized for temporary loopback XVC
+operation on the existing warm cable and test unit.
 The normal server command uses the verified binary, board profile,
 explicit xilinxPlatformCableUsb cable, existing probe-firmware/PID
 arguments, 750000 Hz, --xvc --ip 127.0.0.1 and a bounded temporary port.
@@ -1080,7 +1080,70 @@ before dependent physical G6 programming; never issue simultaneous
 physical JTAG operations. G6 requires separately admitted exact
 application/bridge artifacts, read-only flash verification and normal
 boot restoration. No persistent flash write or cold-start change
-is needed. The XPCU server's physical ownership and remote operations
-have not yet been tested; synthetic success is not physical acceptance.
+is needed. The software milestone alone did not establish physical ownership or
+remote programming; the subsequent physical results follow.
 
 **Physical G5 qualification, 2026-12-07 UTC:** owner-authorized temporary loopback server, exact published candidate SHA-256 above, existing warm XPCU cable. getinfo v1.0/8192 bits and settck 1333 ns request/1334 ns response verified; second TCP client rejected, competing direct cable open rejected by exclusive USB interface claim before JTAG initialization. Two successive fresh native XVC client processes detected XC6SLX150, raw IDCODE 0x3401d093, normalized 0x0401d093, six-bit IR; separate XVC STAT 0x373c matched the direct baseline. Server exited zero on stdin newline, listener closed, direct detection recovered. No persistent operation or cold-start change. G5 preliminarily accepted; independent audit remains pending. G6 authorized for exact OPL3/bridge volatile loads, read-only flash verification and normal boot restoration only.
+
+
+## Gate G6 native remote programming — partial physical verification, bridge recovery required
+
+The owner explicitly authorized G5–G7 temporary loopback XVC,
+exclusive ownership checks, exact OPL3 SRAM and bridge loading,
+read-only flash verification, connection recovery and normal boot
+restoration. No persistent flash change, cold-start change or public
+listener is permitted. No Codex invocation is permitted at present.
+
+On the unchanged candidate binary (SHA-256
+`470c84167c0daf55606513a2a4c4109d60e18b1c1130f0413a052fd451607edd`),
+the exact previously verified OPL3 bitstream was loaded via the native
+XVC client/server at physical 750 kHz. It completed in 60.04 s,
+IR 0x35 (INIT=1, DONE=1), fresh XVC detect and STAT 0x373c passed.
+XVC normal boot reset passed; immediate post-reset STAT 0x2000
+had DONE=1 and no ID/CRC/DEC errors. The server exited zero and
+released the listener. This verifies remote volatile configuration,
+not a new audible playback observation.
+
+The initial bridge harness invocation used a write-only log descriptor
+with pread and stopped before the first client command. Its server
+exited zero; no configuration or SPI command was sent. The corrected
+harness verified the preflight STAT 0x373c, then used the normal
+automatic board-specific bridge selection and exact qualified D5
+artifact. The physical bridge load failed after 92.19 s: IR 0x11,
+INIT=1, DONE=0. The server exited zero. No USER4/JEDEC/read or
+persistent flash command was reached. Independent direct detection
+and normal boot restoration succeeded. A single controlled direct
+load of the same bridge, after verifying settled STAT 0x373c,
+reproduced the same IR 0x11 failure in 69.36 s, and the immediate
+STAT was 0x0305 (CRC_ERROR=1). Normal direct reset subsequently
+passed. Final settled STAT 0x373c confirms configured startup flags
+and no ID/CRC/DEC errors; no loader/server remains active.
+
+The current binary's entire 4220212-byte bridge payload was also
+checked through a synthetic loopback receiver using the maintained
+independent TAP fixture: all 4201 XVC configuration vectors matched
+the exact expected bit-reversed payload, SHA-256
+`568f32fac3afe9a34de62104d81dbef0bbc391d1e7ce07adc5d08be7f2f3e53e`,
+with modeled USER4/JEDEC/status completion. This is offline client
+vector evidence, not proof of physical bridge operation. Both
+original 16 MiB backup files retain the exact recorded hashes.
+
+The same IR/CRC failure occurred in Gate E on both native and legacy
+direct-cable paths, and cleared after owner power-cycled the Pano;
+the exact bridge then loaded and read successfully. The present
+failure reproduces without XVC, so a remote-transport-specific cause
+is not established. Root cause remains unisolated. Do not blindly
+repeat configuration, change working cold-start handling, regenerate
+the verified bridge or waive the physical readback requirement.
+The smallest evidence-based recovery is one owner-local Pano power
+cycle (leave the USB cable connected), then confirm settled direct
+identity/status and make one bounded native XVC bridge attempt.
+If it passes, complete authorized read-only comparison against the
+original backups and restore flash boot; if it fails, stop dependent
+qualification and isolate the actual cause. No new flash mutation.
+
+G6 remains open for physical bridge and readback evidence; G7 and
+dependent integration remain open. Preserve private G5/G6 logs and
+existing recovery artifacts under ignored build storage. The G5
+physical qualification and G6 remote SRAM milestone are verified;
+eventual independent review remains pending.
