@@ -473,7 +473,7 @@ for n in "$prefix-setup-1" "$prefix-docker-broker-1" "$prefix-repo-git-1" "$pref
   if new_exists "$n"; then new_valid "$n" || fail "Foreign rootless container: $n"; fi
 done
 if new_exists "$dev"; then dev_valid "$rootless" || fail "Foreign rootless dev container."; fi
-modern_recipe="modern-unified-dev-20261123-v2"
+modern_recipe="modern-unified-dev-20261206-v3"
 installed_recipe="$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' panolab-direct-modern:local 2>/dev/null || true)"
 if [[ "$installed_recipe" != "$modern_recipe" ]]; then
   r buildx version >/dev/null || fail "Buildx CLI missing; run bash ./panolab-install.sh --finalize-maintenance first."
@@ -487,6 +487,7 @@ r run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privi
   --entrypoint /bin/sh panolab-direct-modern:local -ec \
   'command -v yosys; command -v iverilog; command -v verilator;
    command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja;
+   test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0";
    test -x /usr/local/bin/codex; test -x /usr/local/bin/codex-code-mode-host;
    test -s /opt/panolab/litex/env.sh;
    python3 /opt/panolab/recipes/litex-bootstrap.py \

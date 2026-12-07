@@ -9,7 +9,7 @@ root="$(realpath -e "$1")"; socket="$2"
 workspace="$(realpath -e "$3")"; auth="$(realpath -e "$4")"
 dev=panolab-direct-dev-1
 image=panolab-direct-modern:local
-recipe=modern-unified-dev-20261123-v2
+recipe=modern-unified-dev-20261206-v3
 r() { docker -H "unix://$socket" "$@"; }
 die() { echo "PANOLAB DEV UPGRADE BLOCKED: $*" >&2; exit 9; }
 say() { printf 'PanoLab dev upgrade: %s\n' "$*"; }
@@ -87,6 +87,7 @@ r run --rm --network none --read-only --cap-drop ALL \
   --entrypoint /bin/sh "$image" -ec '
 command -v python3; command -v yosys; command -v verilator; command -v iverilog
 command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja; command -v codex
+test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
 test -s /opt/panolab/litex/env.sh
 python3 /opt/panolab/recipes/litex-bootstrap.py \
   --prefix /opt/panolab/litex --lock /opt/panolab/recipes/litex-upstream.lock.json \
@@ -163,6 +164,7 @@ say "Verifying new dev tools, canonical source mounts and Codex credentials."
 r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec '
 command -v yosys; command -v iverilog; command -v verilator
 command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja
+test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
 test -x /usr/local/bin/codex; test -s /opt/panolab/litex/env.sh'
 r exec "$dev" /usr/local/bin/codex login status >/dev/null
 for pair in 'cpu.max:max 100000' 'memory.max:max' 'pids.max:256'; do

@@ -42,7 +42,7 @@ RUN set -eux; \
 # [05] LiteX ecosystem: pinned Migen, LiteX BIOS, VexRiscv, LiteEth,
 #      LiteSPI, LiteX-Boards and isolated Python virtualenv.
 # PanoLab Rescue: immutable source-pinned LiteX development toolchain.
-# No old G2 FPGA framework, host package installer, license, JTAG or TAP sudo.
+# No old G2 FPGA framework, host package installer, vendor license or TAP sudo.
 COPY litex-bootstrap.py litex-upstream.lock.json litex-requirements.txt /opt/panolab/recipes/
 RUN python3 /opt/panolab/recipes/litex-bootstrap.py \
       --prefix /opt/panolab/litex \
@@ -59,7 +59,59 @@ ENV PANOLAB_RESCUE_UPSTREAM=/opt/panolab/litex/upstream \
     VIRTUAL_ENV=/opt/panolab/litex/venv
 ENV PATH="/opt/panolab/litex/venv/bin:${PATH}"
 ENV PYTHONPATH="/opt/panolab/litex/upstream/pythondata-software-picolibc:/opt/panolab/litex/upstream/migen:/opt/panolab/litex/upstream/litex:/opt/panolab/litex/upstream/litex-boards:/opt/panolab/litex/upstream/liteeth:/opt/panolab/litex/upstream/litespi:/opt/panolab/litex/venv/lib/python3.12/site-packages"
-# [06] Runtime user and mountpoints; no identity or license baked in.
+# [06] Direct USB JTAG toolchain. Device access is provisioned separately.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    cmake libusb-1.0-0-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN <<'SH'
+set -eu
+revision=befbab4f646207dbaf1daf8b144dd980ad283dd5
+src="$(mktemp -d)"
+git -C "$src" init -q
+git -C "$src" fetch --depth=1 https://github.com/trabucayre/openFPGALoader.git "$revision"
+git -C "$src" checkout --detach FETCH_HEAD
+test "$(git -C "$src" rev-parse HEAD)" = "$revision"
+cd "$src"
+python3 - <<'PY'
+from hashlib import sha1
+from pathlib import Path
+
+def blob(data):
+    return sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+
+path = Path("src/part.hpp")
+original = path.read_bytes()
+anchor = b"\t/* Xilinx Spartan7 */"
+entry = b'\t{0x0401d093, {"xilinx", "spartan6", "xc6slx150", 6}},\n'
+if not blob(original).startswith("6b28741") or original.count(anchor) != 1:
+    raise SystemExit("unexpected upstream src/part.hpp")
+patched = original.replace(anchor, entry + anchor, 1)
+if not blob(patched).startswith("bdb6ad6"):
+    raise SystemExit("unexpected patched src/part.hpp")
+path.write_bytes(patched)
+PY
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+    -DENABLE_CABLE_ALL=OFF -DENABLE_VENDORS_ALL=OFF -DENABLE_UDEV=OFF \
+    -DENABLE_XILINX_PLATFORM_CABLE_USB=ON -DENABLE_DIRTYJTAG=ON \
+    -DENABLE_XILINX_SUPPORT=ON
+cmake --build build --target openFPGALoader --parallel 2
+install -m 0755 build/openFPGALoader /usr/local/bin/openFPGALoader
+doc=/usr/local/share/doc/openfpgaloader
+install -D -m 0644 LICENSE "$doc/LICENSE"
+if test -f NOTICE; then install -m 0644 NOTICE "$doc/NOTICE"; fi
+sed '/^ \*\/$/q; /^\*\/$/q' src/cxxopts.hpp > "$doc/cxxopts-notice"
+printf '%s\n' "$revision" 'PanoLab adds the XC6SLX150 IDCODE entry in src/part.hpp.' > "$doc/SOURCE"
+test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
+cables="$(openFPGALoader --list-cables)"
+printf '%s\n' "$cables" | grep -Eq '^xilinxPlatformCableUsb[[:space:]]'
+printf '%s\n' "$cables" | grep -Eq '^dirtyJtag[[:space:]]'
+parts="$(openFPGALoader --list-fpga)"
+printf '%s\n' "$parts" | grep -Eq '^0x0401d093[[:space:]]+xilinx[[:space:]]+spartan6[[:space:]]+xc6slx150[[:space:]]*$'
+cd /
+rm -rf "$src"
+SH
+
+# [07] Runtime user and mountpoints; no identity or license baked in.
 # An optional UID 1000 account is retained in the tool image.
 # The active rootless dev container runs as namespace UID 0, which maps
 # to the ordinary laptop owner and can reach private owner-only binds.
@@ -71,8 +123,8 @@ RUN if ! getent group 1000 >/dev/null; then groupadd --gid 1000 dev; fi && \
     chown 1000:1000 /workspace /codex-auth
 
 
-# [07] Versioned single-image acceptance contract. Update on tool recipe changes.
-LABEL org.panolab.litex.recipe="modern-unified-dev-20261123-v2"
+# [08] Versioned single-image acceptance contract. Update on tool recipe changes.
+LABEL org.panolab.litex.recipe="modern-unified-dev-20261206-v3"
 # A deterministic CLI environment is at /opt/panolab/litex/env.sh.
 # Codex credentials are passed as an owner-private mount, never COPY-ed.
 WORKDIR /workspace

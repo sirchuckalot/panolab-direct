@@ -68,8 +68,34 @@ class LiteXRecipeTests(unittest.TestCase):
                      "iverilog","verilator","yosys",
                      "litex-bootstrap.py","litex-upstream.lock.json",
                      "litex-requirements.txt",
-                     'org.panolab.litex.recipe="modern-unified-dev-20261123-v2"'):
+                     'org.panolab.litex.recipe="modern-unified-dev-20261206-v3"'):
             self.assertIn(name,self.dockerfile)
+
+    def test_openfpgaloader_recipe_and_upgrade_probes(self):
+        for contract in (
+            "revision=befbab4f646207dbaf1daf8b144dd980ad283dd5",
+            'blob(original).startswith("6b28741")',
+            'blob(patched).startswith("bdb6ad6")',
+            '{0x0401d093, {"xilinx", "spartan6", "xc6slx150", 6}}',
+            "-DENABLE_XILINX_PLATFORM_CABLE_USB=ON",
+            "-DENABLE_DIRTYJTAG=ON",
+            "^xilinxPlatformCableUsb[[:space:]]",
+            "^dirtyJtag[[:space:]]",
+        ):
+            with self.subTest(contract=contract):
+                self.assertIn(contract, self.dockerfile)
+
+        version_check = 'test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"'
+        self.assertIn(version_check, self.dockerfile)
+        upgrade = (ROOT / "host/upgrade-dev-image.sh").read_text()
+        for entrypoint in (
+            '--entrypoint /bin/sh "$image" -ec ',
+            'r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec ',
+        ):
+            with self.subTest(entrypoint=entrypoint):
+                probe = re.search(re.escape(entrypoint) + r"'([^']+)'", upgrade)
+                self.assertIsNotNone(probe)
+                self.assertIn(version_check, probe.group(1))
 
     def test_docker_context_is_allowlist(self):
         ignored=(IMAGE/".dockerignore").read_text().splitlines()
@@ -88,16 +114,16 @@ class LiteXRecipeTests(unittest.TestCase):
         self.assertIn("PANOLAB_LAB_MAC",entry)
 
     def test_installer_rebuilds_labeled_image_without_deleting_live_dev(self):
-        self.assertIn("modern-unified-dev-20261123-v2",self.installer)
+        self.assertIn("modern-unified-dev-20261206-v3",self.installer)
         self.assertIn('if [[ "$dev_image" != "$current_modern_image" ]]',self.installer)
         self.assertIn("Preserving it and all mounts",self.installer)
         self.assertIn("verify-only",self.installer)
         self.assertNotIn("docker rm -f",self.installer)
         self.assertNotIn("docker system prune",self.installer)
 
-    def test_single_image_seven_sections(self):
+    def test_single_image_eight_sections(self):
         self.assertEqual(len(re.findall(r"^FROM ", self.dockerfile, re.MULTILINE)), 1)
-        for n in range(1,8):
+        for n in range(1,9):
             self.assertIn("# ["+str(n).zfill(2)+"]", self.dockerfile)
         self.assertNotIn("FROM xilinx", self.dockerfile.lower())
 

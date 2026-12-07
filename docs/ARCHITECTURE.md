@@ -50,7 +50,7 @@ that user.
 
 **Image boundary (accepted):** compatible general FPGA tools share
 [one modern development image](../docker/modern/Dockerfile), organized
-into seven functional sections. Board-specific hardware adaptation
+into functional sections. Board-specific hardware adaptation
 belongs in BSPs, not new per-tool Docker images. The legacy/licensed
 ISE 14.7 stack remains isolated in its separate vendor environment.
 The new LiteX recipe and [guarded developer-image refresh](GETTING_STARTED.md#controlled-development-image-upgrade)
@@ -334,15 +334,17 @@ hardening independently of the temporary maintenance retirement.
 
 ### Owner-local JTAG detection
 
-The PRP-2 detect entry point runs under a dedicated host identity with an
-owner-installed loader, private firmware and enrollment, and a shared
-operation lock. Host USB permissions grant that identity write access to
-the enrolled physical port and the enrolled cable identities. This matters
-because the loader selects the cable by VID/PID across cold and warm
-enumeration. The command verifies both observations and an ordered IDCODE
-chain. Host installation and hotplug qualification are prerequisites to
-physical use. [Owner-local qualification](GETTING_STARTED.md#owner-local-jtag-cable-qualification)
+The selected PRP-2 source design adds openFPGALoader to the existing modern
+development image. USB forwarding is disabled in the standard mount recipe.
+An owner-controlled, physically enrolled USB projection must pass the
+rootless isolation and reenumeration checks before activation. During
+an enabled session, processes in dev have raw access to the attached
+programmer and can change the target. The owner authorizes physical use
+and controls access by enabling and revoking the projection. ChatGPT uses
+the existing idle-gated `dev_exec`; Codex runs locally during its managed job.
+[Image and forwarding qualification](GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
 
-A future native MCP route needs authenticated transport and authorization
-to this host boundary. The current entry point is owner-local and leaves
-USB device access outside the engineering containers.
+The previously published owner-local detector remains available as a
+separately authorized diagnostic and recovery aid; it is not a second
+MCP execution route. The measured host diagnostic and its limitations
+are retained in the [qualification procedure](GETTING_STARTED.md#december-6-2026-owner-local-diagnostic).

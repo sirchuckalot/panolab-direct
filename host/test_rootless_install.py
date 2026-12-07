@@ -1,8 +1,10 @@
 """Execute the installer's embedded image check with a synthetic toolchain."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -26,13 +28,32 @@ class RootlessInstallTests(unittest.TestCase):
             (tools / "recipes/litex-bootstrap.py").write_text(
                 "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
             )
-            result = subprocess.run(
-                ["/bin/sh", "-ec", script], capture_output=True, text=True,
-            )
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(json.loads(result.stdout.splitlines()[-1]), [
-                "--prefix", str(tools / "litex"),
-                "--lock", str(tools / "recipes/litex-upstream.lock.json"),
-                "--requirements", str(tools / "recipes/litex-requirements.txt"),
-                "--verify-only",
-            ])
+            bin_dir = tools / "bin"
+            bin_dir.mkdir()
+            (bin_dir / "python3").symlink_to(sys.executable)
+            loader = bin_dir / "openFPGALoader"
+            env = {**os.environ, "PATH": str(bin_dir)}
+            for version in (None, "v1.1.0", "v1.2.0"):
+                with self.subTest(version=version):
+                    if version is not None:
+                        loader.write_text(
+                            '#!/bin/sh\n'
+                            '[ "$#" -eq 1 ] && [ "$1" = --version ] || exit 2\n'
+                            f'printf "%s\\n" "openFPGALoader {version}"\n'
+                        )
+                        loader.chmod(0o755)
+                    result = subprocess.run(
+                        ["/bin/sh", "-ec", script], env=env,
+                        capture_output=True, text=True,
+                    )
+                    if version != "v1.2.0":
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(result.stdout, "")
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        self.assertEqual(json.loads(result.stdout.splitlines()[-1]), [
+                            "--prefix", str(tools / "litex"),
+                            "--lock", str(tools / "recipes/litex-upstream.lock.json"),
+                            "--requirements", str(tools / "recipes/litex-requirements.txt"),
+                            "--verify-only",
+                        ])

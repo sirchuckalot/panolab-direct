@@ -644,8 +644,10 @@ a rename cannot be reconciled.
 
 ## Owner-local JTAG cable qualification
 
-The source entry point [host/jtag-detect.py](../host/jtag-detect.py) supports
-one operation for PRP-2/R1 and R3. It initializes the enrolled cable's FX2
+The [modern development container](#modern-container-jtag-source-and-owner-local-qualification)
+is the selected PRP-2/R1 and R3 design. The prior source entry point
+[host/jtag-detect.py](../host/jtag-detect.py) implements the fixed host-side
+operation described here for context. It initializes the enrolled cable's FX2
 RAM from a cold start and checks the target's ordered JTAG IDCODEs. Reserve
 physical use for a separately approved target, operation and recovery path.
 The command takes no arguments and returns one bounded JSON result. A
@@ -671,7 +673,7 @@ firmware. The working diagnostic used openFPGALoader v1.2.0 (tag commit
   --probe-firmware ./xusb_emb.hex --freq 750000 --detect
 ```
 
-Before the source change below, the loader reported unknown IDCODE
+Before the device-table patch, the loader reported unknown IDCODE
 `0x3401d093` (raw revision nibble `3`). With the change it reported one
 device at index 0, `idcode 0x401d093`, manufacturer `xilinx`, family
 `spartan6`, model `xc6slx150` and IR length 6. It reported FX2 version
@@ -679,30 +681,9 @@ device at index 0, `idcode 0x401d093`, manufacturer `xilinx`, family
 of 750,000 Hz. The zero-padded normalized IDCODE `0401d093` provides no
 raw revision reading, board revision, FPGA package or speed grade.
 
-Apply this single guarded change from the owner-local v1.2.0 source root
-before building with XPCU enabled. Both hashes are observed Git blob
-prefixes for `src/part.hpp`.
-
-```sh
-python3 - <<'PY'
-from hashlib import sha1
-from pathlib import Path
-
-def blob(data):
-    return sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
-
-path = Path("src/part.hpp")
-original = path.read_bytes()
-anchor = b"\t/* Xilinx Spartan7 */"
-entry = b'\t{0x0401d093, {"xilinx", "spartan6", "xc6slx150", 6}},\n'
-if not blob(original).startswith("6b28741") or original.count(anchor) != 1:
-    raise SystemExit("unexpected upstream src/part.hpp")
-patched = original.replace(anchor, entry + anchor, 1)
-if not blob(patched).startswith("bdb6ad6"):
-    raise SystemExit("unexpected patched src/part.hpp")
-path.write_bytes(patched)
-PY
-```
+The [modern image recipe](../docker/modern/Dockerfile) owns the one-line
+`src/part.hpp` patch. It checks the exact upstream commit and the observed
+Git blob prefixes `6b28741` before the edit and `bdb6ad6` after it.
 
 The diagnostic did not capture source, binary or firmware SHA-256 values.
 For the next approved owner-local repeat, record
@@ -713,7 +694,104 @@ directly from cold and record the warm identity and scan. The December 6
 observations leave integrated cold detection, runtime USB isolation and
 independent recovery unverified.
 
-### Enroll and install locally
+### Modern container JTAG source and owner-local qualification
+
+The image recipe builds openFPGALoader v1.2.0 at
+[`befbab4f646207dbaf1daf8b144dd980ad283dd5`](https://github.com/trabucayre/openFPGALoader/commit/befbab4f646207dbaf1daf8b144dd980ad283dd5)
+with the XPCU and DirtyJTAG USB backends. DirtyJTAG availability is a
+software check. The measured profile applies to Platform Cable USB II.
+The image installs the loader and its upstream license. The owner retains
+the ISE 14.7 `xusb_emb.hex` outside Git and the image.
+
+After review and separate deployment authorization, use the existing
+[controlled upgrade](#controlled-development-image-upgrade) on the laptop.
+Use the clean published source baseline. With the default mounts and the programmer
+disconnected, verify the built image and running dev locally:
+
+```sh
+bash ./panolab-install.sh --check
+bash ./panolab-install.sh --upgrade-dev
+dev_docker() { docker -H "unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" "$@"; }
+dev_docker exec panolab-direct-dev-1 sh -ec '
+  test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
+  cables="$(openFPGALoader --list-cables)"
+  printf "%s\n" "$cables" | grep -E "^xilinxPlatformCableUsb[[:space:]]"
+  printf "%s\n" "$cables" | grep -E "^dirtyJtag[[:space:]]"
+  openFPGALoader --list-fpga | grep -E "^0x0401d093[[:space:]]+xilinx[[:space:]]+spartan6[[:space:]]+xc6slx150"
+  test ! -e /dev/bus/usb
+  test ! -e /run/panolab-usb/xusb_emb.hex
+'
+```
+
+USB enablement requires a separate owner-local proof and admission change.
+The existing `single_tree_layout` matches the entire bind set. Extend that
+validation only after the mechanism is proven, with the existing exact
+disabled profile and a separately admitted exact enabled profile. The
+candidate mechanism is a host-controlled directory that projects only real
+USB character nodes for the enrolled full sysfs controller/port and the
+cold `03fd:000d` and warm `03fd:0008` identities. Project nodes at the
+current numeric `BBB/DDD` names into a read-only directory bind at
+`/dev/bus/usb`. The owner also binds only the approved firmware file at
+`/run/panolab-usb/xusb_emb.hex`, read-only. Preserve the existing rootless
+UID mapping, capability drops, read-only root filesystem and isolation.
+
+Qualify node creation and removal at each enumeration on the host.
+Ordinary rootless container processes cannot create the projection.
+The unresolved prerequisite is an owner-approved host mechanism that
+handles removal and minor reuse without stale aliases and allows both
+current device minors under the actual cgroup policy. A static node
+mount cannot follow the new device number. If the runtime needs a wider
+device policy or if the projection cannot deny unrelated nodes through
+hotplug, keep forwarding disabled. Never bind the host's complete USB tree.
+
+With the programmer disconnected from the FPGA and separate cable-operation
+authorization in place, first use the actual dev namespace to check UID,
+mounts, device-node opens and firmware access. For each phase set
+`$node` to the observed `/dev/bus/usb/BBB/DDD` and use this open-only
+probe. Compare host sysfs port, VID/PID and the node's major/minor with
+container observations. Expect an open for the enrolled node and
+`ENOENT`, `EACCES` or `EPERM` for another port, another device and the
+retired node. Test these cases during hotplug and after unplug/replug.
+
+```sh
+dev_docker exec panolab-direct-dev-1 id
+dev_docker exec panolab-direct-dev-1 cat /proc/self/uid_map /proc/self/cgroup
+dev_docker exec panolab-direct-dev-1 stat -c '%F %t:%T' "$node"
+dev_docker exec panolab-direct-dev-1 python3 -B -c \
+  'import os, sys; os.close(os.open(sys.argv[1], os.O_RDWR | os.O_CLOEXEC))' "$node"
+dev_docker exec panolab-direct-dev-1 sh -ec '
+  test -r /run/panolab-usb/xusb_emb.hex
+  findmnt -n -o OPTIONS --mountpoint /run/panolab-usb/xusb_emb.hex |
+    grep -Eq "(^|,)ro(,|$)"
+'
+```
+
+After isolation succeeds and with specific approval for the enrolled
+target and recovery path, power-cycle the cable and run the measured scan
+from cold in dev with the fixed private firmware path:
+
+```sh
+openFPGALoader --cable xilinxPlatformCableUsb --pid 0x000d \
+  --probe-firmware /run/panolab-usb/xusb_emb.hex --freq 750000 --detect
+```
+
+Record both USB addresses across reenumeration, the pinned binary and
+firmware digests, and the single normalized IDCODE `0401d093` with IR
+length 6. Repeat from cold after reconnect. Stop dev to close open USB
+descriptors when revoking access, remove the owner-side projection and
+restore dev with the default mount profile. Repeat the default-disabled
+checks above. Processes in the enabled container can program the target
+via raw USB. A wrapper in dev cannot enforce detect-only access. The
+observed scan provides JTAG identification evidence. Programming, flash
+access and independent recovery require their own verification and approvals.
+
+### Retained owner-local detector
+
+The previously published standalone detector remains available for separately
+authorized host-side diagnostics. The superseded native MCP service was
+retired; the modern container is the selected integration path.
+
+#### Enroll and install locally
 
 1. Independently establish the target, ordered IDCODEs and cable model from
    applicable BSP, device and recovery evidence. Obtain the vendor cable
@@ -801,9 +879,3 @@ independent recovery unverified.
      -p RuntimeMaxSec=30s -p TimeoutStopSec=2s \
      /usr/local/libexec/panolab-jtag/detect
    ```
-
-The fixed operation is suitable for an eventual approved native MCP route
-with empty input and this same bounded result. That route requires a
-separately admitted authenticated transport to the host-owned execution
-boundary and physical authorization enforced at admission. The existing
-ISE endpoint and development service keep their current responsibilities.
