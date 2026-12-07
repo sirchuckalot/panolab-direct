@@ -96,9 +96,8 @@ install or use it for physical operations at this revision.
 The selected import excludes unrelated prebuilt bridges and other
 board-specific runtime assets; compiled support does not establish
 physical support, firmware availability, or full packaging of other
-boards. The pristine executable does not yet recognize the Pano
-profile or the non-T XC6SLX150. Normal Pano-specific integration begins
-at OFL-C.
+boards. The pristine baseline lacked both the Pano profile and non-T XC6SLX150.
+Subsequent OFL-C revisions develop those features in the same source.
 
 The preliminary bridge simulation can now run against the same
 canonical upstream snapshot:
@@ -174,6 +173,31 @@ vendor build or upstream submission was performed for this review.
 The canonical native build and prior simulation are the software-only
 foundation. Detailed acceptance remains governed by the owner-adopted
 OFL-A through OFL-J execution plan.
+
+## Native XC6SLX150 device identification (OFL-C-R1)
+
+The canonical part table now contains the non-transceiver XC6SLX150
+entry (normalized IDCODE `0x0401d093`, manufacturer Xilinx, family
+Spartan-6, IR length 6). The measured raw IDCODE was `0x3401d093`.
+The existing exact-first, then version-nibble-masked lookup remains
+unchanged, including the existing distinct LX150T entry.
+
+After building with the maintained native build entry point, run:
+
+```sh
+python3 -B boards/pano_g2_rev_b/spi_bridge/test_native_detect.py
+```
+
+The [native detection regression](test_native_detect.py) exercises the
+actual compiled loader and JTAG scan over a bounded loopback XVC TAP
+fixture. Seven checks cover listing, raw and normalized LX150 IDs,
+another version nibble, existing LX100 and full-ID LX150T, and unknown
+device rejection. This is synthetic IDCODE/TAP verification, not
+qualification of a physical cable, FPGA or upstream XVC server.
+The initial pristine loader correctly reproduced the missing-device
+finding. The local source manifest identifies the pristine Git import
+and current verified source; no change to generic ID matching or cable
+drivers is required.
 
 ## Remaining vendor / physical qualification
 
