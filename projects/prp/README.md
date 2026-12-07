@@ -4,6 +4,21 @@ The [PRP v1.0 specification](../../specs/PANOLAB_REFERENCE_PLATFORM_V1_0.txt) an
 
 The recovered source checkpoints below are cumulative; the published source baseline is the PRP-5/R5 registered-memory candidate. The offline reference timing results for the subsequent banked-memory and UDP receive integration are recorded below. Physical qualification remains open.
 
+## PRP-2 — live laboratory access
+
+The [platform USB integration](../../docs/ARCHITECTURE.md#transparent-development-usb-forwarding)
+is operational: the existing modern dev container exposes the owner-selected
+programmer and normal authenticated remote compilation and USB access work
+together. Stock utilities remain unmodified. A powered target scan returned
+raw IDCODE `0x3401d093` without a USB transfer error; stock openFPGALoader
+does not recognize that IDCODE, so this is not complete chain qualification.
+Use the [operations guide](../../docs/GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
+for remote diagnostics and the PRP gate plan for identity, recovery,
+flash geometry and same-unit backup acceptance. Do not treat USB connectivity
+as completion of PRP-2/R1–R5 or authorize deployment of offline fixtures.
+All routine investigation and builds occur inside dev with outputs in
+`/repo/build`; no alternate source tree or driver fork is required.
+
 ## PRP-2/R2 — offline configuration source checkpoint
 
 The build-time MAC allocation helper preserves the factory management address, validates 48-bit unicast arithmetic and explicit overrides, and checks supplied network inventory for conflicts. It has no hardware access and does not discover or authenticate a device. Run the standalone regression on the laptop:

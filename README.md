@@ -5,6 +5,20 @@ It provides a modern HDL and firmware environment, authenticated MCP, scoped
 source and container operations, and an isolated licensed Xilinx ISE 14.7
 worker. The reference target is the Pano Logic G2 Rev B (XC6SLX150-2-FGG484).
 
+## Working laboratory
+
+Agents use the existing authenticated development interface to compile,
+simulate and test inside the single modern container. Work in `/repo`;
+generated outputs and experiments belong in Git-ignored `/repo/build`.
+The owner-selected Xilinx USB profile forwards the physical programmer
+and private firmware into dev without disabling normal agent execution.
+Stock openFPGALoader and fxload, LiteX/Migen, Yosys, Verilator, Icarus,
+native C/C++ and RISC-V tools are available; the licensed ISE 14.7 worker
+remains separate. See [USB operation](docs/GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
+and [engineering policy](AGENTS.md#owner-directed-transparent-usb-access-2026-12-07-utc).
+Routine development does not require a Docker rebuild or owner terminal
+intervention. Physical recovery remains a separately verified capability.
+
 | Start here | Purpose |
 | --- | --- |
 | [Architecture](docs/ARCHITECTURE.md) | Operating baseline, ownership, trust boundaries and open qualifications |

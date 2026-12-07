@@ -151,7 +151,9 @@ The normal `dev_exec` operation runs inside the approved modern development
 container and is not host Docker access. The historical temporary `@maintenance` route is denied by the restricted
 broker; infrastructure changes are owner-local. The separate `@ise14` path
 stages immutable RTL revisions and calls the installed licensed worker.
-Neither grants authorization to JTAG, SPI, flash or hardware programming.
+The owner-selected USB profile leaves normal dev execution enabled; use
+stock cable utilities inside dev for approved hardware work. Neither the
+USB mount nor the vendor build API grants blanket physical-write authority.
 Avoid restarting the authenticated tunnel or worker for ordinary source edits.
 
 The installer reuses existing services with `--no-recreate`. When the modern
@@ -481,8 +483,8 @@ Follow [engineering session policy](../AGENTS.md) and the
 
 | Goal | Default execution |
 | --- | --- |
-| Bash/Python/Go lint and unit tests, HDL simulation and synthesis checks | Laptop development container or a dedicated local toolchain container |
-| Dependencies, incompatible fixtures and repeatability experiments | Isolated, resource-limited local rootless container through approved broker controls |
+| Bash/Python/Go lint and unit tests, HDL simulation and synthesis checks | Existing laptop development container; output under `/repo/build` |
+| Dependencies, incompatible fixtures and repeatability experiments | Existing dev, using scoped temporary builds under `/repo/build`; no per-tool container |
 | Rootless Docker, systemd/cgroups, mounts, authenticated MCP, network and Codex behavior | The **actual laptop** and running PanoLab services; never hosted CI as proxy |
 | Licensed ISE, bitstream implementation and reproducibility | Separately approved persistent laptop-local ISE worker |
 | JTAG/Etherbone, FPGA identity, configuration or flash | Owner-authorized physical laptop/board environment with recovery |
@@ -506,7 +508,7 @@ Engineer directly in the canonical checkout; use its ignored root `build/`
 for output. No candidate checkout or external development workspace.
 Commit and push meaningful, coherent verified progress, not each trial.
 Use `lab_status` and `repo_status` to inspect the laptop baseline and compare
-the reported source revision with GitHub `development`. Use the connected
+the reported source revision with the current approved GitHub work branch. Use the connected
 GitHub integration for publication, or follow the owner-local
 [scoped GitHub push setup](#scoped-github-push) to enable the gateway route.
 Before calling `repo_sync`, verify the published GitHub SHA and confirm that
@@ -712,6 +714,28 @@ the running development container, not in recurring image rebuilds.
 The recipe label is `modern-unified-dev-20261207-stock`.
 The image installs the loader and its upstream license. The owner retains
 the ISE 14.7 `xusb_emb.hex` outside Git and the image.
+
+The owner has deployed the stock recipe and enabled the Xilinx profile.
+Normal remote execution, native compilation, warm USB open-close and 44
+platform regression tests passed. Leave USB enabled for routine work.
+Use the existing remote development interface rather than asking the owner
+to invoke Docker or reconfigure USB. For an approved target-identification
+operation, the stock loader can be run directly inside dev with the private
+firmware path, as below. A warm scan returned raw IDCODE `0x3401d093`
+without reported USB transfer errors; the upstream part table does not
+recognize that device. Do not patch the loader merely to qualify forwarding,
+accept a failed chain scan as complete, or claim recovery from this evidence.
+
+```sh
+openFPGALoader --cable xilinxPlatformCableUsb --pid 0x000d \
+  --probe-firmware /run/panolab-usb/xusb_emb.hex --freq 750000 --detect
+```
+
+Use independent stock utilities and bounded read-only diagnostics for
+further authorized identification. If the device is not already warm, the
+original firmware can be initialized with stock fxload from within dev,
+then accessed from a fresh process; resolve the current node by its actual
+identity and port before use. Do not automatically replay firmware writes.
 
 After review and separate deployment authorization, use the existing
 [controlled upgrade](#controlled-development-image-upgrade) on the laptop.

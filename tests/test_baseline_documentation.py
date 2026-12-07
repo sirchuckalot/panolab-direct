@@ -38,15 +38,21 @@ class BaselineDocumentation(unittest.TestCase):
 
     def test_third_party_snapshots_preserve_original_license_and_provenance(self):
         with (ROOT/"third_party/registry.toml").open("rb") as f:
-            snapshots=tomllib.load(f)["snapshots"]
-        self.assertEqual(len(snapshots),9)
+            registry=tomllib.load(f)
+        snapshots=dict(registry["snapshots"])
+        self.assertTrue({"litex", "litex-boards", "liteeth", "litespi", "migen", "picolibc",
+                         "pythondata-software-picolibc", "pythondata-cpu-vexriscv",
+                         "pythondata-software-compiler-rt", "terminus-font"} <= snapshots.keys())
+        for key, versions in registry.get("additional_snapshots", {}).items():
+            for version, entry in versions.items():
+                snapshots[f"{key}:{version}"]=entry
         for key,entry in snapshots.items():
             base=ROOT/"third_party"/entry["path"]
             with self.subTest(component=key):
                 self.assertTrue((base/"upstream.toml").is_file())
                 self.assertTrue((base/"files.sha256").is_file())
                 self.assertTrue(any(p.is_file() for p in
-                  (base/"LICENSE",base/"LICENSE.TXT",base/"COPYING.picolibc")))
+                  (base/"LICENSE",base/"LICENSE.TXT",base/"COPYING.picolibc",base/"OFL.TXT")))
         self.assertTrue((ROOT/"LICENSE").is_file())
         self.assertTrue((ROOT/"LICENSES/README.md").is_file())
 
@@ -72,9 +78,12 @@ class BaselineDocumentation(unittest.TestCase):
                 self.assertIn(f'"--platform","linux/amd64","--target","{target}"', text)
         operations = (ROOT / "docs/GETTING_STARTED.md").read_text()
         self.assertIn("--platform linux/amd64 --target mcp-builder", operations)
-        compose = (ROOT / "docker/compose.setup.yaml").read_text()
-        self.assertRegex(compose, r"(?m)^    build: \{context: \./ise14, target: setup-runtime\}\n"
-                                  r"    image: [^\n]+\n    platform: linux/amd64$")
+        import yaml
+        setup = yaml.safe_load((ROOT / "docker/compose.setup.yaml").read_text())["services"]["setup"]
+        self.assertEqual(setup["build"]["context"], "./ise14")
+        self.assertEqual(setup["build"]["target"], "setup-runtime")
+        self.assertEqual(setup["platform"], "linux/amd64")
+        self.assertTrue(setup["image"])
 
     def test_ise_dockerfile_checks_the_requested_platform_in_both_base_stages(self):
         dockerfile = (ROOT / "docker/ise14/Dockerfile").read_text()

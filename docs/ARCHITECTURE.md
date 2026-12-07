@@ -355,8 +355,14 @@ stock fxload for separate firmware initialization when required. The
 previous custom loader patches are withdrawn from the active recipe.
 The previously measured warm reenumeration and device open qualify USB
 forwarding only, not the stock loader's single-process reload or target
-identification. Live deployment and remote USB admission verification
-remain required.
+identification. The corrected stock-tool image and broker were deployed and normal remote
+USB admission, native compilation, repository synchronization and platform
+regression tests passed. The connected target subsequently returned raw
+JTAG IDCODE 0x3401d093 with no reported USB transfer error, matching the
+prior physical observation; stock v1.2.0 does not recognize this part entry.
+This is positive remote cable/target communication evidence, not complete
+chain, board identity, programming or recovery qualification. Independent
+Codex audit remains outstanding.
 [Image and forwarding qualification](GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
 
 The previously published owner-local detector remains available as a

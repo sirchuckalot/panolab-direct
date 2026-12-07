@@ -44,6 +44,22 @@ existing blocked job, `status` and `result` print the diagnostic to stderr,
 retain the job JSON on stdout, and exit 2. Diagnostics identify the failed
 resource, error, last step, and stopped work.
 
+## Available development environment
+
+Use the canonical [agent policy](../AGENTS.md#owner-directed-transparent-usb-access-2026-12-07-utc)
+and [operations guide](../docs/GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification).
+Normal authenticated execution remains available with the owner-selected
+USB profile enabled. Compile, run simulations and experiment in the
+existing dev container; place transient output in `/repo/build`. Do not
+create alternate source trees, restart the container for ordinary tests,
+or ask the owner to run development commands. Stock openFPGALoader and
+fxload are available alongside the native and LiteX tools. Inspect the
+actual attached device and select an approved physical operation; USB
+availability does not itself authorize FPGA writes. ISE remains accessible
+through the existing bounded vendor interface. Record only coherent verified
+milestones, not experimental binaries. Honor the capacity hard stop; an
+authenticated Codex CLI is not proof of restored quota.
+
 ## Job records
 
 The existing job directories, combined `codex.log`, prompt snapshot, supervisor

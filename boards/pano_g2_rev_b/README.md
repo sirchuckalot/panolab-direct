@@ -92,6 +92,19 @@ material change or actual failure. Maintain a compact repeatable verification
 procedure and retain full reports privately. A source-identical design is
 not necessarily a bit-identical or physically equivalent implementation.
 
+## Physical access and recovery qualification
+
+The reference board is accessed through the existing modern container's
+[transparent USB profile](../../docs/ARCHITECTURE.md#transparent-development-usb-forwarding)
+and the owner-controlled Ethernet LAN. Remote USB open-close and stock
+JTAG communication have been demonstrated. The reported raw IDCODE
+`0x3401d093` matches the earlier observed Spartan-6 family/part identity
+with revision nibble 3; stock openFPGALoader reports it unknown. The IDCODE
+alone cannot prove board revision, package, speed grade or same-unit factory
+identity. Preserve the board-specific physical verification, flash geometry,
+same-unit backup and independent recovery requirements in the PRP plan.
+No routine FPGA/flash modification is implied by cable access.
+
 ## Automated reference timing evidence check
 
 Use [timing_check.py](timing_check.py) for the G2 Rev B, XC6SLX150-2-FGG484,

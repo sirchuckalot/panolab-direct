@@ -389,6 +389,20 @@ change. The prior custom openFPGALoader experiments are superseded, not
 new product dependencies. No host services, new containers or alternative
 source trees are authorized by this direction.
 
+The owner supplies physical connections and defines the objective. Both agents
+own routine in-container troubleshooting, compilation and testing; do not
+ask the owner to perform those tasks, repeatedly toggle USB, or deploy an
+image merely to try a software hypothesis. Use the existing authenticated
+interface and stock tools first. Check actual USB identity, cable status,
+target identity and bounded Ethernet discovery separately. A utility error
+or missing device-table entry is not evidence of failed USB forwarding.
+Preserve unique evidence, never promote an invalid scan, and keep device
+identities and recovery inputs private. Once a coherent result is verified,
+commit the necessary source and tests; promote a reproducible tool into the
+unified image only when justified. Continue to distinguish non-destructive
+identification from physical programming, flash modification and recovery.
+Escalate only an actual unavailable capability or reserved decision.
+
 ### Owner-directed reusable board engineering baseline (2026-12-04)
 
 Treat each supported physical board revision, FPGA part/package/speed grade
