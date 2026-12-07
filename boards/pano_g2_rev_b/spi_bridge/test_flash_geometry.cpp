@@ -48,6 +48,22 @@ public:
     unsigned unlocks = 0;
     unsigned waits = 0;
 
+    // Optional stateful NOR model for the bounded qualification campaign.
+    // This fixture is not the physical enforcement boundary.
+    std::vector<uint8_t> storage;
+    bool ignore_program = false;
+    void enable_storage(uint32_t begin, uint32_t end) {
+        assert(strict_m25() && begin < end && end <= 0x1000000);
+        storage.resize(0x1000000);
+        for (uint32_t i=0; i<storage.size(); ++i)
+            storage[i] = static_cast<uint8_t>((i * 29u) ^ (i >> 8) ^ (i >> 16));
+        std::fill(storage.begin()+begin, storage.begin()+end, 0xff);
+        _spif_verify = true;
+        _spif_verbose = -1;
+        _spif_rd_burst = 256;
+        payload_limit = 8190;
+    }
+
     int spi_put(uint8_t op, const uint8_t *tx, uint8_t *rx, uint32_t len) override {
         assert(len <= payload_limit);
         commands.push_back(op);
@@ -85,6 +101,7 @@ public:
         } else if (op == 0x98) {
             ++unlocks;
         } else if (op == 0x01) {
+            assert(storage.empty()); // no protection mutation in campaign fixture
             assert(tx && len);
             ++status_writes;
             if (strict_m25()) {
@@ -108,12 +125,29 @@ public:
                 assert(status & 2);
                 assert(addr < 0x1000000);
                 if (op == 0xd8) assert(addr % 0x40000 == 0);
-                if (!reject_mutation) { status |= 1; busy_reads = 2; }
+                if (!reject_mutation) {
+                    status |= 1; busy_reads = 2;
+                    if (!storage.empty()) {
+                        const uint32_t size = op == 0xd8 ? 0x40000u : len-n;
+                        assert(uint64_t(addr)+size <= storage.size());
+                        if (op == 0xd8)
+                            std::fill(storage.begin()+addr, storage.begin()+addr+size, 0xff);
+                        else if (!ignore_program)
+                            for (uint32_t j=0; j<size; ++j) storage[addr+j] &= tx[n+j];
+                    }
+                }
             }
-            if (rx)
-                for (unsigned i = n; i < len; ++i)
-                    rx[i] = static_cast<uint8_t>(addr + i - n);
+            if (rx) {
+                if (!storage.empty()) {
+                    assert(op == 0x03 && uint64_t(addr)+len-n <= storage.size());
+                    std::copy_n(storage.begin()+addr, len-n, rx+n);
+                } else {
+                    for (unsigned i = n; i < len; ++i)
+                        rx[i] = static_cast<uint8_t>(addr + i - n);
+                }
+            }
         } else if (op == 0xc7) {
+            assert(storage.empty()); // no chip erase in campaign fixture
             transfers.push_back({op, 0, 0, 0});
             if (strict_m25()) {
                 assert(status & 2);
@@ -412,6 +446,65 @@ int main() {
     assert(short_timeout.disable_protection() == -1);
     assert((m25.status & 0x9c) == 0x84);
     m25.hardware_protected = false;
+
+    // F1 campaign rehearsal: actual FlashInterface::write -> SPIFlash
+    // erase_and_prog -> verify with a persistent NOR array. Entire-sector
+    // contents (including bytes outside each requested payload) matter.
+    // Synthetic non-FF neighboring data detects over-erase in this model;
+    // it does not replace physical adjacent-sector evidence.
+    MockFlash scoped(0x202018);
+    constexpr uint32_t begin = 0x3c0000, extent = 0x40000, end = begin+extent;
+    scoped.enable_storage(begin,end);
+    const auto original = scoped.storage;
+    auto expected = original;
+    auto perform = [&](uint32_t offset, const std::vector<uint8_t> &pattern) {
+        assert(offset >= begin && uint64_t(offset)+pattern.size() <= end);
+        scoped.transfers.clear();
+        assert(scoped.write(offset,pattern.data(),pattern.size(),false));
+        std::fill(expected.begin()+begin,expected.begin()+end,0xff);
+        std::copy(pattern.begin(),pattern.end(),expected.begin()+offset);
+        assert(scoped.storage == expected);
+        unsigned erases = 0, writes = 0;
+        uint32_t next = offset;
+        for (const auto &t:scoped.transfers) {
+            if (t.op == 0xd8) {
+                ++erases;
+                assert(t.address == begin && t.address_bytes == 3 && t.size == 0);
+            } else if (t.op == 0x02) {
+                ++writes;
+                assert(t.address == next && t.address_bytes == 3 && t.size > 0);
+                assert(uint64_t(t.address)+t.size <= end &&
+                       (t.address & 255)+t.size <= 256);
+                next += t.size;
+            } else {
+                assert(t.op == 0x03);
+            }
+        }
+        assert(erases == 1 && writes > 0 && next == offset+pattern.size());
+        assert(scoped.status == 0 && scoped.status_writes == 0);
+    };
+    // Seed every page, including first/last bytes. An all-FF payload
+    // alone cannot set previously programmed 0 bits back to 1.
+    std::vector<uint8_t> seed(extent,0xff);
+    for (uint32_t i=0;i<extent;i+=256) seed[i]=0x5a;
+    seed.back()=0xa5;
+    perform(begin,seed);
+    perform(begin,{0xff}); // ordinary native erase+program; erase is required
+    assert(scoped.storage == original);
+    perform(begin+17,std::vector<uint8_t>(29,0x35));
+    perform(begin+0x100,std::vector<uint8_t>(256,0xc3));
+    perform(begin+0x1f0,std::vector<uint8_t>(513,0x69));
+    perform(end-1,{0x00});
+    perform(begin,{0xff});
+    assert(scoped.storage == original);
+    // False device success (status cleared but data unchanged) must fail
+    // the actual native verify rather than only checking WIP/WEL.
+    scoped.ignore_program = true;
+    const uint8_t zero=0;
+    assert(!scoped.write(begin,&zero,1,false));
+    assert(scoped.storage == original);
+    scoped.ignore_program = false;
+    std::cout << "OFL_F1_STATEFUL_REHEARSAL=PASS (mock transport only)\n";
 
     // Every unchanged database entry retains its prior counting geometry
     // and initialization/poll policy.

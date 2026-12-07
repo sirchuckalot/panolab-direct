@@ -643,3 +643,123 @@ boot restoration passed; fresh STAT 0x2000 confirmed DONE and no CRC
 error. Gate E is preliminarily accepted at 750 kHz on this unit.
 Persistent mutation requires separate Gate F authority and a verified
 sector map. See the chronological engineering evidence ledger.
+
+
+## Gate F mutation admission — exact current unit, pending owner approval
+
+The three separately acquired 16 MiB images (two legacy, one native) are byte-identical
+(SHA-256 1773049f710e8bfa6f52f9ea2eb552345896285e1603ce8b90b32c5e029f7ec4).
+Do not use the historical stock reference layout for this unit.
+
+The exact boot payload identifies the installed application as
+[panog2_opl3](https://github.com/skiphansen/panog2_opl3/tree/0d1f7bdf714206662dae2c859c07416f34899ac6).
+The public `prebuilt/pano-g2.bit` blob
+8a078b87f3d9a5ceea05dfc7e84a7065d1198135 has the same
+2,753,486-byte payload as flash offset zero (SHA-256
+3cd48638222a2ab27a76e1fcb8210c4633fce4f30fab9c9ddc73ed74f99ac5cd).
+Header target 6slx150fgg484, 2020/01/26 14:49:07. Offline
+Spartan-6 configuration packet walk (UG380, Tables 5-24–30;
+Type-2 FDRI auto-CRC words included) found the sync at 0x10,
+GENERAL1–4 initialized to zero, DESYNC ending at exclusive
+0x2a03b2 and final non-FF byte at 0x2a03cd. The complete
+configuration, including its embedded firmware, matches the
+published image rather than a guessed allocation.
+
+The matched application revision's
+[`fpga/Makefile`](https://github.com/skiphansen/panog2_opl3/blob/0d1f7bdf714206662dae2c859c07416f34899ac6/fpga/Makefile),
+[`fw/imfplay_port/Makefile`](https://github.com/skiphansen/panog2_opl3/blob/0d1f7bdf714206662dae2c859c07416f34899ac6/fw/imfplay_port/Makefile)
+and [Rev B singleton SPIFFS configuration](https://github.com/skiphansen/panog2_opl3/blob/0d1f7bdf714206662dae2c859c07416f34899ac6/fw/include/spiffs_config_g2.h)
+agree on filesystem base 0x8a0000 and length 0x760000.
+The entire installed filesystem has the exact Git blob identity
+eaec16467456fa0651d316a444245e4b62cf6ed1 of
+`prebuilt/dro_test_spiffs.img`. Its firmware reads JEDEC and
+plays files from that mounted filesystem. The pinned pano_blocks
+submodule 4beb16150ef3e2096a16db72c8f9425dbe3cf55c
+[`spiffs_drv.c`](https://github.com/skiphansen/pano_blocks/blob/4beb16150ef3e2096a16db72c8f9425dbe3cf55c/fw/common/spiffs_drv.c)
+implements read access; write and erase callbacks refuse mutation.
+The application's 128 KiB logical filesystem block size is NOT
+the physical M25P128 erase geometry.
+
+| Current-unit region (inclusive) | Evidence / disposition |
+| --- | --- |
+| 0x000000–0x2a03cd | Exact compressed boot payload, preserve |
+| 0x2a03ce–0x2bffff | Erased remainder of final boot sector, preserve |
+| 0x2c0000–0x4bffff | Eight all-FF 256 KiB sectors, proposed test extent below only |
+| 0x4c0000–0x89ffff | Other preserved nonempty data, no inferred ownership or permission |
+| 0x8a0000–0xffffff | Exact OPL3 filesystem, preserve |
+
+The middle nonempty region contains repeated data (15 complete
+sectors starting 0x4c0000 are byte-identical to those starting
+0x880000); do not delete it or infer its purpose. The historical
+stock factory region is within the current application's filesystem;
+do not assume factory identity is absent or reconstruct identity
+from a different device. Preserve all bytes outside the selected
+test sector, including any unknown metadata and old identity data.
+
+**Proposed single authorized erase unit: 0x3c0000–0x3fffff
+inclusive (262144 bytes).** The matching boot image and fixed
+filesystem allocation exclude this sector; all bytes are FF.
+Its two immediate neighboring sectors 0x380000–0x3bffff and
+0x400000–0x43ffff are also entirely FF. Original sector and both
+guard-sector files have been saved privately from the three
+verified images, SHA-256
+3b874d3ba46c638fc3094f8e92fb744ca974893873f8885f54e23760f9b6311b.
+The eight erased sectors are not blanket write authority. The
+historical recovery executable and bridge have been rehashed;
+Gate E demonstrated their actual independent read access, native
+full acquisition and normal configuration restoration. Persistent
+restoration remains to be demonstrated.
+
+Retain both current Gate E CLI and SPI transport write guards
+until explicit owner approval for this exact unit and extent.
+Then implement the narrow temporary qualification admission in the
+existing CLI and Xilinx transport, not a separate programming
+utility. Check the actual parsed raw binary length and rounded
+D8 erase bounds before WREN, require native verification, exact
+target/JEDEC/bridge/status and 750 kHz, and restrict the transport
+to the authorized D8 address and in-range page program transfers.
+Reject arbitrary alternative inputs, sparse/MCS/full-chip erase,
+protection changes, off-range writes, and cross-sector operations.
+Preserve Gate E read/reset controls and failure propagation.
+
+Use normal raw binary write + verify, which invokes
+FlashInterface::write, SPIFlash::erase_and_prog and verify.
+The M25P128 production descriptor selects D8, one 256 KiB erase
+unit and 256-byte page boundaries; status polling checks WEL/WIP.
+Do not use an MCS record path (that path may request bulk erase).
+To make the erase test observable on this already-erased sector,
+first seed a known marker in every page, including the sector
+ends, within the same specifically approved extent. Read the
+whole sector and compare guards before proceeding. Then use
+the same native write path with an FF payload: page program
+cannot turn a previously cleared bit back to one, so clearing
+all markers to FF requires an erase. Verify the entire sector
+and guards, not only the one-byte payload. F2 uses the existing
+combined erase/program operation, not a claim of an isolated
+erase-only CLI. F3 exercises partial, full, multiple and crossing
+pages at nonzero offsets and the final sector byte; each
+ordinary native write erases the sector first, so compare the
+complete expected sector each time. F4 restores the original
+all-FF contents and repeats the full independent acquisition,
+requiring exact equality with all originals and normal boot
+restoration. Read-only checks can establish preservation of
+neighbor contents; erasing a previously all-FF neighbor would
+not change its bytes. Do not claim detection of such a redundant
+erase from FF readback alone; record actual emitted erase address
+and the hardware-extent limitation, and seek separate authority
+if additional non-FF guard tests are required. Stop on unexpected
+identity/status, failure, or any discrepancy outside the authorized
+extent. No broad recovery writes without further authority.
+
+The maintained sanitizer-backed flash regression now exercises
+the exact native contiguous write/verify path against a stateful
+M25P128 NOR model with a full synthetic 16 MiB array, selected
+sector seed/erase/program/restore, non-FF simulated guard data,
+page boundary and final-byte checks, and a device that clears
+status but ignores programming. Native verify rejects the latter.
+This models the specified NOR behavior and validates host command
+generation, not physical erase geometry, signal integrity or the
+future qualification guard. The current physical binary remains
+the exact Gate E read-only build. F1 is not accepted until specific
+owner mutation authorization and verified scoped admission; no
+physical mutation or new physical command was issued in this review.
