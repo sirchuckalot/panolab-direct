@@ -23,6 +23,8 @@ class MockFlash final : public FlashInterface {
 public:
     explicit MockFlash(uint32_t id) : jedec(id) {}
     uint32_t jedec;
+    uint32_t payload_limit = UINT32_MAX;
+    uint32_t max_spi_payload() const override { return payload_limit; }
     bool strict_m25() const { return jedec == 0x202018; }
     unsigned busy_reads = 0;
     bool hold_busy = false;
@@ -47,6 +49,7 @@ public:
     unsigned waits = 0;
 
     int spi_put(uint8_t op, const uint8_t *tx, uint8_t *rx, uint32_t len) override {
+        assert(len <= payload_limit);
         commands.push_back(op);
         if (strict_m25()) {
             const std::vector<uint8_t> allowed{0x9f,0x05,0x06,0x04,0x01,0x03,0x02,0xd8,0xc7};
@@ -267,6 +270,31 @@ int main() {
     assert(big.erase_and_prog(0xffffff,bytes,2) == 0);
     expect(bus, {{0xd8,0xfc0000,0,3},{0xdc,0x1000000,0,4},
                  {0x02,0xffffff,1,3},{0x12,0x1000000,1,4}});
+
+    // Transport v2 frame count includes opcode and address bytes.
+    // Verify exact 3/4-byte boundaries and continuous data, not just count.
+    bus.payload_limit = 8190;
+    std::vector<uint8_t> readback(20000);
+    assert(big.read(0x100, readback.data(), 20000) == 0);
+    expect(bus, {{0x03,0x100,8187,3},{0x03,0x100+8187,8187,3},
+                 {0x03,0x100+16374,3626,3}});
+    for (size_t i=0; i<readback.size(); ++i)
+        assert(readback[i] == static_cast<uint8_t>(0x100+i));
+    assert(big.read(0xfffff0, readback.data(), 20000) == 0);
+    expect(bus, {{0x03,0xfffff0,16,3},{0x13,0x1000000,8186,4},
+                 {0x13,0x1000000+8186,8186,4},{0x13,0x1000000+16372,3612,4}});
+    for (size_t i=0; i<readback.size(); ++i)
+        assert(readback[i] == static_cast<uint8_t>(0xfffff0+i));
+    bus.payload_limit = 3;
+    assert(big.read(0, readback.data(), 1) == -1);
+    assert(bus.transfers.empty());
+    bus.payload_limit = 8190;
+    bus.fail_op = 0x03;
+    assert(big.read(0, readback.data(), 20000) != 0);
+    assert(bus.transfers.empty());
+    bus.fail_op = 0;
+    bus.payload_limit = UINT32_MAX;
+    std::cout << "OFL_TRANSPORT_READ_BOUNDARIES=PASS\n";
 
     // Full erase uses true capacity and checks complete protected extent.
     assert(f.erase_and_prog({first,second},true));

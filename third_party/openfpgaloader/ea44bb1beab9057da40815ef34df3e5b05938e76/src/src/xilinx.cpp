@@ -781,8 +781,11 @@ bool Xilinx::prepare_flash_access()
 
 	/* check SpiOverJtag version */
 	if (ret) {
-		if (get_spiOverJtag_version() == 2.0f)
-			_soj_is_v2 = true;
+		_soj_is_v2 = get_spiOverJtag_version() == 2.0f;
+		if (_board_bridge == "pano_g2_rev_b" && !_soj_is_v2) {
+			printError("Pano G2 requires a version 2 SPI bridge");
+			return false;
+		}
 		printf("SOJ version: %f\n", _soj_is_v2 ? 2.0f : 1.0f);
 	}
 	return ret;
@@ -2379,16 +2382,22 @@ int Xilinx::spi_wait(uint8_t cmd, uint8_t mask, uint8_t cond,
 	}
 }
 
+uint32_t Xilinx::max_spi_payload() const
+{
+	return _soj_is_v2 ? spi_v2_max_payload : FlashInterface::max_spi_payload();
+}
+
 int Xilinx::spi_put_v2(uint8_t cmd, const uint8_t *tx, uint8_t *rx,
 		uint32_t len)
 {
-	const uint32_t real_len = len + 1;  // rx/tx length + cmd
-	uint32_t kPktLen = real_len + 2;  // One header and +1 due to the needs of an additional bit/byte
-	uint8_t mode = 0x01;
-	if (real_len > 32) {
-		kPktLen++;  // Additional header
-		mode = 0x00;
+	uint8_t header[2] = {};
+	const unsigned header_len = spi_v2_header(len, header);
+	if (!header_len) {
+		printError("SPI-over-JTAG v2 transaction exceeds 8191-byte frame");
+		return -1;
 	}
+	const uint32_t real_len = len + 1;  // rx/tx length + cmd
+	const uint32_t kPktLen = real_len + header_len + 1;
 
 	resize_spi_buffers(kPktLen);
 
@@ -2398,9 +2407,8 @@ int Xilinx::spi_put_v2(uint8_t cmd, const uint8_t *tx, uint8_t *rx,
 	uint8_t *jrx = _spi_rx_buf.data();
 	uint32_t idx = 0;
 
-	pkt[idx++] = ((0x1f & real_len) << 3) | ((0x03 & mode) << 1) | 1;
-	if (mode == 0x00)
-		pkt[idx++] = 0xff & (real_len >> 5);
+	for (unsigned i = 0; i < header_len; ++i)
+		pkt[idx++] = header[i];
 
 	pkt[idx++] = McsParser::reverseByte(cmd);
 	if (tx) {
@@ -2432,7 +2440,7 @@ int Xilinx::spi_put_v2(uint8_t cmd, const uint8_t *tx, uint8_t *rx,
 				printf("%02x ", McsParser::reverseByte(jrx[i]));
 			printf("\n");
 		}
-		idx = (mode == 0 ? 3 : 2);
+		idx = header_len + 1;
 		const uint8_t shift = _jtag_chain_len;
 		for (uint32_t i = 0; i < len; i++) {
 			rx[i] = McsParser::reverseByte(jrx[i + idx] >> shift);

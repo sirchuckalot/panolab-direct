@@ -369,46 +369,30 @@ int SPIFlash::read(int base_addr, uint8_t *data, int len)
 {
 	if (!data || !valid_range(base_addr, len))
 		return -1;
-	/* Never wrap a 3-byte address at 16 MiB; bound temporary buffers. */
-	const int chunk = std::min(len, base_addr < 0x1000000 ?
-		std::min(0x100000, 0x1000000 - base_addr) : 0x100000);
-	if (chunk < len) {
-		for (int done = 0; done < len;) {
-			const int n = std::min(len - done, base_addr + done < 0x1000000 ?
-				std::min(0x100000, 0x1000000 - base_addr - done) : 0x100000);
-			if (read(base_addr + done, data + done, n) != 0)
-				return -1;
-			done += n;
-		}
-		return 0;
+	/* Bound each command by address width, buffer size and transport framing. */
+	for (int done = 0; done < len;) {
+		const uint32_t address = base_addr + done;
+		const uint32_t addr_len = address < 0x1000000 ? 3 : 4;
+		const uint8_t read_cmd = addr_len == 3 ? FLASH_READ : FLASH_4READ;
+		const uint32_t limit = _spi->max_spi_payload();
+		if (limit <= addr_len)
+			return -1;
+		uint32_t n = std::min<uint32_t>(len - done, 0x100000);
+		n = std::min(n, limit - addr_len);
+		if (addr_len == 3)
+			n = std::min(n, 0x1000000U - address);
+
+		std::vector<uint8_t> tx(n + addr_len, 0);
+		std::vector<uint8_t> rx(n + addr_len);
+		for (uint32_t i = 0; i < addr_len; ++i)
+			tx[i] = (address >> (8 * (addr_len - 1 - i))) & 0xff;
+		int ret = _spi->spi_put(read_cmd, tx.data(), rx.data(), n + addr_len);
+		if (ret != 0)
+			return ret;
+		memcpy(data + done, rx.data() + addr_len, n);
+		done += n;
 	}
-	uint32_t addr_len;
-	uint8_t read_cmd;
-	uint32_t i = 0;
-
-	if (base_addr <= 0xffffff) {
-		addr_len = 3;
-		read_cmd = FLASH_READ;
-	} else {
-		addr_len = 4;
-		read_cmd = FLASH_4READ;
-	}
-
-	std::vector<uint8_t> tx(len+addr_len, 0);
-	std::vector<uint8_t> rx(len+addr_len);
-
-	if (read_cmd == FLASH_4READ)
-		tx[i++] = (uint8_t)(0xff & (base_addr >> 24));
-	tx[i++] = (uint8_t)(0xff & (base_addr >> 16));
-	tx[i++] = (uint8_t)(0xff & (base_addr >>  8));
-	tx[i++] = (uint8_t)(0xff & (base_addr      ));
-
-	int ret = _spi->spi_put(read_cmd, tx.data(), rx.data(), len+addr_len);
-	if (ret == 0)
-		memcpy(data, rx.data()+addr_len, len);
-	else
-		printf("error\n");
-	return ret;
+	return 0;
 }
 
 bool SPIFlash::dump(const std::string &filename, const int &base_addr,
@@ -455,13 +439,21 @@ bool SPIFlash::dump(const std::string &filename, const int &base_addr,
 			fclose(fd);
 			return false;
 		}
-		fwrite(data.c_str(), sizeof(uint8_t), rd_burst, fd);
+		if (fwrite(data.c_str(), sizeof(uint8_t), rd_burst, fd) != static_cast<size_t>(rd_burst)) {
+			progress.fail();
+			printError("Failed to write flash dump");
+			fclose(fd);
+			return false;
+		}
 		progress.display(i);
 	}
 
+	if (fclose(fd) != 0) {
+		progress.fail();
+		printError("Failed to close flash dump");
+		return false;
+	}
 	progress.done();
-
-	fclose(fd);
 
 	/* For Micron N25Q with memory > 16MB */
 	if (_addr_4b_mode) {

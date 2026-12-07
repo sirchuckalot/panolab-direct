@@ -15,6 +15,21 @@
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
+    // Exercise the exact production header generator across every
+    // representable length and the previously broken 32-byte boundary.
+    for (uint32_t payload = 0; payload <= spi_v2_max_payload; ++payload) {
+        uint8_t h[2] = {};
+        unsigned n = spi_v2_header(payload, h);
+        uint32_t frame = payload + 1;
+        assert(n == (frame < 32 ? 1U : 2U));
+        assert((h[0] & 7) == (n == 1 ? 3 : 1));
+        assert(((h[0] >> 3) | (uint32_t(h[1]) << 5)) == frame);
+    }
+    uint8_t invalid[2] = {0xaa, 0x55};
+    assert(spi_v2_header(8191, invalid) == 0);
+    assert(spi_v2_header(UINT32_MAX, invalid) == 0);
+    assert(invalid[0] == 0xaa && invalid[1] == 0x55);
+    std::cout << "OFL_V2_HEADER_BOUNDARIES=PASS (no hardware access)\n";
     const std::string dir = argv[1];
     assert(std::filesystem::is_directory(dir));
     assert(unsetenv("OPENFPGALOADER_SOJ_DIR") == 0);

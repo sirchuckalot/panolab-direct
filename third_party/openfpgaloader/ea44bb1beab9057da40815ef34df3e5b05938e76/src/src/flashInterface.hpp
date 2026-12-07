@@ -97,6 +97,9 @@ class FlashInterface {
 	 */
 	virtual int spi_put(const uint8_t *tx, uint8_t *rx, uint32_t len);
 
+	/* Maximum bytes after opcode in one transport transaction. */
+	virtual uint32_t max_spi_payload() const { return UINT32_MAX; }
+
 	/*!
 	 * \brief wait until register content and mask match cond, or timeout
 	 * \param[in] cmd: register to read

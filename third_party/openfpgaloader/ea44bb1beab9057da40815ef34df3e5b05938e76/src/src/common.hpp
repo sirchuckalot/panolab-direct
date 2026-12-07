@@ -6,6 +6,7 @@
 #ifndef SRC_COMMON_HPP_
 #define SRC_COMMON_HPP_
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -31,5 +32,10 @@ const std::vector<std::string> splitString(const std::string& in,
 std::string spi_bridge_path(const std::string &explicit_path,
 	const std::string &board_bridge, const std::string &device_package,
 	const char *default_dir);
+
+/* Native v2: 13-bit byte count including opcode; short form holds 1..31. */
+constexpr uint32_t spi_v2_max_payload = 8190;
+/* Return header byte count (1 or 2), or 0 for an unrepresentable payload. */
+unsigned spi_v2_header(uint32_t payload, uint8_t (&header)[2]);
 
 #endif  // SRC_COMMON_HPP_

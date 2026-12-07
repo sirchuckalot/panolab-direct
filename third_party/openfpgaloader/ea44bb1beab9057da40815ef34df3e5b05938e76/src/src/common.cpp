@@ -54,3 +54,14 @@ std::string spi_bridge_path(const std::string &explicit_path,
 	return get_shell_env_var("OPENFPGALOADER_SOJ_DIR", default_dir) +
 		"/spiOverJtag_" + name + ".bit.gz";
 }
+
+unsigned spi_v2_header(uint32_t payload, uint8_t (&header)[2])
+{
+	if (payload > spi_v2_max_payload)
+		return 0;
+	const uint32_t length = payload + 1;
+	const bool extended = length >= 32;
+	header[0] = ((length & 31) << 3) | (extended ? 1 : 3);
+	header[1] = extended ? length >> 5 : 0;
+	return extended ? 2 : 1;
+}

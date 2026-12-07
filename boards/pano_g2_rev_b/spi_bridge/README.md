@@ -520,14 +520,35 @@ argument). It verifies the actual target header, payload length
 and native resolver without constructing a JTAG transport.
 Do not commit generated bitstreams or use unverified alternate artifacts.
 
+## Host frame-boundary correction before Gate E
+
+Native v2 uses a 13-bit total byte count, including the opcode. The
+short header represents 1–31 bytes; 32–8191 require two header bytes.
+The actual Xilinx encoder now calls the tested production header
+generator, rejects payloads over 8190 bytes before JTAG, and resets
+version state on each bridge check. The named Pano board fails
+preparation if its reported bridge version is not 2.0. The generic
+SPI read path uses the transport's reported maximum payload and
+subtracts the three- or four-byte address before chunking; the
+default for other transports is unchanged. V2 maxima are 8187 and
+8186 read-data bytes respectively. Native Xilinx's existing default
+dump burst remains 256 bytes. Dump file write/close errors now
+return failure rather than false success. The header regression
+exhaustively checks every representable frame count, rejects
+overflow and verifies the actual vendor artifact; the ASan/UBSan
+mock flash suite verifies multi-frame read data and addresses,
+16 MiB crossing, insufficient transport limits and transfer
+failure. No physical transport is exercised by those tests. The
+published RTL and qualified bridge payload are unchanged.
+
 ## Remaining physical qualification
 
 The named profile's detect-only guard remains in force until the
 separate owner-authorized Gate E operation and scoped admission
 changes. No volatile configuration or persistent flash operation has
-been performed by D5. Before E, resolve native transport packet bounds,
-review startup/abort behavior, verify exact backup and artifact
-identities, and obtain explicit physical approval. Use the initial
+been performed by D5. Before E, review startup/abort behavior, verify exact backup and artifact
+identities, and obtain explicit physical approval. The native transport
+frame correction above is verified in software. Use the initial
 750 kHz rate; verify version, JEDEC, bounded reads and independent
 full-chip read against the preserved xc3sprog acquisition. No
 persistent writes, release, deployment, or upstream submission
