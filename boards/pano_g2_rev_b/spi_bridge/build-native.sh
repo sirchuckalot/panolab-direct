@@ -51,8 +51,35 @@ check_package() {
         printf '%s  %s\n' "$1" "$2" | sha256sum -c --status
 }
 case "${1:-build}" in
+    stage-bridge)
+        [[ $# == 1 ]] || fail "usage: $0 [fetch-deps|build|stage-bridge]"
+        verify_source
+        stage="$root/build/ise-staging/ofl-spi-bridge"
+        bsp="$root/boards/pano_g2_rev_b/spi_bridge"
+        [[ ! -L "$root/build/ise-staging" && ! -L "$stage" ]] || fail "symlinked staging directory"
+        mkdir -p "$stage"
+        python3 -B - "$src/spiOverJtag" "$bsp" "$stage" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+rtl,bsp,stage=map(Path,sys.argv[1:])
+expected={
+    "xilinx_spiOverJtag.v": b"`define spartan6\n`define spartan6_no_aux_spi\n"+(rtl/"xilinx_spiOverJtag.v").read_bytes(),
+    "spiOverJtag_core.v": (rtl/"spiOverJtag_core.v").read_bytes(),
+    "bridge.ucf": (bsp/"pano_g2_spi_bridge.ucf").read_bytes(),
+    "build.json": b'{"top":"spiOverJtag","part":"xc6slx150-fgg484-2","verilog":["xilinx_spiOverJtag.v","spiOverJtag_core.v"],"ucf":"bridge.ucf"}\n',
+}
+assert (bsp/"bitgen-options.txt").read_text().splitlines()==["-g UnusedPin:Pullnone","-g StartUpClk:JtagClk"]
+assert all(p.name in expected and p.is_file() and not p.is_symlink() for p in stage.iterdir()), "unexpected staging entry"
+h=hashlib.sha256()
+for name,body in sorted(expected.items()):
+    (stage/name).write_bytes(body)
+    h.update(name.encode()+b"\0"+str(len(body)).encode()+b"\0"+body)
+print("OFL_BRIDGE_STAGE_SHA256="+h.hexdigest())
+PY
+        exit 0
+        ;;
     fetch-deps)
-        [[ $# == 1 ]] || fail "usage: $0 [fetch-deps|build]"
+        [[ $# == 1 ]] || fail "usage: $0 [fetch-deps|build|stage-bridge]"
         mkdir -p "$packages"
         while read -r hash path; do
             file="$packages/${path##*/}"
@@ -72,8 +99,8 @@ case "${1:-build}" in
         echo "OFL_DEPENDENCY_ACQUISITION=PASS"
         exit 0
         ;;
-    build) [[ $# -le 1 ]] || fail "usage: $0 [fetch-deps|build]" ;;
-    *) fail "usage: $0 [fetch-deps|build]" ;;
+    build) [[ $# -le 1 ]] || fail "usage: $0 [fetch-deps|build|stage-bridge]" ;;
+    *) fail "usage: $0 [fetch-deps|build|stage-bridge]" ;;
 esac
 verify_source
 while read -r hash path; do

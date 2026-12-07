@@ -14,7 +14,7 @@
 
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
+    assert(argc == 2 || argc == 3);
     const std::string dir = argv[1];
     assert(std::filesystem::is_directory(dir));
     assert(unsetenv("OPENFPGALOADER_SOJ_DIR") == 0);
@@ -78,4 +78,15 @@ int main(int argc, char **argv)
     std::filesystem::remove(board_file);
     std::filesystem::remove(generic);
     std::cout << "OFL_D3_BRIDGE_SELECTION=PASS (no hardware access)\n";
+    if (argc == 3) {
+        // Optional exact vendor artifact directory, never load hardware.
+        assert(setenv("OPENFPGALOADER_SOJ_DIR", argv[2], 1) == 0);
+        const auto path = select(pano);
+        assert(path == std::string(argv[2]) + "/spiOverJtag_pano_g2_rev_b.bit.gz");
+        BitParser actual(path, true, false);
+        assert(actual.getFilename() == path && actual.parse() == 0);
+        assert(std::string(actual.getHeaderVal("part_name").c_str()) == "6slx150fgg484");
+        assert(actual.getLength() == 4220212 * 8);
+        std::cout << "OFL_D5_VENDOR_BRIDGE_PARSE=PASS (no hardware access)\n";
+    }
 }

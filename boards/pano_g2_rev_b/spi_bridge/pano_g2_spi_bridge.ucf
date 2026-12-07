@@ -4,3 +4,33 @@ NET "csn"     LOC = T5   | IOSTANDARD = LVCMOS33;
 NET "sck"     LOC = Y21  | IOSTANDARD = LVCMOS33;
 NET "sdi_dq0" LOC = AB20 | IOSTANDARD = LVCMOS33;
 NET "sdo_dq1" LOC = AA20 | IOSTANDARD = LVCMOS33;
+
+# Two independent BSCAN DRCK domains. 100 ns (10 MHz) implementation
+# target gives margin above native 6 MHz default; initial physical tests
+# remain at 750 kHz. No asynchronous timing groups are declared TIG.
+NET "drck" TNM_NET = "SPI_DRCK";
+TIMESPEC "TS_SPI_DRCK" = PERIOD "SPI_DRCK" 100 ns HIGH 50%;
+NET "ver_drck" TNM_NET = "VERSION_DRCK";
+TIMESPEC "TS_VERSION_DRCK" = PERIOD "VERSION_DRCK" 100 ns HIGH 50%;
+
+# 6 MHz default TCK gives 83.33 ns per half cycle. Allocate 20 ns
+# each to DRCK distribution, registered SPI output and MISO return,
+# leaving 23.33 ns for device/board/primitive margins in the most
+# conservative sum. This is a routed internal budget, not a guarantee
+# of external setup/hold or a qualified maximum cable frequency.
+# Initial physical qualification is at 750 kHz.
+TIMESPEC "TS_SPI_OUT" = FROM "SPI_DRCK" TO PADS 20 ns;
+NET "drck" MAXDELAY = 20 ns;
+NET "ver_drck" MAXDELAY = 10 ns;
+NET "sck_OBUF" MAXDELAY = 10 ns;
+NET "tdi" MAXDELAY = 20 ns;
+NET "sdo_dq1" MAXDELAY = 20 ns;
+NET "ver_tdi" MAXDELAY = 10 ns;
+
+NET "capture" MAXDELAY = 10 ns;
+NET "update" MAXDELAY = 10 ns;
+NET "sel" MAXDELAY = 10 ns;
+NET "shift" MAXDELAY = 10 ns;
+NET "ver_cap" MAXDELAY = 10 ns;
+NET "ver_sel" MAXDELAY = 10 ns;
+NET "ver_shift" MAXDELAY = 10 ns;

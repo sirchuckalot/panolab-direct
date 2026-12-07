@@ -431,21 +431,105 @@ The final D5 build will emit the board-named artifact in the native
 SPI bridge build/package convention; D4/D5 must establish the trusted
 artifact before E admission. No bridge is installed or loaded yet.
 
-## Remaining vendor / physical qualification
+## Native licensed bridge build and repeatability (OFL-D-R4/R5)
 
-The installed ISE worker only exposes fixed BitGen arguments
-`-w design.ncd design.bit`. Spartan-6 defaults may pull unused pins down;
-the Pano requires explicit `UnusedPin:Pullnone` and a reviewed JTAG
-startup configuration. The ordinary remote interface also exposes
-timing summaries, not arbitrary bitstream export. Do not load the output
-of the default profile. Admit a bounded ISE bridge-build and verified
-artifact retrieval procedure, confirm the actual BitGen option report
-and exact artifact hash, then load only the authorized volatile image.
-Until qualified, the board profile is detect-only in the operational
-procedure; do not substitute a generic package bridge. The D3 native selector chooses the board-specific artifact automatically;
-explicit overrides remain available only within applicable qualification
-and owner authorization. Avoid unrelated cable changes. Verify
-JEDEC, bounded read and independent full-chip read against the preserved
-xc3sprog acquisition; report discrepancies rather than assume either
-reader correct. No persistent writes, image deployment, or upstream PR
-are authorized by source/simulation acceptance alone.
+Use the existing pinned upstream wrapper and protocol core, with the BSP
+UCF and two Spartan-6 defines. Do not use a generic package bridge or
+a second RTL implementation. The existing build entry point verifies the
+source registry and constructs the declared ISE source closure:
+
+```sh
+cd /repo
+bash boards/pano_g2_rev_b/spi_bridge/build-native.sh stage-bridge
+```
+
+Stage project `ofl-spi-bridge` through the normal
+`ise_project_stage` interface, verify its full returned digest against
+the script's printed digest, and run the fixed
+`ise14-implementation-spi-bridge` profile. Use the existing
+[bounded result contract](../../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-spi-bridge-build-and-artifact-export)
+to retrieve and verify bitstream and vendor reports; failed builds use
+the typed d1 diagnostic selector. Reconstruct all four staged files from
+authoritative sources, repeat licensed implementation, compare source
+digests and exact payloads (not just filenames), and verify every
+required report. The BSP entry point is the PanoLab adapter to the
+upstream bridge RTL and standard artifact naming; do not run a separate
+unlicensed or remote-maintenance build. The upstream standalone
+Edalize/Makefile distribution integration and release remain later
+upstream/integration work.
+
+The constrained implementation has two independent 100 ns BSCAN
+period constraints, 13 nonempty net-delay constraints and a 20 ns
+registered SPI output path constraint. The 10 MHz internal period
+target is not a qualified external clock rate. The initial arbitrary
+10 ns net limits produced actual violations on DRCK, TDI and MISO.
+The reviewed 20 ns budget for those paths is based on the normal
+6 MHz host default (83.33 ns half-cycle), not simply the observed
+slack. DRCK distribution, registered output and MISO return have
+20 ns allocations each, leaving nominal half-cycle margin for
+device, primitive and board effects; remaining control nets and SCK
+output routing use 10 ns limits. This is a conservative internal
+routing allocation, not a complete external setup/hold proof.
+Use the actual retained IBUF name through the input port constraint,
+and the actual SCK OBUF net rather than an empty pad-side constraint.
+The MISO return is directly wired through BSCAN and covered by its
+input net constraint. The version return is a direct register-bit
+alias; there is no separately accepted external TDO setup/hold
+measurement or standalone version-output net constraint. Do not
+claim that internal PERIOD analysis proves JTAG primitive timing,
+asynchronous control recovery/removal, external PCB delays, or the
+maximum operational rate. Initial physical qualification remains
+at 750 kHz; validate additional operating frequencies separately.
+
+The two exact-source licensed jobs 1796631076459600016 and
+1796631198268967329 (stage digest
+028818c34f140d0498fdcf3abee7c8bc15ba5780552cc9a3ad24634f4eb8d7f0)
+produced identical 4,220,212-byte configuration payloads, SHA-256
+c129dd5571312478dd092a422420bec607c9b627cdf4ae342329212b40109e34.
+The complete .bit files differ in their build-time metadata.
+Both TRACE and BitGen reports differ only in timestamp.
+TRACE: 1028 paths, 13 nets, 556 connections, all constraints met,
+zero setup/hold/component switching limit errors; worst output-path
+slack 2.934 ns. Both BSCAN clock domains have nonzero coverage.
+Actual pin report confirms T5/Y21/AB20/AA20 LVCMOS33, four bonded
+IOBs, 2.5 V VCCAUX, and actual BitGen report confirms Pullnone,
+JtagClk, zero DRC errors/warnings. No assertion is made about
+unmeasured physical WP/HOLD wiring or external setup/hold.
+MAP: 82 registers, 116 LUTs, 36 slices, 2 BSCANs. PAR fully routed.
+The retained license-subscription notices do not change the actual
+successful licensed build verdict.
+
+After verified retrieval into ignored build storage, use the
+native package naming convention, without installing anything:
+
+```sh
+out=build/pano-openfpgaloader
+cp "$out/ise-1796631076459600016/design.bit.gz" \
+  "$out/spiOverJtag_pano_g2_rev_b.bit.gz"
+sha256sum "$out/spiOverJtag_pano_g2_rev_b.bit.gz"
+```
+
+For this exact artifact, the compressed SHA-256 is
+24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41;
+decompressed 4,220,305-byte file SHA-256 is
+526eb75aae7a9db88affc7dae296572f3a82aa8aead1f293c98bc796c9d10460.
+The maintained offline resolver/BitParser regression above accepts
+an optional second directory argument containing this board-named
+artifact (use a separate empty fixture directory for the first
+argument). It verifies the actual target header, payload length
+and native resolver without constructing a JTAG transport.
+Do not commit generated bitstreams or use unverified alternate artifacts.
+
+## Remaining physical qualification
+
+The named profile's detect-only guard remains in force until the
+separate owner-authorized Gate E operation and scoped admission
+changes. No volatile configuration or persistent flash operation has
+been performed by D5. Before E, resolve native transport packet bounds,
+review startup/abort behavior, verify exact backup and artifact
+identities, and obtain explicit physical approval. Use the initial
+750 kHz rate; verify version, JEDEC, bounded reads and independent
+full-chip read against the preserved xc3sprog acquisition. No
+persistent writes, release, deployment, or upstream submission
+are authorized by source/simulation/vendor acceptance alone.
+Independent Codex revalidation remains mandatory.
