@@ -96,6 +96,7 @@ class XilinxPlatformCableUSB : public JtagInterface {
 	int8_t _verbose;
 
 	std::unique_ptr<uint8_t[]> _in_buf;
+	bool _failed = false;
 	uint32_t _nb_bit;
 	uint32_t _nb_tdo_bit;
 	uint8_t _curr_tms;

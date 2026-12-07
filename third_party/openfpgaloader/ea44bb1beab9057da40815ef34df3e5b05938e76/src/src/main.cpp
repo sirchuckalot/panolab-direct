@@ -201,20 +201,40 @@ int main(int argc, char **argv)
 		}
 	}
 
-	/* PanoLab qualification boundary: named Pano profile is detect-only
-	 * until its native bridge and programming operations are qualified.
-	 * Keep this before any cable or protocol initialization. */
-	if (args.board == "pano_g2_rev_b" &&
-		(!args.detect || args.prg_type != Device::PRG_NONE ||
-		 args.spi || args.dfu || args.xvc || args.passive_serial ||
-		 args.reset || args.detect_flash || args.protect_flash ||
-		 args.unprotect_flash || args.enable_quad || args.disable_quad ||
-		 args.bulk_erase_flash || args.read_dna || args.read_xadc ||
-		 !args.read_register.empty() || !args.bit_file.empty() ||
-		 !args.secondary_bit_file.empty() || !args.bridge_path.empty() ||
-		 !args.file_type.empty() || args.conmcu || !args.mcufw.empty())) {
-		printError("Pano G2 development profile is detect-only pending qualification");
-		return EXIT_FAILURE;
+	/* PanoLab Gate E qualification: only identification, flash detection,
+	 * bounded read-only dump and normal boot restoration. This is an
+	 * engineering guard, not an authorization/security boundary. */
+	if (args.board == "pano_g2_rev_b") {
+		const bool detect_only = args.detect && !args.detect_flash &&
+			!args.reset && args.prg_type == Device::PRG_NONE &&
+			args.bit_file.empty() && !args.skip_load_bridge && !args.skip_reset &&
+			args.file_size == 0 && args.offset == 0;
+		const bool flash_id = args.detect_flash && !args.detect &&
+			!args.reset && args.prg_type == Device::WR_FLASH &&
+			args.bit_file.empty() && args.offset == 0 && args.file_size == 0 && args.skip_reset;
+		const bool flash_read = !args.detect && !args.detect_flash &&
+			!args.reset && args.prg_type == Device::RD_FLASH &&
+			!args.bit_file.empty() && args.file_size > 0 &&
+			uint64_t(args.offset) + args.file_size <= 0x1000000ULL &&
+			args.bit_file.find(".svf") == std::string::npos && args.skip_reset;
+		const bool restore = args.reset && !args.detect && !args.detect_flash &&
+			args.prg_type == Device::PRG_NONE && args.bit_file.empty() &&
+			args.file_size == 0 && args.offset == 0 &&
+			!args.skip_load_bridge && !args.skip_reset;
+		if (!(detect_only || flash_id || flash_read || restore) ||
+			(!detect_only && args.freq != 750000) ||
+			args.spi || args.dfu || args.xvc || args.passive_serial ||
+			args.protect_flash || args.unprotect_flash || args.enable_quad ||
+			args.disable_quad || args.bulk_erase_flash || args.read_dna ||
+			args.read_xadc || args.external_flash || args.target_flash != "primary" ||
+			!args.read_register.empty() || !args.secondary_bit_file.empty() ||
+			!args.bridge_path.empty() || !args.file_type.empty() ||
+			(!args.fpga_part.empty() && args.fpga_part != "xc6slx150fgg484") ||
+			!args.user_misc_devs.empty() || args.index_chain > 0 ||
+			args.conmcu || !args.mcufw.empty()) {
+			printError("Pano G2 development profile: only Gate E read-only qualification operations at 750 kHz (or FPGA detection) are admitted");
+			return EXIT_FAILURE;
+		}
 	}
 
 	/* if a board name is specified try to use this to determine cable */
@@ -452,6 +472,12 @@ int main(int argc, char **argv)
 	/* chain detection */
 	std::vector<uint32_t> listDev = jtag->get_devices_list();
 	size_t found = listDev.size();
+	if (args.board == "pano_g2_rev_b" && !args.detect &&
+		(found != 1 || listDev[0] != 0x0401d093)) {
+		printError("Pano G2 physical target mismatch: expected one XC6SLX150");
+		delete jtag;
+		return EXIT_FAILURE;
+	}
 	int idcode = -1;
 	size_t index = 0;
 
@@ -690,24 +716,30 @@ int main(int argc, char **argv)
 		}
 	}
 
-	/* detect/display flash */
-	if (args.detect_flash != 0) {
-		fpga->detect_flash();
-	}
-
-	if (args.prg_type == Device::RD_FLASH) {
-		if (args.file_size == 0) {
-			printError("Error: 0 size for dump");
-		} else {
-			fpga->dumpFlash(args.offset, args.file_size);
+	/* Detection/readback/reset failure must be reflected in process status. */
+	try {
+		bool success = true;
+		if (args.detect_flash)
+			success = fpga->detect_flash();
+		if (success && args.prg_type == Device::RD_FLASH) {
+			if (args.file_size == 0) {
+				printError("Error: 0 size for dump");
+				success = false;
+			} else {
+				success = fpga->dumpFlash(args.offset, args.file_size);
+			}
 		}
+		if (success && args.reset)
+			fpga->reset();
+		delete fpga;
+		delete jtag;
+		return success ? EXIT_SUCCESS : EXIT_FAILURE;
+	} catch (const std::exception &e) {
+		printError("JTAG operation failed: " + std::string(e.what()));
+		delete fpga;
+		delete jtag;
+		return EXIT_FAILURE;
 	}
-
-	if (args.reset)
-		fpga->reset();
-
-	delete(fpga);
-	delete(jtag);
 }
 
 #ifdef ENABLE_XVC_SERVER

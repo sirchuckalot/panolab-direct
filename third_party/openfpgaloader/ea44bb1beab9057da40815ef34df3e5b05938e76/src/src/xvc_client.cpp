@@ -43,8 +43,8 @@ XVC_client::XVC_client(const std::string &ip_addr, int port,
 	if (!open_connection(ip_addr))
 		throw std::runtime_error("connection failure");
 
-	uint8_t buffer[2048];
-	if (xfer_pkt("getinfo:", NULL, 0, buffer, 2048) <= 0) {
+	uint8_t buffer[2048] = {};
+	if (xfer_pkt("getinfo:", NULL, 0, buffer, sizeof(buffer)-1) <= 0) {
 		cleanup();
 		throw std::runtime_error("can't read info");
 	}
@@ -153,8 +153,8 @@ int XVC_client::writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t len, bool end)
 {
 	if (len == 0)  // nothing to do
 		return 0;
-	if (_num_bits != 0)  // flush buffer to simplify next step
-		flush();
+	if (_num_bits != 0 && flush() < 0)
+		return -1;
 
 	uint32_t xfer_len = _buffer_size * 8;  // default to buffer capacity
 	uint8_t tms = (_last_tms) ? 0xff : 0x00;  // set tms byte
@@ -201,8 +201,8 @@ int XVC_client::toggleClk(uint8_t /*tms*/, uint8_t /*tdi*/, uint32_t clk_len)
 	uint32_t len = clk_len;
 
 	// flush buffer before starting
-	if (_num_bits != 0)
-		flush();
+	if (_num_bits != 0 && flush() < 0)
+		return -1;
 
 	memset(_tditdo, curr_tdi, _buffer_size);
 	memset(_tms, curr_tms, _buffer_size);
@@ -220,7 +220,7 @@ int XVC_client::toggleClk(uint8_t /*tms*/, uint8_t /*tdi*/, uint32_t clk_len)
 
 int XVC_client::flush()
 {
-	return ll_write(NULL);
+	return ll_write(NULL) ? 0 : -1;
 }
 
 
@@ -234,7 +234,7 @@ int XVC_client::setClkFreq(uint32_t clkHz)
 	_xfer_buf[2] = static_cast<uint8_t>((clk_period >> 16) & 0xff);
 	_xfer_buf[3] = static_cast<uint8_t>((clk_period >> 24) & 0xff);
 
-	if (xfer_pkt("settck:", _xfer_buf, 4, _xfer_buf, 4) <= 0) {
+	if (xfer_pkt("settck:", _xfer_buf, 4, _xfer_buf, 4, true) != 4) {
 		printError("setClkFreq: fail to configure frequency");
 		return -EXIT_FAILURE;
 	}
@@ -366,7 +366,8 @@ xvc_ssize_t XVC_client::xfer_pkt(const std::string &instr,
 		} else if (len == 0) {
 			fprintf(stderr, "Client orderly shut down the connection.\n");
 		}
-		rx[len] = '\0';
+		if (!rx_exact && static_cast<uint32_t>(len) < rx_size)
+			rx[len] = '\0';
 		if (_verbose) {
 			printInfo("received " + std::to_string(len) + " Bytes (" +
 					std::to_string(len * 8) + ")");
@@ -394,10 +395,11 @@ bool XVC_client::ll_write(uint8_t *tdo)
 	memcpy(_xfer_buf + 4, _tms, numbytes);
 	memcpy(_xfer_buf + 4 + numbytes, _tditdo, numbytes);
 
-	if ((ret = xfer_pkt("shift:\0", _xfer_buf, (2 * numbytes) + 4,
-					_tditdo, numbytes, true)) < 0)
+	_num_bits = 0;  // clear before transfer; never replay uncertain bits
+	ret = xfer_pkt("shift:\0", _xfer_buf, (2 * numbytes) + 4,
+					_tditdo, numbytes, true);
+	if (ret != static_cast<int>(numbytes))
 		return false;
-	_num_bits = 0;  // clear counter
 
 	if (tdo)
 		memcpy(tdo, _tditdo, numbytes);

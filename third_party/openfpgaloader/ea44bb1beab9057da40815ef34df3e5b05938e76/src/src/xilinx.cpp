@@ -9,6 +9,8 @@
 #include <unistd.h>
 
 #include <cstring>
+#include <chrono>
+#include <thread>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -632,6 +634,20 @@ void Xilinx::reset()
 	_jtag->shiftIR(get_ircode(_ircode_map, "BYPASS"), NULL, _irlen);
 	_jtag->set_state(Jtag::RUN_TEST_IDLE);
 	_jtag->toggleClk(2000);
+	if (_board_bridge == "pano_g2_rev_b") {
+		uint8_t ir[1] = {};
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		do {
+			_jtag->shiftIR(get_ircode(_ircode_map, "BYPASS"), ir, _irlen);
+			if ((ir[0] & 0x33) == 0x31) {
+				_jtag->flush();
+				printSuccess("Pano G2 normal boot INIT/DONE/IR check passed");
+				return;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		} while (std::chrono::steady_clock::now() < deadline);
+		throw std::runtime_error("Pano G2 normal boot INIT/DONE deadline exceeded");
+	}
 }
 
 uint32_t Xilinx::idCode()
@@ -814,6 +830,9 @@ bool Xilinx::load_bridge()
 
 		if (bridge.parse() != 0 || bridge.getLength() <= 0)
 			throw std::runtime_error("Invalid SPI bridge bitstream: " + bitname);
+		if (_board_bridge == "pano_g2_rev_b" &&
+			std::string(bridge.getHeaderVal("part_name").c_str()) != "6slx150fgg484")
+			throw std::runtime_error("Pano G2 bridge target header mismatch");
 		if (_fpga_family == SPARTAN3_FAMILY)
 			xc3s_flow_program(&bridge);
 		else
@@ -950,6 +969,8 @@ float Xilinx::get_spiOverJtag_version()
 	memcpy(rx, &jrx[1], 5);
 	rx[5] = '\0';
 
+	if (_board_bridge == "pano_g2_rev_b" && memcmp(rx, "02.00", 5) != 0)
+		throw std::runtime_error("Pano G2 USER4 version response mismatch");
 	float version = atof((const char *)rx);
 	if (version == 0.0f)  // not supported => 1.0
 		return 1.0f;
@@ -975,9 +996,11 @@ void Xilinx::program_spi(ConfigBitstreamParser * bit, std::string extention,
 
 void Xilinx::program_mem(ConfigBitstreamParser *bitfile)
 {
+	if (!bitfile || bitfile->getLength() <= 0 || bitfile->getLength() % 8)
+		throw std::runtime_error("Invalid SRAM configuration length");
 	std::cout << "load program" << std::endl;
 	unsigned char *tx_buf;
-	unsigned char rx_buf[(_irlen >> 3) + 1];
+	unsigned char rx_buf[(_irlen >> 3) + 1] = {};
 
 	/*            comment                                TDI   TMS TCK
 	 * 1: On power-up, place a logic 1 on the TMS,
@@ -1001,9 +1024,14 @@ void Xilinx::program_mem(ConfigBitstreamParser *bitfile)
 	_jtag->shiftIR(get_ircode(_ircode_map, "JPROGRAM"), NULL, _irlen);
 	/* Poll INIT_B (bit 4 of IR capture) until config memory is cleared */
 	tx_buf = get_ircode(_ircode_map, "BYPASS");
-	do {
+	const auto init_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	for (;;) {
 		_jtag->shiftIR(tx_buf, rx_buf, _irlen);
-	} while (!(rx_buf[0] & 0x10));
+		if (rx_buf[0] & 0x10) break;
+		if (std::chrono::steady_clock::now() >= init_deadline)
+			throw std::runtime_error("FPGA INIT_B startup deadline exceeded");
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
 	/*
 	 * 8: Move into the RTI state.                        X     0   10,000(1)
 	 */
@@ -1038,7 +1066,7 @@ void Xilinx::program_mem(ConfigBitstreamParser *bitfile)
 	ProgressBar progress("Load SRAM", byte_length, 50, _quiet);
 
 	for (int i=0; i < byte_length; i+=burst_len) {
-		if (i + burst_len > byte_length) {
+		if (i + burst_len >= byte_length) {
 			tx_len = (byte_length - i) * 8;
 			/*
 			 * 15: Enter UPDATE-DR state.                 X     1   1
@@ -1111,6 +1139,8 @@ void Xilinx::program_mem(ConfigBitstreamParser *bitfile)
 		printf("ir: %x isc_done %x isc_ena %x init %x done %x\n", ir_c, isc_done, isc_ena,
 			init, done);
 
+		if (_board_bridge == "pano_g2_rev_b" && (!init || !done || ir_c != 1))
+			throw std::runtime_error("Pano G2 SRAM configuration INIT/DONE/IR check failed");
 		if (!done) {
 			read_register("STAT");
 		}
@@ -2307,6 +2337,12 @@ bool Xilinx::xc2c_flow_program(JedParser *jed)
 int Xilinx::spi_put(uint8_t cmd,
 			const uint8_t *tx, uint8_t *rx, uint32_t len)
 {
+	/* Gate E qualification: enforce read-only commands at the transport
+	 * boundary as well as CLI admission. Remove only after Gate F approval. */
+	if (_board_bridge == "pano_g2_rev_b" && cmd != 0x9f && cmd != 0x05 && cmd != 0x03) {
+		printError("Pano G2 Gate E rejects non-read SPI command");
+		return -1;
+	}
 	/* SpiOverJtag v2 */
 	if (_soj_is_v2)
 		return spi_put_v2(cmd, tx, rx, len);

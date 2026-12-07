@@ -99,6 +99,8 @@ class FlashInterface {
 
 	/* Maximum bytes after opcode in one transport transaction. */
 	virtual uint32_t max_spi_payload() const { return UINT32_MAX; }
+	/* Optional board-specific JEDEC admission before generic wake/reset. */
+	virtual uint32_t required_jedec_id() const { return 0; }
 
 	/*!
 	 * \brief wait until register content and mask match cond, or timeout

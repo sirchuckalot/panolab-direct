@@ -1,9 +1,9 @@
 # Pano G2 native openFPGALoader SPI bridge candidate
 
-Status: **source candidate / simulation and live detect-only verification**.
-Not a deployable SPI bridge or a qualified flash programmer. Do not load
-the candidate into hardware until the bitstream and electrical requirements
-below have been verified. Installed openFPGALoader remains stock.
+Status: **licensed implementation and Gate E read-only physical admission**.
+Not a qualified persistent flash programmer. Only the exact verified bridge
+may be loaded in the owner-authorized Gate E campaign. Installed
+openFPGALoader remains stock.
 
 ## Provenance and design decision
 
@@ -208,15 +208,15 @@ qualified cable explicitly. The distinct LX150T-based spec150 profile
 and existing boards remain unchanged. At C2, the board-specific bridge selection and actual generated native
 bridge remained outstanding. D3 adds the selection described below.
 
-A temporary PanoLab qualification guard in the development CLI rejects
-non-detect operations under this named profile before cable/protocol
-initialization. It is not a general hardware access-control boundary
+At C2, a temporary PanoLab qualification guard in the development CLI
+rejected non-detect operations under this named profile before cable/protocol
+initialization. The Gate E admission below supersedes that detect-only scope. It is not a general hardware access-control boundary
 and does not restrict other board profiles or direct cable invocation.
 Do not use alternate arguments to circumvent it. The guard is to be
 reconciled with the actual physical operation qualifications in later
 gates, not submitted upstream as permanent board-support behavior.
 
-The maintained detection regression now includes 13 test methods:
+The C2 detection regression included 13 test methods:
 seven device-identification checks, six board-profile checks including
 11 negative CLI subcases (no physical I/O). It verifies the exact
 package listing, ordinary native profile and explicit XVC cable parsing,
@@ -541,16 +541,58 @@ mock flash suite verifies multi-frame read data and addresses,
 failure. No physical transport is exercised by those tests. The
 published RTL and qualified bridge payload are unchanged.
 
-## Remaining physical qualification
+## Gate E physical admission and startup correction
 
-The named profile's detect-only guard remains in force until the
-separate owner-authorized Gate E operation and scoped admission
-changes. No volatile configuration or persistent flash operation has
-been performed by D5. Before E, review startup/abort behavior, verify exact backup and artifact
-identities, and obtain explicit physical approval. The native transport
-frame correction above is verified in software. Use the initial
-750 kHz rate; verify version, JEDEC, bounded reads and independent
-full-chip read against the preserved xc3sprog acquisition. No
-persistent writes, release, deployment, or upstream submission
-are authorized by source/simulation/vendor acceptance alone.
+The owner authorized Gate E volatile configuration, bridge version,
+JEDEC/status and flash readback, with normal boot restoration. Persistent
+erase/program/protection writes are explicitly outside this scope.
+The named development profile permits only FPGA detection, flash
+identification (`--detect -f --skip-reset`), bounded primary flash
+dump with `--skip-reset`, and separate normal boot reset. All
+non-detect operations require 750 kHz, one XC6SLX150 target, and
+the specified package; arbitrary bridge overrides, alternate protocol
+modes and invalid ranges are rejected. During E the Xilinx Pano
+transport admits only RDID 9F, RDSR 05 and READ 03. This temporary
+engineering boundary is not security enforcement for arbitrary tools.
+The exact artifact directory is set through the existing
+OPENFPGALOADER_SOJ_DIR convention; verify its hash before loading.
+Only use `--skip-load-bridge` after a verified volatile load;
+USER4 is rechecked on every flash operation. No automatic reset
+is allowed on read failure; review evidence before restoration.
+
+INIT_B polling uses a monotonic five-second deadline, the final
+configuration burst exits SHIFT_DR explicitly, and Pano SRAM load
+requires INIT, DONE, and the expected IR capture bits. USER4 must
+return exact ASCII 02.00, and the bridge header must identify
+6slx150fgg484. The Pano flash probe rejects an unexpected JEDEC before
+generic reset/wake commands and refuses unexpected WIP/WEL status.
+JTAG transport errors now propagate; the Xilinx USB backend discards
+and latches uncertain transfers rather than replaying them during
+cleanup. CLI identification/dump/reset errors return nonzero.
+The normal boot restoration checks INIT/DONE/IR within ten seconds
+after the existing JPROGRAM startup sequence; this is configuration
+evidence, not proof of application/network health.
+
+The existing loopback XVC fixture now exercises synthetic
+configuration startup and read-only transactions, including wrong
+target, missing INIT/DONE, wrong USER4, wrong JEDEC, WIP/WEL, truncated
+transport reply, range/mutation rejection and restoration. The
+synthetic parser payload is never used on hardware. XVC client
+binary-reply bounds/short-read propagation were corrected to make
+the fixture trustworthy; this is not Gate G server or lifecycle
+qualification. Run the maintained CLI, flash geometry and source
+registry tests as above. The new native bitstream identity is
+unchanged.
+
+For physical qualification use the same private, exclusively attached
+test unit, verify both original 16 MiB backup hashes and the historical
+xc3sprog bridge and recovery runtime. Keep exact commands and logs in
+ignored build storage. First detect at 750 kHz, then perform the
+approved volatile-load identification and repeated JTAG/USER4 checks.
+Verify bounded reads at initial, nonzero, page/sector crossing and
+final addresses; compare every byte against both acquisitions.
+Acquire the entire 16 MiB independently, compare both originals,
+and restore normal boot only when safe. Stop on mismatch, uncertain
+transfer, or unexpected physical behavior. No persistent mutation,
+deployment, release or upstream submission is authorized.
 Independent Codex revalidation remains mandatory.

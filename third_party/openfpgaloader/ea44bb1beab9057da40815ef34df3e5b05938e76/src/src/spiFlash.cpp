@@ -104,12 +104,16 @@ SPIFlash::SPIFlash(FlashInterface *spi, bool unprotect, int8_t verbose):
 		throw std::runtime_error("Read initial flash ID failed");
 	const uint32_t initial_id = (uint32_t(probe[0]) << 16) |
 			(uint32_t(probe[1]) << 8) | probe[2];
+	if (_spi->required_jedec_id() && initial_id != _spi->required_jedec_id())
+		throw std::runtime_error("Board flash JEDEC identity mismatch");
 	const auto match = flash_list.find(initial_id);
 	if (match != flash_list.end() && !match->second.legacy_reset_wakeup) {
 		_flash_model = &match->second;
 		read_id();
 		if ((_jedec_id >> 8) != initial_id)
 			throw std::runtime_error("Flash identity changed during initialization");
+		if (_spi->required_jedec_id() && (read_status_reg() & 0x03))
+			throw std::runtime_error("Board flash unexpectedly busy or write-enabled");
 	} else {
 		reset();
 		power_up();

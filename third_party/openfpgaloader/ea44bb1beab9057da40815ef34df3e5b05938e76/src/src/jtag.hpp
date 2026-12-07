@@ -137,7 +137,7 @@ class Jtag {
 	void go_test_logic_reset();
 	void set_state(tapState_t newState, const uint8_t tdi = 1);
 	int flushTMS(bool flush_buffer = false);
-	void flush() {flushTMS(); _jtag->flush();}
+	void flush();
 	uint32_t preferred_xfer_bits(uint32_t default_bits) {
 		return _jtag->preferred_xfer_bits(default_bits);
 	}
@@ -160,6 +160,7 @@ class Jtag {
 	 */
 	bool search_and_insert_device_with_idcode(uint32_t idcode);
 	bool _verbose;
+	bool _strict_xpcu;
 	tapState_t _state;
 	int _tms_buffer_size;
 	int _num_tms;

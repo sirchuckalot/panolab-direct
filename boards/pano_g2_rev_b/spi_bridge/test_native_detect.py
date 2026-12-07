@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Offline native CLI/JTAG identification regression via a loopback XVC fixture.
+"""Offline native CLI/JTAG regression via bounded loopback XVC fixtures.
 
-This models only the TAP reset and IDCODE scan, not a physical cable, FPGA
-configuration, flash, or the native XVC server. No hardware access occurs.
+Synthetic TAP/bridge behavior is not a physical FPGA, cable, or flash model.
+No hardware access occurs; no real bitstream is loaded by these fixtures.
 """
 import pathlib
+import gzip
+import os
+import tempfile
+import time
 import re
 import socket
 import struct
@@ -217,8 +221,276 @@ class NativeBoardProfile(unittest.TestCase):
                                          "--cable", "invalid-test-cable", *extra],
                                         capture_output=True, text=True, timeout=8)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("detect-only pending qualification",
+                self.assertIn("only Gate E read-only qualification operations",
                               result.stdout + result.stderr)
+
+class BridgeTap(IdcodeTap):
+    """Independent transaction observer: synthetic IR capture/status and
+    USER4 response, USER1 read-only commands. Reject any other command."""
+    def __init__(self, *, init=True, done=True, version=b"02.00",
+                 jedec=b"\x20\x20\x18", status=0, idcode=0x3401D093):
+        super().__init__(idcode)
+        self.init = init
+        self.done = done
+        self.version = version
+        self.jedec = jedec
+        self.status = status
+        self.ir = 0x09
+        self.ir_bits = []
+        self.dr_bits = []
+        self.instructions = []
+        self.opcodes = []
+        self.reads = []
+        self.config_bits = []
+        self.started = False
+        self.programmed = False
+        self.restore_requested = False
+
+    @staticmethod
+    def number(bits, reverse=False):
+        return sum(b << (len(bits)-1-i if reverse else i)
+                   for i, b in enumerate(bits))
+
+    def shift(self, count, tms, tdi):
+        result = bytearray((count + 7) // 8)
+        for i in range(count):
+            bit = 1 << (i % 8)
+            mode = int(bool(tms[i // 8] & bit))
+            data = int(bool(tdi[i // 8] & bit))
+            out = 0
+            if self.state == "reset":
+                self.ir = 0x09
+            elif self.state == "capture_ir":
+                self.register = 1 | (0x10 if self.init else 0)
+                if self.started and self.done:
+                    self.register |= 0x20
+                self.ir_bits = []
+            elif self.state == "shift_ir":
+                out = self.register & 1
+                self.register >>= 1
+                self.ir_bits.append(data)
+            elif self.state == "update_ir":
+                if self.ir_bits:
+                    assert len(self.ir_bits) == 6
+                    self.ir = self.number(self.ir_bits)
+                    self.instructions.append(self.ir)
+                    if self.ir == 0x0D:
+                        self.restore_requested = True
+                    if self.ir == 0x0B:
+                        self.programmed = True
+                        self.started = self.restore_requested
+                    if self.ir == 0x0C:
+                        self.started = True
+                    assert self.ir in (0x09, 0x3f, 0x0b, 0x05, 0x0c, 0x23, 0x02, 0x0d), self.ir
+                    self.ir_bits = []
+            elif self.state == "capture_dr":
+                self.register = self.idcode
+                self.dr_bits = []
+            elif self.state == "shift_dr":
+                pos = len(self.dr_bits)
+                if self.ir == 0x09:
+                    out = self.register & 1
+                    self.register = (self.register >> 1) | (data << 31)
+                    self.shifted += 1
+                elif self.ir == 0x05:
+                    self.config_bits.append(data)
+                elif self.ir == 0x23:
+                    assert self.started
+                    if 8 <= pos < 48:
+                        out = (self.version[(pos-8)//8] >> ((pos-8)%8)) & 1
+                elif self.ir == 0x02:
+                    assert self.started
+                    header = self.number(self.dr_bits[:8]) if pos >= 8 else 0
+                    hlen = 8 if header & 6 == 2 else 16
+                    # Host starts returned MISO one JTAG bit after opcode.
+                    if pos >= hlen+9:
+                        op = self.number(self.dr_bits[hlen:hlen+8], True)
+                        k = pos-hlen-9
+                        if op == 0x9f:
+                            val = self.jedec[k//8] if k//8 < 3 else 0
+                        elif op == 5:
+                            val = self.status
+                        elif op == 3:
+                            addr = self.number(self.dr_bits[hlen+8:hlen+32], True)
+                            val = (addr + k//8 - 3) & 255 if k//8 >= 3 else 0
+                        else:
+                            raise AssertionError(f"unexpected flash opcode {op:02x}")
+                        out = (val >> (7-k%8)) & 1
+                else:
+                    assert self.ir == 0x3f
+                self.dr_bits.append(data)
+            elif self.state == "update_dr" and self.ir == 0x02 and self.dr_bits:
+                header = self.number(self.dr_bits[:8])
+                hlen = 8 if header & 6 == 2 else 16
+                length = header >> 3
+                if hlen == 16:
+                    length |= self.number(self.dr_bits[8:16]) << 5
+                op = self.number(self.dr_bits[hlen:hlen+8], True)
+                assert op in (0x9f,5,3), op
+                self.opcodes.append(op)
+                if op == 3:
+                    addr = self.number(self.dr_bits[hlen+8:hlen+32], True)
+                    self.reads.append((addr,length-4))
+            if out:
+                result[i//8] |= bit
+            self.state = TAP[self.state][mode]
+        return result
+
+
+def bridge_session(tap, directory, extra, *, short_reply=False):
+    # Deliberately tiny parser-only bitstream; never used outside loopback.
+    target = pathlib.Path(directory) / "spiOverJtag_pano_g2_rev_b.bit.gz"
+    payload = b"\xaa\x99\x55\x66" + bytes(range(12))
+    fields = [(b"a", b"fixture\0"), (b"b", b"6slx150fgg484\0"),
+              (b"c", b"test\0"), (b"d", b"test\0")]
+    raw = b"\0\1\0\0\1" + b"".join(key+struct.pack(">H",len(val))+val
+                                          for key,val in fields)
+    raw += b"e"+struct.pack(">I",len(payload))+payload
+    target.write_bytes(gzip.compress(raw))
+    env = dict(os.environ, OPENFPGALOADER_SOJ_DIR=directory)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(8)
+        args = [str(LOADER), "--board", "pano_g2_rev_b", "--freq", "750000",
+                "--cable", "xvc-client", "--ip", "127.0.0.1",
+                "--port", str(listener.getsockname()[1]), *extra]
+        with subprocess.Popen(args, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True) as proc:
+            try:
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(8)
+                    deadline = time.monotonic()+20
+                    while time.monotonic() < deadline:
+                        cmd = command(conn)
+                        if cmd is None:
+                            break
+                        if cmd == b"getinfo:":
+                            conn.sendall(b"xvcServer_v1.0:2048\n")
+                        elif cmd == b"settck:":
+                            conn.sendall(exact(conn,4))
+                        elif cmd == b"shift:":
+                            count, = struct.unpack("<I",exact(conn,4))
+                            assert 0 < count <= 8192
+                            n = (count+7)//8
+                            reply = tap.shift(count,exact(conn,n),exact(conn,n))
+                            if short_reply and tap.programmed:
+                                conn.sendall(reply[:-1])
+                                conn.shutdown(socket.SHUT_WR)
+                                break
+                            conn.sendall(reply)
+                        else:
+                            raise AssertionError(cmd)
+                    else:
+                        raise AssertionError("loopback test deadline")
+                output, _ = proc.communicate(timeout=8)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+    return proc.returncode, output
+
+
+class NativeGateE(unittest.TestCase):
+    def run_session(self, tap, *, short=False, extra=("--detect","-f","--skip-reset")):
+        with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
+            return bridge_session(tap,d,extra,short_reply=short)
+
+    def test_startup_and_readonly_identification(self):
+        tap=BridgeTap()
+        rc,out=self.run_session(tap)
+        self.assertEqual(rc,0,out)
+        self.assertIn("SOJ version: 2.000000",out)
+        self.assertIn("JEDEC ID: 0x202018",out)
+        self.assertIn("RDSR : 0x00",out)
+        self.assertEqual(len(tap.config_bits),128)
+        self.assertEqual(tap.opcodes,[0x9f,0x9f,5,5])
+
+    def test_init_deadline(self):
+        tap=BridgeTap(init=False)
+        rc,out=self.run_session(tap)
+        self.assertNotEqual(rc,0,out)
+        self.assertIn("INIT_B startup deadline exceeded",out)
+        self.assertFalse(tap.config_bits)
+        self.assertFalse(tap.opcodes)
+
+    def test_missing_done(self):
+        tap=BridgeTap(done=False)
+        rc,out=self.run_session(tap)
+        self.assertNotEqual(rc,0,out)
+        self.assertIn("INIT/DONE/IR check failed",out)
+        self.assertFalse(tap.opcodes)
+
+    def test_wrong_version(self):
+        tap=BridgeTap(version=b"02.01")
+        rc,out=self.run_session(tap)
+        self.assertNotEqual(rc,0,out)
+        self.assertIn("USER4 version response mismatch",out)
+        self.assertFalse(tap.opcodes)
+
+    def test_wrong_fpga(self):
+        tap=BridgeTap(idcode=0x34011093)
+        rc,out=self.run_session(tap)
+        self.assertNotEqual(rc,0,out)
+        self.assertIn("physical target mismatch",out)
+        self.assertFalse(tap.programmed)
+
+    def test_wrong_flash(self):
+        tap=BridgeTap(jedec=b"\x20\x20\x17")
+        rc,out=self.run_session(tap)
+        self.assertNotEqual(rc,0,out)
+        self.assertIn("Board flash JEDEC identity mismatch",out)
+        self.assertEqual(tap.opcodes,[0x9f])
+
+    def test_busy_or_write_enabled(self):
+        for status in (1,2):
+            with self.subTest(status=status):
+                tap=BridgeTap(status=status)
+                rc,out=self.run_session(tap)
+                self.assertNotEqual(rc,0,out)
+                self.assertIn("unexpectedly busy or write-enabled",out)
+                self.assertEqual(tap.opcodes,[0x9f,0x9f,5])
+
+    def test_short_transport_reply(self):
+        tap=BridgeTap()
+        rc,out=self.run_session(tap,short=True)
+        self.assertNotEqual(rc,0,out)
+        self.assertFalse(tap.opcodes)
+
+    def test_normal_boot_restore(self):
+        tap=BridgeTap()
+        rc,out=self.run_session(tap,extra=("--reset",))
+        self.assertEqual(rc,0,out)
+        self.assertIn("normal boot INIT/DONE/IR check passed",out)
+        self.assertTrue(tap.restore_requested)
+        self.assertFalse(tap.config_bits)
+        self.assertFalse(tap.opcodes)
+
+    def test_readout(self):
+        tap=BridgeTap()
+        with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
+            output=pathlib.Path(d)/"read.bin"
+            rc,out=bridge_session(tap,d,("--dump-flash","--offset","0x3fff0",
+                "--file-size","300","--skip-reset",str(output)))
+            self.assertEqual(rc,0,out)
+            self.assertEqual(output.read_bytes(),bytes((0x3fff0+i)&255 for i in range(300)))
+            self.assertEqual(tap.reads,[(0x3fff0,256),(0x400f0,44)])
+
+    def test_gate_e_rejects_mutation_and_invalid_range(self):
+        for args in (("--write-flash","unsafe.bit"),("--bulk-erase",),
+                     ("--write-sram","unsafe.bit"),("--unprotect-flash",),
+                     ("--dump-flash","--offset","0xffffff","--file-size","2","unsafe.bin"),
+                     ("--dump-flash","--file-size","1","--reset","unsafe.bin"),
+                     ("--dump-flash","--file-size","1","unsafe.bin"),
+                     ("--detect","-f"),
+                     ("--detect","-f","unsafe.bit")):
+            with self.subTest(args=args):
+                p=subprocess.run([str(LOADER),"--board","pano_g2_rev_b",
+                    "--freq","750000","--cable","invalid-test-cable",*args],
+                    capture_output=True,text=True,timeout=8)
+                self.assertNotEqual(p.returncode,0)
+                self.assertIn("only Gate E read-only qualification",p.stdout+p.stderr)
 
 
 if __name__ == "__main__":

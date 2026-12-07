@@ -170,6 +170,9 @@ class Xilinx: public Device, FlashInterface {
 		/* spi interface */
 		using FlashInterface::spi_put;
 		uint32_t max_spi_payload() const override;
+		uint32_t required_jedec_id() const override {
+			return _board_bridge == "pano_g2_rev_b" ? 0x202018 : 0;
+		}
 		int spi_put(uint8_t cmd, const uint8_t *tx, uint8_t *rx,
 				uint32_t len) override;
 		int spi_wait(uint8_t cmd, uint8_t mask, uint8_t cond,

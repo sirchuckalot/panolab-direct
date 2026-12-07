@@ -147,6 +147,7 @@ int XilinxPlatformCableUSB::writeTMS(const uint8_t *tms, uint32_t len,
 {
 	int ret;
 
+	if (_failed) return -1;
 	if (len == 0)
 		return flush_buffer ? flush() : 0;
 
@@ -171,6 +172,7 @@ int XilinxPlatformCableUSB::writeTMS(const uint8_t *tms, uint32_t len,
 
 int XilinxPlatformCableUSB::writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t len, bool end)
 {
+	if (_failed) return -1;
 	if (len == 0)
 		return 0;
 
@@ -207,6 +209,7 @@ int XilinxPlatformCableUSB::writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t le
 int XilinxPlatformCableUSB::toggleClk(uint8_t /*tms*/, uint8_t /*tdi*/,
 	uint32_t clk_len)
 {
+	if (_failed) return -1;
 	for (uint32_t i = 0; i < clk_len; i++) {
 		if (storeBit(_curr_tdi, _curr_tms, 1, 0)) {
 			if (write(nullptr, 0) < 0)
@@ -271,6 +274,14 @@ uint32_t XilinxPlatformCableUSB::rxBufSize(uint32_t nb_bit) noexcept
 
 int XilinxPlatformCableUSB::write(uint8_t *rx, uint32_t rx_offset)
 {
+	if (_failed)
+		return -1;
+	/* Never replay a partially delivered or uncertain JTAG transaction. */
+	auto fail = [this]() {
+		_failed = true;
+		_nb_bit = _nb_tdo_bit = 0;
+		return -1;
+	};
 	if (_nb_bit == 0)
 		return 0;
 
@@ -282,22 +293,22 @@ int XilinxPlatformCableUSB::write(uint8_t *rx, uint32_t rx_offset)
 	if (!fx2->write_ctrl(XPCU_BREQUEST, XPCU_CMD_GPIO_TRANSFER, nullptr, 0,
 				_nb_bit - 1)) {
 		printError("Fails to write GPIO transfer control message");
-		return -1;
+		return fail();
 	}
 
 	if (fx2->write(XPCU_EP_JTAG_OUT, _in_buf.get(), xfer_tx) != (int)xfer_tx)
-		return -1;
+		return fail();
 
 	if (rx) {
 		if (_nb_tdo_bit != _nb_bit) {
 			printError("Unable to decode mixed TDO/non-TDO transfer");
-			return -1;
+			return fail();
 		}
 
 		uint32_t xfer_rx = rxBufSize(_nb_tdo_bit);
 		std::vector<uint8_t> rx_buf(xfer_rx);
 		if (fx2->read(XPCU_EP_JTAG_IN, rx_buf.data(), xfer_rx) != (int)xfer_rx)
-			return -1;
+			return fail();
 
 		/* Decode shift-register encoded TDO bits into rx.
 		 * Each group of up to 32 bits occupies a 16 or 32-bit little-endian
