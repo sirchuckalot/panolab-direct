@@ -736,6 +736,21 @@ void Xilinx::program(unsigned int offset, bool unprotect_flash)
 		throw std::runtime_error(e.what());
 	}
 
+	// For the native Pano application path, validate the parsed target before
+	// entering the SRAM programming sequence. This is not a substitute for
+	// the board-compatible artifact verification in the qualification procedure.
+	if (_board_bridge == "pano_g2_rev_b" && _mode == Device::MEM_MODE) {
+		const auto headers = bit ? bit->getHeader() : std::map<std::string, std::string>{};
+		const auto part = headers.find("part_name");
+		if (!bit || _file_extension != "bit" || bit->getLength() <= 0 ||
+			part == headers.end() ||
+			std::string(part->second.c_str()) != "6slx150fgg484") {
+			delete bit;
+			delete secondary_bit;
+			throw std::runtime_error("Pano G2 application bitstream target or format mismatch");
+		}
+	}
+
 	if (_verbose) {
 		if (bit)
 			bit->displayHeader();

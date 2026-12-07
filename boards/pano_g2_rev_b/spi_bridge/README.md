@@ -874,6 +874,92 @@ G1 preliminary operational acceptance is limited to this documented
 workflow, subject to independent Codex audit. No acceptance of other
 cable types or unsupported same-process operation is inferred. G2
 requires a separately authorized known board-compatible application
-SRAM qualification; the existing Gate F guard still rejects arbitrary
-SRAM inputs. Do not weaken it to perform physical programming without
-specific admission.
+SRAM qualification. At G1 closure, the Gate F guard rejected SRAM
+application inputs; the scoped G2 admission and verification are recorded
+below. Physical programming still requires specific admission.
+
+
+## Gate G2 native application SRAM configuration
+
+Owner authorization covers the exact known existing OPL3 application,
+repeated volatile configuration, associated JTAG verification and normal
+flash boot restoration only. No persistent flash modification or cold-start
+change is authorized. The public artifact
+[prebuilt/pano-g2.bit at the pinned application revision](https://github.com/skiphansen/panog2_opl3/blob/0d1f7bdf714206662dae2c859c07416f34899ac6/prebuilt/pano-g2.bit)
+has Git blob 8a078b87f3d9a5ceea05dfc7e84a7065d1198135, size 2753584,
+SHA-256 `876d04317c63280b4b8e90ef2e56bd610370a12c909297ef392121ace940e8db`.
+Its 2753486-byte configuration payload (SHA-256
+`3cd48638222a2ab27a76e1fcb8210c4633fce4f30fab9c9ddc73ed74f99ac5cd`)
+matches both original backup prefixes byte-for-byte. Header target
+6slx150fgg484, date 2020/01/26 14:49:07. See Gate F for the matched
+read-only application filesystem implementation. The public .bit file
+was acquired into ignored build storage and independently checked; no
+private flash bytes or generated artifact are committed.
+
+The temporary native development admission now accepts normal positional
+.bit and explicit --write-sram operations at 750 kHz, with a bounded
+nonempty regular file, no flash offset or flash-specific options, and
+existing profile/target checks. The parsed application .bit target
+header and positive payload length are checked before the configuration
+sequence. The existing native SRAM path is reused unchanged, including
+its INIT/DONE/IR completion checks. The engineering guard is not a
+security boundary or proof of electrical compatibility; exact artifact
+verification and separately scoped physical authority remain mandatory.
+The Gate F SPI guard, cable backend, bridge and reset path are unchanged.
+
+Using the normal board profile and the existing warm Xilinx cable
+procedure above, verify the exact candidate binary and application hash
+before issuing the authorized command (substitute only the verified
+private artifact path):
+
+```sh
+build/pano-openfpgaloader/native-build/openFPGALoader -b pano_g2_rev_b \
+  --cable xilinxPlatformCableUsb --pid 0x000d \
+  --probe-firmware /run/panolab-usb/xusb_emb.hex --freq 750000 -v \
+  build/pano-openfpgaloader/gate-g/pano-g2-opl3-known.bit
+```
+
+Repeat with --write-sram, and independently run --detect and
+--read-register STAT after each load. Restore the original flash boot
+using the established --reset path, then check identity and settled
+STAT. Do not retry an uncertain physical configuration or change the
+cable firmware lifecycle.
+
+**Actual qualification, 2026-12-07 UTC:** the candidate native binary
+SHA-256 is
+`01c2fa8703dc88ebbb23abfebed5942488899030ff6fe0b17070b3fd919e0fff`.
+The native build passed (56 translation units, 32 feature definitions);
+32/32 CLI/TAP regression methods passed, including new implicit and
+explicit synthetic application loads with exact emitted configuration
+bits and no SPI commands, and malformed/empty/wrong-part input rejected
+without entering configuration. Registry 9/9, snapshot integrity 7/7
+and documentation 8/8 passed.
+
+On the authorized test unit, both fresh-process physical SRAM loads
+exited zero (45.46 s and 45.36 s), IR 0x35 (INIT=1, DONE=1).
+Each independent fresh-process detect returned the LX150 and each
+STAT was 0x373c (DONE, INIT_B, GWE, GTS_CFG_B, GHIGH_B set; ID_ERROR,
+CRC_ERROR and DEC_ERROR clear). The authorized normal boot reset
+exited zero and reported its INIT/DONE/IR check passed, with continued
+JTAG access. Immediate STAT 0x2000 transitioned to the same healthy
+settled 0x373c; the initial preflight had expected the earlier immediate
+0x2000 value, but the actual settled baseline was already healthy
+0x373c. These are time-dependent configuration status observations,
+not a requirement for one exact immediate raw status value. Both
+original backup hashes remained unchanged; no persistent flash command
+was issued in the campaign. A new complete physical flash readback
+was not performed, and backup hash verification is not a live
+readback claim.
+
+The physical native SRAM programming, repeated configuration and
+FPGA startup checks passed; the target was returned to its original
+flash boot. The pinned application README identifies audible music
+and serial playback output as the application-level observables.
+The existing development container exposes neither a serial interface
+nor a sound-device interface; actual playback during SRAM operation
+was not independently observed. G2 remains open specifically for
+that runtime observation; do not infer music playback from FPGA
+configuration flags. Preserve the verified programming milestone
+and private logs under build/pano-openfpgaloader/gate-g/. No Codex
+job was invoked per owner direction; the existing eventual independent
+audit obligation remains.

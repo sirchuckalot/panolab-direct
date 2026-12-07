@@ -428,6 +428,49 @@ class NativeGateE(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
             return bridge_session(tap,d,extra,short_reply=short)
 
+    def test_gate_g2_native_application_sram(self):
+        # A synthetic parser fixture, used exclusively with the loopback TAP.
+        payload = b"\xaa\x99\x55\x66" + bytes(range(12))
+        for explicit in (False, True):
+            with self.subTest(explicit=explicit), tempfile.TemporaryDirectory(
+                    dir=ROOT/"build/pano-openfpgaloader") as d:
+                app = pathlib.Path(d)/"synthetic-app.bit"
+                fields = [(b"a", b"fixture\0"), (b"b", b"6slx150fgg484\0"),
+                          (b"c", b"test\0"), (b"d", b"test\0")]
+                app.write_bytes(b"\0\1\0\0\1" + b"".join(
+                    k+struct.pack(">H", len(v))+v for k,v in fields)
+                    + b"e"+struct.pack(">I", len(payload))+payload)
+                tap = BridgeTap()
+                args = ("--write-sram", str(app)) if explicit else (str(app),)
+                rc,out = bridge_session(tap,d,args)
+                self.assertEqual(rc,0,out)
+                self.assertEqual(tap.config_bits,
+                    [(b >> i)&1 for b in payload for i in range(7,-1,-1)])
+                self.assertIn(0x0c,tap.instructions)
+                self.assertFalse(tap.opcodes)
+                self.assertFalse(tap.erases)
+                self.assertFalse(tap.writes)
+
+    def test_gate_g2_invalid_application(self):
+        for part,payload,declared in (
+                (b"6slx150tfgg484\0",b"\xaa\x99\x55\x66",4),
+                (b"6slx150fgg484\0",b"\xaa",4),
+                (b"6slx150fgg484\0",b"",0)):
+            with self.subTest(part=part,declared=declared), tempfile.TemporaryDirectory(
+                    dir=ROOT/"build/pano-openfpgaloader") as d:
+                app = pathlib.Path(d)/"invalid-app.bit"
+                fields = [(b"a",b"fixture\0"),(b"b",part),
+                          (b"c",b"test\0"),(b"d",b"test\0")]
+                app.write_bytes(b"\0\1\0\0\1"+b"".join(
+                    k+struct.pack(">H",len(v))+v for k,v in fields)
+                    +b"e"+struct.pack(">I",declared)+payload)
+                tap=BridgeTap()
+                rc,out=bridge_session(tap,d,("--write-sram",str(app)))
+                self.assertNotEqual(rc,0,out)
+                self.assertFalse(tap.programmed)
+                self.assertFalse(tap.config_bits)
+                self.assertFalse(tap.opcodes)
+
     def test_startup_and_readonly_identification(self):
         tap=BridgeTap()
         rc,out=self.run_session(tap)

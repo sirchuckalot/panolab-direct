@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <fstream>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <map>
@@ -235,7 +236,24 @@ int main(int argc, char **argv)
 			flash_write = input.good() && size > 0 &&
 				pano_f_range(args.offset, static_cast<uint64_t>(size));
 		}
-		if (!(detect_only || flash_id || flash_read || restore || status || flash_write) ||
+		// Gate G2: admit the existing native volatile .bit path, not a
+		// persistent write or an alternate parser. Board compatibility and
+		// exact artifact identity are required by the physical procedure.
+		bool sram = !args.detect && !args.detect_flash && !args.reset &&
+			(args.prg_type == Device::WR_SRAM || args.prg_type == Device::PRG_NONE) &&
+			!args.skip_load_bridge && !args.skip_reset && !args.verify &&
+			args.offset == 0 && args.file_size == 0 &&
+			args.bit_file.size() > 4 &&
+			args.bit_file.compare(args.bit_file.size()-4, 4, ".bit") == 0;
+		if (sram) {
+			std::error_code ec;
+			sram = std::filesystem::is_regular_file(args.bit_file, ec) && !ec;
+			if (sram) {
+				const auto size = std::filesystem::file_size(args.bit_file, ec);
+				sram = !ec && size > 0 && size <= 0x1000000ULL;
+			}
+		}
+		if (!(detect_only || flash_id || flash_read || restore || status || flash_write || sram) ||
 			(!detect_only && args.freq != 750000) ||
 			args.spi || args.dfu || args.xvc || args.passive_serial ||
 			args.protect_flash || args.unprotect_flash || args.enable_quad ||
@@ -246,7 +264,7 @@ int main(int argc, char **argv)
 			(!args.fpga_part.empty() && args.fpga_part != "xc6slx150fgg484") ||
 			!args.user_misc_devs.empty() || args.index_chain > 0 ||
 			args.conmcu || !args.mcufw.empty()) {
-			printError("Pano G2 development profile: only Gate E read-only qualification or scoped Gate F raw binary write with verify at 750 kHz is admitted");
+			printError("Pano G2 development profile: only Gate E read-only qualification or scoped Gate F raw binary write with verify or Gate G2 volatile .bit at 750 kHz is admitted");
 			return EXIT_FAILURE;
 		}
 	}
