@@ -73,17 +73,19 @@ git -C "$src" fetch --depth=1 https://github.com/trabucayre/openFPGALoader.git "
 git -C "$src" checkout --detach FETCH_HEAD
 test "$(git -C "$src" rev-parse HEAD)" = "$revision"
 cd "$src"
-# Exact pinned-source correction, plus compiled synthetic USB lifecycle test.
+# Exact pinned-source corrections, plus compiled synthetic USB/JTAG regression.
 test "$(git hash-object src/fx2_ll.cpp)" = afd911e79b7ece4201d9f34fc783be7af0ccbf9b
+test "$(git hash-object src/fx2_ll.hpp)" = 8040530335488115b41106a7ec3bde098e077f21
+test "$(git hash-object src/jtag.cpp)" = 2b528c783670e2f9703750b2c32259df44e3b206
+test "$(git hash-object src/xilinxPlatformCableUSB.cpp)" = 817369c20e82678a701ba5f4d596d63bc69c4472
+test "$(git hash-object src/xilinxPlatformCableUSB.hpp)" = 0ad44a5c76aab43b0bbedbc47664d45a39a76ae6
 git apply --check /opt/panolab/recipes/openfpgaloader-fx2-reload.patch
 git apply /opt/panolab/recipes/openfpgaloader-fx2-reload.patch
-test "$(git hash-object src/fx2_ll.cpp)" = a22bd913c55b511ac2b17d74f072e1b838a5e4d7
-printf ':01000000AA55\n:00000001FF\n' > fx2-fixture.hex
-g++ -std=c++17 $(pkg-config --cflags libusb-1.0) -Isrc \
-    /opt/panolab/recipes/test-fx2-reload.cpp src/fx2_ll.cpp src/ihexParser.cpp \
-    src/configBitstreamParser.cpp src/display.cpp src/progressBar.cpp \
-    -o fx2-regression
-./fx2-regression fx2-fixture.hex
+test "$(git hash-object src/fx2_ll.cpp)" = 29c274dd7e94ecb645145d4daf0ef6e0a43acd24
+test "$(git hash-object src/fx2_ll.hpp)" = 218804bc8464442715b2f4e811ecf0ba11c23cbb
+test "$(git hash-object src/jtag.cpp)" = a9c3d71d5ff67d2d3ad52788c7eb82c72d55e54b
+test "$(git hash-object src/xilinxPlatformCableUSB.cpp)" = 5028db7c461624491d9fb79a01292de24a3691ce
+test "$(git hash-object src/xilinxPlatformCableUSB.hpp)" = d4404659caabf38d1f10af5524bd7e226ae40de2
 python3 - <<'PY'
 from hashlib import sha1
 from pathlib import Path
@@ -102,6 +104,12 @@ if not blob(patched).startswith("bdb6ad6"):
     raise SystemExit("unexpected patched src/part.hpp")
 path.write_bytes(patched)
 PY
+printf ':01000000AA55\n:00000001FF\n' > fx2-fixture.hex
+g++ -std=c++17 $(pkg-config --cflags libusb-1.0) -DENABLE_XILINX_PLATFORM_CABLE_USB '-DISE_DIR=""' '-DVIVADO_DIR=""' -Isrc \
+    /opt/panolab/recipes/test-fx2-reload.cpp src/fx2_ll.cpp src/xilinxPlatformCableUSB.cpp src/jtag.cpp src/ihexParser.cpp \
+    src/configBitstreamParser.cpp src/display.cpp src/progressBar.cpp \
+    -o fx2-regression
+./fx2-regression fx2-fixture.hex
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
     -DENABLE_CABLE_ALL=OFF -DENABLE_VENDORS_ALL=OFF -DENABLE_UDEV=OFF \
     -DENABLE_XILINX_PLATFORM_CABLE_USB=ON -DENABLE_DIRTYJTAG=ON \
@@ -112,7 +120,7 @@ doc=/usr/local/share/doc/openfpgaloader
 install -D -m 0644 LICENSE "$doc/LICENSE"
 if test -f NOTICE; then install -m 0644 NOTICE "$doc/NOTICE"; fi
 sed '/^ \*\/$/q; /^\*\/$/q' src/cxxopts.hpp > "$doc/cxxopts-notice"
-printf '%s\n' "$revision" 'PanoLab adds the XC6SLX150 IDCODE entry in src/part.hpp.' 'PanoLab applies openfpgaloader-fx2-reload.patch to src/fx2_ll.cpp (fresh contexts, port correlation, cleanup and bounded no-replay retry).' > "$doc/SOURCE"
+printf '%s\n' "$revision" 'PanoLab adds the XC6SLX150 IDCODE entry in src/part.hpp.' 'PanoLab applies openfpgaloader-fx2-reload.patch (fresh contexts, port correlation, cleanup, exact packet-aligned replies and fail-closed JTAG transfers).' > "$doc/SOURCE"
 test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
 cables="$(openFPGALoader --list-cables)"
 printf '%s\n' "$cables" | grep -Eq '^xilinxPlatformCableUsb[[:space:]]'
@@ -136,7 +144,7 @@ RUN if ! getent group 1000 >/dev/null; then groupadd --gid 1000 dev; fi && \
 
 
 # [08] Versioned single-image acceptance contract. Update on tool recipe changes.
-LABEL org.panolab.litex.recipe="modern-unified-dev-20261207-v4"
+LABEL org.panolab.litex.recipe="modern-unified-dev-20261207-v5"
 # A deterministic CLI environment is at /opt/panolab/litex/env.sh.
 # Codex credentials are passed as an owner-private mount, never COPY-ed.
 WORKDIR /workspace

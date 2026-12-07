@@ -1,17 +1,18 @@
 diff --git a/src/fx2_ll.cpp b/src/fx2_ll.cpp
-index afd911e..a22bd91 100644
+index afd911e..29c274d 100644
 --- a/src/fx2_ll.cpp
 +++ b/src/fx2_ll.cpp
-@@ -7,6 +7,8 @@
+@@ -7,6 +7,9 @@
  #include <stdint.h>
  #include <unistd.h>
  
++#include <algorithm>
 +#include <array>
 +#include <memory>
  #include <stdexcept>
  #include <string>
  #include <vector>
-@@ -20,64 +22,139 @@
+@@ -20,64 +23,139 @@
  #define FX2_GCR_CPUCS          0xe600
  #define FX2_GCR_CPUCS_8051_RES (1 << 0)
  
@@ -27,21 +28,11 @@ index afd911e..a22bd91 100644
  {
 -	int ret;
 -	bool reenum = false;
-+	std::array<uint8_t, 8> ports{};
-+	const int count = libusb_get_port_numbers(device, ports.data(), ports.size());
-+	if (count <= 0)
-+		throw std::runtime_error("FX2: USB port path unavailable");
-+	return {libusb_get_bus_number(device),
-+		std::vector<uint8_t>(ports.begin(), ports.begin() + count)};
-+}
- 
+-
 -	if (libusb_init(&usb_ctx) < 0) {
 -		throw std::runtime_error("libusb init failed");
 -	}
-+struct DeviceListDeleter {
-+	void operator()(libusb_device **list) const { libusb_free_device_list(list, 1); }
-+};
- 
+-
 -	/* try to open uninitialized device */
 -	if (uninit_vid != 0 && uninit_pid != 0) {
 -		dev_handle = libusb_open_device_with_vid_pid(usb_ctx,
@@ -62,6 +53,36 @@ index afd911e..a22bd91 100644
 -			close();
 -			reenum = true;
 -		}
+-	}
++	std::array<uint8_t, 8> ports{};
++	const int count = libusb_get_port_numbers(device, ports.data(), ports.size());
++	if (count <= 0)
++		throw std::runtime_error("FX2: USB port path unavailable");
++	return {libusb_get_bus_number(device),
++		std::vector<uint8_t>(ports.begin(), ports.begin() + count)};
++}
+ 
+-	/* try to open an already init device
+-	 * since fx2 may be not immediatly ready
+-	 * retry with a delay
+-	 */
+-	ProgressBar progress("Waiting reload", 100, 50, false);
+-	int timeout = 100;
+-	do {
+-		dev_handle = libusb_open_device_with_vid_pid(usb_ctx,
+-				vid, pid);
+-		timeout--;
+-		progress.display(100-timeout);
+-		if (!dev_handle)
+-			sleep(1);
+-	} while (!dev_handle && timeout > 0 && reenum);
++struct DeviceListDeleter {
++	void operator()(libusb_device **list) const { libusb_free_device_list(list, 1); }
++};
+ 
+-	if (!dev_handle) {
+-		progress.fail();
+-		throw std::runtime_error("FX2: fail to open device");
 +/* Select exactly one cold or warm device before opening anything.
 + * During reload never accept a warm device on a different physical port.
 + * A port path correlates the attachment; it is not a unique serial number.
@@ -91,10 +112,7 @@ index afd911e..a22bd91 100644
 +		match = raw[i];
 +		cold = uninitialized;
  	}
--
--	/* try to open an already init device
--	 * since fx2 may be not immediatly ready
--	 * retry with a delay
+-	progress.done();
 +	error = LIBUSB_ERROR_NOT_FOUND;
 +	if (!match)
 +		return nullptr;
@@ -105,21 +123,7 @@ index afd911e..a22bd91 100644
 +	}
 +	/* The cold identity can remain briefly visible during reload.
 +	 * Do not open it again and never replay firmware.
- 	 */
--	ProgressBar progress("Waiting reload", 100, 50, false);
--	int timeout = 100;
--	do {
--		dev_handle = libusb_open_device_with_vid_pid(usb_ctx,
--				vid, pid);
--		timeout--;
--		progress.display(100-timeout);
--		if (!dev_handle)
--			sleep(1);
--	} while (!dev_handle && timeout > 0 && reenum);
--
--	if (!dev_handle) {
--		progress.fail();
--		throw std::runtime_error("FX2: fail to open device");
++	 */
 +	if (expected && cold)
 +		return nullptr;
 +	libusb_device_handle *handle = nullptr;
@@ -131,12 +135,14 @@ index afd911e..a22bd91 100644
 +		libusb_close(handle);
 +		throw std::runtime_error("FX2: claim interface failed: " +
 +			std::string(libusb_error_name(error)));
- 	}
--	progress.done();
++	}
 +	return handle;
 +}
 +} // namespace
-+
+ 
+-	ret = libusb_claim_interface(dev_handle, 0);
+-	if (ret) {
+-		libusb_close(dev_handle);
 +FX2_ll::FX2_ll(uint16_t uninit_vid, uint16_t uninit_pid,
 +		uint16_t vid, uint16_t pid, const std::string &firmware_path)
 +	: dev_handle(nullptr), usb_ctx(nullptr)
@@ -154,10 +160,7 @@ index afd911e..a22bd91 100644
 +				std::string(libusb_error_name(error)));
 +		if (!cold)
 +			return;
- 
--	ret = libusb_claim_interface(dev_handle, 0);
--	if (ret) {
--		libusb_close(dev_handle);
++
 +		if (!load_firmware(firmware_path))
 +			throw std::runtime_error("fx2 firmware load failed");
 +		if (!close())
@@ -201,7 +204,38 @@ index afd911e..a22bd91 100644
  	}
  }
  
-@@ -106,21 +183,15 @@ FX2_ll::~FX2_ll()
+@@ -85,11 +163,27 @@ bool FX2_ll::set_interface_alt_setting(const int if_num, const int alt_setting)
+ {
+ 	const int ret = libusb_set_interface_alt_setting(dev_handle, if_num,
+ 		alt_setting);
+-	if (ret && ret != LIBUSB_ERROR_NOT_FOUND) {
+-		printWarn("unable to select alternate interface 1: "
+-			+ std::string(libusb_error_name(ret)));
++	/* Retain the upstream missing-alternate compatibility behavior. A
++	 * single-alternate cable starts on alt 0; read_exact validates its
++	 * actual endpoint descriptor before accepting any data.
++	 */
++	if (ret == LIBUSB_ERROR_NOT_FOUND && if_num == 0 && alt_setting == 1) {
++		const int requested = libusb_get_max_alt_packet_size(
++			libusb_get_device(dev_handle), 0, 1, 0x86);
++		const int fallback = libusb_get_max_alt_packet_size(
++			libusb_get_device(dev_handle), 0, 0, 0x86);
++		if (requested == LIBUSB_ERROR_NOT_FOUND && fallback > 0) {
++			interface_zero_alt = 0;
++			return true;
++		}
++	}
++	if (ret) {
++		printWarn("unable to select alternate interface: " +
++			std::string(libusb_error_name(ret)));
+ 		return false;
+ 	}
++	if (if_num == 0)
++		interface_zero_alt = alt_setting;
+ 	return true;
+ }
+ 
+@@ -106,21 +200,15 @@ FX2_ll::~FX2_ll()
   */
  bool FX2_ll::close()
  {
@@ -232,7 +266,46 @@ index afd911e..a22bd91 100644
  	return true;
  }
  
-@@ -165,6 +236,10 @@ int FX2_ll::write_ctrl(uint8_t bRequest, uint16_t wValue,
+@@ -152,6 +240,38 @@ int FX2_ll::read(uint8_t endpoint, uint8_t *buff, uint16_t len)
+ 	return actual_length;
+ }
+ 
++/* Read a complete protocol reply, without interpreting truncated/extra data.
++ * A USB device does not know the host's requested buffer length. Round to
++ * the endpoint packet size so an unexpectedly large final packet can be
++ * measured and rejected rather than causing an undefined overflow result.
++ */
++bool FX2_ll::read_exact(uint8_t endpoint, uint8_t *buff, uint16_t len)
++{
++	const uint8_t ep = LIBUSB_ENDPOINT_IN | endpoint;
++	const int packet = libusb_get_max_alt_packet_size(libusb_get_device(dev_handle), 0, interface_zero_alt, ep);
++	if (packet <= 0 || packet > 1024 || !len) {
++		printError("FX2: invalid endpoint packet size or reply length");
++		return false;
++	}
++	const int capacity = ((static_cast<int>(len) + packet - 1) / packet) * packet;
++	std::vector<uint8_t> reply(capacity);
++	int actual = 0;
++	const int ret = libusb_bulk_transfer(dev_handle, ep, reply.data(), capacity,
++		&actual, 1000);
++	if (ret != LIBUSB_SUCCESS) {
++		printError("FX2 exact read error: " + std::string(libusb_error_name(ret)) +
++			" (expected " + std::to_string(len) + ", capacity " + std::to_string(capacity) + ")");
++		return false;
++	}
++	if (actual != len) {
++		printError("FX2 unexpected reply length: expected " + std::to_string(len) +
++			", received " + std::to_string(actual) + " (endpoint packet " + std::to_string(packet) + ")");
++		return false;
++	}
++	std::copy_n(reply.data(), len, buff);
++	return true;
++}
++
+ /* write len data using control
+  */
+ int FX2_ll::write_ctrl(uint8_t bRequest, uint16_t wValue,
+@@ -165,6 +285,10 @@ int FX2_ll::write_ctrl(uint8_t bRequest, uint16_t wValue,
  				+ std::string(libusb_error_name(ret)));
  		return false;
  	}
@@ -243,7 +316,18 @@ index afd911e..a22bd91 100644
  	return true;
  }
  
-@@ -191,7 +266,8 @@ int FX2_ll::read_ctrl(uint8_t bRequest, uint16_t wValue,
+@@ -181,6 +305,10 @@ int FX2_ll::read_ctrl(uint8_t bRequest, uint16_t wValue,
+ 				+ std::string(libusb_error_name(ret)));
+ 		return false;
+ 	}
++	if (ret != len) {
++		printError("FX2: short control read");
++		return false;
++	}
+ 	return true;
+ }
+ 
+@@ -191,7 +319,8 @@ int FX2_ll::read_ctrl(uint8_t bRequest, uint16_t wValue,
  bool FX2_ll::load_firmware(std::string firmware_path)
  {
  	IhexParser ihex(firmware_path, false, true);
@@ -253,3 +337,245 @@ index afd911e..a22bd91 100644
  
  	/* reset */
  	if (!reset(1))
+diff --git a/src/fx2_ll.hpp b/src/fx2_ll.hpp
+index 8040530..218804b 100644
+--- a/src/fx2_ll.hpp
++++ b/src/fx2_ll.hpp
+@@ -55,6 +55,8 @@ class FX2_ll {
+ 		 * \return -1 when transfer fails, number of bytes otherwise
+ 		 */
+ 		int read(uint8_t endpoint, uint8_t *buff, uint16_t len);
++		/* Exact reply on interface 0, using a packet-aligned receive buffer. */
++		bool read_exact(uint8_t endpoint, uint8_t *buff, uint16_t len);
+ 		/*!
+ 		 * \brief control write
+ 		 * \param[in] bRequest
+@@ -93,6 +95,7 @@ class FX2_ll {
+ 		bool reset(uint8_t res8051);
+ 		bool close();
+ 
++		int interface_zero_alt = 0;
+ 		libusb_device_handle *dev_handle;
+ 		libusb_context *usb_ctx;
+ };
+diff --git a/src/jtag.cpp b/src/jtag.cpp
+index 2b528c7..a9c3d71 100644
+--- a/src/jtag.cpp
++++ b/src/jtag.cpp
+@@ -226,11 +226,16 @@ Jtag::Jtag(const cable_t &cable, const jtag_pins_conf_t *pin_conf,
+ 	}
+ 
+ 	_tms_buffer = (unsigned char *)malloc(sizeof(unsigned char) * _tms_buffer_size);
+-	if (_tms_buffer == nullptr)
+-		throw std::runtime_error("Error: memory allocation failed");
+-	memset(_tms_buffer, 0, _tms_buffer_size);
+-
+-	detectChain(32);
++	try {
++		if (_tms_buffer == nullptr)
++			throw std::runtime_error("Error: memory allocation failed");
++		memset(_tms_buffer, 0, _tms_buffer_size);
++		detectChain(32);
++	} catch (...) {
++		free(_tms_buffer);
++		delete _jtag;
++		throw;
++	}
+ }
+ 
+ Jtag::~Jtag()
+@@ -241,7 +246,7 @@ Jtag::~Jtag()
+ int Jtag::detectChain(unsigned max_dev)
+ {
+ 	char message[256];
+-	uint8_t rx_buff[4];
++	uint8_t rx_buff[4] = {};
+ 	/* WA for CH552/tangNano: write is always mandatory */
+ 	const uint8_t tx_buff[4] = {0xff, 0xff, 0xff, 0xff};
+ 	uint32_t tmp;
+@@ -260,7 +265,7 @@ int Jtag::detectChain(unsigned max_dev)
+ 		read_write(tx_buff, rx_buff, 32, 0);
+ 		tmp = 0;
+ 		for (int ii = 0; ii < 4; ++ii)
+-			tmp |= (rx_buff[ii] << (8 * ii));
++			tmp |= (static_cast<uint32_t>(rx_buff[ii]) << (8 * ii));
+ 
+ 		if (_verbose) {
+ 			snprintf(message, sizeof(message), "- %d -> 0x%08x", i, tmp);
+@@ -408,8 +413,10 @@ int Jtag::flushTMS(bool flush_buffer)
+ 		memset(_tms_buffer, 0, _tms_buffer_size);
+ 		_num_tms = 0;
+ 	} else if (flush_buffer) {
+-		_jtag->flush();
++		ret = _jtag->flush();
+ 	}
++	if (ret < 0)
++		throw std::runtime_error("JTAG TMS transfer failed");
+ 	return ret;
+ }
+ 
+@@ -425,7 +432,16 @@ void Jtag::go_test_logic_reset()
+ int Jtag::read_write(const uint8_t *tdi, unsigned char *tdo, int len, char last)
+ {
+ 	flushTMS(false);
+-	_jtag->writeTDI(tdi, tdo, len, last);
++	const int ret = _jtag->writeTDI(tdi, tdo, len, last);
++	/* XPCU reports bits transferred; DirtyJTAG uses EXIT_SUCCESS (0).
++	 * Preserve other backend conventions, but reject their negative errors.
++	 */
++	if (ret < 0
++#ifdef ENABLE_XILINX_PLATFORM_CABLE_USB
++		|| (dynamic_cast<XilinxPlatformCableUSB *>(_jtag) && ret != len)
++#endif
++	)
++		throw std::runtime_error("JTAG data transfer failed; reply discarded");
+ 	if (last == 1)
+ 		_state = (_state == SHIFT_DR) ? EXIT1_DR : EXIT1_IR;
+ 	return 0;
+diff --git a/src/xilinxPlatformCableUSB.cpp b/src/xilinxPlatformCableUSB.cpp
+index 817369c..5028db7 100644
+--- a/src/xilinxPlatformCableUSB.cpp
++++ b/src/xilinxPlatformCableUSB.cpp
+@@ -90,38 +90,49 @@ XilinxPlatformCableUSB::XilinxPlatformCableUSB(const uint16_t vid,
+ 		throw std::runtime_error("lowlevel init failed");
+ 	}
+ 
+-	fx2->set_interface_alt_setting(0, 1);
++	if (!fx2->set_interface_alt_setting(0, 1))
++		throw std::runtime_error("Unable to select XPCU alternate interface");
+ 
+ 	displayCableVersion();
+ 
+ 	/* Write GPIO bit */
+-	fx2->write_ctrl(XPCU_BREQUEST, 0x030, nullptr, 0, (1 << 3));
++	if (!fx2->write_ctrl(XPCU_BREQUEST, 0x030, nullptr, 0, (1 << 3)))
++		throw std::runtime_error("Unable to initialize XPCU GPIO");
+ 
+ 	if (!enableDevice(true))
+ 		throw std::runtime_error("Unable to enable device");
+ 
+-	uint8_t buf[1];
+-	if (!fx2->read_ctrl(XPCU_BREQUEST, XPCU_CMD_STATUS, buf, 1))
+-		throw std::runtime_error("Unable to read status.");
++	try {
++		uint8_t buf[1];
++		if (!fx2->read_ctrl(XPCU_BREQUEST, XPCU_CMD_STATUS, buf, 1))
++			throw std::runtime_error("Unable to read status.");
+ 
+-	char mess[64];
+-	snprintf(mess, sizeof(mess), "status %02x connected: %s",
+-			buf[0], (buf[0] & XPCU_STATUS_CONNECTED) ? "yes" : "no");
+-	printInfo(mess);
++		char mess[64];
++		snprintf(mess, sizeof(mess), "status %02x connected: %s",
++				buf[0], (buf[0] & XPCU_STATUS_CONNECTED) ? "yes" : "no");
++		printInfo(mess);
+ 
+-	_in_buf = std::make_unique<uint8_t[]>(_buffer_size);
++		_in_buf = std::make_unique<uint8_t[]>(_buffer_size);
+ 
+-	setClkFreq(clkHz);
++		if (setClkFreq(clkHz) < 0)
++			throw std::runtime_error("Unable to configure XPCU frequency");
++	} catch (...) {
++		enableDevice(false);
++		throw;
++	}
+ }
+ 
+ XilinxPlatformCableUSB::~XilinxPlatformCableUSB()
+ {
+-	flush();
++	if (!_transfer_failed)
++		flush();
+ 	enableDevice(false);
+ }
+ 
+ int XilinxPlatformCableUSB::setClkFreq(uint32_t clkHz)
+ {
++	if (_transfer_failed)
++		return -1;
+ 	/* speed table: index Hz; bit 4 must always be set in the speed class */
+ 	static constexpr uint32_t speeds[] = {12000000, 6000000, 3000000, 1500000, 750000};
+ 	uint8_t speed = 4;  /* default: slowest */
+@@ -145,6 +156,8 @@ int XilinxPlatformCableUSB::setClkFreq(uint32_t clkHz)
+ int XilinxPlatformCableUSB::writeTMS(const uint8_t *tms, uint32_t len,
+ 		bool flush_buffer, const uint8_t tdi)
+ {
++	if (_transfer_failed)
++		return -1;
+ 	int ret;
+ 
+ 	if (len == 0)
+@@ -171,6 +184,8 @@ int XilinxPlatformCableUSB::writeTMS(const uint8_t *tms, uint32_t len,
+ 
+ int XilinxPlatformCableUSB::writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t len, bool end)
+ {
++	if (_transfer_failed)
++		return -1;
+ 	if (len == 0)
+ 		return 0;
+ 
+@@ -207,6 +222,8 @@ int XilinxPlatformCableUSB::writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t le
+ int XilinxPlatformCableUSB::toggleClk([[maybe_unused]] uint8_t tms,
+ 	[[maybe_unused]] uint8_t tdi, uint32_t clk_len)
+ {
++	if (_transfer_failed)
++		return -1;
+ 	for (uint32_t i = 0; i < clk_len; i++) {
+ 		if (storeBit(_curr_tdi, _curr_tms, 1, 0)) {
+ 			if (write(nullptr, 0) < 0)
+@@ -271,6 +288,13 @@ uint32_t XilinxPlatformCableUSB::rxBufSize(uint32_t nb_bit) noexcept
+ 
+ int XilinxPlatformCableUSB::write(uint8_t *rx, uint32_t rx_offset)
+ {
++	if (_transfer_failed)
++		return -1;
++	const auto fail = [this]() {
++		_transfer_failed = true;
++		_nb_bit = _nb_tdo_bit = 0;
++		return -1;
++	};
+ 	if (_nb_bit == 0)
+ 		return 0;
+ 
+@@ -282,22 +306,22 @@ int XilinxPlatformCableUSB::write(uint8_t *rx, uint32_t rx_offset)
+ 	if (!fx2->write_ctrl(XPCU_BREQUEST, XPCU_CMD_GPIO_TRANSFER, nullptr, 0,
+ 				_nb_bit - 1)) {
+ 		printError("Fails to write GPIO transfer control message");
+-		return -1;
++		return fail();
+ 	}
+ 
+ 	if (fx2->write(XPCU_EP_JTAG_OUT, _in_buf.get(), xfer_tx) != (int)xfer_tx)
+-		return -1;
++		return fail();
+ 
+ 	if (rx) {
+ 		if (_nb_tdo_bit != _nb_bit) {
+ 			printError("Unable to decode mixed TDO/non-TDO transfer");
+-			return -1;
++			return fail();
+ 		}
+ 
+ 		uint32_t xfer_rx = rxBufSize(_nb_tdo_bit);
+ 		std::vector<uint8_t> rx_buf(xfer_rx);
+-		if (fx2->read(XPCU_EP_JTAG_IN, rx_buf.data(), xfer_rx) != (int)xfer_rx)
+-			return -1;
++		if (!fx2->read_exact(XPCU_EP_JTAG_IN, rx_buf.data(), xfer_rx))
++			return fail();
+ 
+ 		/* Decode shift-register encoded TDO bits into rx.
+ 		 * Each group of up to 32 bits occupies a 16 or 32-bit little-endian
+diff --git a/src/xilinxPlatformCableUSB.hpp b/src/xilinxPlatformCableUSB.hpp
+index 0ad44a5..d440465 100644
+--- a/src/xilinxPlatformCableUSB.hpp
++++ b/src/xilinxPlatformCableUSB.hpp
+@@ -93,6 +93,7 @@ class XilinxPlatformCableUSB : public JtagInterface {
+ 	int write(uint8_t *rx, uint32_t rx_offset = 0);
+ 	static uint32_t rxBufSize(uint32_t nb_bit) noexcept;
+ 
++	bool _transfer_failed = false;
+ 	int8_t _verbose;
+ 
+ 	std::unique_ptr<uint8_t[]> _in_buf;

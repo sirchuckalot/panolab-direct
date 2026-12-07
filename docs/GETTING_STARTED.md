@@ -704,10 +704,15 @@ The guarded [FX2 reload patch](../docker/modern/openfpgaloader-fx2-reload.patch)
 closes disconnected handles, ends the old libusb context and uses fresh
 contexts for bounded warm-device rediscovery. It rejects ambiguous cold/warm
 candidates and checks the original USB bus/port chain; it never repeats
-firmware transfer during the retry. The build runs the compiled synthetic
-lifecycle regression before compiling the installed loader. The patched
-recipe is `modern-unified-dev-20261207-v4`; live cold-start qualification
-and independent Codex review remain required.
+firmware transfer during the retry. The v4 image passed two physical
+cold-start warm reopens. The v5 recipe additionally receives EP6 data into
+a packet-aligned buffer, checks the exact protocol reply length, aborts
+failed JTAG transfers before decoding an IDCODE, and discards buffered work
+after transfer failure. The original framing/clocking is unchanged.
+The build runs the compiled synthetic USB/JTAG lifecycle regression before
+compiling the installed loader. The patched recipe is
+`modern-unified-dev-20261207-v5`; live bulk-transfer qualification and
+independent Codex review remain required.
 The image installs the loader and its upstream license. The owner retains
 the ISE 14.7 `xusb_emb.hex` outside Git and the image.
 
@@ -819,9 +824,18 @@ the loader must complete firmware transfer and warm reopen and report cable
 versions and frequency; a missing JTAG chain is expected in that venue.
 Confirm the warm identity and device access, record the new binary digest,
 and repeat from cold without restarting dev. A fresh-process retry alone
-does not qualify the correction. If the reopen fails, retain the failure
-evidence and stop. Never automatically replay firmware transfer or writes
-after timeout or reenumeration.
+does not qualify the correction. Two v4 cold runs passed reopen and cable
+initialization but encountered `LIBUSB_ERROR_OVERFLOW` in subsequent JTAG
+reads, followed by inconsistent IDCODEs. The upstream scan ignored the
+failed transfer and could interpret uninitialized memory. The v5 driver
+rejects the response and reports expected and actual lengths when libusb
+can measure them; it does not accept or truncate excess data. See
+[libusb's packet overflow guidance](https://libusb.sourceforge.io/api-1.0/libusb_packetoverflow.html).
+The underlying physical oversized-response cause remains unverified.
+If a read fails, retain the precise diagnostic; no IDCODE from that scan
+is valid. If the reopen fails, retain the failure evidence and stop.
+Never automatically replay firmware transfer or writes after timeout,
+reenumeration or transfer failure.
 
 After USB access qualification and with specific approval for the enrolled
 target and recovery path, power-cycle the cable and run the measured scan
