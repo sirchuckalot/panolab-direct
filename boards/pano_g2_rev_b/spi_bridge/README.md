@@ -1226,3 +1226,37 @@ core rollback in this qualification campaign. Resume ordinary authorized
 G6 bridge/read-only verification and boot restoration from the restored
 baseline; G6/G7 remain open until their actual acceptance criteria pass.
 Do not infer successful JTAG-only recovery or waive any required test.
+
+
+### G6 physical remote programming qualification — PASS (2026-12-07 UTC)
+
+From owner-restored baseline 171fb608364ba6adfd7d1e5425cd162ef6da5d85,
+the unchanged native binary 470c84167c0daf55606513a2a4c4109d60e18b1c1130f0413a052fd451607edd
+and D5 bridge gzip 24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41
+were reverified, as were both original full SPI backup hashes.
+Warm USB 03fd:0008, direct LX150 detection and healthy STAT 0x373c passed.
+Temporary loopback XVC at 750 kHz, fresh remote detection, automatic
+board-specific bridge load (94.77 s, exit 0, IR 0x35 INIT/DONE asserted),
+USER4 2.00, JEDEC 0x202018, M25P128 64 x 262144 bytes, RDSR 0x00 passed.
+Four fresh native clients reused the loaded bridge, each rechecking
+USER4 and JEDEC; read-only data matched both original backups exactly:
+
+| Offset | Length (bytes) | Result |
+| --- | ---: | --- |
+| 0x000000 | 65536 | Exact |
+| 0x3bff80 | 512 | Exact, crosses page and sector boundary |
+| 0x8a0000 | 4096 | Exact |
+| 0xfff000 | 4096 | Exact, ends at final flash byte |
+
+74240 bytes total; this is bounded remote readback, not a new full-chip
+acquisition. Direct E4/F4 already verified the complete 16 MiB.
+Native XVC reset passed in 1.12 s. Server exited zero and listener closed;
+fresh direct detection passed. Initial direct STAT 0x2000 subsequently
+settled to healthy 0x373c, all startup flags asserted, CRC/ID/DEC/SWWD
+clear. Both backup hashes remained unchanged. No new audible observation,
+persistent command, cold-start change, public service or Codex invocation.
+G6 preliminarily accepted using this result and the prior physical remote
+OPL3 SRAM result. No additional destructive transport test is necessary.
+The owner-deferred recurrent configuration CRC/JTAG-only recovery defect
+remains open; no fix or guaranteed arbitrary-state recovery is claimed.
+Private logs and sampled readbacks are in ignored gate-g output.
