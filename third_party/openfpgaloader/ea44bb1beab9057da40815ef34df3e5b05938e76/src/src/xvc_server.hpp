@@ -10,6 +10,7 @@
 #ifndef SRC_XVC_SERVER_HPP_
 #define SRC_XVC_SERVER_HPP_
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <thread>
@@ -82,11 +83,15 @@ class XVC_server {
 	    int _verbose;          /*!< verbose level */
 		JtagInterface *_jtag;  /*!< jtag interface */
 		int _port;             /*!< network port */
+		std::string _ip_adr;
+		bool _xpcu;
 		xvc_server_socket_t _sock; /*!< server socket descriptor */
 		bool _winsock_started;
 		std::thread *_thread;  /*!< connection thread */
-		volatile bool _is_stopped;      /*!< true when thread is stopped */
-		volatile bool _must_stop;       /*!< true to stop thread */
+		std::atomic<bool> _is_stopped;      /*!< true when thread is stopped */
+		std::atomic<bool> _must_stop;       /*!< true to stop thread */
+		std::atomic<bool> _thread_failed{false};
+		uint32_t _vector_bits;
 		uint32_t _buffer_size; /*!< buffer max capacity TDI+TMS */
 		uint8_t *_tmstdi;      /*!< TDI/TMS from client */
 		uint8_t *_result;      /*!< buffer for server -> client */

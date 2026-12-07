@@ -53,6 +53,8 @@ class XilinxPlatformCableUSB : public JtagInterface {
 	 * \return number of bit written and/or read
 	 */
 	int writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t len, bool end) override;
+	bool writeTMSTDI(const uint8_t *tms, const uint8_t *tdi,
+		uint8_t *tdo, uint32_t len) override;
 
 	/*!
 	 * \brief toggle clock with static tms and tdi

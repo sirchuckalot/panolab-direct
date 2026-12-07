@@ -5,7 +5,9 @@
 Synthetic TAP/bridge behavior is not a physical FPGA, cable, or flash model.
 No hardware access occurs; no real bitstream is loaded by these fixtures.
 """
+import contextlib
 import pathlib
+import shlex
 import gzip
 import os
 import tempfile
@@ -107,12 +109,13 @@ def detect(idcode, extra=()):
                         if cmd is None:
                             break
                         if cmd == b"getinfo:":
-                            conn.sendall(b"xvcServer_v1.0:2048\n")
+                            conn.sendall(b"xvcServer_v1.0:")
+                            conn.sendall(b"2048\n")
                         elif cmd == b"settck:":
                             conn.sendall(exact(conn, 4))
                         elif cmd == b"shift:":
                             count, = struct.unpack("<I", exact(conn, 4))
-                            if not 0 < count <= 8192:
+                            if not 0 < count <= 2048:
                                 raise AssertionError("unexpected XVC shift size")
                             n = (count + 7) // 8
                             conn.sendall(tap.shift(count, exact(conn, n), exact(conn, n)))
@@ -403,7 +406,7 @@ def bridge_session(tap, directory, extra, *, short_reply=False, interrupt_after=
                             conn.sendall(exact(conn,4))
                         elif cmd == b"shift:":
                             count, = struct.unpack("<I",exact(conn,4))
-                            assert 0 < count <= 8192
+                            assert 0 < count <= 2048
                             n = (count+7)//8
                             reply = tap.shift(count,exact(conn,n),exact(conn,n))
                             if (short_reply and tap.programmed) or (interrupt_after is not None and interrupt_after in tap.opcodes):
@@ -670,6 +673,180 @@ class NativeGateE(unittest.TestCase):
                     capture_output=True,text=True,timeout=8)
                 self.assertNotEqual(p.returncode,0)
                 self.assertIn("only Gate E read-only qualification or scoped Gate F",p.stdout+p.stderr)
+
+
+class NativeXVCServer(unittest.TestCase):
+    """Run the native executable with only FX2 USB methods replaced by
+    the maintained synthetic fixture. Actual client/server code, socket
+    negotiation, cable framing and CLI guard are under test."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(dir=LOADER.parent.parent)
+        cls.addClassCleanup(cls.tmp.cleanup)
+        out = pathlib.Path(cls.tmp.name)
+        source = ROOT/"third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src"
+        fixture = pathlib.Path(__file__).with_name("test_xpcu_framing.cpp")
+        obj = out/"fake-fx2.o"
+        cls.server = out/"openFPGALoader-fake-fx2"
+        includes = shlex.split(subprocess.check_output(
+            ["pkg-config","--cflags","libusb-1.0"],text=True,timeout=5))
+        subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra",
+                        "-DOFL_FAKE_NATIVE","-I"+str(source),*includes,
+                        "-c",str(fixture),"-o",str(obj)],check=True,timeout=30)
+        link = shlex.split((LOADER.parent/"CMakeFiles/openFPGALoader.dir/link.txt").read_text())
+        indexes = [i for i,x in enumerate(link) if x.endswith("/fx2_ll.cpp.o")]
+        if len(indexes)!=1: raise AssertionError("expected exact FX2 replacement")
+        link[indexes[0]] = str(obj)
+        link[link.index("-o")+1] = str(cls.server)
+        subprocess.run(link,cwd=LOADER.parent,check=True,timeout=30)
+
+    @contextlib.contextmanager
+    def running(self, *, model=False, fail=False):
+        with socket.socket() as reserve:
+            reserve.bind(("127.0.0.1",0))
+            port=reserve.getsockname()[1]
+        env=dict(os.environ)
+        env.pop("OFL_FAKE_TAP_IDCODE",None)
+        env.pop("OFL_FAKE_XVC_FAULT",None)
+        if model: env["OFL_FAKE_TAP_IDCODE"]="1"
+        if fail: env["OFL_FAKE_XVC_FAULT"]="1"
+        args=[str(self.server),"-b","pano_g2_rev_b","--xvc",
+              "--cable","xilinxPlatformCableUsb","--ip","127.0.0.1",
+              "--port",str(port),"--pid","0x000d","--probe-firmware","synthetic",
+              "--freq","750000"]
+        with tempfile.TemporaryFile() as log:
+            proc=subprocess.Popen(args,env=env,stdin=subprocess.PIPE,
+                                  stdout=log,stderr=subprocess.STDOUT)
+            try:
+                deadline=time.monotonic()+5
+                while time.monotonic()<deadline:
+                    if proc.poll() is not None:
+                        break
+                    # Wait for actual bind/start log without a probing client.
+                    if b"Press to quit" in os.pread(log.fileno(),65536,0):
+                        break
+                    time.sleep(.02)
+                else: raise AssertionError("native server startup deadline")
+                if proc.poll() is not None:
+                    log.seek(0); raise AssertionError(log.read().decode(errors="replace"))
+                yield port,proc
+                if not fail:
+                    proc.stdin.write(b"\n")
+                    proc.stdin.flush()
+                rc=proc.wait(timeout=6)
+                log.seek(0)
+                output=log.read().decode(errors="replace")
+                if fail:
+                    self.assertNotEqual(rc,0,output)
+                    self.assertIn("XVC backend transfer failed",output)
+                else:
+                    self.assertEqual(rc,0,output)
+                with socket.socket() as check:
+                    self.assertNotEqual(check.connect_ex(("127.0.0.1",port)),0)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                proc.stdin.close()
+
+    @staticmethod
+    def connect(port):
+        conn=socket.create_connection(("127.0.0.1",port),timeout=3)
+        conn.settimeout(3)
+        return conn
+
+    def info(self,conn):
+        conn.sendall(b"getinfo:")
+        self.assertEqual(exact(conn,len(b"xvcServer_v1.0:8192\n")),
+                         b"xvcServer_v1.0:8192\n")
+
+    def test_g5_native_protocol_and_exclusive_recovery(self):
+        with self.running() as (port,_):
+            with self.connect(port) as first:
+                self.info(first)
+                first.sendall(b"settck:"+struct.pack("<I",1333))
+                self.assertEqual(struct.unpack("<I",exact(first,4)),(1334,))
+                with self.connect(port) as second:
+                    try:
+                        second.sendall(b"getinfo:")
+                        self.assertEqual(second.recv(32),b"")
+                    except (ConnectionResetError,BrokenPipeError):
+                        pass
+                for n in (1,17,8191,8192):
+                    size=(n+7)//8
+                    tms=bytes((i*73+17)&255 for i in range(size))
+                    tdi=bytes((i*37+19)&255 for i in range(size))
+                    first.sendall(b"shift:"+struct.pack("<I",n)+tms+tdi)
+                    expected=bytearray(b^255 for b in tdi)
+                    if n%8: expected[-1]&=(1<<(n%8))-1
+                    self.assertEqual(exact(first,size),expected)
+            with self.connect(port) as resumed:
+                self.info(resumed)
+
+    def test_g5_native_client_detect_and_reconnect(self):
+        with self.running(model=True) as (port,_):
+            for _ in range(2):
+                r=subprocess.run([str(LOADER),"-b","pano_g2_rev_b","--detect",
+                                  "--cable","xvc-client","--ip","127.0.0.1",
+                                  "--port",str(port),"--freq","750000"],
+                                 capture_output=True,text=True,timeout=10)
+                output=r.stdout+r.stderr
+                self.assertEqual(r.returncode,0,output)
+                self.assertRegex(output,r"(?m)^\s*idcode 0x401d093\s*$")
+                self.assertRegex(output,r"(?m)^\s*model\s+xc6slx150\s*$")
+
+    def test_g5_malformed_and_truncated_requests(self):
+        with self.running() as (port,_):
+            for data in (b"shift:"+struct.pack("<I",0),
+                         b"shift:"+struct.pack("<I",8193),
+                         b"shift:"+struct.pack("<I",0xffffffff),
+                         b"settck:"+struct.pack("<I",0),
+                         b"settck:"+struct.pack("<I",5000),
+                         b"geWRONG!"):
+                with self.connect(port) as conn:
+                    self.info(conn)
+                    conn.sendall(data)
+                    try: self.assertEqual(conn.recv(32),b"")
+                    except ConnectionResetError: pass
+            for truncate in (True,False):
+                with self.connect(port) as conn:
+                    self.info(conn)
+                    conn.sendall(b"shift:"+struct.pack("<I",32)+b"\x00")
+                    if truncate:
+                        conn.shutdown(socket.SHUT_WR)
+                    self.assertEqual(conn.recv(32),b"")
+            with self.connect(port) as conn:
+                self.info(conn)
+
+    def test_g5_backend_failure_is_terminal(self):
+        with self.running(fail=True) as (port,_):
+            with self.connect(port) as conn:
+                self.info(conn)
+                conn.sendall(b"shift:"+struct.pack("<I",8)+b"\x00\x5a")
+                self.assertEqual(conn.recv(32),b"")
+
+    def test_g5_bind_failure_is_reported(self):
+        with socket.socket() as occupied:
+            occupied.bind(("127.0.0.1",0))
+            occupied.listen(1)
+            r=subprocess.run([str(self.server),"-b","pano_g2_rev_b","--xvc",
+                              "--cable","xilinxPlatformCableUsb","--ip","127.0.0.1",
+                              "--port",str(occupied.getsockname()[1]),
+                              "--freq","750000","--probe-firmware","synthetic"],
+                             input="",capture_output=True,text=True,timeout=5)
+            self.assertNotEqual(r.returncode,0,r.stdout+r.stderr)
+            self.assertIn("Socket bind error",r.stdout+r.stderr)
+
+    def test_g5_non_loopback_server_rejected(self):
+        # This executable contains the fake FX2 implementation, so even a
+        # regression cannot access the physical cable.
+        for ip,freq in (("0.0.0.0","750000"),("127.0.0.1","1500000")):
+            r=subprocess.run([str(self.server),"-b","pano_g2_rev_b","--xvc",
+                              "--cable","xilinxPlatformCableUsb","--ip",ip,
+                              "--freq",freq,"--probe-firmware","synthetic"],
+                             input="",capture_output=True,text=True,timeout=5)
+            self.assertNotEqual(r.returncode,0,r.stdout+r.stderr)
+            self.assertIn("Pano G2 development profile",r.stdout+r.stderr)
 
 
 if __name__ == "__main__":

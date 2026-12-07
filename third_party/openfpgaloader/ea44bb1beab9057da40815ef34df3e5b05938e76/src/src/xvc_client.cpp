@@ -20,6 +20,7 @@
 #include <string.h>
 #include <math.h>
 
+#include <algorithm>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -62,7 +63,22 @@ XVC_client::XVC_client(const std::string &ip_addr, int port,
 
 	_server_name = std::move(toto[0]);
 	_server_vers = std::move(toto[1]);
-	_buffer_size = stoi(toto[2]) / 2;  // buffer_size is for tms + tdi
+	// XVC advertises vector width in bits, not combined TMS/TDI bytes.
+	unsigned long vector_bits = 0;
+	try {
+		size_t parsed = 0;
+		vector_bits = std::stoul(toto[2], &parsed);
+		if (toto[2].substr(parsed) != "\n" || toto[2].find_first_not_of("0123456789\n") != std::string::npos)
+			throw std::runtime_error("invalid XVC vector width");
+	} catch (const std::exception &) {
+		cleanup();
+		throw std::runtime_error("invalid XVC vector width");
+	}
+	if (vector_bits < 8) {
+		cleanup();
+		throw std::runtime_error("invalid XVC vector width");
+	}
+	_buffer_size = static_cast<uint32_t>(std::min<unsigned long>(vector_bits / 8, 65535));
 	_preferred_xfer_bits = _buffer_size * 8;
 
 	_xfer_buf = reinterpret_cast<uint8_t *>(malloc(sizeof(uint8_t)
@@ -167,23 +183,24 @@ int XVC_client::writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t len, bool end)
 			xfer_len = len - rest;  // reduce xfer len
 		uint16_t tt = (xfer_len + 7) >> 3;  // convert to Byte
 		memset(_tms, tms, tt);  // fill tms buffer
-		memcpy(_tditdo, tx_ptr, tt);  // fill tdi buffer
+		if (tx_ptr) memcpy(_tditdo, tx_ptr, tt);
+		else memset(_tditdo, 0, tt);
 		_num_bits = xfer_len;  // set buffer size in bit
 		if (end && xfer_len + rest == len) {  // last sequence: set tms 1
 			_last_tms = 1;
-			uint16_t idx = _num_bits - 1;
+			uint32_t idx = _num_bits - 1;
 			_tms[(idx >> 3)] |= (1 << (idx & 0x07));
 		}
 		if(!ll_write((rx) ? rx_ptr : NULL))  // write
 			throw std::runtime_error("xvc ll_write fails");
 
-		tx_ptr += tt;
+		if (tx_ptr) tx_ptr += tt;
 		if (rx)
 			rx_ptr += tt;
 	}
 	/* Save last tdi state for futur use */
 	const uint32_t last = len - 1;
-	_last_tdi = (tx[last >> 3] >> (last & 0x07)) & 1;
+	_last_tdi = tx ? (tx[last >> 3] >> (last & 0x07)) & 1 : 0;
 
 	return len;
 }
@@ -226,6 +243,7 @@ int XVC_client::flush()
 
 int XVC_client::setClkFreq(uint32_t clkHz)
 {
+	if (!clkHz || clkHz > 1000000000u) return -EXIT_FAILURE;
 	double clk_periodf = (1e9 / clkHz);
 	uint32_t clk_period = static_cast<uint32_t>(floor(clk_periodf));
 
@@ -239,12 +257,12 @@ int XVC_client::setClkFreq(uint32_t clkHz)
 		return -EXIT_FAILURE;
 	}
 
-	printf("freq %d %lf %d %d\n", clkHz, clk_periodf, clk_period,
-			atoi((const char *)_xfer_buf));
-	printf("%x %x %x %x\n", _xfer_buf[0], _xfer_buf[1],
-			_xfer_buf[2], _xfer_buf[3]);
+	const uint32_t actual_period = uint32_t(_xfer_buf[0]) |
+		(uint32_t(_xfer_buf[1]) << 8) | (uint32_t(_xfer_buf[2]) << 16) |
+		(uint32_t(_xfer_buf[3]) << 24);
+	if (!actual_period || actual_period > 1000000000u) return -EXIT_FAILURE;
+	_clkHZ = 1000000000u / actual_period;
 
-	_clkHZ = clkHz;
 	return _clkHZ;
 }
 
@@ -349,7 +367,13 @@ xvc_ssize_t XVC_client::xfer_pkt(const std::string &instr,
 	if (tx)
 		memcpy(buffer.data() + instr.size(), tx, tx_size);
 
-	if (sendall(_sock, buffer.data(), buffer.size(), 0) == -1) {
+	if (sendall(_sock, buffer.data(), buffer.size(),
+#ifdef MSG_NOSIGNAL
+		MSG_NOSIGNAL
+#else
+		0
+#endif
+		) == -1) {
 		printError("Send failed");
 		return -1;
 	}
@@ -358,7 +382,14 @@ xvc_ssize_t XVC_client::xfer_pkt(const std::string &instr,
 		if (rx_exact) {
 			len = recvall(_sock, rx, rx_size, 0);
 		} else {
-			len = recv(_sock, reinterpret_cast<char *>(rx), rx_size, 0);
+			// getinfo is a newline-terminated response; TCP may fragment it.
+			len = 0;
+			while (len < static_cast<xvc_ssize_t>(rx_size)) {
+				const auto n = recv(_sock, reinterpret_cast<char *>(rx + len), 1, 0);
+				if (n != 1) { len = -1; break; }
+				if (rx[len++] == '\n') break;
+			}
+			if (len > 0 && rx[len - 1] != '\n') len = -1;
 		}
 		if (len < 0) {
 			printError("Receive error");

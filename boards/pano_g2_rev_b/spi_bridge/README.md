@@ -1015,3 +1015,70 @@ reused without further device transactions or speculative diagnostic
 features. This is complete capability classification for the current
 profile, not a claim of support for every silicon feature.
 G4 is preliminarily accepted subject to the eventual independent audit.
+
+
+## Gate G5 native XVC client/server (software verified; physical admission pending)
+
+The existing upstream XVC server lacked the XPCU backend and the XPCU
+backend lacked the simultaneous TMS/TDI/TDO vector primitive. The
+implementation now connects those existing owners, using the established
+A6 packing, inert padding and TDO decoding, without modifying cable
+initialization, direct shift routines, bridge, or flash programming.
+Native XVC vector negotiation follows the
+[XVC 1.0 protocol](https://github.com/Xilinx/XilinxVirtualCable/blob/master/README.md):
+the advertised maximum is a bit count; the client bounds its byte
+buffers accordingly, handles fragmented getinfo replies and reads the
+returned clock period. The XPCU server admits 8192-bit vectors and
+750 kHz, accepts only loopback binding for this qualification, permits
+one client at a time, forwards each requested XPCU clock, rejects
+malformed/oversized frames and terminates on backend failure without
+replaying a transfer. Client disconnect and incomplete-frame timeout
+allow a new connection; backend failure requires a fresh server.
+The XVC server reports bind failure and joins its worker on shutdown.
+The raw XVC service is not an authorization boundary: keep it temporary,
+exclusive and local. No public listener or permanent service is approved.
+
+After the normal native build, the maintained test_native_detect.py
+suite links a temporary test-only executable using the same compiled
+native objects except the FX2 object, which is replaced by the
+maintained test_xpcu_framing.cpp synthetic fixture. The production
+executable is not replaced; the test build uses ignored output storage
+and is removed on fixture teardown. The fixture provides independent
+mixed-vector and IDCODE-only models; it does not model physical USB,
+FPGA configuration, or persistent flash. Six native server tests
+cover actual client/server negotiation, vector transfers, synthetic
+IDCODE detection twice, exclusive client access, reconnect, truncated
+and timed-out input, invalid clocks/lengths, bind errors, loopback
+restriction, shutdown, and terminal backend failure. Existing native
+CLI/TAP regression continues to cover the direct programming protocol
+and flash protections. The separate maintained XPCU framing test
+checks 38 direct cases, seven mixed-vector cases and ten injected
+fault/no-replay cases. The latter tests real driver packing/decoding
+with synthetic USB responses, not a physical cable.
+
+**Verified software checkpoint, 2026-12-07 UTC:** native build and
+source closure passed (56 translation units, 32 feature definitions),
+native binary SHA-256
+`470c84167c0daf55606513a2a4c4109d60e18b1c1130f0413a052fd451607edd`.
+38/38 native CLI/TAP/server methods, all 55 framing/fault cases,
+registry 9/9, snapshot integrity 7/7, documentation 8/8 passed.
+The verified original bridge, OPL3 bitstream and both original full
+flash backup hashes were rechecked. The source remains in the
+canonical tracked snapshot and BSP; generated artifacts are ignored.
+No physical operation was performed during this software qualification.
+
+Physical G5 remains open pending specific authorization of temporary
+loopback XVC operation on the existing warm cable and test unit.
+The normal server command uses the verified binary, board profile,
+explicit xilinxPlatformCableUsb cable, existing probe-firmware/PID
+arguments, 750000 Hz, --xvc --ip 127.0.0.1 and a bounded temporary port.
+Keep stdin open for the session and stop by newline; verify termination
+and the released cable. Use fresh native xvc-client processes with
+the board profile, 750000 Hz, matching loopback address and port.
+Verify identity and reconnect, and exclusive USB interface ownership
+before dependent physical G6 programming; never issue simultaneous
+physical JTAG operations. G6 requires separately admitted exact
+application/bridge artifacts, read-only flash verification and normal
+boot restoration. No persistent flash write or cold-start change
+is needed. The XPCU server's physical ownership and remote operations
+have not yet been tested; synthetic success is not physical acceptance.

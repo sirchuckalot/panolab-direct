@@ -206,6 +206,29 @@ int XilinxPlatformCableUSB::writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t le
 	return len;
 }
 
+// XVC carries both pin vectors, including TDO on every real clock.
+bool XilinxPlatformCableUSB::writeTMSTDI(const uint8_t *tms,
+		const uint8_t *tdi, uint8_t *tdo, uint32_t len)
+{
+	if (_failed || !tms || !tdi || !tdo || !len)
+		return false;
+	if (flush() < 0)
+		return false;
+	memset(tdo, 0, (uint64_t(len) + 7) / 8);
+	uint32_t offset = 0;
+	for (uint32_t i = 0; i < len; ++i) {
+		_curr_tms = (tms[i >> 3] >> (i & 7)) & 1;
+		_curr_tdi = (tdi[i >> 3] >> (i & 7)) & 1;
+		if (storeBit(_curr_tdi, _curr_tms, 1, 1)) {
+			const uint32_t bits = _nb_tdo_bit;
+			if (write(tdo, offset) < 0)
+				return false;
+			offset += bits;
+		}
+	}
+	return _nb_bit == 0 || write(tdo, offset) >= 0;
+}
+
 int XilinxPlatformCableUSB::toggleClk(uint8_t /*tms*/, uint8_t /*tdi*/,
 	uint32_t clk_len)
 {

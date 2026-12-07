@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <fstream>
+#include <memory>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
@@ -253,9 +254,15 @@ int main(int argc, char **argv)
 				sram = !ec && size > 0 && size <= 0x1000000ULL;
 			}
 		}
-		if (!(detect_only || flash_id || flash_read || restore || status || flash_write || sram) ||
+		const bool xvc_server = args.xvc && !args.detect && !args.detect_flash &&
+			!args.reset && args.prg_type == Device::PRG_NONE &&
+			args.bit_file.empty() && !args.skip_load_bridge && !args.skip_reset &&
+			!args.verify && args.offset == 0 && args.file_size == 0 &&
+			args.cable == "xilinxPlatformCableUsb" && args.ip_adr == "127.0.0.1" &&
+			args.port > 0 && args.port <= 65535;
+		if (!(detect_only || flash_id || flash_read || restore || status || flash_write || sram || xvc_server) ||
 			(!detect_only && args.freq != 750000) ||
-			args.spi || args.dfu || args.xvc || args.passive_serial ||
+			args.spi || args.dfu || (args.xvc && !xvc_server) || args.passive_serial ||
 			args.protect_flash || args.unprotect_flash || args.enable_quad ||
 			args.disable_quad || args.bulk_erase_flash || args.read_dna ||
 			args.read_xadc || args.external_flash || args.target_flash != "primary" ||
@@ -264,7 +271,7 @@ int main(int argc, char **argv)
 			(!args.fpga_part.empty() && args.fpga_part != "xc6slx150fgg484") ||
 			!args.user_misc_devs.empty() || args.index_chain > 0 ||
 			args.conmcu || !args.mcufw.empty()) {
-			printError("Pano G2 development profile: only Gate E read-only qualification or scoped Gate F raw binary write with verify or Gate G2 volatile .bit at 750 kHz is admitted");
+			printError("Pano G2 development profile: only Gate E read-only qualification or scoped Gate F raw binary write with verify or Gate G2 volatile .bit or Gate G5 loopback XVC at 750 kHz is admitted");
 			return EXIT_FAILURE;
 		}
 	}
@@ -791,17 +798,12 @@ int run_xvc_server(const struct arguments &args, const cable_t &cable,
 {
 	// create XVC instance
 	try {
-		XVC_server *xvc = NULL;
-		xvc = new XVC_server(args.port, cable, pins_config, args.device,
+		auto xvc = std::make_unique<XVC_server>(args.port, cable, pins_config, args.device,
 				args.usb_serial_num, args.freq, args.verbose, args.ip_adr,
 				args.invert_read_edge, args.probe_firmware);
 		/* create connection */
-		xvc->open_connection();
-		/* start loop */
-		xvc->listen_loop();
-		/* close connection */
-		xvc->close_connection();
-		delete xvc;
+		if (!xvc->open_connection() || !xvc->listen_loop())
+			return EXIT_FAILURE;
 	} catch (std::exception &e) {
 		printError("XVC_server failed with " + std::string(e.what()));
 		return EXIT_FAILURE;
@@ -1099,7 +1101,7 @@ int parse_opt(int argc, char **argv, struct arguments *args,
 				cxxopts::value<int>(args->index_chain))
 			("misc-device",  "add JTAG non-FPGA devices <idcode,irlen,name>",
 				cxxopts::value<std::vector<std::string>>())
-			("ip", "IP address (XVC and remote bitbang client)",
+			("ip", "IP address (XVC server/client and remote bitbang client)",
 				cxxopts::value<std::string>(args->ip_adr))
 			("list-boards", "list all supported boards",
 				cxxopts::value<bool>(args->list_boards))

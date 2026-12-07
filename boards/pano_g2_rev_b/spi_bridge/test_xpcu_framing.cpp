@@ -3,6 +3,7 @@
 // Fake FX2 methods intentionally replace all USB I/O.
 #include <cassert>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <vector>
@@ -13,6 +14,19 @@ enum class Fault { none, control, write_error, write_short, read_error, read_sho
 static Fault fault = Fault::none;
 static std::vector<unsigned> tdi_bits, tms_bits, sampled;
 static std::vector<uint8_t> response;
+#ifdef OFL_FAKE_NATIVE
+// Minimal independent IDCODE-only TAP for native XVC server/client testing.
+static unsigned tap_state=0;
+static uint32_t tap_dr=0;
+static unsigned tap_step(unsigned tms, unsigned tdi) {
+    static constexpr unsigned next[16][2]={{1,0},{1,2},{3,9},{4,5},{4,5},{6,8},{6,7},{4,8},{1,2},{10,0},{11,12},{11,12},{13,15},{13,14},{11,15},{1,2}};
+    unsigned tdo=0;
+    if (tap_state==3) tap_dr=0x3401d093;
+    if (tap_state==4) { tdo=tap_dr&1; tap_dr=(tap_dr>>1)|(tdi<<31); }
+    tap_state=next[tap_state][tms];
+    return tdo;
+}
+#endif
 
 FX2_ll::FX2_ll(uint16_t, uint16_t, uint16_t, uint16_t, const std::string &) {}
 FX2_ll::~FX2_ll() {}
@@ -24,6 +38,9 @@ int FX2_ll::write_ctrl(uint8_t req, uint16_t value, uint8_t *, uint16_t, uint16_
         wire_count = index;
         ++packets;
         if (fault == Fault::control) return 0;
+#ifdef OFL_FAKE_NATIVE
+        if (std::getenv("OFL_FAKE_XVC_FAULT")) return 0;
+#endif
     }
     return 1;
 }
@@ -46,7 +63,12 @@ int FX2_ll::write(uint8_t ep, uint8_t *buf, uint16_t len) {
         }
         tdi_bits.push_back(tdi);
         tms_bits.push_back(tms);
-        if (rd) sampled.push_back(tdi ^ 1);
+        #ifdef OFL_FAKE_NATIVE
+        const unsigned tdo=std::getenv("OFL_FAKE_TAP_IDCODE")?tap_step(tms,tdi):(tdi^1);
+#else
+        const unsigned tdo=tdi^1;
+#endif
+        if (rd) sampled.push_back(tdo);
     }
     response.clear();
     for (unsigned base=0; base<sampled.size(); base+=32) {
@@ -65,6 +87,7 @@ int FX2_ll::read(uint8_t ep, uint8_t *buf, uint16_t len) {
     std::memcpy(buf,response.data(),len);
     return len;
 }
+#ifndef OFL_FAKE_NATIVE
 int main() {
     XilinxPlatformCableUSB cable(0x03fd,0x000d,750000,"synthetic");
     for (unsigned n: {1u,3u,4u,5u,6u,7u,8u,15u,16u,17u,31u,32u,33u,8190u,8191u,8192u,8193u,16382u,337616u}) {
@@ -86,6 +109,21 @@ int main() {
             }
         }
     }
+    for (unsigned n: {1u, 4u, 17u, 8190u, 8191u, 8192u, 16383u}) {
+        std::vector<uint8_t> tx((n+7)/8), tms(tx.size()), rx(tx.size(),0xff);
+        for (unsigned i=0;i<tx.size();++i) {
+            tx[i]=(i*37+19)&255; tms[i]=(i*73+107)&255;
+        }
+        tdi_bits.clear(); tms_bits.clear();
+        assert(cable.writeTMSTDI(tms.data(),tx.data(),rx.data(),n));
+        assert(tdi_bits.size()==n && tms_bits.size()==n && cable.flush()==0);
+        for (unsigned i=0;i<n;++i) {
+            unsigned bit=(tx[i/8]>>(i%8))&1;
+            assert(tdi_bits[i]==bit && tms_bits[i]==((tms[i/8]>>(i%8))&1));
+            assert(((rx[i/8]>>(i%8))&1)==(bit^1));
+        }
+        if(n%8) assert((rx.back()>>(n%8))==0);
+    }
     for (auto failure : {Fault::control, Fault::write_error, Fault::write_short,
                          Fault::read_error, Fault::read_short}) {
         // Independent backend instance for each injected fault.
@@ -105,5 +143,20 @@ int main() {
         assert(reopened.writeTDI(&tx,&rx,8,true)==8);
         assert(reopened.flush()==0 && rx==uint8_t(tx^255));
     }
-    std::cout<<"OFL_XPCU_FRAMING=PASS 38 transfer cases, 5 fault/no-replay and fresh reopen cases\n";
+    for (auto failure : {Fault::control, Fault::write_error, Fault::write_short,
+                         Fault::read_error, Fault::read_short}) {
+        fault=Fault::none;
+        XilinxPlatformCableUSB broken(0x03fd,0x000d,750000,"synthetic");
+        uint8_t tx=0x5a, tms=0x3c, rx=0;
+        unsigned before=packets;
+        fault=failure;
+        assert(!broken.writeTMSTDI(&tms,&tx,&rx,8));
+        assert(packets==before+1);
+        fault=Fault::none;
+        assert(!broken.writeTMSTDI(&tms,&tx,&rx,8));
+        assert(packets==before+1);
+    }
+    std::cout<<"OFL_XPCU_FRAMING=PASS 38 direct, 7 mixed-vector, 10 fault/no-replay cases\n";
 }
+
+#endif // OFL_FAKE_NATIVE
