@@ -479,6 +479,48 @@ changes, use reviewed local staging or the connected integration. Verify the
 expected remote SHA after publication. Historical authentication results are
 in [the evidence index](EVIDENCE.md#scoped-github-authentication).
 
+### OFL-B-R3 controlled upstream source development
+
+This procedure applies only after owner-local activation of the reviewed
+manager and Git gateway revision and normal authenticated-path verification.
+On `openfpgaloader-pano-g2-rev-b` only, the existing `repo_write` and
+explicit-file `repo_commit` interfaces admit text files under
+`third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/`
+and that snapshot's `files.sha256` and `upstream.toml`. Source-text extensions
+and Makefile are explicitly admitted; generated binary extensions are denied.
+The manager filters the exact path; the gateway independently checks the
+actual active Git branch, path safety and integrity before accepting a
+commit. The original license, central registry, unrelated snapshots,
+xc3sprog reference, frozen Rescue and research paths remain protected.
+The dev container's third_party mount stays read-only, and build/ remains
+the only generated-output root. No additional direct filesystem write
+authority or branch switching is granted.
+
+After a deliberate source edit, calculate the current complete source
+manifest in dev (read-only) using sorted relative paths and SHA-256.
+Use the existing authenticated repository write interface to refresh
+`files.sha256` and update only `file_count` and
+`file_manifest_sha256` in `upstream.toml`, adding
+`local_modifications = true` and
+`local_base_commit = "70ec1d1abc3ba87b331f122833a86b5e2e01212c"`.
+Preserve all original provenance/selection fields and the license bytes.
+The pristine import is recoverable from that Git commit; the live
+snapshot is not described as pristine after modification.
+Then run the registry and revision-specific tests from the canonical
+source. Select all changed source and both metadata files together in
+the explicit-file commit; incomplete manifests, wrong origins, omitted
+changes and unauthorized paths are rejected before staging.
+Git history, not another source checkout or patch queue, records changes.
+The existing 20-file explicit commit limit remains in force.
+
+This gateway-mediated access enables the authorized ChatGPT fallback
+without a new dev mount. It does not give the in-container Codex CLI a
+new writable upstream filesystem; independent Codex revalidation remains
+required, and any future additional write capability must be reviewed
+under the existing owner-directed process. Owner-local infrastructure
+activation is required; remote deployment and permission bypass remain
+prohibited. See the [native build procedure](../boards/pano_g2_rev_b/spi_bridge/README.md#canonical-native-source-and-build-ofl-b-r1r2).
+
 ## Development and verification
 
 Follow [engineering session policy](../AGENTS.md) and the
@@ -511,7 +553,8 @@ planning, reviewing and publishing milestones.
 
 Engineer directly in the canonical checkout; use its ignored root `build/`
 for output. No candidate checkout or external development workspace.
-Commit and push meaningful, coherent verified progress, not each trial.
+Do not commit and push each trial. Commit and push meaningful, coherent
+verified progress at the established publication boundaries.
 Use `lab_status` and `repo_status` to inspect the laptop baseline and compare
 the reported source revision with the current approved GitHub work branch. Use the connected
 GitHub integration for publication, or follow the owner-local

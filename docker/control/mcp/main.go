@@ -138,14 +138,29 @@ func repoList(_ context.Context,_ *mcp.CallToolRequest,in Path)(*mcp.CallToolRes
 func repoRead(_ context.Context,_ *mcp.CallToolRequest,in Path)(*mcp.CallToolResult,Out,error){
  return repoService(Out{"action":"read","path":in.Path})
 }
-func repoWrite(_ context.Context,_ *mcp.CallToolRequest,in Write)(*mcp.CallToolResult,Out,error){
- if singleTree {
-  path:=filepath.Clean(in.Path)
-  for _,protected:=range []string{"third_party","projects/rescue","research","build"}{
-   if path==protected||strings.HasPrefix(path,protected+"/"){
-    return nil,Out{"ok":false,"error":"PROTECTED_OR_GENERATED_PATH"},nil
+// The manager only admits the exact selected snapshot paths. The private Git
+// gateway is the authoritative branch and integrity check for every mutation.
+const oflSnapshot = "third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76"
+func allowedSourceMutation(raw string) bool {
+ path:=filepath.Clean(raw)
+ for _,protected:=range []string{"third_party","projects/rescue","research","build"}{
+  if path==protected||strings.HasPrefix(path,protected+"/"){
+   if raw!=path {return false}
+   if path==oflSnapshot+"/files.sha256" || path==oflSnapshot+"/upstream.toml" {return true}
+   if !strings.HasPrefix(path,oflSnapshot+"/src/") {return false}
+   if filepath.Base(path)=="Makefile" {return true}
+   switch filepath.Ext(path) {
+   case ".c",".cpp",".h",".hpp",".v",".vh",".ucf",".py",".cmake",".rules",".md",".txt",".in",".rst",".sh":
+    return true
    }
+   return false
   }
+ }
+ return true
+}
+func repoWrite(_ context.Context,_ *mcp.CallToolRequest,in Write)(*mcp.CallToolResult,Out,error){
+ if singleTree && !allowedSourceMutation(in.Path) {
+  return nil,Out{"ok":false,"error":"PROTECTED_OR_GENERATED_PATH"},nil
  }
  return repoService(Out{"action":"write","path":in.Path,"content":in.Content})
 }
@@ -153,6 +168,11 @@ func repoSync(_ context.Context,_ *mcp.CallToolRequest,_ Empty)(*mcp.CallToolRes
  return repoService(Out{"action":"sync"})
 }
 func repoCommit(_ context.Context,_ *mcp.CallToolRequest,in RepoCommit)(*mcp.CallToolResult,Out,error){
+ if singleTree {
+  for _,path:=range in.Paths {
+   if !allowedSourceMutation(path) {return nil,Out{"ok":false,"error":"PROTECTED_OR_GENERATED_PATH"},nil}
+  }
+ }
  return repoService(Out{"action":"commit","paths":in.Paths,"message":in.Message})
 }
 func repoPush(_ context.Context,_ *mcp.CallToolRequest,_ Empty)(*mcp.CallToolResult,Out,error){

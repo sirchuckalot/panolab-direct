@@ -5,7 +5,10 @@ Only allowlisted source files are reachable. Private media, auth data,
 Docker socket and host shell operations are outside this gateway.
 Its container user is owner-mapped by the rootless Compose overlay.
 """
+import hashlib
 import json
+import re
+import tomllib
 import os
 import pathlib
 import socket
@@ -30,6 +33,10 @@ MAX_MESSAGE = 160
 WORK_BRANCHES = ("development", "pmc", "applications", "anchor", "prp",
                  "openfpgaloader-pano-g2-rev-b")
 APPROVED_BRANCHES = ("main",) + WORK_BRANCHES
+OFL_BRANCH = "openfpgaloader-pano-g2-rev-b"
+OFL_SNAPSHOT = "third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76"
+OFL_MUTABLE_METADATA = (OFL_SNAPSHOT + "/files.sha256", OFL_SNAPSHOT + "/upstream.toml")
+PROTECTED_SOURCE_ROOTS = ("third_party", "projects/rescue", "research", "build")
 mutex = threading.Lock()
 
 def git(*args, timeout=30, push_auth=False):
@@ -229,9 +236,88 @@ def read_file(path):
         raise ValueError("file too large")
     return {"path": path, "content": data.decode("utf-8")}
 
+def ofl_mutable_path(path):
+    """Only the selected upstream source and its current integrity record."""
+    if not isinstance(path, str) or re.fullmatch(r"[A-Za-z0-9_.+/-]+", path) is None:
+        return False
+    if path in OFL_MUTABLE_METADATA:
+        return True
+    if not path.startswith(OFL_SNAPSHOT + "/src/"):
+        return False
+    name = pathlib.PurePosixPath(path)
+    return name.name == "Makefile" or name.suffix in {
+        ".c", ".cpp", ".h", ".hpp", ".v", ".vh", ".ucf", ".py",
+        ".cmake", ".rules", ".md", ".txt", ".in", ".rst", ".sh",
+    }
+
+def authorize_source_mutation(path, branch):
+    if any(path == p or path.startswith(p + "/") for p in PROTECTED_SOURCE_ROOTS):
+        if branch != OFL_BRANCH or not ofl_mutable_path(path):
+            raise ValueError("PROTECTED_OR_GENERATED_PATH")
+
+def verify_ofl_commit(paths):
+    """Fail before staging an incomplete or misrepresented source revision.
+
+    The gateway uses only its own trusted code and standard-library parsers,
+    never imports executable code from the writable checkout.
+    """
+    root = ROOT / OFL_SNAPSHOT
+    meta_path = OFL_MUTABLE_METADATA[1]
+    before = tomllib.loads(checked_git("show", "HEAD:" + meta_path))
+    current = tomllib.loads(safe_path(meta_path).read_text())
+    mutable = {"file_count", "file_manifest_sha256",
+               "local_modifications", "local_base_commit"}
+    if ({k: v for k, v in before.items() if k not in mutable} !=
+            {k: v for k, v in current.items() if k not in mutable}):
+        raise ValueError("OFL pristine source identity and license are immutable")
+    if (current.get("local_modifications") is not True or
+            current.get("local_base_commit") != "70ec1d1abc3ba87b331f122833a86b5e2e01212c"):
+        raise ValueError("OFL modified source must identify its pristine import")
+    def digest(path):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("OFL source manifest contains an unsafe entry")
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    if current.get("license_file") != "LICENSE" or digest(root / "LICENSE") != current.get("license_sha256"):
+        raise ValueError("OFL original license mismatch")
+    manifest = safe_path(OFL_MUTABLE_METADATA[0])
+    if digest(manifest) != current.get("file_manifest_sha256"):
+        raise ValueError("OFL source manifest digest mismatch")
+    expected = {}
+    for line in manifest.read_text().splitlines():
+        sha, sep, rel = line.partition("  ")
+        if (not sep or not re.fullmatch(r"[0-9a-f]{64}", sha) or
+                rel in expected or not ofl_mutable_path(OFL_SNAPSHOT + "/src/" + rel)):
+            raise ValueError("OFL invalid source manifest")
+        safe_path(OFL_SNAPSHOT + "/src/" + rel)
+        expected[rel] = sha
+    src = root / "src"
+    actual = {}
+    for item in src.rglob("*"):
+        if item.is_symlink():
+            raise ValueError("OFL source symlink is not permitted")
+        if item.is_file():
+            actual[item.relative_to(src).as_posix()] = digest(item)
+        elif not item.is_dir():
+            raise ValueError("OFL nonregular source is not permitted")
+    if actual != expected or len(actual) != current.get("file_count"):
+        raise ValueError("OFL source integrity mismatch; refresh manifest before commit")
+    # A snapshot modification and its metadata must be published together.
+    # Explicit-file commits retain the existing 20-file bound.
+    def names(*args):
+        result = git(*args)
+        if not result["ok"] or len(result["stdout"]) >= 20000:
+            raise ValueError("Cannot inspect complete OFL source changes")
+        return set(filter(None, result["stdout"].split(chr(0))))
+    changed = names("diff", "--name-only", "-z", "HEAD", "--", OFL_SNAPSHOT)
+    changed |= names("ls-files", "--others", "--exclude-standard", "-z", "--", OFL_SNAPSHOT)
+    selected = {p for p in paths if p.startswith(OFL_SNAPSHOT + "/")}
+    if changed != selected or not set(OFL_MUTABLE_METADATA) <= selected:
+        raise ValueError("Select all changed OFL source and metadata paths together")
+
 def write_file(path, content):
-    work_branch()
+    branch = work_branch()
     p = safe_path(path)
+    authorize_source_mutation(path, branch)
     if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_FILE:
         raise ValueError("text exceeds 1 MiB")
     if not p.parent.is_dir():
@@ -285,10 +371,12 @@ def sync():
             "head": git("rev-parse", "HEAD")["stdout"].strip()}
 
 def commit(paths, message):
-    work_branch()
+    branch = work_branch()
     if not isinstance(paths, list) or not 1 <= len(paths) <= 20:
         raise ValueError("choose between 1 and 20 approved paths")
     checked = [str(safe_path(p)) for p in paths]
+    for path in paths:
+        authorize_source_mutation(path, branch)
     if any(pathlib.Path(p).is_dir() for p in checked):
         raise ValueError("commit requires explicit files, not whole directories")
     if len(set(checked)) != len(checked):
@@ -298,6 +386,8 @@ def commit(paths, message):
     staged = git("diff", "--cached", "--name-only")
     if not staged["ok"] or staged["stdout"]:
         raise ValueError("existing staged changes; refusing to mix unrelated work")
+    if any(ofl_mutable_path(path) for path in paths):
+        verify_ofl_commit(paths)
     added = git("add", "--", *paths)
     if not added["ok"]:
         return {"ok": False, "reason": "git add failed", "details": added["stderr"]}

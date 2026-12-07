@@ -1,4 +1,5 @@
 """Regression tests for the constrained repository branch workflow."""
+import hashlib
 import pathlib
 import subprocess
 import tempfile
@@ -133,6 +134,93 @@ class BranchWorkflow(unittest.TestCase):
         self.assertTrue(gateway.push()["ok"])
         self.assertIn(("push", "origin", "HEAD:refs/heads/" + branch), self.commands)
         self.assertEqual(gateway.switch_branch("prp")["head"], self.base)
+
+
+    def ofl_fixture(self):
+        """Tiny synthetic Git fixture; never edits the actual upstream tree."""
+        source = gateway.OFL_SNAPSHOT + "/src/src/board.hpp"
+        license_path = gateway.OFL_SNAPSHOT + "/LICENSE"
+        manifest, meta = gateway.OFL_MUTABLE_METADATA
+        for name, content in ((source, "pristine board\n"), (license_path, "Apache fixture\n")):
+            p = self.root / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content)
+        def sha(path):
+            return hashlib.sha256((self.root / path).read_bytes()).hexdigest()
+        (self.root / manifest).write_text(sha(source) + "  src/board.hpp\n")
+        pristine = (f'name = "openfpgaloader"\n'
+                    f'origin = "https://github.com/trabucayre/openFPGALoader.git"\n'
+                    f'revision = "ea44bb1beab9057da40815ef34df3e5b05938e76"\n'
+                    f'snapshot = "ea44bb1beab9057da40815ef34df3e5b05938e76"\n'
+                    f'license = "Apache-2.0"\nlicense_file = "LICENSE"\n'
+                    f'license_sha256 = "{sha(license_path)}"\n'
+                    f'file_count = 1\nfile_manifest_sha256 = "{sha(manifest)}"\n')
+        (self.root / meta).write_text(pristine)
+        other = "third_party/xc3sprog/legacy/src/reference.cpp"
+        (self.root / other).parent.mkdir(parents=True)
+        (self.root / other).write_text("legacy fixture\n")
+        self.run_git("add", "--", source, license_path, manifest, meta, other)
+        self.run_git("commit", "-m", "pristine fixture")
+        head = self.run_git("rev-parse", "HEAD")
+        self.remote["development"] = head
+        self.remote[gateway.OFL_BRANCH] = head
+        return source, manifest, meta, pristine, other
+
+    def test_ofl_mutation_is_branch_and_path_scoped(self):
+        source, manifest, meta, _, other = self.ofl_fixture()
+        for name in (source, manifest, meta):
+            with self.assertRaisesRegex(ValueError, "PROTECTED_OR_GENERATED_PATH"):
+                gateway.write_file(name, "forbidden")
+            with self.assertRaisesRegex(ValueError, "PROTECTED_OR_GENERATED_PATH"):
+                gateway.commit([name], "forbidden")
+        gateway.switch_branch(gateway.OFL_BRANCH)
+        for name in (other, "third_party/registry.toml",
+                     gateway.OFL_SNAPSHOT+"/LICENSE", gateway.OFL_SNAPSHOT+"/src/generated.bit",
+                     gateway.OFL_SNAPSHOT+"-sibling/src/src/board.hpp",
+                     "projects/rescue/README.md", "research/example.txt",
+                     "build/generated.txt", gateway.OFL_SNAPSHOT+"/src/../LICENSE"):
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    gateway.write_file(name, "forbidden")
+                with self.assertRaises(ValueError):
+                    gateway.commit([name], "forbidden")
+        self.assertEqual((self.root / other).read_text(), "legacy fixture\n")
+        self.assertEqual(gateway.write_file(source, "Pano board\n")["written"], source)
+        self.assertEqual(gateway.read_file(source)["content"], "Pano board\n")
+
+    def test_ofl_source_commit_requires_complete_verified_manifest(self):
+        source, manifest, meta, pristine, _ = self.ofl_fixture()
+        gateway.switch_branch(gateway.OFL_BRANCH)
+        gateway.write_file(source, "Pano board\n")
+        with self.assertRaisesRegex(ValueError, "pristine import"):
+            gateway.commit([source], "missing metadata")
+        self.assertEqual(self.run_git("diff", "--cached", "--name-only"), "")
+        sha = hashlib.sha256((self.root / source).read_bytes()).hexdigest()
+        new_manifest = sha + "  src/board.hpp\n"
+        gateway.write_file(manifest, new_manifest)
+        old_manifest_sha = pristine.split('file_manifest_sha256 = "')[1].split('"')[0]
+        new_meta = pristine.replace(old_manifest_sha, hashlib.sha256(new_manifest.encode()).hexdigest())
+        new_meta += ('local_modifications = true\n'
+                     'local_base_commit = "70ec1d1abc3ba87b331f122833a86b5e2e01212c"\n')
+        gateway.write_file(meta, new_meta.replace("github.com/trabucayre/", "github.com/other/"))
+        with self.assertRaisesRegex(ValueError, "identity and license"):
+            gateway.commit([source, manifest, meta], "wrong origin")
+        gateway.write_file(meta, new_meta)
+        with self.assertRaisesRegex(ValueError, "Select all changed"):
+            gateway.commit([source, manifest], "partial metadata")
+        self.assertEqual(self.run_git("diff", "--cached", "--name-only"), "")
+        gateway.write_file(source, "tampered board\n")
+        with self.assertRaisesRegex(ValueError, "source integrity mismatch"):
+            gateway.commit([source, manifest, meta], "bad source")
+        gateway.write_file(source, "Pano board\n")
+        result = gateway.commit([source, manifest, meta], "verified source revision")
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(gateway.status()["clean"])
+        self.assertTrue(gateway.push()["ok"])
+        gateway.switch_branch("development")
+        self.assertEqual(gateway.read_file(source)["content"], "pristine board\n")
+        with self.assertRaisesRegex(ValueError, "PROTECTED_OR_GENERATED_PATH"):
+            gateway.write_file(source, "forbidden")
 
     def test_list_approved(self):
         result = gateway.branches()

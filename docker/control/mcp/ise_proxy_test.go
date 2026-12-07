@@ -47,3 +47,37 @@ func TestISEBuildResultOptionalTimingSelector(t *testing.T) {
 		}
 	}
 }
+
+// Repository source-path admission shares the manager proxy boundary.
+// Branch identity and commit-time manifest integrity are independently
+// exercised in the private Git gateway regression suite.
+func TestRepositorySourceMutationScope(t *testing.T) {
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{"boards/pano_g2_rev_b/README.md", true},
+		{oflSnapshot + "/src/src/board.hpp", true},
+		{oflSnapshot + "/src/spiOverJtag/pano.ucf", true},
+		{oflSnapshot + "/files.sha256", true},
+		{oflSnapshot + "/upstream.toml", true},
+		{oflSnapshot + "/LICENSE", false},
+		{oflSnapshot + "/src/generated.bit", false},
+		{oflSnapshot + "/src/spiOverJtag/Makefile", true},
+		{oflSnapshot + "/src/../LICENSE", false},
+		{oflSnapshot + "//src/src/board.hpp", false},
+		{oflSnapshot + "/src", false},
+		{oflSnapshot + "-other/src/src/board.hpp", false},
+		{"third_party/registry.toml", false},
+		{"third_party/xc3sprog/reference/src/reference.cpp", false},
+		{"third_party/litex/snapshot/src/file.py", false},
+		{"projects/rescue/README.md", false},
+		{"research/pano-stock/README.md", false},
+		{"build/generated.txt", false},
+	}
+	for _, c := range cases {
+		if got := allowedSourceMutation(c.path); got != c.want {
+			t.Errorf("allowedSourceMutation(%q)=%v, want %v", c.path, got, c.want)
+		}
+	}
+}
