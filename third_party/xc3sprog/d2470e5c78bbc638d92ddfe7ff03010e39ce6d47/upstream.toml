@@ -1,0 +1,12 @@
+name = "xc3sprog"
+origin = "https://github.com/skiphansen/xc3sprog.git"
+revision = "d2470e5c78bbc638d92ddfe7ff03010e39ce6d47"
+snapshot = "d2470e5c78bbc638d92ddfe7ff03010e39ce6d47"
+license = "GPL-2.0 (see individual source notices; some files specify GPL-2.0-or-later)"
+license_file = "COPYING"
+file_count = 11
+file_manifest_sha256 = "667a9de42ecac83f3a9fc9cf0c3b85a2e3b97efa9d622e7b9802690969a3ac99"
+paths = ["Contributors", "README.md", "README", "Readme.Cmake", "CMakeLists.txt", "bscan_spi/README.txt", "bscan_spi/bscan_common.v", "bscan_spi/bscan_s6_spi_isf_ext.v", "bscan_spi/xc6s_fg484.ucf", "progalgspiflash.cpp", "progalgspiflash.h"]
+license_sha256 = "204d8eff92f95aac4df6c8122bc1505f468f3a901e5a4cc08940e0ede1938994"
+upstream_tree = "35e659dfad02999c48c2877c91334a74d5b9bbf2"
+selection_note = "Historical bridge, build definitions and host SPI protocol reference only; not a complete standalone legacy host build. No GPL implementation copied into the native Apache-licensed port. Exact historical Pano customized build project not established."

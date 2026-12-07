@@ -52,3 +52,11 @@ path = "liteeth/a54c730c-pristine"
 [snapshots."terminus-font"]
 revision = "88599604"
 path = "terminus-font/88599604"
+
+[snapshots."openfpgaloader"]
+revision = "ea44bb1beab9057da40815ef34df3e5b05938e76"
+path = "openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76"
+
+[snapshots."xc3sprog"]
+revision = "d2470e5c78bbc638d92ddfe7ff03010e39ce6d47"
+path = "xc3sprog/d2470e5c78bbc638d92ddfe7ff03010e39ce6d47"
