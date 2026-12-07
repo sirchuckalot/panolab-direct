@@ -84,7 +84,7 @@ git apply /opt/panolab/recipes/openfpgaloader-fx2-reload.patch
 test "$(git hash-object src/fx2_ll.cpp)" = 29c274dd7e94ecb645145d4daf0ef6e0a43acd24
 test "$(git hash-object src/fx2_ll.hpp)" = 218804bc8464442715b2f4e811ecf0ba11c23cbb
 test "$(git hash-object src/jtag.cpp)" = a9c3d71d5ff67d2d3ad52788c7eb82c72d55e54b
-test "$(git hash-object src/xilinxPlatformCableUSB.cpp)" = 5028db7c461624491d9fb79a01292de24a3691ce
+test "$(git hash-object src/xilinxPlatformCableUSB.cpp)" = 7346e0cab03350f53efcf735ac541997e1d2fea1
 test "$(git hash-object src/xilinxPlatformCableUSB.hpp)" = d4404659caabf38d1f10af5524bd7e226ae40de2
 python3 - <<'PY'
 from hashlib import sha1
@@ -120,7 +120,7 @@ doc=/usr/local/share/doc/openfpgaloader
 install -D -m 0644 LICENSE "$doc/LICENSE"
 if test -f NOTICE; then install -m 0644 NOTICE "$doc/NOTICE"; fi
 sed '/^ \*\/$/q; /^\*\/$/q' src/cxxopts.hpp > "$doc/cxxopts-notice"
-printf '%s\n' "$revision" 'PanoLab adds the XC6SLX150 IDCODE entry in src/part.hpp.' 'PanoLab applies openfpgaloader-fx2-reload.patch (fresh contexts, port correlation, cleanup, exact packet-aligned replies and fail-closed JTAG transfers).' > "$doc/SOURCE"
+printf '%s\n' "$revision" 'PanoLab adds the XC6SLX150 IDCODE entry in src/part.hpp.' 'PanoLab applies openfpgaloader-fx2-reload.patch (fresh contexts, port correlation, cleanup, exact packet-aligned replies, fail-closed JTAG transfers and XPCU A6 count/padding correction).' > "$doc/SOURCE"
 test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
 cables="$(openFPGALoader --list-cables)"
 printf '%s\n' "$cables" | grep -Eq '^xilinxPlatformCableUsb[[:space:]]'
@@ -144,7 +144,7 @@ RUN if ! getent group 1000 >/dev/null; then groupadd --gid 1000 dev; fi && \
 
 
 # [08] Versioned single-image acceptance contract. Update on tool recipe changes.
-LABEL org.panolab.litex.recipe="modern-unified-dev-20261207-v5"
+LABEL org.panolab.litex.recipe="modern-unified-dev-20261207-v6"
 # A deterministic CLI environment is at /opt/panolab/litex/env.sh.
 # Codex credentials are passed as an owner-private mount, never COPY-ed.
 WORKDIR /workspace

@@ -12,7 +12,7 @@ root="$(realpath -e "$1")"; socket="$2"
 workspace="$(realpath -e "$3")"; auth="$(realpath -e "$4")"
 dev=panolab-direct-dev-1
 image=panolab-direct-modern:local
-recipe=modern-unified-dev-20261207-v5
+recipe=modern-unified-dev-20261207-v6
 r() { docker -H "unix://$socket" "$@"; }
 die() { echo "PANOLAB DEV UPGRADE BLOCKED: $*" >&2; exit 9; }
 say() { printf 'PanoLab dev upgrade: %s\n' "$*"; }

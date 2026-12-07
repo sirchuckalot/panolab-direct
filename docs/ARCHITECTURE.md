@@ -349,8 +349,11 @@ warm cable in the same process. The v4 FX2 context/handle correction
 passed two live cold-start programmer initializations. Subsequent bulk-read
 overflows revealed that upstream chain detection ignored failed transfers.
 The v5 source correction uses packet-aligned exact-length replies and
-fail-closed JTAG scan handling. Physical bulk-response qualification, actual
-FPGA identification, independent Codex audit and approved agent JTAG
+fail-closed JTAG scan handling. The v5 physical run measured a six-byte
+reply where four were expected. The v6 recipe corrects the A6 wire-operation
+count and four-operation boundary padding against the xc3sprog protocol
+reference; strict reply validation remains. Physical framing qualification,
+actual FPGA identification, independent Codex audit and approved agent JTAG
 integration remain open.
 [Image and forwarding qualification](GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
 

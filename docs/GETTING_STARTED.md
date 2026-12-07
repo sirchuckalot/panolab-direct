@@ -708,10 +708,18 @@ firmware transfer during the retry. The v4 image passed two physical
 cold-start warm reopens. The v5 recipe additionally receives EP6 data into
 a packet-aligned buffer, checks the exact protocol reply length, aborts
 failed JTAG transfers before decoding an IDCODE, and discards buffered work
-after transfer failure. The original framing/clocking is unchanged.
-The build runs the compiled synthetic USB/JTAG lifecycle regression before
-compiling the installed loader. The patched recipe is
-`modern-unified-dev-20261207-v5`; live bulk-transfer qualification and
+after transfer failure. A physical v5 scan measured six bytes instead of
+four, with a 64-byte endpoint packet. The v6 recipe corrects A6 framing:
+the direct wire-operation count is sent, and an all-zero operation is
+appended at multiples of four without adding a JTAG clock or TDO sample.
+The response length and decoding rules remain strict and unchanged.
+The protocol facts were checked against the owner-supplied
+xc3sprog source archive (ioxpc.cpp, A6 external transfers, file SHA-256
+`3eba0b7f330950c12f29afff708e3aeabaad7747024e2760dc535fe`);
+the patch independently modifies the existing Apache-2.0 loader.
+The build runs the compiled synthetic USB/JTAG lifecycle and framing
+regression before compiling the installed loader. The patched recipe is
+`modern-unified-dev-20261207-v6`; live framing qualification and
 independent Codex review remain required.
 The image installs the loader and its upstream license. The owner retains
 the ISE 14.7 `xusb_emb.hex` outside Git and the image.
@@ -831,7 +839,11 @@ failed transfer and could interpret uninitialized memory. The v5 driver
 rejects the response and reports expected and actual lengths when libusb
 can measure them; it does not accept or truncate excess data. See
 [libusb's packet overflow guidance](https://libusb.sourceforge.io/api-1.0/libusb_packetoverflow.html).
-The underlying physical oversized-response cause remains unverified.
+The v5 cold run measured six bytes instead of the expected four.
+The reference A6 protocol specifies a direct operation count and avoids
+multiples of four; v6 corrects those discrepancies. The previous framing
+fails the new protocol oracle. Confirm the expected response on hardware
+before accepting this as the cause of the oversized reply.
 If a read fails, retain the precise diagnostic; no IDCODE from that scan
 is valid. If the reopen fails, retain the failure evidence and stop.
 Never automatically replay firmware transfer or writes after timeout,

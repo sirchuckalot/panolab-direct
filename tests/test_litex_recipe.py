@@ -68,7 +68,7 @@ class LiteXRecipeTests(unittest.TestCase):
                      "iverilog","verilator","yosys",
                      "litex-bootstrap.py","litex-upstream.lock.json",
                      "litex-requirements.txt",
-                     'org.panolab.litex.recipe="modern-unified-dev-20261207-v5"'):
+                     'org.panolab.litex.recipe="modern-unified-dev-20261207-v6"'):
             self.assertIn(name,self.dockerfile)
 
     def test_openfpgaloader_recipe_and_upgrade_probes(self):
@@ -83,6 +83,7 @@ class LiteXRecipeTests(unittest.TestCase):
             "./fx2-regression fx2-fixture.hex",
             "src/xilinxPlatformCableUSB.cpp src/jtag.cpp",
             "a9c3d71d5ff67d2d3ad52788c7eb82c72d55e54b",
+            "7346e0cab03350f53efcf735ac541997e1d2fea1",
             "-DENABLE_XILINX_PLATFORM_CABLE_USB=ON",
             "-DENABLE_DIRTYJTAG=ON",
             "^xilinxPlatformCableUsb[[:space:]]",
@@ -121,7 +122,7 @@ class LiteXRecipeTests(unittest.TestCase):
         self.assertIn("PANOLAB_LAB_MAC",entry)
 
     def test_installer_rebuilds_labeled_image_without_deleting_live_dev(self):
-        self.assertIn("modern-unified-dev-20261207-v5",self.installer)
+        self.assertIn("modern-unified-dev-20261207-v6",self.installer)
         self.assertIn('if [[ "$dev_image" != "$current_modern_image" ]]',self.installer)
         self.assertIn("Preserving it and all mounts",self.installer)
         self.assertIn("verify-only",self.installer)

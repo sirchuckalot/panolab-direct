@@ -433,7 +433,7 @@ index 2b528c7..a9c3d71 100644
  		_state = (_state == SHIFT_DR) ? EXIT1_DR : EXIT1_IR;
  	return 0;
 diff --git a/src/xilinxPlatformCableUSB.cpp b/src/xilinxPlatformCableUSB.cpp
-index 817369c..5028db7 100644
+index 817369c..7346e0c 100644
 --- a/src/xilinxPlatformCableUSB.cpp
 +++ b/src/xilinxPlatformCableUSB.cpp
 @@ -90,38 +90,49 @@ XilinxPlatformCableUSB::XilinxPlatformCableUSB(const uint16_t vid,
@@ -525,7 +525,7 @@ index 817369c..5028db7 100644
  	for (uint32_t i = 0; i < clk_len; i++) {
  		if (storeBit(_curr_tdi, _curr_tms, 1, 0)) {
  			if (write(nullptr, 0) < 0)
-@@ -271,6 +288,13 @@ uint32_t XilinxPlatformCableUSB::rxBufSize(uint32_t nb_bit) noexcept
+@@ -271,33 +288,50 @@ uint32_t XilinxPlatformCableUSB::rxBufSize(uint32_t nb_bit) noexcept
  
  int XilinxPlatformCableUSB::write(uint8_t *rx, uint32_t rx_offset)
  {
@@ -539,9 +539,28 @@ index 817369c..5028db7 100644
  	if (_nb_bit == 0)
  		return 0;
  
-@@ -282,22 +306,22 @@ int XilinxPlatformCableUSB::write(uint8_t *rx, uint32_t rx_offset)
+-	/* N ops: N/4 pairs of 2 bytes each (round up to complete pair) */
+-	uint32_t xfer_tx = (_nb_bit >> 1) & ~0x01u;
+-	xfer_tx += ((_nb_bit & 0x03) != 0) ? 2 : 0;
++	/* XPCU A6 takes the wire operation count, not a last-bit index.
++	 * CPLD framing requires a nonmultiple of four. At a four-operation
++	 * boundary add one zero operation (no TCK or TDO), without changing
++	 * the real bit counters or the expected response. The 8191-bit
++	 * buffer limit leaves space for the extra pair when needed.
++	 * Protocol reference: xc3sprog ioxpc.cpp, A6 external transfers.
++	 */
++	uint32_t wire_ops = _nb_bit;
++	if ((wire_ops & 3u) == 0) {
++		const uint32_t pos = wire_ops / 2;
++		_in_buf[pos] = _in_buf[pos + 1] = 0;
++		++wire_ops;
++	}
++	const uint32_t xfer_tx = 2 * ((wire_ops + 3) / 4);
+ 
+-	/* count is 0-indexed per protocol spec */
  	if (!fx2->write_ctrl(XPCU_BREQUEST, XPCU_CMD_GPIO_TRANSFER, nullptr, 0,
- 				_nb_bit - 1)) {
+-				_nb_bit - 1)) {
++				wire_ops)) {
  		printError("Fails to write GPIO transfer control message");
 -		return -1;
 +		return fail();

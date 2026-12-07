@@ -22,6 +22,10 @@ static bool reloaded;
 static int bulk_out, bulk_in, gpio, disabled, sampled;
 static bool chain_mode;
 static int packet_size = 512;
+static int wire_ops, frame_offset, frame_length;
+static bool frame_mode, frame_read;
+static bool tx_bit(int bit) { return ((bit * 13 + 3) % 19) < 9; }
+static bool reply_bit(int bit) { return ((bit * 7 + 1) % 11) < 5; }
 
 extern "C" {
 int libusb_init(libusb_context **ctx) {
@@ -96,7 +100,14 @@ int libusb_control_transfer(libusb_device_handle *handle, uint8_t request_type, 
             else { assert(len == 2); data[0] = 0x04; data[1] = 0x04; }
             return len;
         }
-        if (value == 0xa6) { ++gpio; sampled = 0; }
+        if (value == 0xa6) {
+            ++gpio;
+            sampled = 0;
+            wire_ops = index;
+            // Protocol oracle from xc3sprog A6 documentation: direct count,
+            // nonmultiple of four, zero dummy operation if required.
+            assert(wire_ops > 0 && wire_ops <= 8191 && wire_ops % 4 != 0);
+        }
         if (value == 0x10) ++disabled;
         return len;
     }
@@ -126,14 +137,57 @@ int libusb_bulk_transfer(libusb_device_handle *, unsigned char ep, unsigned char
     if (ep == 0x02) {
         ++bulk_out;
         if (mode == "short-bulk-write") { *actual = len-1; return 0; }
-        for (int i=1; i<len; i+=2)
-            for (int b=4; b<8; ++b) sampled += !!(data[i] & (1<<b));
+        assert(len == 2 * ((wire_ops + 3) / 4));
+        int real = 0;
+        for (int op = 0; op < len * 2; ++op) {
+            int pair = 2 * (op / 4), slot = op % 4;
+            bool tdi = data[pair] & (1 << slot);
+            bool tms = data[pair] & (16 << slot);
+            bool tck = data[pair+1] & (1 << slot);
+            bool tdo = data[pair+1] & (16 << slot);
+            if (op >= wire_ops || !tck) {
+                assert(!tdi && !tms && !tdo && !tck);
+                if (op < wire_ops) assert(op == wire_ops - 1 && op % 4 == 0);
+                continue;
+            }
+            assert(op < wire_ops);
+            if (frame_mode) {
+                assert(tdi == (frame_read ? tx_bit(frame_offset + real) : true));
+                assert(tms == (frame_read ? frame_offset + real == frame_length - 1
+                                          : tx_bit(frame_offset + real)));
+                assert(tdo == frame_read);
+            }
+            ++real;
+            sampled += tdo;
+        }
+        assert(wire_ops == real + (real % 4 == 0));
+        if (frame_mode) {
+            const int remaining = frame_length - frame_offset;
+            assert(real == (remaining > 8191 ? 8191 : remaining));
+            if (!frame_read) frame_offset += real;
+        }
         *actual = len;
         return 0;
     }
-    assert(ep == 0x86 && len % packet_size == 0 && sampled == 32);
+    assert(ep == 0x86 && len % packet_size == 0 && sampled > 0);
     ++bulk_in;
     std::memset(data, 0, len);
+    if (frame_mode) {
+        // Reference: two bytes per 16 TDO bits, full 32-bit groups
+        // aligned, final remainder right-shifted by its 16-bit padding.
+        const int reply_length = 2 * ((sampled + 15) / 16);
+        assert(len >= reply_length);
+        for (int i=0; i<sampled; ++i) {
+            int slot = i;
+            if (i >= (sampled / 32) * 32)
+                slot += (16 - sampled % 16) % 16;
+            if (reply_bit(frame_offset + i)) data[slot / 8] |= 1 << (slot % 8);
+        }
+        frame_offset += sampled;
+        *actual = reply_length;
+        return 0;
+    }
+    assert(sampled == 32);
     const uint32_t value = bulk_in == 1 ? 0x0401d093u : 0xffffffffu;
     for (int i=0; i<4; ++i) data[i] = (value>>(8*i)) & 0xff;
     if (mode == "overflow") return LIBUSB_ERROR_OVERFLOW;
@@ -204,6 +258,35 @@ static void run_chain(const std::string &scenario, const std::string &firmware,
     std::cout << "FX2_TEST_PASS " << scenario << "\n";
     chain_mode = false;
 }
+static void run_frame(int n, bool read, const std::string &firmware) {
+    mode = "frame";
+    frame_mode = chain_mode = true;
+    frame_read = read;
+    frame_offset = 0;
+    frame_length = n;
+    packet_size = 64;
+    contexts = exits = handles = closed = 0;
+    bulk_out = bulk_in = gpio = disabled = sampled = 0;
+    std::vector<uint8_t> tx((n+7)/8, 0), rx((n+7)/8, 0xa5);
+    for (int i=0; i<n; ++i)
+        if (tx_bit(i)) tx[i/8] |= 1 << (i%8);
+    {
+        XilinxPlatformCableUSB cable(0x03fd, 0x000d, 750000, firmware);
+        if (read) {
+            assert(cable.writeTDI(tx.data(), rx.data(), n, true) == n);
+            for (int i=0; i<n; ++i)
+                assert(!!(rx[i/8] & (1 << (i%8))) == reply_bit(i));
+            for (int i=n; i<int(rx.size()*8); ++i)
+                assert(!!(rx[i/8] & (1 << (i%8))) == !!(0xa5 & (1 << (i%8))));
+        } else {
+            assert(cable.writeTMS(tx.data(), n, true, 1) == n);
+        }
+    }
+    assert(frame_offset == n && contexts == exits && handles == 0 && disabled == 1);
+    assert(bulk_out == (n+8190)/8191 && bulk_in == (read ? bulk_out : 0));
+    std::cout << "FX2_TEST_PASS frame-" << (read ? "tdo-" : "tms-") << n << "\n";
+    frame_mode = chain_mode = false;
+}
 int main(int argc, char **argv) {
     assert(argc == 2);
     std::string firmware = argv[1];
@@ -234,4 +317,9 @@ int main(int argc, char **argv) {
     run_chain("short-control", firmware, false, 0, 0);
     run_chain("only-alt-zero", firmware, true, 4, 2);
     run_chain("alt-denied", firmware, false, 0, 0);
+    for (int n : {1, 3, 4, 5, 15, 16, 17, 31, 32, 33, 63, 64, 65,
+                  8188, 8190, 8191, 8192, 8193, 16382}) {
+        run_frame(n, true, firmware);
+        run_frame(n, false, firmware);
+    }
 }
