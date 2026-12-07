@@ -121,6 +121,60 @@ are part of this candidate. All five Icarus checks passed: version
 These do not verify electrical behavior, placement, bitstream, or full
 host-to-flash readback.
 
+## Native integration architecture and acceptance coverage (OFL-B-R4)
+
+The pinned upstream source is the implementation owner. Representative
+Spartan-6 JTAG profiles (alinx_ax516, anvyl, dragonL, hseda-xc6slx16,
+minispartan6, pipistrello, spec45 and spec150) reuse the same CLI and JTAG
+framework; arty, tangnano and icebreaker-bitsy illustrate other native
+board/family/transport selection. In particular spec150 is LX150T, not
+the Pano's LX150. Board profiles are not proof of electrical compatibility.
+
+| Native function | Existing upstream owner | Pano integration / acceptance |
+| --- | --- | --- |
+| Board and cable selection | main.cpp, board.hpp, cable.hpp | C2: ordinary JTAG profile and package, explicit cable override; no unsafe generic bridge fallback |
+| FPGA detection and IR length | jtag.cpp, part.hpp, jtagInterface.hpp | C1/C3: exact ID lookup then version-nibble masked lookup; add 0x0401d093 IR6; synthetic and separately authorized physical detection |
+| SRAM programming, reset and status | device.cpp, xilinx.cpp/.hpp | G2–G4: reuse Spartan-6 flow, known compatible images, verify boot/reset/status; DNA and XADC upstream restrictions are not Pano feature promises |
+| Flash transport and bridge | flashInterface.cpp, xilinx.cpp, spiOverJtag/xilinx_spiOverJtag.v, spiOverJtag_core.v | D/E: reuse USER1 + USER4 v2 protocol, four SPI pins and electrical settings, verified licensed build, native readback |
+| Flash geometry and commands | spiFlash.cpp/.hpp, spiFlashdb.hpp | C4/C5/F: generic geometry and M25P128, mocked range/erase/protection tests then authorized physical erase/program/restore |
+| Physical cable lifecycle | xilinxPlatformCableUSB.cpp, fx2_ll.cpp, jtag.cpp | C3/G1: existing XPCU backend, cold reopen finding; no speculative driver redesign |
+| XVC transport | xvc_client.cpp, xvc_server.cpp | G5/G6: local protocol and backend qualification, restricted bind and exclusive cable access, compare physical results |
+| Source build and bridge distribution | CMakeLists.txt, spiOverJtag/build.py, spiOverJtag/Makefile | D/H/I: native build conventions, exact generated artifact, applicable runtime files, unified installation and upstream package |
+
+Specific implementation findings:
+
+* The part table has no non-T LX150. JTAG detection first tries the full
+  IDCODE and then masks bits 31:28; retain that behavior and existing
+  full-ID entries.
+* Xilinx::load_bridge uses the explicit bridge override first, otherwise
+  OPENFPGALOADER_SOJ_DIR (or installed data directory) plus the device/package
+  filename. Introduce a board-specific selection only as necessary and
+  fail closed for missing Pano bridge; never disguise the device package.
+  The current import has no Pano-specific generated bridge, and no board
+  profile may be represented as flash-qualified until D/E/F.
+* The existing flash database has no 0x202018 entry; nr_sector and
+  hardcoded 64-KiB capacity, erase alignment/steps, address-width,
+  reporting and protection calculations need a coherent generic review.
+  Do not confuse a 4-KiB subsector with the M25P128's 256-KiB physical erase
+  unit; capacity and protection geometry are distinct concerns.
+* The generic Spartan-6 wrapper exposes WP/HOLD; Pano adaptation must
+  not drive unverified signals. The build tables contain LX150T variants
+  but not this LX150 board. Preserve native protocol and exact board
+  pin/BitGen requirements; no generic bridge may be physically loaded.
+* XVC client uses the existing JtagInterface transport. The current
+  server constructor admits FTDI MPSSE and conditional libgpiod only;
+  MODE_XPCU is not implemented there, and its IP argument is ignored
+  (bind uses INADDR_ANY). Gate G must explicitly resolve the backend
+  and bounded network binding before any physical server qualification.
+  Compiled XVC roles are not evidence of XPCU-backed server operation.
+
+All board-specific physical capabilities remain unqualified for this
+native implementation. No new JTAG/flash action, installed tool change,
+vendor build or upstream submission was performed for this review.
+The canonical native build and prior simulation are the software-only
+foundation. Detailed acceptance remains governed by the owner-adopted
+OFL-A through OFL-J execution plan.
+
 ## Remaining vendor / physical qualification
 
 The installed ISE worker only exposes fixed BitGen arguments
