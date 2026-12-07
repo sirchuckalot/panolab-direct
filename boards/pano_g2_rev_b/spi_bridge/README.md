@@ -46,22 +46,67 @@ before upstream submission.
 - [Simulation model](bscan_model.v) and [test](test_bridge.v):
   simulation-only controlled BSCAN signals, not a full TAP model.
 
-The development-only pinned upstream checkout is currently at
-`/repo/build/pano-openfpgaloader/upstream`; the historical reference
-checkout is beside it. The source registry import is **not complete**:
-routine repository writes to `third_party/` returned
-`PROTECTED_OR_GENERATED_PATH`. Do not bypass this protection or treat
-the temporary dependency checkout as canonical. An approved new immutable
-snapshot import must preserve selected source and original licenses,
-not copy the entire upstream tree. This board candidate is separate
-from the active modern image recipe.
+## Canonical native source and build (OFL-B-R1/R2)
 
-From the existing dev container, verify with:
+The [pristine import](https://github.com/sirchuckalot/panolab-direct/commit/70ec1d1abc3ba87b331f122833a86b5e2e01212c)
+is authoritative. The two selected snapshots and their original licenses,
+file manifests and registry entries are under the existing
+[central source registry](../../../third_party/registry.toml):
+`third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/`
+and `third_party/xc3sprog/d2470e5c78bbc638d92ddfe7ff03010e39ce6d47/`.
+All 136 selected openFPGALoader and 11 legacy reference source files were
+compared byte-for-byte against their pinned upstream Git objects, including
+executable modes and original license texts. The original import excludes
+the preliminary board and device table changes. The legacy reference is
+not linked into the native executable. The old ignored upstream/reference
+checkouts are historical comparison evidence, not build dependencies.
+The imported source is still protected against ordinary modification;
+controlled source-development admission is OFL-B-R3.
+
+From the existing Ubuntu Noble amd64 development container:
+
+```sh
+cd /repo
+bash boards/pano_g2_rev_b/spi_bridge/build-native.sh fetch-deps
+bash boards/pano_g2_rev_b/spi_bridge/build-native.sh build
+```
+
+The [maintained build entry point](build-native.sh) uses the imported
+source directly, verifies its central registry manifest before and after
+compilation, and checks all nine exact Ubuntu dependency archives against
+SHA-256 pins originally verified against authenticated APT metadata.
+Acquisition is explicit; ordinary build does not download anything.
+The archives are extracted into the dedicated generated dependency root
+under `/repo/build/pano-openfpgaloader/native-deps`, without installing
+packages or running maintainer scripts. Missing or invalid archives
+fail closed. The lock is specific to the current development image;
+an unavailable archive requires reviewed dependency re-admission.
+This is a development procedure, not an installation recipe. The
+existing stock loader, container image and host remain unchanged.
+
+Clean CMake compilation (3.28.3, GCC 13.3.0, C++17, Release)
+uses the upstream default vendor and cable families, including Xilinx
+Platform Cable USB, both XVC roles, FTDI, CMSIS-DAP v1/v2, udev,
+libgpiod v1 and zlib. The maintained regression checks source location,
+32 compile-time feature definitions, executable startup/help/version,
+board/device/cable listings and runtime-library resolution. No temporary
+upstream source checkout is referenced. The resulting binary is
+`/repo/build/pano-openfpgaloader/native-build/openFPGALoader`; do not
+install or use it for physical operations at this revision.
+The selected import excludes unrelated prebuilt bridges and other
+board-specific runtime assets; compiled support does not establish
+physical support, firmware availability, or full packaging of other
+boards. The pristine executable does not yet recognize the Pano
+profile or the non-T XC6SLX150. Normal Pano-specific integration begins
+at OFL-C.
+
+The preliminary bridge simulation can now run against the same
+canonical upstream snapshot:
+
 ```sh
 cd /repo
 base=boards/pano_g2_rev_b/spi_bridge
-upstream=/repo/build/pano-openfpgaloader/upstream
-test "$(git -C "$upstream" rev-parse HEAD)" = ea44bb1beab9057da40815ef34df3e5b05938e76
+upstream=third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src
 printf '%s  %s\n' 3844577787dd70f8de317c3f28542f81d50ea8855de93837d3e6c53d464ee230 "$upstream/spiOverJtag/spiOverJtag_core.v" | sha256sum -c -
 iverilog -g2012 -s test_bridge -o /repo/build/pano-openfpgaloader/bridge-sim "$base/bscan_model.v" "$upstream/spiOverJtag/spiOverJtag_core.v" "$base/pano_g2_spi_bridge.v" "$base/test_bridge.v"
 vvp /repo/build/pano-openfpgaloader/bridge-sim
