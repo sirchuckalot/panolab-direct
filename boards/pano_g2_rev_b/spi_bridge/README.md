@@ -965,3 +965,28 @@ fallback; no repeat programming or serial capture is required. Preserve the veri
 and private logs under build/pano-openfpgaloader/gate-g/. No Codex
 job was invoked per owner direction; the existing eventual independent
 audit obligation remains.
+
+
+## Gate G3 flash boot, reset and recovery
+
+G3 uses the already completed physical E2–E4, F4 and G2 evidence,
+rather than repeat invasive operations on the same qualified unit.
+E2 demonstrated application-independent cable access during failed
+configuration, owner power-cycle recovery, independent historical
+xc3sprog readback, and subsequent successful native bridge loads.
+E4 demonstrated full native readback and return from bridge to
+normal flash boot. F4 restored the modified sector and verified the
+complete original 16 MiB against all preserved acquisitions.
+G2 demonstrated return from the exact known application SRAM image
+to flash boot, continued JTAG and healthy settled configuration status.
+The owner also directly observed successful application playback
+during the G2 campaign. The G2 native binary retained the established
+reset, bridge, cable and flash paths, and the native TAP regression
+including normal boot restoration and transport-fault recovery passed
+32/32. The original CRC failure cause remains unisolated; owner-local
+power-cycle recovery is retained if native reset cannot complete.
+No additional physical mutation or redundant full read is required:
+the authorized G2 campaign issued no persistent flash commands.
+This is composite qualification, not a claim of a new full-chip
+readback after G2 or physical recovery from every possible fault.
+G3 is preliminarily accepted, subject to eventual independent audit.
