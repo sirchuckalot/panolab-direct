@@ -629,6 +629,11 @@ The historical bridge then also failed to configure through xc3sprog;
 the normal-boot JTAG restoration timed out. JTAG remained responsive
 and identified the LX150. No persistent flash commands were issued.
 Both preserved 16 MiB backup files and the historical bridge retain
-their original hashes. Stop physical testing pending an owner power
-cycle and verified fresh baseline; do not infer an artifact-specific
-or cable-specific root cause. Gate E2, E3 and E4 remain open.
+their original hashes. The owner power-cycled the Pano; the fresh baseline then reported
+DONE=1 and CRC_ERROR=0. The historical recovery procedure read 64 KiB
+identically to both original backups. Two native loads of the same
+qualified artifact at 750 kHz subsequently succeeded (IR 0x35,
+USER4 02.00, JEDEC 202018, RDSR 00), including an intervening fresh
+process reopen. E2 is preliminarily accepted for this unit; the
+original CRC failure cause remains unisolated. No persistent writes.
+E3 and E4 still require exact native readback comparisons.
