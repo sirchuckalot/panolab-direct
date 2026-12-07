@@ -109,6 +109,8 @@ int main() {
             }
         }
     }
+    // Run identical direct cases against the pinned driver, which has no mixed API.
+#ifndef OFL_XPCU_DIRECT_ONLY
     for (unsigned n: {1u, 4u, 17u, 8190u, 8191u, 8192u, 16383u}) {
         std::vector<uint8_t> tx((n+7)/8), tms(tx.size()), rx(tx.size(),0xff);
         for (unsigned i=0;i<tx.size();++i) {
@@ -124,6 +126,7 @@ int main() {
         }
         if(n%8) assert((rx.back()>>(n%8))==0);
     }
+#endif
     for (auto failure : {Fault::control, Fault::write_error, Fault::write_short,
                          Fault::read_error, Fault::read_short}) {
         // Independent backend instance for each injected fault.
@@ -143,6 +146,7 @@ int main() {
         assert(reopened.writeTDI(&tx,&rx,8,true)==8);
         assert(reopened.flush()==0 && rx==uint8_t(tx^255));
     }
+#ifndef OFL_XPCU_DIRECT_ONLY
     for (auto failure : {Fault::control, Fault::write_error, Fault::write_short,
                          Fault::read_error, Fault::read_short}) {
         fault=Fault::none;
@@ -157,6 +161,9 @@ int main() {
         assert(packets==before+1);
     }
     std::cout<<"OFL_XPCU_FRAMING=PASS 38 direct, 7 mixed-vector, 10 fault/no-replay cases\n";
+#else
+    std::cout<<"OFL_XPCU_FRAMING=PASS 38 direct, 5 fault/no-replay cases\n";
+#endif
 }
 
 #endif // OFL_FAKE_NATIVE

@@ -160,7 +160,7 @@ class Jtag {
 	 */
 	bool search_and_insert_device_with_idcode(uint32_t idcode);
 	bool _verbose;
-	bool _strict_xpcu;
+	const communication_type _cable_type;
 	tapState_t _state;
 	int _tms_buffer_size;
 	int _num_tms;

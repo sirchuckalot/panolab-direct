@@ -700,6 +700,27 @@ class NativeXVCServer(unittest.TestCase):
         link[link.index("-o")+1] = str(cls.server)
         subprocess.run(link,cwd=LOADER.parent,check=True,timeout=30)
 
+    def test_generic_jtag_backend_contract(self):
+        out = pathlib.Path(self.tmp.name)
+        source = ROOT/"third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src"
+        fixture = pathlib.Path(__file__).with_name("test_jtag_backend_contract.cpp")
+        fixture_obj = out/"jtag-backend-contract.o"
+        binary = out/"jtag-backend-contract"
+        subprocess.run(
+            ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-I"+str(source),
+             "-c", str(fixture), "-o", str(fixture_obj)],
+            check=True, timeout=30,
+        )
+        link = shlex.split((LOADER.parent/"CMakeFiles/openFPGALoader.dir/link.txt").read_text())
+        for filename in ("main.cpp.o", "remoteBitbang_client.cpp.o", "xvc_client.cpp.o"):
+            indexes = [i for i, arg in enumerate(link) if arg.endswith("/"+filename)]
+            self.assertEqual(len(indexes), 1, filename)
+            link[indexes[0]:indexes[0]+1] = [str(fixture_obj)] if filename == "main.cpp.o" else []
+        link[link.index("-o")+1] = str(binary)
+        subprocess.run(link, cwd=LOADER.parent, check=True, timeout=30)
+        subprocess.run([str(binary)], check=True, timeout=5)
+        subprocess.run([str(binary), "xvc"], check=True, timeout=5)
+
     @contextlib.contextmanager
     def running(self, *, model=False, fail=False):
         with socket.socket() as reserve:

@@ -110,7 +110,7 @@ Jtag::Jtag(const cable_t &cable,
 			[[maybe_unused]] const std::string &firmware_path,
 			const std::map<uint32_t, misc_device> &user_misc_devs):
 			_verbose(verbose > 1),
-			_strict_xpcu(cable.type == MODE_XPCU),
+			_cable_type(cable.type),
 			_state(RUN_TEST_IDLE),
 			_tms_buffer_size(128), _num_tms(0),
 			_board_name("nope"), _user_misc_devs(user_misc_devs),
@@ -426,10 +426,12 @@ int Jtag::flushTMS(bool flush_buffer)
 		memset(_tms_buffer, 0, _tms_buffer_size);
 		const int requested = _num_tms;
 		_num_tms = 0;
-		if (ret < 0 || (_strict_xpcu && ret != requested))
+		if ((_cable_type == MODE_XPCU && ret != requested) ||
+				(_cable_type == MODE_XVC_CLIENT && ret < 0))
 			throw std::runtime_error("JTAG TMS transfer failed");
 	} else if (flush_buffer) {
-		if (_jtag->flush() < 0)
+		const int flushed = _jtag->flush();
+		if ((_cable_type == MODE_XPCU || _cable_type == MODE_XVC_CLIENT) && flushed < 0)
 			throw std::runtime_error("JTAG flush failed");
 	}
 	return ret;
@@ -437,7 +439,14 @@ int Jtag::flushTMS(bool flush_buffer)
 
 void Jtag::flush()
 {
-	flushTMS(true);
+	if (_cable_type == MODE_XPCU) {
+		flushTMS(true);
+		return;
+	}
+	flushTMS();
+	const int flushed = _jtag->flush();
+	if (_cable_type == MODE_XVC_CLIENT && flushed < 0)
+		throw std::runtime_error("JTAG flush failed");
 }
 
 void Jtag::go_test_logic_reset()
@@ -453,7 +462,8 @@ int Jtag::read_write(const uint8_t *tdi, unsigned char *tdo, int len, char last)
 {
 	flushTMS(false);
 	const int transferred = _jtag->writeTDI(tdi, tdo, len, last);
-	if (transferred < 0 || (_strict_xpcu && transferred != len))
+	if ((_cable_type == MODE_XPCU && transferred != len) ||
+			(_cable_type == MODE_XVC_CLIENT && transferred < 0))
 		throw std::runtime_error("JTAG TDI transfer failed");
 	if (last == 1)
 		_state = (_state == SHIFT_DR) ? EXIT1_DR : EXIT1_IR;
@@ -465,8 +475,11 @@ void Jtag::toggleClk(int nb, uint8_t tdi)
 	unsigned char c = (TEST_LOGIC_RESET == _state) ? 1 : 0;
 	flushTMS(false);
 	const int transferred = _jtag->toggleClk(c, tdi, nb);
-	if (transferred < 0 || (_strict_xpcu && transferred != nb))
+	if ((_cable_type == MODE_XPCU && transferred != nb) ||
+			(_cable_type == MODE_XVC_CLIENT && transferred < 0))
 		throw std::runtime_error("JTAG clock transfer failed");
+	if (transferred < 0)
+		throw std::exception();
 }
 
 int Jtag::shiftDR(const uint8_t *tdi, unsigned char *tdo, int drlen, tapState_t end_state)
