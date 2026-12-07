@@ -201,6 +201,22 @@ int main(int argc, char **argv)
 		}
 	}
 
+	/* PanoLab qualification boundary: named Pano profile is detect-only
+	 * until its native bridge and programming operations are qualified.
+	 * Keep this before any cable or protocol initialization. */
+	if (args.board == "pano_g2_rev_b" &&
+		(!args.detect || args.prg_type != Device::PRG_NONE ||
+		 args.spi || args.dfu || args.xvc || args.passive_serial ||
+		 args.reset || args.detect_flash || args.protect_flash ||
+		 args.unprotect_flash || args.enable_quad || args.disable_quad ||
+		 args.bulk_erase_flash || args.read_dna || args.read_xadc ||
+		 !args.read_register.empty() || !args.bit_file.empty() ||
+		 !args.secondary_bit_file.empty() || !args.bridge_path.empty() ||
+		 !args.file_type.empty() || args.conmcu || !args.mcufw.empty())) {
+		printError("Pano G2 development profile is detect-only pending qualification");
+		return EXIT_FAILURE;
+	}
+
 	/* if a board name is specified try to use this to determine cable */
 	if (board) {
 		/* set pins config (only when user has not already provided

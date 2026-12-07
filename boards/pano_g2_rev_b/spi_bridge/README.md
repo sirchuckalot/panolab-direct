@@ -140,7 +140,7 @@ the Pano's LX150. Board profiles are not proof of electrical compatibility.
 | XVC transport | xvc_client.cpp, xvc_server.cpp | G5/G6: local protocol and backend qualification, restricted bind and exclusive cable access, compare physical results |
 | Source build and bridge distribution | CMakeLists.txt, spiOverJtag/build.py, spiOverJtag/Makefile | D/H/I: native build conventions, exact generated artifact, applicable runtime files, unified installation and upstream package |
 
-Specific implementation findings:
+Specific findings in the pristine implementation reviewed at B4:
 
 * The part table has no non-T LX150. JTAG detection first tries the full
   IDCODE and then masks bits 31:28; retain that behavior and existing
@@ -198,6 +198,34 @@ The initial pristine loader correctly reproduced the missing-device
 finding. The local source manifest identifies the pristine Git import
 and current verified source; no change to generic ID matching or cable
 drivers is required.
+
+## Native Pano board profile (OFL-C-R2)
+
+The native board table now includes `pano_g2_rev_b`, with exact package
+`xc6slx150fgg484`, JTAG mode, SPI flash type, and the ordinary upstream
+default clock. No particular cable is mandated; select the available
+qualified cable explicitly. The distinct LX150T-based spec150 profile
+and existing boards remain unchanged. The Pano's board-specific bridge
+selection will be implemented at OFL-D-R3; no compatible generated
+native bridge is installed or available by this revision.
+
+A temporary PanoLab qualification guard in the development CLI rejects
+non-detect operations under this named profile before cable/protocol
+initialization. It is not a general hardware access-control boundary
+and does not restrict other board profiles or direct cable invocation.
+Do not use alternate arguments to circumvent it. The guard is to be
+reconciled with the actual physical operation qualifications in later
+gates, not submitted upstream as permanent board-support behavior.
+
+The maintained detection regression now includes 13 test methods:
+seven device-identification checks, six board-profile checks including
+11 negative CLI subcases (no physical I/O). It verifies the exact
+package listing, ordinary native profile and explicit XVC cable parsing,
+package override, unaffected pipistrello cable override, invalid board
+rejection and fail-closed behavior for unqualified programming, flash,
+bridge and alternate-protocol requests. A successful mock detect is
+not physical identity or programming evidence. C3 requires the
+specific physical detection authorization and attached programmer/target.
 
 ## Remaining vendor / physical qualification
 

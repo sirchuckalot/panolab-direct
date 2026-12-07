@@ -232,6 +232,8 @@ static std::map <std::string, target_board_t> board_list = {
 	JTAG_BOARD("opensourceSDRLabKintex7", "xc7k325tffg676", "ft232",      SPI_FLASH, 0, 0, CABLE_DEFAULT),
 	DFU_BOARD("orangeCrab",       "", "dfu", 0x1209, 0x5af0, 0),
 	DFU_BOARD("orbtrace_dfu",     "", "dfu", 0x1209, 0x3442, 1),
+	// Pano G2 requires its own electrically qualified SPI-over-JTAG bridge.
+	JTAG_BOARD("pano_g2_rev_b",   "xc6slx150fgg484",      "",             SPI_FLASH, 0, 0, CABLE_DEFAULT),
 	JTAG_BOARD("papilio_one",     "xc3s500evq100",        "papilio",      SPI_FLASH, 0, 0, CABLE_DEFAULT),
 	JTAG_BITBANG_BOARD("picoevb", "xc7a50tcsg325",        "ft231X",       SPI_FLASH, 0, 0, // TMS, TCK, TDI, TDO
 			FT232RL_CTS, FT232RL_TXD, FT232RL_RXD, FT232RL_RTS, CABLE_DEFAULT),

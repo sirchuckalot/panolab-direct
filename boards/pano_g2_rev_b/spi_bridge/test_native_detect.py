@@ -83,7 +83,7 @@ class IdcodeTap:
         return result
 
 
-def detect(idcode):
+def detect(idcode, extra=()):
     tap = IdcodeTap(idcode)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))
@@ -91,7 +91,7 @@ def detect(idcode):
         listener.settimeout(8)
         port = listener.getsockname()[1]
         args = [str(LOADER), "--detect", "--verbose-level", "2", "--cable", "xvc-client",
-                "--ip", "127.0.0.1", "--port", str(port)]
+                "--ip", "127.0.0.1", "--port", str(port), *extra]
         with subprocess.Popen(args, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True) as proc:
             try:
@@ -161,6 +161,64 @@ class NativeDetection(unittest.TestCase):
         output = subprocess.check_output([str(LOADER), "--list-fpga"],
                                          text=True, timeout=8)
         self.assertRegex(output, r"(?m)^0x0401d093\s+xilinx\s+spartan6\s+xc6slx150\s*$")
+
+
+class NativeBoardProfile(unittest.TestCase):
+    def test_board_and_package_listing(self):
+        output = subprocess.check_output([str(LOADER), "--list-boards"],
+                                         text=True, timeout=8)
+        self.assertRegex(output, r"(?m)^pano_g2_rev_b\s+Undefined\s+xc6slx150fgg484\s*$")
+        self.assertRegex(output, r"(?m)^spec150\s+Undefined\s+xc6slx150tfgg484\s*$")
+
+    def test_profile_with_explicit_cable(self):
+        rc, output = detect(0x3401D093, ("--board", "pano_g2_rev_b"))
+        self.assertEqual(rc, 0, output)
+        self.assertRegex(output, r"(?m)^\s*idcode 0x401d093\s*$")
+        self.assertRegex(output, r"(?m)^\s*model\s+xc6slx150\s*$")
+
+    def test_package_override_parser(self):
+        rc, output = detect(0x3401D093, ("--board", "pano_g2_rev_b",
+                                          "--fpga-part", "xc6slx150fgg484"))
+        self.assertEqual(rc, 0, output)
+        self.assertIn("Board default fpga part overridden with xc6slx150fgg484", output)
+
+    def test_existing_board_explicit_cable_override(self):
+        rc, output = detect(0x04008093, ("--board", "pipistrello"))
+        self.assertEqual(rc, 0, output)
+        self.assertIn("Board default cable overridden with xvc-client", output)
+        self.assertRegex(output, r"(?m)^\s*model\s+xc6slx45\s*$")
+
+    def test_invalid_board(self):
+        result = subprocess.run([str(LOADER), "--detect", "--board",
+                                 "no_such_board", "--cable", "invalid-test-cable"],
+                                capture_output=True, text=True, timeout=8)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot find board", result.stdout + result.stderr)
+
+    def test_unqualified_operations_rejected_before_cable(self):
+        cases = [
+            ("--detect", "--write-flash"),
+            ("--write-flash", "unqualified.bit"),
+            ("--write-sram", "unqualified.bit"),
+            ("--dump-flash", "unqualified.bin"),
+            ("--bulk-erase",),
+            ("--detect", "--spi"),
+            ("--detect", "--dfu"),
+            ("--detect", "--xvc"),
+            ("--detect", "--reset"),
+            ("--detect", "--bridge", "unqualified.bit"),
+            ("--detect", "unqualified.bit"),
+        ]
+        for extra in cases:
+            with self.subTest(extra=extra):
+                # Invalid cable ensures this negative test cannot access
+                # hardware, even if the qualification guard regresses.
+                result = subprocess.run([str(LOADER), "--board", "pano_g2_rev_b",
+                                         "--cable", "invalid-test-cable", *extra],
+                                        capture_output=True, text=True, timeout=8)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("detect-only pending qualification",
+                              result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
