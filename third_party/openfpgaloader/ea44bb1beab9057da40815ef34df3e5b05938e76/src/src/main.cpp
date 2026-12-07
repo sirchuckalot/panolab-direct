@@ -221,13 +221,17 @@ int main(int argc, char **argv)
 			args.prg_type == Device::PRG_NONE && args.bit_file.empty() &&
 			args.file_size == 0 && args.offset == 0 &&
 			!args.skip_load_bridge && !args.skip_reset;
-		if (!(detect_only || flash_id || flash_read || restore) ||
+		const bool status = args.read_register == "STAT" && !args.detect &&
+			!args.detect_flash && !args.reset && args.prg_type == Device::PRG_NONE &&
+			args.bit_file.empty() && args.file_size == 0 && args.offset == 0 &&
+			!args.skip_load_bridge && !args.skip_reset;
+		if (!(detect_only || flash_id || flash_read || restore || status) ||
 			(!detect_only && args.freq != 750000) ||
 			args.spi || args.dfu || args.xvc || args.passive_serial ||
 			args.protect_flash || args.unprotect_flash || args.enable_quad ||
 			args.disable_quad || args.bulk_erase_flash || args.read_dna ||
 			args.read_xadc || args.external_flash || args.target_flash != "primary" ||
-			!args.read_register.empty() || !args.secondary_bit_file.empty() ||
+			(!args.read_register.empty() && !status) || !args.secondary_bit_file.empty() ||
 			!args.bridge_path.empty() || !args.file_type.empty() ||
 			(!args.fpga_part.empty() && args.fpga_part != "xc6slx150fgg484") ||
 			!args.user_misc_devs.empty() || args.index_chain > 0 ||
@@ -680,7 +684,18 @@ int main(int argc, char **argv)
 
 	/* read internal register */
 	if (!args.read_register.empty()) {
-		fpga->read_register(args.read_register);
+		try {
+			if (!fpga->read_register(args.read_register)) {
+				delete fpga;
+				delete jtag;
+				return EXIT_FAILURE;
+			}
+		} catch (const std::exception &e) {
+			printError("FPGA register read failed: " + std::string(e.what()));
+			delete fpga;
+			delete jtag;
+			return EXIT_FAILURE;
+		}
 	}
 
 	/* unprotect SPI flash */

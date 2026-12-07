@@ -947,8 +947,11 @@ float Xilinx::get_spiOverJtag_version()
 
 	uint32_t idcode = _jtag->get_target_device_id();
 
-	/* Select the correct device and its associated USER4 register */
-	if (fpga_list[idcode].family == "virtexusp" &&
+	/* UG380 Table 10-2: Spartan-6 USER4 is 011011, unlike 7-series. */
+	if (_fpga_family == SPARTAN6_FAMILY) {
+		_jtag->shiftIR(0x1b, _irlen, Jtag::UPDATE_IR);
+	}
+	else if (fpga_list[idcode].family == "virtexusp" &&
 			fpga_list[idcode].model == "xcvu7p") {
 		_jtag->shiftIR(get_ircode(_ircode_map, "USER4"), NULL, _irlen);
 	}
@@ -1282,6 +1285,24 @@ static const std::map<std::string, uint8_t> reg_code = {
 
 uint32_t Xilinx::dumpRegister(std::string reg_name)
 {
+	if (_fpga_family == SPARTAN6_FAMILY) {
+		/* UG380 Table 6-5: 16-bit STAT packet, MSB-first config data. */
+		if (reg_name != "STAT")
+			throw std::runtime_error("Unsupported Spartan-6 configuration register");
+		const uint8_t bytes[] = {0xaa,0x99,0x55,0x66,0x29,0x01,0x20,0,0x20,0,0x20,0,0x20,0};
+		uint8_t tx[sizeof(bytes)], rx[2] = {}, dummy[2] = {};
+		for (unsigned i = 0; i < sizeof(bytes); ++i)
+			tx[i] = ConfigBitstreamParser::reverseByte(bytes[i]);
+		_jtag->go_test_logic_reset();
+		_jtag->shiftIR(get_ircode(_ircode_map, "CFG_IN"), NULL, _irlen);
+		_jtag->shiftDR(tx, NULL, sizeof(tx)*8);
+		_jtag->shiftIR(get_ircode(_ircode_map, "CFG_OUT"), NULL, _irlen);
+		_jtag->shiftDR(dummy, rx, 16);
+		_jtag->go_test_logic_reset();
+		_jtag->flush();
+		return (uint32_t(ConfigBitstreamParser::reverseByte(rx[0])) << 8) |
+			ConfigBitstreamParser::reverseByte(rx[1]);
+	}
 	uint8_t reg[4];
 	const uint8_t dummy[] = {0x00, 0x00, 0x00, 0x04};
 	/* opcode:
@@ -1350,6 +1371,13 @@ uint32_t Xilinx::dumpRegister(std::string reg_name)
 }
 
 void Xilinx::displayRegister(const std::string reg_name, const uint32_t reg_val) {
+	if (_fpga_family == SPARTAN6_FAMILY && reg_name == "STAT") {
+		printf("Spartan-6 STAT: 0x%04x\n", unsigned(reg_val));
+		printf("DONE=%u INIT_B=%u GWE=%u GTS_CFG_B=%u GHIGH_B=%u ID_ERROR=%u CRC_ERROR=%u DEC_ERROR=%u SWWD=%u\n",
+			(reg_val>>13)&1,(reg_val>>12)&1,(reg_val>>4)&1,(reg_val>>3)&1,(reg_val>>5)&1,
+			(reg_val>>1)&1,reg_val&1,(reg_val>>6)&1,(reg_val>>15)&1);
+		return;
+	}
 	auto reg = reg_content.find(reg_name);
 	if (reg == reg_content.end()) {
 		printError("Unknown register " + reg_name);

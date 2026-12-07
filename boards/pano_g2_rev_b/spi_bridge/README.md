@@ -596,3 +596,39 @@ and restore normal boot only when safe. Stop on mismatch, uncertain
 transfer, or unexpected physical behavior. No persistent mutation,
 deployment, release or upstream submission is authorized.
 Independent Codex revalidation remains mandatory.
+
+### Gate E2 configuration diagnostics
+
+Spartan-6 USER4 is instruction 0x1b (UG380 Table 10-2), not the
+generic 0x23. The family-specific STAT reader uses the 16-bit
+configuration packet format (UG380 Table 6-5) and permits only STAT
+under the temporary Gate E read-only guard. It does not authorize
+configuration register writes. The XPCU A6 framing correction uses a
+direct wire count and an inert pad at multiples of four, based on
+the external-transfer protocol description in xc3sprog ioxpc.cpp.
+The new fake FX2 regression compiles the actual backend without
+linking a USB transport; 38 read/write boundary cases and failure
+no-replay are checked:
+
+```sh
+p=third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src
+b=boards/pano_g2_rev_b/spi_bridge
+out=build/pano-openfpgaloader
+mkdir -p "$out/gate-e"
+g++ -std=c++17 -O2 -Wall -Wextra -I"$p" $(pkg-config --cflags libusb-1.0) \
+    -DISE_DIR='""' -DVIVADO_DIR='""' "$b/test_xpcu_framing.cpp" \
+    "$p/xilinxPlatformCableUSB.cpp" "$p/display.cpp" -o "$out/gate-e/test-xpcu-framing"
+"$out/gate-e/test-xpcu-framing"
+```
+
+These are source-level corrections, not evidence of configuration
+success. Both native load attempts ended INIT=1, DONE=0, followed by
+STAT 0x0305 (CRC_ERROR). The same exact bitstream also failed under
+the previously used xc3sprog, followed by STAT 0x0301 (CRC_ERROR).
+The historical bridge then also failed to configure through xc3sprog;
+the normal-boot JTAG restoration timed out. JTAG remained responsive
+and identified the LX150. No persistent flash commands were issued.
+Both preserved 16 MiB backup files and the historical bridge retain
+their original hashes. Stop physical testing pending an owner power
+cycle and verified fresh baseline; do not infer an artifact-specific
+or cable-specific root cause. Gate E2, E3 and E4 remain open.

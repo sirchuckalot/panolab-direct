@@ -285,13 +285,17 @@ int XilinxPlatformCableUSB::write(uint8_t *rx, uint32_t rx_offset)
 	if (_nb_bit == 0)
 		return 0;
 
-	/* N ops: N/4 pairs of 2 bytes each (round up to complete pair) */
-	uint32_t xfer_tx = (_nb_bit >> 1) & ~0x01u;
-	xfer_tx += ((_nb_bit & 0x03) != 0) ? 2 : 0;
+	// The external XPCU A6 operation uses the direct wire count.
+	// CPLD transfers divisible by four need an inert padding slot.
+	// See xc3sprog ioxpc.cpp external-transfer protocol documentation.
+	// Padding changes neither the TAP clock count nor the TDO count.
+	const uint32_t real_bits = _nb_bit;
+	if ((_nb_bit & 3u) == 0)
+		storeBit(0, 0, 0, 0);
+	const uint32_t xfer_tx = ((_nb_bit + 3u) / 4u) * 2u;
 
-	/* count is 0-indexed per protocol spec */
 	if (!fx2->write_ctrl(XPCU_BREQUEST, XPCU_CMD_GPIO_TRANSFER, nullptr, 0,
-				_nb_bit - 1)) {
+				_nb_bit)) {
 		printError("Fails to write GPIO transfer control message");
 		return fail();
 	}
@@ -300,7 +304,7 @@ int XilinxPlatformCableUSB::write(uint8_t *rx, uint32_t rx_offset)
 		return fail();
 
 	if (rx) {
-		if (_nb_tdo_bit != _nb_bit) {
+		if (_nb_tdo_bit != real_bits) {
 			printError("Unable to decode mixed TDO/non-TDO transfer");
 			return fail();
 		}

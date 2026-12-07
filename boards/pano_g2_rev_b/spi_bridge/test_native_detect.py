@@ -281,7 +281,7 @@ class BridgeTap(IdcodeTap):
                         self.started = self.restore_requested
                     if self.ir == 0x0C:
                         self.started = True
-                    assert self.ir in (0x09, 0x3f, 0x0b, 0x05, 0x0c, 0x23, 0x02, 0x0d), self.ir
+                    assert self.ir in (0x09, 0x3f, 0x0b, 0x05, 0x0c, 0x1b, 0x02, 0x0d, 0x04), self.ir
                     self.ir_bits = []
             elif self.state == "capture_dr":
                 self.register = self.idcode
@@ -294,7 +294,10 @@ class BridgeTap(IdcodeTap):
                     self.shifted += 1
                 elif self.ir == 0x05:
                     self.config_bits.append(data)
-                elif self.ir == 0x23:
+                elif self.ir == 0x04:
+                    assert pos < 16
+                    out = (0x301c >> (15-pos)) & 1
+                elif self.ir == 0x1b:
                     assert self.started
                     if 8 <= pos < 48:
                         out = (self.version[(pos-8)//8] >> ((pos-8)%8)) & 1
@@ -402,6 +405,8 @@ class NativeGateE(unittest.TestCase):
         rc,out=self.run_session(tap)
         self.assertEqual(rc,0,out)
         self.assertIn("SOJ version: 2.000000",out)
+        self.assertIn(0x1b,tap.instructions)
+        self.assertNotIn(0x23,tap.instructions)
         self.assertIn("JEDEC ID: 0x202018",out)
         self.assertIn("RDSR : 0x00",out)
         self.assertEqual(len(tap.config_bits),128)
@@ -456,6 +461,17 @@ class NativeGateE(unittest.TestCase):
         tap=BridgeTap()
         rc,out=self.run_session(tap,short=True)
         self.assertNotEqual(rc,0,out)
+        self.assertFalse(tap.opcodes)
+
+    def test_spartan6_stat_register(self):
+        tap=BridgeTap()
+        rc,out=self.run_session(tap,extra=("--read-register","STAT"))
+        self.assertEqual(rc,0,out)
+        self.assertIn("Spartan-6 STAT: 0x301c",out)
+        self.assertIn("DONE=1 INIT_B=1 GWE=1 GTS_CFG_B=1",out)
+        expected=bytes.fromhex("aa99556629012000200020002000")
+        self.assertEqual(tap.config_bits,[int(bool(b & (1<<i))) for b in expected for i in range(7,-1,-1)])
+        self.assertFalse(tap.programmed)
         self.assertFalse(tap.opcodes)
 
     def test_normal_boot_restore(self):
