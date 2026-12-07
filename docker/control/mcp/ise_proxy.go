@@ -17,7 +17,7 @@ type ISEJobRequest struct {
 }
 type ISEResultRequest struct {
  ID string
- Artifact string `json:"Artifact,omitempty" jsonschema:"Optional design.twr summary, design.twr:paths:N, design.twr:identity, or timing-evidence"`
+ Artifact string `json:"Artifact,omitempty" jsonschema:"Optional design.twr summary, design.twr:paths:N, design.twr:identity, timing-evidence, bridge-metadata, or bridge-file:NAME:OFFSET"`
 }
 type ISEStageRequest struct {
  Project string
@@ -47,7 +47,7 @@ func registerISETools(s *mcp.Server, call func(string, Out) (*mcp.CallToolResult
   func(_ context.Context,_ *mcp.CallToolRequest,in ISEJobRequest)(*mcp.CallToolResult,Out,error){
    return call("build_status",Out{"ID":in.ID})
   })
- mcp.AddTool(s,&mcp.Tool{Name:"ise_build_result",Description:"Read verified ISE metadata, timing summaries or bounded failing path samples"},
+ mcp.AddTool(s,&mcp.Tool{Name:"ise_build_result",Description:"Read verified ISE metadata, timing evidence or bounded approved bridge artifact pages"},
   func(_ context.Context,_ *mcp.CallToolRequest,in ISEResultRequest)(*mcp.CallToolResult,Out,error){
    return call("build_result",Out{"ID":in.ID,"Artifact":in.Artifact})
   })

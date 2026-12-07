@@ -2,6 +2,8 @@ package main
 
 import (
  "context"
+ "compress/gzip"
+ "io"
  "errors"
  "encoding/base64"
  "encoding/json"
@@ -328,4 +330,86 @@ func TestMemoryInitInputRejections(t *testing.T){
  if err:=os.Symlink(external,rom);err!=nil{t.Fatal(err)};reject(p)
  if err:=os.Remove(rom);err!=nil{t.Fatal(err)}
  if err:=os.Link(external,rom);err!=nil{t.Fatal(err)};reject(p)
+}
+
+func TestBridgeProfileAdmissionAndIdentity(t *testing.T){
+ dir:=t.TempDir()
+ raw:=[]byte(`{"top":"spiOverJtag","part":"xc6slx150-fgg484-2","verilog":["bridge.v"],"ucf":"bridge.ucf"}`)
+ p,err:=decodeProject(raw);if err!=nil{t.Fatal(err)}
+ inputs:=map[string][]byte{"build.json":raw,"bridge.v":[]byte("module spiOverJtag(); endmodule\n"),"bridge.ucf":[]byte("CONFIG VCCAUX = 2.5;\n")}
+ digest:=bridgeSourceIdentity(inputs)
+ base:=filepath.Join(dir,"bridge-"+digest[:12])
+ out:=filepath.Join(dir,"out")
+ for _,path:=range []string{base,out}{if err=os.Mkdir(path,0700);err!=nil{t.Fatal(err)}}
+ for name,body:=range inputs{if err=os.WriteFile(filepath.Join(base,name),body,0600);err!=nil{t.Fatal(err)}}
+ if err=prepare(out,base,p,bridgeImplementationProfile);err!=nil{t.Fatal(err)}
+ stored,err:=os.ReadFile(filepath.Join(out,"bridge-source.sha256"))
+ if err!=nil||string(stored)!=digest{t.Fatal("source identity mismatch",err)}
+ var stages [][]string
+ runner:=func(_ context.Context,location,stage string,args ...string)error{
+  stages=append(stages,append([]string{stage},args...))
+  if stage=="bitgen"{return os.WriteFile(filepath.Join(location,"design.bit"),[]byte("synthetic"),0600)}
+  return nil
+ }
+ if err=runBuildWith(context.Background(),out,p,bridgeImplementationProfile,runner);err!=nil{t.Fatal(err)}
+ if len(stages)!=6||!reflect.DeepEqual(stages[5],[]string{"bitgen","-w","-g","UnusedPin:Pullnone","-g","StartUpClk:JtagClk","design.ncd","design.bit"}){t.Fatal("incorrect fixed BitGen profile",stages)}
+ for _,bad:=range []projectSpec{
+  {Top:"counter",Part:p.Part,UCF:p.UCF},
+  {Top:p.Top,Part:"xc6slx100-fgg484-2",UCF:p.UCF},
+  {Top:p.Top,Part:p.Part},
+  {Top:p.Top,Part:p.Part,UCF:p.UCF,MemoryInit:[]string{"data.init"}},
+ }{
+  if validBridgeProject(bad){t.Fatal("invalid target accepted",bad)}
+  n:=len(stages)
+  if err=runBuildWith(context.Background(),out,bad,bridgeImplementationProfile,runner);err==nil||len(stages)!=n{t.Fatal("invalid bridge reached vendor")}
+ }
+ if err=os.WriteFile(filepath.Join(base,"bridge.v"),[]byte("changed"),0600);err!=nil{t.Fatal(err)}
+ if err=prepare(out,base,p,bridgeImplementationProfile);err==nil{t.Fatal("changed staged source accepted")}
+}
+func TestBridgeArtifactExportIntegrityAndBounds(t *testing.T){
+ dir:=t.TempDir()
+ source:=strings.Repeat("a",64)
+ payload:=bytes.Repeat([]byte("synthetic bitstream "),6000)
+ files:=map[string][]byte{"bridge-source.sha256":[]byte(source),"design.bit":payload,
+ "design.bgn":bytes.Repeat([]byte("synthetic report\n"),1500),"design.twr":[]byte("synthetic timing")}
+ for name,body:=range files{if err:=os.WriteFile(filepath.Join(dir,name),body,0600);err!=nil{t.Fatal(err)}}
+ if err:=captureBridgeArtifacts(dir);err!=nil{t.Fatal(err)}
+ j:=job{id:"1796431554275610893",state:"succeeded",exit:0,project:"bridge-"+source[:12],profile:bridgeImplementationProfile}
+ meta,err:=bridgeResult(j,JobInput{Artifact:"bridge-metadata"},dir)
+ if err!=nil||meta.BridgeSourceSHA256!=source||len(meta.Artifacts)!=4{t.Fatal("metadata",meta,err)}
+ for _,name:=range []string{"design.bit.gz","design.bgn","design.twr"}{
+  var resultBytes []byte
+  var offset int64
+  for {
+   page,err:=bridgeResult(j,JobInput{Artifact:"bridge-file:"+name,Offset:offset},dir)
+   if err!=nil||page.ChunkOffset!=offset||page.NextOffset<=offset||len(page.Artifacts)!=1||page.Artifacts[0].Name!=name{t.Fatal("bad page",err)}
+   decoded,err:=base64.StdEncoding.DecodeString(page.ChunkBase64);if err!=nil{t.Fatal(err)}
+   resultBytes=append(resultBytes,decoded...)
+   offset=page.NextOffset
+   if page.ChunkEOF{break}
+   if len(resultBytes)>bridgeBitLimit+65536{t.Fatal("unbounded export")}
+  }
+  actual,err:=os.ReadFile(filepath.Join(dir,name));if err!=nil||!bytes.Equal(actual,resultBytes){t.Fatal("export changed bytes",err)}
+  if name=="design.bit.gz"{
+   z,err:=gzip.NewReader(bytes.NewReader(resultBytes));if err!=nil{t.Fatal(err)}
+   unpacked,err:=io.ReadAll(z);z.Close()
+   if err!=nil||!bytes.Equal(unpacked,payload){t.Fatal("gzip did not restore exact bitstream")}
+  }
+ }
+ for _,in:=range []JobInput{
+  {Artifact:"bridge-file:design.bit"},{Artifact:"bridge-file:../license"},
+  {Artifact:"bridge-file:bitgen.log"},{Artifact:"bridge-file:design.bgn",Offset:1},
+  {Artifact:"bridge-file:design.bgn",Offset:-8192},{Artifact:"bridge-file:design.bgn",Offset:1<<20},
+  {Artifact:"bridge-metadata",Offset:8192},
+ }{if _,err:=bridgeResult(j,in,dir);err==nil{t.Fatal("bad request accepted",in)}}
+ bad:=j;bad.profile=implementationProfile
+ if _,err:=bridgeResult(bad,JobInput{Artifact:"bridge-metadata"},dir);err==nil{t.Fatal("ordinary profile export accepted")}
+ bad=j;bad.state="running"
+ if _,err:=bridgeResult(bad,JobInput{Artifact:"bridge-metadata"},dir);err==nil{t.Fatal("nonterminal export accepted")}
+ if err=os.WriteFile(filepath.Join(dir,"design.bgn"),[]byte("changed"),0600);err!=nil{t.Fatal(err)}
+ for _,in:=range []JobInput{{Artifact:"bridge-metadata"},{Artifact:"bridge-file:design.bgn"}}{
+  if _,err:=bridgeResult(j,in,dir);err==nil{t.Fatal("changed artifact accepted")}
+ }
+ if err=os.Remove(filepath.Join(dir,"design.bgn"));err!=nil{t.Fatal(err)}
+ if err=captureBridgeArtifacts(dir);err==nil{t.Fatal("missing actual BitGen report accepted")}
 }

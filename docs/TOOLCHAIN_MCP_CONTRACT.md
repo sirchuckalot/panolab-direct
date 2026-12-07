@@ -86,6 +86,81 @@ owner-approved `@ise14` compatibility route and temporary maintenance
 bridge provide remote control; see
 [temporary maintenance controls](ARCHITECTURE.md#temporary-maintenance-and-retirement).
 
+### Bounded SPI bridge build and artifact export
+
+The fixed `ise14-implementation-spi-bridge` profile extends the existing
+native worker and Manager; it adds no tool, command execution interface,
+service, mount, or credential. Capability discovery requires the profile
+and `bridge_artifact_version: "b1"`. Existing implementation/timing
+profiles and ordinary result projections are unchanged. Qualification of
+this interface requires the owner-local candidate build/refresh and live
+normal-path validation before use.
+
+Use ordinary `ise_project_stage` to publish an immutable staged
+project. The worker requires a content-addressed stage ID (the existing
+12-hex digest suffix), top `spiOverJtag`, exact supported part
+`xc6slx150-fgg484-2`, declared Verilog and a UCF, with no memory
+initialization files. The worker independently reconstructs the full
+staging digest over the exact manifest and source bytes copied into the
+job and checks the suffix. Compare the full returned digest against the
+stage result. The existing six implementation stages and 20-minute
+execution bound apply. Only the new profile changes BitGen argv to:
+
+```text
+bitgen -w -g UnusedPin:Pullnone -g StartUpClk:JtagClk design.ncd design.bit
+```
+
+These are fixed, reviewed settings, not caller-supplied flags. The
+ordinary source admission and lab-wide engineering-idle check apply;
+the native worker owns vendor execution. The worker requires a nonempty
+bitstream and actual `design.bgn` and `design.twr` reports before
+recording a successful bridge job. It captures exact source identity
+and artifact sizes/SHA-256, and produces a deterministic gzip container
+of the generated bitstream. No claim about actual option values, pin
+mapping, routing or timing is made by profile admission alone.
+
+After a successful terminal bridge job, call the existing
+`ise_build_result` with the numeric ID and:
+
+| Artifact selector | Result |
+| --- | --- |
+| `bridge-metadata` | Full staged source SHA-256, job/project/profile and exact artifact names, sizes and digests |
+| `bridge-file:design.bit.gz:0` | First bounded compressed bitstream page |
+| `bridge-file:design.bgn:0` | First page of the actual BitGen configuration report |
+| `bridge-file:design.twr:0` | First page of the actual TRACE report |
+| `bridge-file:NAME:OFFSET` | Next page of a fixed available bridge artifact |
+
+Other fixed optional report names are `design.pad`,
+`design_pad.txt`, `design_pad.csv`, `design.par` and
+`design_map.mrp`; availability is determined from the actual output,
+not assumed. Missing required implementation evidence must be resolved
+before acceptance. The raw `design.bit` identity is metadata-only;
+retrieve the gzip artifact and verify both compressed and decompressed
+lengths and SHA-256. The raw bitstream limit is 8 MiB, gzip limit
+8 MiB + 64 KiB, each report at most 1 MiB, pages at most 8192 raw bytes.
+Offsets are nonnegative 8192-byte multiples, and pages must be
+consecutive and complete. The worker compares the current file against
+its captured identity on each request; the Manager independently
+validates job/profile/project/source identity, artifact name/media/size,
+base64, offsets, lengths and EOF, and returns only the selected fields.
+The client must compare each page's identity to the original metadata,
+reassemble in ignored development build storage, hash the complete
+bytes, and verify raw bitstream identity after decompression.
+No arbitrary files, stage logs, license material, host paths, ordinary
+job bitstreams, invalid offsets or nonterminal/failed jobs are admitted
+by these export selectors. The native Manager never receives a
+Docker socket; there is no broker-side vendor execution or fallback.
+
+Use the existing owner-local native Manager/ISE worker refresh
+procedure. It verifies all six implementation profiles, both timing
+profiles, q1 timing and b1 bridge export in the authenticated canary.
+After activation, verify the existing fixture and retained timing
+results, build a bridge through ordinary staging/admission, verify its
+actual configuration report and retrieve its bitstream through b1.
+This interface is not a hardware programming operation. No vendor
+artifact is loadable until the separate board implementation and
+physical-approval gates pass.
+
 ### Declared ISE project input closure
 
 The staging source is `/workspace/ise-staging/<project>/`. Its

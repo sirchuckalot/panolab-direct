@@ -3,6 +3,7 @@ package main
 import (
  "context"
  "encoding/json"
+ "encoding/base64"
  "net/http"
  "net/http/httptest"
  "strings"
@@ -161,4 +162,83 @@ func TestNativeTimingFailureProjection(t *testing.T){
   data["profile"]="ise14-implementation"
   if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("accepted non-timing failure")}
  }
+}
+
+func TestNativeBridgeAdmission(t *testing.T){
+ project:="bridge-aaaaaaaaaaaa"
+ args:=Out{"Profile":nativeBridgeProfile,"Project":project}
+ if !nativeISEDispatch("build_start",args,false){t.Fatal("bridge dispatch fallback")}
+ if got,err:=nativeISEArguments("build_start",args);err!=nil||got["project"]!=project||got["profile"]!=nativeBridgeProfile{t.Fatal("bridge admission",got,err)}
+ for _,bad:=range []Out{
+  {"Profile":nativeBridgeProfile,"Project":"unstaged"},
+  {"Profile":nativeBridgeProfile,"Project":"../bridge-aaaaaaaaaaaa"},
+  {"Profile":nativeBridgeProfile,"Project":project,"Flags":"-g UnusedPin:Pullup"},
+  {"Profile":nativeBridgeProfile+"-custom","Project":project},
+ }{if _,err:=nativeISEArguments("build_start",bad);err==nil{t.Fatal("unsafe build admitted",bad)}}
+ for _,selector:=range []string{"bridge-metadata","bridge-file:design.bit.gz:0","bridge-file:design.bgn:8192"}{
+  args:=Out{"ID":nativeTestJob,"Artifact":selector}
+  if !nativeISEDispatch("build_result",args,false){t.Fatal("bridge export fallback")}
+  if _,err:=nativeISEArguments("build_result",args);err!=nil{t.Fatal("valid export rejected",selector,err)}
+ }
+ for _,selector:=range []string{"bridge-file:design.bit:0","bridge-file:bitgen.log:0","bridge-file:../../license:0","bridge-file:design.bgn:-8192","bridge-file:design.bgn:1","bridge-file:design.bgn:1048576","bridge-file:design.bgn:0000","bridge-file:design.bgn:0:extra"}{
+  args:=Out{"ID":nativeTestJob,"Artifact":selector}
+  if !nativeISEDispatch("build_result",args,false){t.Fatal("unsafe selector escaped native route")}
+  if _,err:=nativeISEArguments("build_result",args);err==nil{t.Fatal("unsafe selector accepted",selector)}
+ }
+}
+func TestNativeBridgeProjection(t *testing.T){
+ digest:=strings.Repeat("a",64)
+ project:="bridge-"+digest[:12]
+ artifact:=func(name,media string,size float64)map[string]any{
+  return map[string]any{"name":name,"sha256":digest,"bytes":size,"media_type":media}
+ }
+ metadata:=[]any{
+  artifact("design.bit","application/octet-stream",1000000),
+  artifact("design.bit.gz","application/gzip",8195),
+  artifact("design.bgn","text/plain",3000),
+  artifact("design.twr","text/plain",1024),
+ }
+ data:=Out{"job_id":nativeTestJob,"state":"succeeded","exit_code":float64(0),"project":project,
+  "profile":nativeBridgeProfile,"bridge_source_sha256":digest,"artifacts":metadata,"log_tail":"private log"}
+ args:=Out{"job_id":nativeTestJob,"artifact":"bridge-metadata"}
+ got,err:=projectNativeISE("build_result",args,data)
+ if err!=nil||got["bridge_source_sha256"]!=digest||got["log_tail"]!=nil{t.Fatal("metadata invalid",got,err)}
+ data["artifacts"]=metadata[:3]
+ if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("missing required report accepted")}
+ data["artifacts"]=metadata
+ data["profile"]="ise14-implementation"
+ if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("ordinary profile export accepted")}
+ data["profile"]=nativeBridgeProfile
+ data["project"]="bridge-bbbbbbbbbbbb"
+ if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("wrong source identity accepted")}
+ data["project"]=project
+ data["artifacts"]=[]any{metadata[1]}
+ args=Out{"job_id":nativeTestJob,"artifact":"bridge-file:design.bit.gz","offset":int64(8192)}
+ data["chunk_offset"]=float64(8192);data["next_offset"]=float64(8195);data["chunk_eof"]=true
+ data["chunk_base64"]=base64.StdEncoding.EncodeToString([]byte{1,2,3})
+ got,err=projectNativeISE("build_result",args,data)
+ if err!=nil||got["chunk_base64"]!="AQID"||got["log_tail"]!=nil{t.Fatal("valid page rejected",got,err)}
+ for _,bad:=range []struct{key string;value any}{
+  {"chunk_base64","AAAAAA=="},{"chunk_base64","!!!!"},{"chunk_offset",float64(0)},
+  {"next_offset",float64(8194)},{"chunk_eof",false},{"job_id","1796431554275610894"},
+ }{
+  old:=data[bad.key];data[bad.key]=bad.value
+  if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("bad page accepted",bad)}
+  data[bad.key]=old
+ }
+ data["artifacts"]=[]any{artifact("design.bgn","text/plain",8195)}
+ if _,err=projectNativeISE("build_result",args,data);err==nil{t.Fatal("wrong artifact accepted")}
+}
+
+func TestNativeBridgeCapabilityDiscovery(t *testing.T){
+ data:=Out{"vendor":"Xilinx","toolchain_version":"ISE 14.7","programming_supported":false,
+  "license_available":true,"ise_available":true,
+  "profiles":[]any{"ise14-implementation",nativeBridgeProfile},"bridge_artifact_version":"b1"}
+ got,err:=projectNativeISE("toolchain_info",Out{},data)
+ if err!=nil||got["bridge_artifact_version"]!="b1"{t.Fatal("bridge capability missing",err)}
+ delete(data,"bridge_artifact_version")
+ if _,err=projectNativeISE("toolchain_info",Out{},data);err==nil{t.Fatal("unversioned bridge advertised")}
+ data["profiles"]=[]any{"ise14-implementation"}
+ data["bridge_artifact_version"]="b1"
+ if _,err=projectNativeISE("toolchain_info",Out{},data);err==nil{t.Fatal("export without bridge profile advertised")}
 }

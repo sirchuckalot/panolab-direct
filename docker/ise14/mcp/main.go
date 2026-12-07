@@ -5,6 +5,9 @@ package main
 import (
  "context"
  "bytes"
+ "compress/gzip"
+ "sort"
+ "reflect"
  "syscall"
  "crypto/sha256"
  "crypto/subtle"
@@ -36,6 +39,7 @@ type Info struct {
  ToolchainVersion string `json:"toolchain_version"`
  Profiles []string `json:"profiles"`
  TimingQueryVersion string `json:"timing_query_version,omitempty"`
+ BridgeArtifactVersion string `json:"bridge_artifact_version,omitempty"`
  ISE bool `json:"ise_available"`
  License bool `json:"license_available"`
  LicenseValidated bool `json:"license_validated"`
@@ -48,7 +52,7 @@ type StartOutput struct { ID string `json:"job_id"`; State string `json:"state"`
 type JobInput struct { ID string `json:"job_id"`; Artifact string `json:"artifact,omitempty"`; Offset int64 `json:"offset,omitempty"` }
 type Status struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"` }
 type Artifact struct { Name string `json:"name"`; SHA256 string `json:"sha256"`; Bytes int64 `json:"bytes"`; MediaType string `json:"media_type"` }
-type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"`; RoutedSHA256 map[string]string `json:"routed_sha256,omitempty"`; TimingEvidence map[string]any `json:"timing_evidence,omitempty"`; TimingFailure string `json:"timing_failure,omitempty"` }
+type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"`; RoutedSHA256 map[string]string `json:"routed_sha256,omitempty"`; TimingEvidence map[string]any `json:"timing_evidence,omitempty"`; TimingFailure string `json:"timing_failure,omitempty"`; BridgeSourceSHA256 string `json:"bridge_source_sha256,omitempty"` }
 type projectSpec struct { Top string `json:"top"`; Part string `json:"part"`; Verilog []string `json:"verilog"`; UCF string `json:"ucf"`; MemoryInit []string `json:"memory_init,omitempty"` }
 type job struct { id, state, project, profile string; exit int; cancel context.CancelFunc }
 type jobRecord struct { ID string `json:"job_id"`; State string `json:"state"`; Exit int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"` }
@@ -231,7 +235,7 @@ func toolchain(ctx context.Context,r *mcp.CallToolRequest,in Empty)(*mcp.CallToo
  } else if proof != "" {
   validation = "validated"
  }
- return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
+ return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile,bridgeImplementationProfile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",BridgeArtifactVersion:"b1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
 }
 func loadProject(name string)(projectSpec,string,error){
  if !safeName.MatchString(name){return projectSpec{},"",errors.New("invalid project ID")}
@@ -245,8 +249,11 @@ func loadProject(name string)(projectSpec,string,error){
  return p,base,nil
 }
 func prepare(dir,base string,p projectSpec,profile string)error{
- if !isImplementationProfile(profile){return errors.New("unsupported build profile")}
+ if !isBuildProfile(profile){return errors.New("unsupported build profile")}
  inputs,err:=validateInputs(base,p);if err!=nil{return err}
+ if profile==bridgeImplementationProfile {
+  if err=prepareBridgeIdentity(dir,base,p,inputs);err!=nil{return err}
+ }
  var prj strings.Builder
  for _,name:=range p.Verilog{
   data:=inputs[name]
@@ -284,7 +291,7 @@ func runStage(ctx context.Context,dir,stage string,args ...string)error{
  return cmd.Run()
 }
 func runBuildWith(ctx context.Context,dir string,p projectSpec,profile string,stageRunner func(context.Context,string,string,...string)error)error{
- if !isImplementationProfile(profile){return errors.New("unsupported build profile")}
+ if !isBuildProfile(profile){return errors.New("unsupported build profile")}
  mapPAROptions:=[]string{"-w"}
  if isLiteXImplementationProfile(profile) {mapPAROptions=[]string{"-ol","high","-w"}}
  mapOptions:=mapPAROptions
@@ -296,6 +303,11 @@ func runBuildWith(ctx context.Context,dir string,p projectSpec,profile string,st
  case litexT4Profile:
   mapOptions=append(mapOptions,"-t","4")
  }
+ bitgenArgs:=[]string{"-w","design.ncd","design.bit"}
+ if profile==bridgeImplementationProfile {
+  if !validBridgeProject(p){return errors.New("invalid bridge target")}
+  bitgenArgs=[]string{"-w","-g","UnusedPin:Pullnone","-g","StartUpClk:JtagClk","design.ncd","design.bit"}
+ }
  ngdArgs:=[]string{"-p",p.Part}
  if p.UCF!=""{ngdArgs=append(ngdArgs,"-uc","design.ucf")}
  ngdArgs=append(ngdArgs,"design.ngc","design.ngd")
@@ -305,7 +317,7 @@ func runBuildWith(ctx context.Context,dir string,p projectSpec,profile string,st
   {"map",append(mapOptions,"-p",p.Part,"-o","design_map.ncd","design.ngd","design.pcf")},
   {"par",append(mapPAROptions,"design_map.ncd","design.ncd","design.pcf")},
   {"trce",[]string{"-v","3","design.ncd","-o","design.twr","design.pcf"}},
-  {"bitgen",[]string{"-w","design.ncd","design.bit"}},
+  {"bitgen",bitgenArgs},
  }
  for _,step:=range stages {
   if err:=stageRunner(ctx,dir,step.name,step.args...);err!=nil{return fmt.Errorf("%s: %w",step.name,err)}
@@ -316,8 +328,9 @@ func runBuildWith(ctx context.Context,dir string,p projectSpec,profile string,st
 }
 func start(ctx context.Context,r *mcp.CallToolRequest,in StartInput)(*mcp.CallToolResult,StartOutput,error){
  if isTimingProfile(in.Profile){return startTiming(ctx,in)}
- if !isImplementationProfile(in.Profile){return nil,StartOutput{},errors.New("unsupported build profile")}
+ if !isBuildProfile(in.Profile){return nil,StartOutput{},errors.New("unsupported build profile")}
  p,base,err:=loadProject(in.Project);if err!=nil{return nil,StartOutput{},err}
+ if in.Profile==bridgeImplementationProfile && (!bridgeProjectName.MatchString(in.Project)||!validBridgeProject(p)){return nil,StartOutput{},errors.New("invalid bridge project")}
  if _,err=os.Stat("/opt/Xilinx/14.7/ISE_DS/settings64.sh");err!=nil{return nil,StartOutput{},errors.New("ISE environment unavailable")}
  jobs.Lock()
  if !observeLicenseLocked() {
@@ -345,6 +358,7 @@ func start(ctx context.Context,r *mcp.CallToolRequest,in StartInput)(*mcp.CallTo
    return
   }
   err:=runBuildWith(jobctx,dir,p,j.profile,runStage)
+  if err==nil && j.profile==bridgeImplementationProfile {err=captureBridgeArtifacts(dir)}
   rc:=0;if err!=nil{rc=1;var e *exec.ExitError;if errors.As(err,&e){rc=e.ExitCode()}}
   finishJob(jobctx, j, rc, true, generation)
  }()
@@ -372,7 +386,7 @@ func finishJob(ctx context.Context, j *job, rc int, licenseAvailable bool, gener
   log.Print("failed to persist job: ", err)
   return
  }
- if j.state == "succeeded" && isImplementationProfile(j.profile) && licenseAvailable && available && generation == jobs.licenseGeneration {
+ if j.state == "succeeded" && isBuildProfile(j.profile) && licenseAvailable && available && generation == jobs.licenseGeneration {
   jobs.licenseJob = j.id
  }
 }
@@ -420,6 +434,10 @@ func result(ctx context.Context,r *mcp.CallToolRequest,in JobInput)(*mcp.CallToo
  j,err:=lookup(in.ID);if err!=nil{return nil,BuildResult{},err}
  out:=BuildResult{ID:j.id,State:j.state,ExitCode:j.exit,Project:j.project,Profile:j.profile,Artifacts:[]Artifact{}}
  dir:=filepath.Join(root,j.id)
+ if in.Artifact=="bridge-metadata" || strings.HasPrefix(in.Artifact,"bridge-file:") {
+  out,err=bridgeResult(j,in,dir)
+  return nil,out,err
+ }
  if in.Artifact=="design.twr:identity"{
   if in.Offset!=0{return nil,BuildResult{},errors.New("invalid identity offset")}
   out.RoutedSHA256,err=routedIdentity(j)
@@ -485,6 +503,148 @@ func result(ctx context.Context,r *mcp.CallToolRequest,in JobInput)(*mcp.CallToo
 
  return nil,out,nil
 }
+// Fixed bridge build profile and artifact export. Keep the five existing
+// native tools, existing staging, process, license and job boundaries.
+const bridgeImplementationProfile = "ise14-implementation-spi-bridge"
+const bridgeBitLimit = 8 << 20
+const bridgeReportLimit = 1 << 20
+const bridgePageSize = 8192
+var bridgeProjectName = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_-]{0,44}-[a-f0-9]{12}$")
+var bridgeReportNames = []string{"design.bgn","design.twr","design.pad","design_pad.txt","design_pad.csv","design.par","design_map.mrp"}
+var bridgeRequired = []string{"design.bit","design.bit.gz","design.bgn","design.twr"}
+
+func isBuildProfile(profile string) bool {
+ return isImplementationProfile(profile) || profile==bridgeImplementationProfile
+}
+func validBridgeProject(p projectSpec) bool {
+ return p.Top=="spiOverJtag" && p.Part=="xc6slx150-fgg484-2" && p.UCF!="" && len(p.MemoryInit)==0
+}
+func bridgeSourceIdentity(inputs map[string][]byte) string {
+ names:=make([]string,0,len(inputs))
+ for name:=range inputs{names=append(names,name)}
+ sort.Strings(names)
+ h:=sha256.New()
+ for _,name:=range names{
+  body:=inputs[name]
+  fmt.Fprintf(h,"%s%c%d%c",name,0,len(body),0)
+  h.Write(body)
+ }
+ return hex.EncodeToString(h.Sum(nil))
+}
+func prepareBridgeIdentity(dir,base string,p projectSpec,inputs map[string][]byte) error {
+ name:=filepath.Base(base)
+ if !bridgeProjectName.MatchString(name)||!validBridgeProject(p){return errors.New("invalid staged bridge project")}
+ raw,err:=readProjectFile(base,"build.json");if err!=nil{return err}
+ current,err:=decodeProject(raw)
+ if err!=nil||!reflect.DeepEqual(current,p){return errors.New("bridge manifest changed")}
+ inputs["build.json"]=raw
+ digest:=bridgeSourceIdentity(inputs)
+ if !strings.HasSuffix(name,"-"+digest[:12]){return errors.New("bridge staging identity mismatch")}
+ total:=0
+ for _,body:=range inputs{total+=len(body)}
+ if total>maxProjectTotal{return errors.New("bridge source exceeds limit")}
+ return os.WriteFile(filepath.Join(dir,"bridge-source.sha256"),[]byte(digest),0600)
+}
+type bridgeManifest struct {
+ SourceSHA256 string `json:"source_sha256"`
+ Artifacts []Artifact `json:"artifacts"`
+}
+func bridgeArtifactLimit(name string) int64 {
+ if name=="design.bit"{return bridgeBitLimit}
+ if name=="design.bit.gz"{return bridgeBitLimit+65536}
+ for _,report:=range bridgeReportNames{if name==report{return bridgeReportLimit}}
+ return 0
+}
+func readBridgeArtifact(dir,name string)([]byte,error) {
+ limit:=bridgeArtifactLimit(name)
+ if limit==0{return nil,errors.New("unknown bridge artifact")}
+ f,info,err:=openArtifact(filepath.Join(dir,name));if err!=nil{return nil,err}
+ defer f.Close()
+ if info.Size()<=0||info.Size()>limit{return nil,errors.New("bridge artifact size invalid")}
+ data,err:=io.ReadAll(io.LimitReader(f,limit+1))
+ if err!=nil||int64(len(data))!=info.Size(){return nil,errors.New("bridge artifact read failed")}
+ return data,nil
+}
+func bridgeArtifactIdentity(name string,data []byte) Artifact {
+ media:="text/plain"
+ if name=="design.bit"{media="application/octet-stream"}else if name=="design.bit.gz"{media="application/gzip"}
+ return Artifact{Name:name,SHA256:fmt.Sprintf("%x",sha256.Sum256(data)),Bytes:int64(len(data)),MediaType:media}
+}
+func captureBridgeArtifacts(dir string) error {
+ source,err:=readProjectFile(dir,"bridge-source.sha256")
+ if err!=nil||!timingDigest.Match(source){return errors.New("bridge source identity missing")}
+ raw,err:=readBridgeArtifact(dir,"design.bit");if err!=nil{return err}
+ if len(raw)>bridgeBitLimit{return errors.New("bridge bitstream exceeds limit")}
+ var compressed bytes.Buffer
+ gz,err:=gzip.NewWriterLevel(&compressed,gzip.BestCompression);if err!=nil{return err}
+ if _,err=gz.Write(raw);err!=nil{gz.Close();return err}
+ if err=gz.Close();err!=nil{return err}
+ if err=os.WriteFile(filepath.Join(dir,"design.bit.gz"),compressed.Bytes(),0600);err!=nil{return err}
+ m:=bridgeManifest{SourceSHA256:string(source),Artifacts:[]Artifact{
+  bridgeArtifactIdentity("design.bit",raw),
+  bridgeArtifactIdentity("design.bit.gz",compressed.Bytes()),
+ }}
+ for _,name:=range bridgeReportNames{
+  body,err:=readBridgeArtifact(dir,name)
+  if os.IsNotExist(err)&&name!="design.bgn"&&name!="design.twr"{continue}
+  if err!=nil{return err}
+  m.Artifacts=append(m.Artifacts,bridgeArtifactIdentity(name,body))
+ }
+ encoded,err:=json.Marshal(m);if err!=nil{return err}
+ return os.WriteFile(filepath.Join(dir,"bridge-artifacts.json"),encoded,0600)
+}
+func readBridgeManifest(j job,dir string)(bridgeManifest,error) {
+ var m bridgeManifest
+ raw,err:=readProjectFile(dir,"bridge-artifacts.json")
+ if err!=nil||len(raw)>8192||json.Unmarshal(raw,&m)!=nil||!timingDigest.MatchString(m.SourceSHA256)||
+    !bridgeProjectName.MatchString(j.project)||!strings.HasSuffix(j.project,"-"+m.SourceSHA256[:12]){
+  return m,errors.New("invalid bridge artifact manifest")
+ }
+ seen:=map[string]bool{}
+ for _,a:=range m.Artifacts {
+  if seen[a.Name]||bridgeArtifactLimit(a.Name)==0||a.Bytes<=0||
+     a.Bytes>bridgeArtifactLimit(a.Name)||!timingDigest.MatchString(a.SHA256){return m,errors.New("invalid bridge artifact identity")}
+  seen[a.Name]=true
+ }
+ for _,name:=range bridgeRequired{if !seen[name]{return m,errors.New("required bridge artifact missing")}}
+ return m,nil
+}
+func bridgeResult(j job,in JobInput,dir string)(BuildResult,error) {
+ out:=BuildResult{ID:j.id,State:j.state,ExitCode:j.exit,Project:j.project,Profile:j.profile,Artifacts:[]Artifact{}}
+ if j.profile!=bridgeImplementationProfile||j.state!="succeeded"||j.exit!=0{
+  return out,errors.New("successful bridge job required")
+ }
+ m,err:=readBridgeManifest(j,dir);if err!=nil{return out,err}
+ out.BridgeSourceSHA256=m.SourceSHA256
+ if in.Artifact=="bridge-metadata"{
+  if in.Offset!=0{return out,errors.New("invalid bridge metadata offset")}
+  for _,a:=range m.Artifacts{
+   data,err:=readBridgeArtifact(dir,a.Name)
+   if err!=nil||bridgeArtifactIdentity(a.Name,data)!=a{return out,errors.New("bridge artifact changed")}
+  }
+  out.Artifacts=m.Artifacts
+  return out,nil
+ }
+ name:=strings.TrimPrefix(in.Artifact,"bridge-file:")
+ // Raw bitstream identity is recorded, but the standard gzip artifact is
+ // the only bitstream transfer path. Reports are fixed build-owned names.
+ if name=="design.bit"||bridgeArtifactLimit(name)==0{return out,errors.New("unsupported bridge export")}
+ for _,a:=range m.Artifacts{
+  if a.Name!=name{continue}
+  data,err:=readBridgeArtifact(dir,name)
+  if err!=nil||bridgeArtifactIdentity(name,data)!=a{return out,errors.New("bridge artifact changed")}
+  if in.Offset<0||in.Offset>=a.Bytes||in.Offset%bridgePageSize!=0{return out,errors.New("invalid bridge offset")}
+  end:=min(in.Offset+bridgePageSize,a.Bytes)
+  out.Artifacts=[]Artifact{a}
+  out.ChunkBase64=base64.StdEncoding.EncodeToString(data[in.Offset:end])
+  out.ChunkOffset=in.Offset
+  out.NextOffset=end
+  out.ChunkEOF=end==a.Bytes
+  return out,nil
+ }
+ return out,errors.New("bridge artifact unavailable")
+}
+
 func cancel(ctx context.Context,r *mcp.CallToolRequest,in JobInput)(*mcp.CallToolResult,Status,error){
  if _,err:=lookup(in.ID);err!=nil{return nil,Status{},err}
  jobs.Lock();defer jobs.Unlock()

@@ -7,6 +7,8 @@ import (
  "bytes"
  "context"
  "encoding/json"
+ "encoding/base64"
+ "strconv"
  "errors"
  "io"
  "mime"
@@ -24,6 +26,7 @@ const (
  nativeLiteXT2Profile = "ise14-implementation-litex-t2"
  nativeLiteXT3Profile = "ise14-implementation-litex-t3"
  nativeLiteXT4Profile = "ise14-implementation-litex-t4"
+ nativeBridgeProfile = "ise14-implementation-spi-bridge"
 )
 
 const nativeISEURL = "http://panolab-direct-ise14-worker-1:8765/mcp"
@@ -76,7 +79,7 @@ func nativeTimingRequest(tool string,args Out)bool{
 }
 
 func nativeISEDispatch(tool string,args Out,configured bool) bool {
- if nativeTimingRequest(tool,args){return true}
+ if nativeTimingRequest(tool,args)||nativeBridgeRequest(tool,args){return true}
  if tool=="build_start" {
   switch args["Profile"] {
   case nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile:
@@ -122,6 +125,8 @@ func nativeISEArguments(tool string,args Out)(Out,error){
   switch profile{
   case "ise14-implementation",nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile:
    if !nativeISEProject.MatchString(project){return nil,invalid}
+  case nativeBridgeProfile:
+   if !nativeBridgeProject.MatchString(project){return nil,invalid}
   case "ise14-reference-timing":
    if !nativeISETimingProject.MatchString(project){return nil,invalid}
   case "ise14-diagnostic-timing":
@@ -138,8 +143,11 @@ func nativeISEArguments(tool string,args Out)(Out,error){
   if !ok||!nativeISEID.MatchString(id){return nil,invalid}
   if tool=="build_result"{
    selector,ok:=args["Artifact"].(string)
-   if len(args)!=2||!ok||(selector!="design.twr:identity"&&selector!="timing-evidence"){return nil,invalid}
-   return Out{"job_id":id,"artifact":selector},nil
+   if len(args)!=2||!ok{return nil,invalid}
+   if selector=="design.twr:identity"||selector=="timing-evidence"||selector=="bridge-metadata"{return Out{"job_id":id,"artifact":selector},nil}
+   name,offset,ok:=parseNativeBridgeSelector(selector)
+   if !ok{return nil,invalid}
+   return Out{"job_id":id,"artifact":"bridge-file:"+name,"offset":offset},nil
   }
   if len(args)==1{return Out{"job_id":id},nil}
  }
@@ -247,10 +255,14 @@ func projectNativeISE(tool string,args,data Out)(Out,error){
   if !ok{return nil,bad}
   allowed:=[]string{}
   for _,v:=range profiles{
-   switch v{case "ise14-implementation",nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile,"ise14-reference-timing","ise14-diagnostic-timing":allowed=append(allowed,v.(string));default:return nil,bad}
+   switch v{case "ise14-implementation",nativeLiteXImplementationProfile,nativeLiteXT2Profile,nativeLiteXT3Profile,nativeLiteXT4Profile,nativeBridgeProfile,"ise14-reference-timing","ise14-diagnostic-timing":allowed=append(allowed,v.(string));default:return nil,bad}
   }
   out["profiles"]=allowed
   if version,ok:=data["timing_query_version"].(string);ok&&version=="q1"{out["timing_query_version"]=version}
+  bridgeAvailable:=false
+  for _,profile:=range allowed{if profile==nativeBridgeProfile{bridgeAvailable=true}}
+  if bridgeAvailable!=(data["bridge_artifact_version"]=="b1"){return nil,bad}
+  if bridgeAvailable{out["bridge_artifact_version"]="b1"}
   return out,nil
  }
  id,ok:=data["job_id"].(string)
@@ -275,6 +287,9 @@ func projectNativeISE(tool string,args,data Out)(Out,error){
   return out,nil
  }
  if data["timing_failure"]!=nil{return nil,bad}
+ if selector,ok:=args["artifact"].(string);ok&&(selector=="bridge-metadata"||strings.HasPrefix(selector,"bridge-file:")){
+  return projectNativeBridge(args,data,out)
+ }
  // The native worker's structured results are the authority. Never
  // expose raw chunks, logs, arbitrary metadata or the private request.
  switch args["artifact"]{
@@ -304,5 +319,93 @@ func projectNativeISE(tool string,args,data Out)(Out,error){
   out["timing_evidence"]=e
  default:return nil,bad
  }
+ return out,nil
+}
+
+var nativeBridgeProject=regexp.MustCompile("^[A-Za-z][A-Za-z0-9_-]{0,44}-[a-f0-9]{12}$")
+var nativeBridgeOffset=regexp.MustCompile("^(0|[1-9][0-9]{0,7})$")
+const nativeBridgePage=8192
+const nativeBridgeBitLimit=8<<20
+var nativeBridgeReports=map[string]bool{"design.bgn":true,"design.twr":true,"design.pad":true,"design_pad.txt":true,"design_pad.csv":true,"design.par":true,"design_map.mrp":true}
+
+func nativeBridgeRequest(tool string,args Out)bool{
+ if tool=="build_start"{return args["Profile"]==nativeBridgeProfile}
+ if tool=="build_result"{
+  s,ok:=args["Artifact"].(string)
+  return ok&&(s=="bridge-metadata"||strings.HasPrefix(s,"bridge-file:"))
+ }
+ return false
+}
+func nativeBridgeLimit(name string)int64{
+ if name=="design.bit"{return nativeBridgeBitLimit}
+ if name=="design.bit.gz"{return nativeBridgeBitLimit+65536}
+ if nativeBridgeReports[name]{return 1<<20}
+ return 0
+}
+func parseNativeBridgeSelector(selector string)(string,int64,bool){
+ parts:=strings.Split(selector,":")
+ if len(parts)!=3||parts[0]!="bridge-file"||parts[1]=="design.bit"||nativeBridgeLimit(parts[1])==0||!nativeBridgeOffset.MatchString(parts[2]){return "",0,false}
+ offset,err:=strconv.ParseInt(parts[2],10,64)
+ if err!=nil||offset<0||offset>=nativeBridgeLimit(parts[1])||offset%nativeBridgePage!=0{return "",0,false}
+ return parts[1],offset,true
+}
+func nativeBridgeMetadata(v any)(Out,bool){
+ a,ok:=v.(map[string]any)
+ if !ok{return nil,false}
+ name,nok:=a["name"].(string)
+ hash,hok:=a["sha256"].(string)
+ size,sok:=a["bytes"].(float64)
+ media,mok:=a["media_type"].(string)
+ if !nok||!hok||!sok||!mok||!nativeISEDigest.MatchString(hash)||size<=0||size>float64(nativeBridgeLimit(name))||size!=float64(int64(size)){return nil,false}
+ want:="text/plain"
+ if name=="design.bit"{want="application/octet-stream"}else if name=="design.bit.gz"{want="application/gzip"}
+ if media!=want{return nil,false}
+ return Out{"name":name,"sha256":hash,"bytes":size,"media_type":media},true
+}
+func projectNativeBridge(args,data,out Out)(Out,error){
+ bad:=errors.New("INVALID_NATIVE_ISE_RESPONSE")
+ if data["profile"]!=nativeBridgeProfile||data["state"]!="succeeded"||data["exit_code"]!=float64(0){return nil,bad}
+ source,sok:=data["bridge_source_sha256"].(string)
+ project,pok:=data["project"].(string)
+ if !sok||!nativeISEDigest.MatchString(source)||!pok||!nativeBridgeProject.MatchString(project)||!strings.HasSuffix(project,"-"+source[:12]){return nil,bad}
+ entries,ok:=data["artifacts"].([]any)
+ if !ok||len(entries)==0||len(entries)>len(nativeBridgeReports)+2{return nil,bad}
+ artifacts:=[]Out{}
+ seen:=map[string]bool{}
+ for _,entry:=range entries{
+  a,valid:=nativeBridgeMetadata(entry)
+  if !valid{return nil,bad}
+  name:=a["name"].(string)
+  if seen[name]{return nil,bad}
+  seen[name]=true
+  artifacts=append(artifacts,a)
+ }
+ out["profile"]=nativeBridgeProfile
+ out["project"]=project
+ out["bridge_source_sha256"]=source
+ out["artifacts"]=artifacts
+ selector:=args["artifact"].(string)
+ if selector=="bridge-metadata"{
+  for _,name:=range []string{"design.bit","design.bit.gz","design.bgn","design.twr"}{if !seen[name]{return nil,bad}}
+  if data["chunk_base64"]!=nil||data["next_offset"]!=nil||data["chunk_offset"]!=nil||data["chunk_eof"]!=nil{return nil,bad}
+  return out,nil
+ }
+ name:=strings.TrimPrefix(selector,"bridge-file:")
+ offset,ok:=args["offset"].(int64)
+ if !ok||len(artifacts)!=1||!seen[name]||name=="design.bit"||offset<0||offset%nativeBridgePage!=0{return nil,bad}
+ size:=int64(artifacts[0]["bytes"].(float64))
+ if offset>=size{return nil,bad}
+ end:=min(offset+nativeBridgePage,size)
+ if start,exists:=data["chunk_offset"];(exists&&start!=float64(offset))||(!exists&&offset!=0){return nil,bad}
+ if data["next_offset"]!=float64(end){return nil,bad}
+ if eof,exists:=data["chunk_eof"];(exists&&eof!=(end==size))||(!exists&&end==size){return nil,bad}
+ encoded,ok:=data["chunk_base64"].(string)
+ if !ok||len(encoded)!=4*int((end-offset+2)/3){return nil,bad}
+ raw,err:=base64.StdEncoding.Strict().DecodeString(encoded)
+ if err!=nil||int64(len(raw))!=end-offset||base64.StdEncoding.EncodeToString(raw)!=encoded{return nil,bad}
+ out["chunk_offset"]=offset
+ out["next_offset"]=end
+ out["chunk_eof"]=end==size
+ out["chunk_base64"]=encoded
  return out,nil
 }
