@@ -30,7 +30,8 @@ class Xilinx: public Device, FlashInterface {
 				const std::string &target_flash,
 				bool verify, int8_t verbose,
 				bool skip_load_bridge, bool skip_reset,
-				bool read_dna, bool read_xadc);
+				bool read_dna, bool read_xadc,
+				const std::string &board_bridge = "");
 		~Xilinx();
 
 		void program(unsigned int offset, bool unprotect_flash) override;
@@ -265,6 +266,7 @@ class Xilinx: public Device, FlashInterface {
 
 		std::string _device_package;
 		std::string _spiOverJtagPath; /**< spiOverJtag explicit path */
+		std::string _board_bridge; /**< board-specific SPI bridge name suffix */
 		int _xc95_line_len; /**< xc95 only: number of col by flash line */
 		uint16_t _cpld_nb_row; /**< number of flash rows */
 		uint16_t _cpld_nb_col; /**< number of cols in a row */

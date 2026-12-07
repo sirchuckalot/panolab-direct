@@ -205,9 +205,8 @@ The native board table now includes `pano_g2_rev_b`, with exact package
 `xc6slx150fgg484`, JTAG mode, SPI flash type, and the ordinary upstream
 default clock. No particular cable is mandated; select the available
 qualified cable explicitly. The distinct LX150T-based spec150 profile
-and existing boards remain unchanged. The Pano's board-specific bridge
-selection will be implemented at OFL-D-R3; no compatible generated
-native bridge is installed or available by this revision.
+and existing boards remain unchanged. At C2, the board-specific bridge selection and actual generated native
+bridge remained outstanding. D3 adds the selection described below.
 
 A temporary PanoLab qualification guard in the development CLI rejects
 non-detect operations under this named profile before cable/protocol
@@ -390,6 +389,48 @@ any hardware-loadable artifact is admitted, and the native bridge
 requires separate physical authorization and verification at E/F.
 No new physical operation was performed. Independent Codex audit remains.
 
+## Native board-specific bridge selection (OFL-D-R3)
+
+The ordinary board descriptor now has an optional SPI bridge suffix;
+`pano_g2_rev_b` selects `spiOverJtag_pano_g2_rev_b.bit.gz` rather than
+`spiOverJtag_xc6slx150fgg484.bit.gz`. The FPGA part remains
+`xc6slx150fgg484`. The actual Xilinx load path uses the existing
+`--bridge` explicit override first, then the board suffix, then the
+existing device/package naming when no board suffix is defined.
+The default directory and `OPENFPGALOADER_SOJ_DIR` override retain
+their existing meanings. The normal BitParser same-name uncompressed
+`.bit` fallback remains; there is no alternate generic-package fallback
+for the named Pano. Missing files give the selected filename in the
+error. Parse failures or empty bitstreams are rejected before
+configuration, instead of ignoring the parser's return value.
+
+Run the offline resolver and actual bitstream-reader regression:
+
+```sh
+cd /repo
+src=third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src
+out=build/pano-openfpgaloader
+mkdir -p "$out/d3-fixtures"
+c++ -std=gnu++17 -O2 -DHAS_ZLIB -I"$src" \
+  boards/pano_g2_rev_b/spi_bridge/test_bridge_selection.cpp \
+  "$src/common.cpp" "$src/bitparser.cpp" "$src/configBitstreamParser.cpp" \
+  "$src/display.cpp" -lz -o "$out/test-bridge-selection"
+"$out/test-bridge-selection" "$out/d3-fixtures"
+rmdir "$out/d3-fixtures"
+```
+
+Every existing board descriptor retains its original selection behavior;
+tests cover directory override, explicit override, missing package, missing
+and corrupt board artifact with a generic-package file present, and
+same-name uncompressed fallback. The fixture files contain only tiny
+parser samples, never FPGA configurations. The actual CLI is rebuilt
+and its detect-only guard and prior identification regression retained.
+This proves filename selection and parser behavior, not physical
+compatibility or authentication of arbitrary user-selected bitstreams.
+The final D5 build will emit the board-named artifact in the native
+SPI bridge build/package convention; D4/D5 must establish the trusted
+artifact before E admission. No bridge is installed or loaded yet.
+
 ## Remaining vendor / physical qualification
 
 The installed ISE worker only exposes fixed BitGen arguments
@@ -401,9 +442,9 @@ of the default profile. Admit a bounded ISE bridge-build and verified
 artifact retrieval procedure, confirm the actual BitGen option report
 and exact artifact hash, then load only the authorized volatile image.
 Until qualified, the board profile is detect-only in the operational
-procedure; do not substitute a generic package bridge. The eventual
-candidate should choose a board-specific bridge explicitly (using
-`--bridge` initially) and avoid any unrelated cable changes. Verify
+procedure; do not substitute a generic package bridge. The D3 native selector chooses the board-specific artifact automatically;
+explicit overrides remain available only within applicable qualification
+and owner authorization. Avoid unrelated cable changes. Verify
 JEDEC, bounded read and independent full-chip read against the preserved
 xc3sprog acquisition; report discrepancies rather than assume either
 reader correct. No persistent writes, image deployment, or upstream PR

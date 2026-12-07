@@ -93,6 +93,7 @@ typedef struct {
 	uint16_t vid;             /* optional VID: used only with DFU */
 	uint16_t pid;             /* optional VID: used only with DFU */
 	int16_t altsetting;       /* optional altsetting: used only with DFU */
+	std::string spi_bridge = ""; /* optional board-specific SPI bridge name suffix */
 } target_board_t;
 
 #define CABLE_DEFAULT 0
@@ -100,6 +101,8 @@ typedef struct {
 
 #define JTAG_BOARD(_name, _fpga_part, _cable, _spi_bpi, _rst, _done, _freq) \
 	{_name, {"", _cable, _fpga_part, _rst, _done, 0, COMM_JTAG, _spi_bpi, {}, {}, _freq, 0, 0, -1}}
+#define JTAG_BOARD_WITH_BRIDGE(_name, _fpga_part, _cable, _spi_bpi, _rst, _done, _freq, _bridge) \
+	{_name, {"", _cable, _fpga_part, _rst, _done, 0, COMM_JTAG, _spi_bpi, {}, {}, _freq, 0, 0, -1, _bridge}}
 #define JTAG_BITBANG_BOARD(_name, _fpga_part, _cable, _spi_bpi, _rst, _done, _tms, _tck, _tdi, _tdo, _freq) \
 	{_name, {"", _cable, _fpga_part, _rst, _done, 0, COMM_JTAG, _spi_bpi, { _tms, _tck, _tdi, _tdo, 0, 0 }, {}, \
 	_freq, 0, 0, -1}}
@@ -233,7 +236,7 @@ static std::map <std::string, target_board_t> board_list = {
 	DFU_BOARD("orangeCrab",       "", "dfu", 0x1209, 0x5af0, 0),
 	DFU_BOARD("orbtrace_dfu",     "", "dfu", 0x1209, 0x3442, 1),
 	// Pano G2 requires its own electrically qualified SPI-over-JTAG bridge.
-	JTAG_BOARD("pano_g2_rev_b",   "xc6slx150fgg484",      "",             SPI_FLASH, 0, 0, CABLE_DEFAULT),
+	JTAG_BOARD_WITH_BRIDGE("pano_g2_rev_b", "xc6slx150fgg484", "", SPI_FLASH, 0, 0, CABLE_DEFAULT, "pano_g2_rev_b"),
 	JTAG_BOARD("papilio_one",     "xc3s500evq100",        "papilio",      SPI_FLASH, 0, 0, CABLE_DEFAULT),
 	JTAG_BITBANG_BOARD("picoevb", "xc7a50tcsg325",        "ft231X",       SPI_FLASH, 0, 0, // TMS, TCK, TDI, TDO
 			FT232RL_CTS, FT232RL_TXD, FT232RL_RXD, FT232RL_RTS, CABLE_DEFAULT),

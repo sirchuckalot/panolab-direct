@@ -7,6 +7,7 @@
 #include "common.hpp"
 
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -39,4 +40,17 @@ const std::vector<std::string> splitString(const std::string& in,
 
 	tokens.push_back(in.substr(start)); // Add the last token
 	return tokens;
+}
+
+std::string spi_bridge_path(const std::string &explicit_path,
+	const std::string &board_bridge, const std::string &device_package,
+	const char *default_dir)
+{
+	if (!explicit_path.empty())
+		return explicit_path;
+	const auto &name = board_bridge.empty() ? device_package : board_bridge;
+	if (name.empty())
+		throw std::runtime_error("Can\x27t program SPI flash: missing device-package information");
+	return get_shell_env_var("OPENFPGALOADER_SOJ_DIR", default_dir) +
+		"/spiOverJtag_" + name + ".bit.gz";
 }

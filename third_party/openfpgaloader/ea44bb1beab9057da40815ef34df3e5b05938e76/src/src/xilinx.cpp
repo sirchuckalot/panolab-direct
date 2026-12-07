@@ -326,11 +326,13 @@ Xilinx::Xilinx(Jtag *jtag, const std::string &filename,
 	const std::string &spiOverJtagPath,
 	const std::string &target_flash,
 	bool verify, int8_t verbose,
-	bool skip_load_bridge, bool skip_reset, bool read_dna, bool read_xadc):
+	bool skip_load_bridge, bool skip_reset, bool read_dna, bool read_xadc,
+	const std::string &board_bridge):
 	Device(jtag, filename, file_type, verify, verbose),
 	FlashInterface(filename, verbose, 256, verify, skip_load_bridge,
 				 skip_reset),
 	_device_package(device_package), _spiOverJtagPath(spiOverJtagPath),
+	_board_bridge(board_bridge),
 	_irlen(6), _secondary_filename(secondary_filename), _soj_is_v2(false),
 	_jtag_chain_len(1), _is_bpi_board(!spi_flash_type)
 {
@@ -789,16 +791,12 @@ bool Xilinx::prepare_flash_access()
 bool Xilinx::load_bridge()
 {
 	std::string bitname;
-	if (!_spiOverJtagPath.empty()) {
-		bitname = _spiOverJtagPath;
-	} else {
-		if (_device_package.empty()) {
-			printError("Can't program SPI flash: missing device-package information");
-			return false;
-		}
-
-		bitname = get_shell_env_var("OPENFPGALOADER_SOJ_DIR", DATA_DIR "/openFPGALoader");
-		bitname += "/spiOverJtag_" + _device_package + ".bit.gz";
+	try {
+		bitname = spi_bridge_path(_spiOverJtagPath, _board_bridge, _device_package,
+			DATA_DIR "/openFPGALoader");
+	} catch (const std::runtime_error &e) {
+		printError(e.what());
+		return false;
 	}
 
 #if defined (_WIN64) || defined (_WIN32)
@@ -811,7 +809,8 @@ bool Xilinx::load_bridge()
 		BitParser bridge(bitname, true, _verbose);
 		printSuccess("Use: " + bridge.getFilename());
 
-		bridge.parse();
+		if (bridge.parse() != 0 || bridge.getLength() <= 0)
+			throw std::runtime_error("Invalid SPI bridge bitstream: " + bitname);
 		if (_fpga_family == SPARTAN3_FAMILY)
 			xc3s_flow_program(&bridge);
 		else

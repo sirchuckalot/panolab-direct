@@ -561,7 +561,7 @@ int main(int argc, char **argv)
 			fpga = new Xilinx(jtag, args.bit_file, args.secondary_bit_file,
 				args.file_type, args.prg_type, args.fpga_part, args.spi_flash_type, args.bridge_path,
 				args.target_flash, args.verify, args.verbose, args.skip_load_bridge, args.skip_reset,
-				args.read_dna, args.read_xadc);
+				args.read_dna, args.read_xadc, board ? board->spi_bridge : "");
 #else
 			printError("Support for Xilinx FPGAs was not enabled at compile time");
 			delete(jtag);

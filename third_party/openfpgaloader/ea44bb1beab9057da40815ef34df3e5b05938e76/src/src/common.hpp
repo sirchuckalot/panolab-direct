@@ -27,4 +27,9 @@ const std::string get_shell_env_var(const char* key,
 const std::vector<std::string> splitString(const std::string& in,
 	const char delim) noexcept;
 
+/* SPI bridge selection: explicit file, board suffix, then device/package. */
+std::string spi_bridge_path(const std::string &explicit_path,
+	const std::string &board_bridge, const std::string &device_package,
+	const char *default_dir);
+
 #endif  // SRC_COMMON_HPP_
