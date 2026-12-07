@@ -1205,3 +1205,24 @@ the configuration-packet path and compare a vendor-reference sequence
 (e.g. iMPACT-generated SVF) before a new routine is adopted. Do not
 repeat full unchanged bitstreams blindly or request routine owner power
 cycling as the correction. Private logs remain in ignored gate-g output.
+
+
+### Deferred configuration-recovery defect (owner decision, 2026-12-07 UTC)
+
+Owner power-cycled the Pano G2 and explicitly deferred further root-cause
+investigation. The unchanged native binary independently detected the
+XC6SLX150 over the existing warm 03fd:0008 cable at 750 kHz. Initial
+STAT 0x2000 was followed by settled STAT 0x373c (INIT/DONE/GWE asserted,
+CRC/ID/DEC errors clear). Both original backup file hashes and the
+qualified bridge and executable hashes were reverified. No flash write
+or further configuration was performed for this confirmation.
+
+Keep the recurring CRC/configuration recovery failure open as a known
+defect; power cycling is a demonstrated recovery workaround, not a fix.
+Preserve the raw diagnostic evidence and upstream comparison, including
+the independent legacy programmer failure before the earlier power cycle.
+Do not pursue speculative reset changes, raw diagnostic experiments or
+core rollback in this qualification campaign. Resume ordinary authorized
+G6 bridge/read-only verification and boot restoration from the restored
+baseline; G6/G7 remain open until their actual acceptance criteria pass.
+Do not infer successful JTAG-only recovery or waive any required test.
