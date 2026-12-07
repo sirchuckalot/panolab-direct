@@ -1017,7 +1017,7 @@ profile, not a claim of support for every silicon feature.
 G4 is preliminarily accepted subject to the eventual independent audit.
 
 
-## Gate G5 native XVC client/server (software verified; physical admission pending)
+## Gate G5 native XVC client/server
 
 The existing upstream XVC server lacked the XPCU backend and the XPCU
 backend lacked the simultaneous TMS/TDI/TDO vector primitive. The
@@ -1082,3 +1082,5 @@ application/bridge artifacts, read-only flash verification and normal
 boot restoration. No persistent flash write or cold-start change
 is needed. The XPCU server's physical ownership and remote operations
 have not yet been tested; synthetic success is not physical acceptance.
+
+**Physical G5 qualification, 2026-12-07 UTC:** owner-authorized temporary loopback server, exact published candidate SHA-256 above, existing warm XPCU cable. getinfo v1.0/8192 bits and settck 1333 ns request/1334 ns response verified; second TCP client rejected, competing direct cable open rejected by exclusive USB interface claim before JTAG initialization. Two successive fresh native XVC client processes detected XC6SLX150, raw IDCODE 0x3401d093, normalized 0x0401d093, six-bit IR; separate XVC STAT 0x373c matched the direct baseline. Server exited zero on stdin newline, listener closed, direct detection recovered. No persistent operation or cold-start change. G5 preliminarily accepted; independent audit remains pending. G6 authorized for exact OPL3/bridge volatile loads, read-only flash verification and normal boot restoration only.
