@@ -38,4 +38,11 @@ constexpr uint32_t spi_v2_max_payload = 8190;
 /* Return header byte count (1 or 2), or 0 for an unrepresentable payload. */
 unsigned spi_v2_header(uint32_t payload, uint8_t (&header)[2]);
 
+/* Temporary single-sector Gate F qualification, not a general board limit. */
+constexpr uint32_t pano_f_begin = 0x3c0000;
+constexpr uint32_t pano_f_end = 0x400000;
+bool pano_f_range(uint32_t addr, uint64_t len);
+bool pano_f_spi_allowed(bool active, uint8_t cmd, const uint8_t *tx,
+	const uint8_t *rx, uint32_t len);
+
 #endif  // SRC_COMMON_HPP_

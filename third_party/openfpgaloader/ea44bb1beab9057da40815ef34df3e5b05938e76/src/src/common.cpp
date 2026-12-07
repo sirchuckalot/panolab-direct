@@ -65,3 +65,30 @@ unsigned spi_v2_header(uint32_t payload, uint8_t (&header)[2])
 	header[1] = extended ? length >> 5 : 0;
 	return extended ? 2 : 1;
 }
+
+bool pano_f_range(uint32_t addr, uint64_t len)
+{
+	return addr >= pano_f_begin && addr < pano_f_end &&
+		len > 0 && len <= pano_f_end - addr;
+}
+
+bool pano_f_spi_allowed(bool active, uint8_t cmd, const uint8_t *tx,
+	const uint8_t *rx, uint32_t len)
+{
+	if (cmd == 0x9f || cmd == 0x05 || cmd == 0x03)
+		return true;
+	if (!active || rx)
+		return false;
+	if (cmd == 0x06)
+		return len == 0;
+	if (!tx || len < 3)
+		return false;
+	const uint32_t addr = (uint32_t(tx[0]) << 16) |
+		(uint32_t(tx[1]) << 8) | tx[2];
+	if (cmd == 0xd8)
+		return len == 3 && addr == pano_f_begin;
+	if (cmd == 0x02)
+		return len > 3 && len - 3 <= 256 - (addr & 255) &&
+			pano_f_range(addr, len - 3);
+	return false;
+}

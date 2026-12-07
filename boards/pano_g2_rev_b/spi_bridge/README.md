@@ -645,7 +645,7 @@ Persistent mutation requires separate Gate F authority and a verified
 sector map. See the chronological engineering evidence ledger.
 
 
-## Gate F mutation admission — exact current unit, pending owner approval
+## Gate F mutation admission — exact current unit
 
 The three separately acquired 16 MiB images (two legacy, one native) are byte-identical
 (SHA-256 1773049f710e8bfa6f52f9ea2eb552345896285e1603ce8b90b32c5e029f7ec4).
@@ -696,7 +696,7 @@ do not assume factory identity is absent or reconstruct identity
 from a different device. Preserve all bytes outside the selected
 test sector, including any unknown metadata and old identity data.
 
-**Proposed single authorized erase unit: 0x3c0000–0x3fffff
+**Owner-approved single erase unit: 0x3c0000–0x3fffff
 inclusive (262144 bytes).** The matching boot image and fixed
 filesystem allocation exclude this sector; all bytes are FF.
 Its two immediate neighboring sectors 0x380000–0x3bffff and
@@ -710,17 +710,18 @@ Gate E demonstrated their actual independent read access, native
 full acquisition and normal configuration restoration. Persistent
 restoration remains to be demonstrated.
 
-Retain both current Gate E CLI and SPI transport write guards
-until explicit owner approval for this exact unit and extent.
-Then implement the narrow temporary qualification admission in the
-existing CLI and Xilinx transport, not a separate programming
-utility. Check the actual parsed raw binary length and rounded
-D8 erase bounds before WREN, require native verification, exact
-target/JEDEC/bridge/status and 750 kHz, and restrict the transport
-to the authorized D8 address and in-range page program transfers.
-Reject arbitrary alternative inputs, sparse/MCS/full-chip erase,
-protection changes, off-range writes, and cross-sector operations.
-Preserve Gate E read/reset controls and failure propagation.
+The owner explicitly approved this single-sector physical campaign.
+The temporary CLI guard checks raw .bin file extent and mandatory
+--verify/--skip-reset, with 750 kHz and prior target/bridge/JEDEC
+checks. The actual parsed binary length is rechecked in program_spi.
+Only while that contiguous write executes, the transport permits
+WREN, D8 at exactly 0x3c0000, and bounded 24-bit PP within one page
+and the authorized sector. All other mutation commands, sparse/MCS,
+chip erase, protection writes, and alternate input modes are refused.
+The native erase_bounds rounds within the one 256 KiB unit. Each
+admitted D8 address is logged before submission, not claimed as a
+physical signal capture. The scope is reset even on exception.
+The guard is temporary engineering admission, not security enforcement.
 
 Use normal raw binary write + verify, which invokes
 FlashInterface::write, SPIFlash::erase_and_prog and verify.
@@ -759,7 +760,12 @@ page boundary and final-byte checks, and a device that clears
 status but ignores programming. Native verify rejects the latter.
 This models the specified NOR behavior and validates host command
 generation, not physical erase geometry, signal integrity or the
-future qualification guard. The current physical binary remains
-the exact Gate E read-only build. F1 is not accepted until specific
-owner mutation authorization and verified scoped admission; no
-physical mutation or new physical command was issued in this review.
+temporary qualification guard. The production predicate regression
+checks all 256 opcodes and boundary conditions; loopback TAP tests
+exercise actual native scoped write, page split, verify failure and
+invalid file/extent rejection. The full native build and 27 CLI/TAP
+methods passed. The fresh physical preflight loaded the exact D5
+bridge, USER4 02.00, JEDEC 202018, RDSR 00; live boot prefix, all
+three sectors, filesystem prefix and last 64 KiB matched originals.
+F1 admission is satisfied. F2–F4 physical results are separate.
+Independent Codex revalidation remains mandatory.

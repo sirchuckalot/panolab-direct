@@ -221,7 +221,7 @@ class NativeBoardProfile(unittest.TestCase):
                                          "--cable", "invalid-test-cable", *extra],
                                         capture_output=True, text=True, timeout=8)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("only Gate E read-only qualification operations",
+                self.assertIn("only Gate E read-only qualification or scoped Gate F",
                               result.stdout + result.stderr)
 
 class BridgeTap(IdcodeTap):
@@ -245,6 +245,11 @@ class BridgeTap(IdcodeTap):
         self.started = False
         self.programmed = False
         self.restore_requested = False
+        self.mutation = False
+        self.storage = bytearray(b'\xff' * 0x40000)
+        self.erases = []
+        self.writes = []
+        self.ignore_program = False
 
     @staticmethod
     def number(bits, reverse=False):
@@ -315,7 +320,9 @@ class BridgeTap(IdcodeTap):
                             val = self.status
                         elif op == 3:
                             addr = self.number(self.dr_bits[hlen+8:hlen+32], True)
-                            val = (addr + k//8 - 3) & 255 if k//8 >= 3 else 0
+                            val = (self.storage[addr+k//8-3-0x3c0000] if self.mutation else (addr+k//8-3)&255) if k//8 >= 3 else 0
+                        elif self.mutation and op in (6,0xd8,2):
+                            val = 0
                         else:
                             raise AssertionError(f"unexpected flash opcode {op:02x}")
                         out = (val >> (7-k%8)) & 1
@@ -329,11 +336,31 @@ class BridgeTap(IdcodeTap):
                 if hlen == 16:
                     length |= self.number(self.dr_bits[8:16]) << 5
                 op = self.number(self.dr_bits[hlen:hlen+8], True)
-                assert op in (0x9f,5,3), op
+                assert op in ((0x9f,5,3,6,0xd8,2) if self.mutation else (0x9f,5,3)), op
                 self.opcodes.append(op)
                 if op == 3:
                     addr = self.number(self.dr_bits[hlen+8:hlen+32], True)
                     self.reads.append((addr,length-4))
+                elif op == 6:
+                    assert length == 1 and self.status == 0
+                    self.status = 2
+                elif op in (0xd8,2):
+                    assert self.status == 2
+                    addr = self.number(self.dr_bits[hlen+8:hlen+32], True)
+                    if op == 0xd8:
+                        assert length == 4 and addr == 0x3c0000
+                        self.erases.append(addr)
+                        self.storage[:] = b"\xff"*0x40000
+                    else:
+                        n = length-4
+                        assert n > 0 and 0x3c0000 <= addr < addr+n <= 0x400000
+                        assert (addr&255)+n <= 256
+                        self.writes.append((addr,n))
+                        for j in range(n):
+                            val = self.number(self.dr_bits[hlen+32+j*8:hlen+40+j*8],True)
+                            if not self.ignore_program:
+                                self.storage[addr-0x3c0000+j] &= val
+                    self.status = 0
             if out:
                 result[i//8] |= bit
             self.state = TAP[self.state][mode]
@@ -493,6 +520,39 @@ class NativeGateE(unittest.TestCase):
             self.assertEqual(output.read_bytes(),bytes((0x3fff0+i)&255 for i in range(300)))
             self.assertEqual(tap.reads,[(0x3fff0,256),(0x400f0,44)])
 
+    def test_gate_f_scoped_write(self):
+        for ignore in (False,True):
+            with self.subTest(ignore=ignore):
+                tap=BridgeTap()
+                tap.mutation=True
+                tap.ignore_program=ignore
+                with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
+                    f=pathlib.Path(d)/"pattern.bin"
+                    data=bytes(i&255 for i in range(300))
+                    f.write_bytes(data)
+                    rc,out=bridge_session(tap,d,("--write-flash","--verify","--skip-reset","--offset","0x3c00f0",str(f)))
+                    self.assertEqual(rc!=0,ignore,out)
+                    self.assertEqual(tap.erases,[0x3c0000])
+                    self.assertEqual(tap.writes,[(0x3c00f0,16),(0x3c0100,256),(0x3c0200,28)])
+                    if not ignore:
+                        self.assertEqual(tap.storage[240:540],data)
+                        self.assertEqual(tap.storage[:240],b"\xff"*240)
+                        self.assertEqual(tap.storage[540:],b"\xff"*(0x40000-540))
+
+    def test_gate_f_file_and_extent_rejections(self):
+        with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
+            f=pathlib.Path(d)/"pattern.bin"
+            for off,size,options in ((0x3bffff,1,()),(0x400000,1,()),
+                (0x3fffff,2,()),(0x3c0000,0,()),(0x3c0000,0x40001,()),
+                (0x3c0000,1,("--unprotect-flash",)),(0x3c0000,1,("--bulk-erase",))):
+                f.write_bytes(b"\x00"*size)
+                p=subprocess.run([str(LOADER),"--board","pano_g2_rev_b",
+                    "--freq","750000","--cable","invalid-test-cable","--write-flash",
+                    "--verify","--skip-reset","--offset",hex(off),str(f),*options],
+                    capture_output=True,text=True,timeout=8)
+                self.assertNotEqual(p.returncode,0)
+                self.assertIn("only Gate E read-only qualification or scoped Gate F",p.stdout+p.stderr)
+
     def test_gate_e_rejects_mutation_and_invalid_range(self):
         for args in (("--write-flash","unsafe.bit"),("--bulk-erase",),
                      ("--write-sram","unsafe.bit"),("--unprotect-flash",),
@@ -506,7 +566,7 @@ class NativeGateE(unittest.TestCase):
                     "--freq","750000","--cable","invalid-test-cable",*args],
                     capture_output=True,text=True,timeout=8)
                 self.assertNotEqual(p.returncode,0)
-                self.assertIn("only Gate E read-only qualification",p.stdout+p.stderr)
+                self.assertIn("only Gate E read-only qualification or scoped Gate F",p.stdout+p.stderr)
 
 
 if __name__ == "__main__":

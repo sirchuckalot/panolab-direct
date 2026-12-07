@@ -985,6 +985,24 @@ void Xilinx::program_spi(ConfigBitstreamParser * bit, std::string extention,
 {
 	if (!bit)
 		throw std::runtime_error("called with null bitstream");
+	if (_board_bridge == "pano_g2_rev_b") {
+		const int bits = bit->getLength();
+		if (extention != "bin" || bits <= 0 || bits % 8 ||
+			!pano_f_range(offset, uint64_t(bits / 8)) ||
+			!_spif_verify || !_skip_reset || unprotect_flash)
+			throw std::runtime_error("Pano Gate F parsed binary extent or options rejected");
+		// Scope WREN/D8/PP to this verified contiguous write invocation.
+		_pano_f_active = true;
+		try {
+			const bool ok = FlashInterface::write(offset, bit->getData(), bits/8, false);
+			_pano_f_active = false;
+			if (!ok) throw std::runtime_error("Pano Gate F SPI flash write failed");
+		} catch (...) {
+			_pano_f_active = false;
+			throw;
+		}
+		return;
+	}
 	if (extention == "mcs") {
 		McsParser *parser = (McsParser *)bit;
 		if (!FlashInterface::write(parser->getRecords(), unprotect_flash, true))
@@ -2365,11 +2383,15 @@ bool Xilinx::xc2c_flow_program(JedParser *jed)
 int Xilinx::spi_put(uint8_t cmd,
 			const uint8_t *tx, uint8_t *rx, uint32_t len)
 {
-	/* Gate E qualification: enforce read-only commands at the transport
-	 * boundary as well as CLI admission. Remove only after Gate F approval. */
-	if (_board_bridge == "pano_g2_rev_b" && cmd != 0x9f && cmd != 0x05 && cmd != 0x03) {
-		printError("Pano G2 Gate E rejects non-read SPI command");
-		return -1;
+	/* Gate F: permit only the approved sector and page extent, and
+	 * only during a validated native contiguous write. */
+	if (_board_bridge == "pano_g2_rev_b") {
+		if (!pano_f_spi_allowed(_pano_f_active, cmd, tx, rx, len)) {
+			printError("Pano G2 Gate F rejects SPI command or extent");
+			return -1;
+		}
+		if (cmd == 0xd8)
+			printf("Pano Gate F D8 address 0x%06x length 0x40000\n", pano_f_begin);
 	}
 	/* SpiOverJtag v2 */
 	if (_soj_is_v2)

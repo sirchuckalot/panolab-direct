@@ -225,7 +225,17 @@ int main(int argc, char **argv)
 			!args.detect_flash && !args.reset && args.prg_type == Device::PRG_NONE &&
 			args.bit_file.empty() && args.file_size == 0 && args.offset == 0 &&
 			!args.skip_load_bridge && !args.skip_reset;
-		if (!(detect_only || flash_id || flash_read || restore || status) ||
+		bool flash_write = !args.detect && !args.detect_flash && !args.reset &&
+			args.prg_type == Device::WR_FLASH && args.verify && args.skip_reset &&
+			args.file_size == 0 && args.bit_file.size() > 4 &&
+			args.bit_file.compare(args.bit_file.size()-4, 4, ".bin") == 0;
+		if (flash_write) {
+			std::ifstream input(args.bit_file, std::ios::binary | std::ios::ate);
+			const auto size = input.tellg();
+			flash_write = input.good() && size > 0 &&
+				pano_f_range(args.offset, static_cast<uint64_t>(size));
+		}
+		if (!(detect_only || flash_id || flash_read || restore || status || flash_write) ||
 			(!detect_only && args.freq != 750000) ||
 			args.spi || args.dfu || args.xvc || args.passive_serial ||
 			args.protect_flash || args.unprotect_flash || args.enable_quad ||
@@ -236,7 +246,7 @@ int main(int argc, char **argv)
 			(!args.fpga_part.empty() && args.fpga_part != "xc6slx150fgg484") ||
 			!args.user_misc_devs.empty() || args.index_chain > 0 ||
 			args.conmcu || !args.mcufw.empty()) {
-			printError("Pano G2 development profile: only Gate E read-only qualification operations at 750 kHz (or FPGA detection) are admitted");
+			printError("Pano G2 development profile: only Gate E read-only qualification or scoped Gate F raw binary write with verify at 750 kHz is admitted");
 			return EXIT_FAILURE;
 		}
 	}
