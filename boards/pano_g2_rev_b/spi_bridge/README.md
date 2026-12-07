@@ -636,4 +636,10 @@ qualified artifact at 750 kHz subsequently succeeded (IR 0x35,
 USER4 02.00, JEDEC 202018, RDSR 00), including an intervening fresh
 process reopen. E2 is preliminarily accepted for this unit; the
 original CRC failure cause remains unisolated. No persistent writes.
-E3 and E4 still require exact native readback comparisons.
+E3 and E4 subsequently passed: seven bounded reads and the full
+16 MiB acquisition (sixteen 1 MiB chunks) matched both preserved
+legacy images byte-for-byte, including all 64 sectors. Native normal
+boot restoration passed; fresh STAT 0x2000 confirmed DONE and no CRC
+error. Gate E is preliminarily accepted at 750 kHz on this unit.
+Persistent mutation requires separate Gate F authority and a verified
+sector map. See the chronological engineering evidence ledger.
