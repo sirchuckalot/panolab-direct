@@ -990,3 +990,28 @@ the authorized G2 campaign issued no persistent flash commands.
 This is composite qualification, not a claim of a new full-chip
 readback after G2 or physical recovery from every possible fault.
 G3 is preliminarily accepted, subject to eventual independent audit.
+
+
+## Gate G4 applicable FPGA diagnostics
+
+Capability classification for the actual XC6SLX150 native Pano profile,
+based on published physical results, maintained loopback TAP regression
+and source review of main.cpp and xilinx.cpp:
+
+| Operation | Classification | Evidence and limit |
+| --- | --- | --- |
+| FPGA IDCODE and chain enumeration | Physically verified; simulated | Single LX150, normalized 0x0401d093, six-bit IR; other chain/version cases covered offline. |
+| Configuration completion | Physically verified; simulated | Native bridge and application IR capture INIT/DONE; startup deadlines and missing-DONE rejection. |
+| Configuration status | Physically verified; simulated | Spartan-6 16-bit STAT path, actual healthy settled 0x373c, previous CRC-error observation; exact packet and flag decoding tested offline. |
+| Boot status | Physically verified; simulated | Reset INIT/DONE check, settled STAT and owner-observed application playback. |
+| Device DNA via --read-dna | Unsupported by the current native interface; source-reviewed | The existing fuse-DNA path admits selected 7-series-style families, not Spartan-6. This does not assert that Spartan-6 lacks Device DNA. |
+| XADC via --read-xadc | Not applicable to this native Spartan-6 profile; source-reviewed | The upstream implementation uses later-family XADC instructions, not a Spartan-6 monitor interface. |
+| Other configuration registers, including BOOTSTS/COR0 | Unsupported by this native Spartan-6 implementation; source-reviewed | The family-specific register reader admits STAT only. Do not substitute later-family packet encodings. |
+
+Offline CLI negative checks rejected --read-dna, --read-xadc,
+--read-register BOOTSTS and --read-register COR0 before cable creation;
+all four exited nonzero. Existing physical and synthetic evidence is
+reused without further device transactions or speculative diagnostic
+features. This is complete capability classification for the current
+profile, not a claim of support for every silicon feature.
+G4 is preliminarily accepted subject to the eventual independent audit.
