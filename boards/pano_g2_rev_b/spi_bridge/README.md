@@ -275,6 +275,37 @@ development binary to perform flash operations before the respective
 physical gates. Actual M25P128 identification and timing are OFL-C-R5
 and OFL-E/F requirements.
 
+## M25P128 native device support (OFL-C-R5)
+
+The production database now recognizes JEDEC ID `0x202018` as Numonyx
+M25P128. The [manufacturer datasheet, Rev 3](https://e2e.ti.com/cfs-file/__key/telligent-evolution-components-attachments/00-667-01-00-00-13-25-54/M25P128.pdf)
+documents 16 MiB, 64 uniform 256 KiB erase sectors, 256-byte pages,
+24-bit addresses and top-only block protection (BP2:BP0). The
+descriptor selects D8 sector erase, C7 bulk erase, 02 page program,
+03 read and three-byte 9F identification. It rejects explicit 4 KiB,
+32 KiB, quad and four-byte-address operations. A successful read-only
+initial RDID selects the no-reset/no-deep-power-down policy for this
+device; unidentified devices still use the legacy initialization path.
+The ordinary legacy device policy otherwise retains its previous defaults.
+
+The WIP and WEL bits must both clear after a mutation. The native
+driver uses elapsed monotonic deadlines for this device (50 ms status,
+25 ms page program, 7 s sector erase, 260 s bulk erase), with margin
+over datasheet maxima of 15 ms, 7 ms, 6 s and 250 s respectively.
+BP updates preserve SRWD; protected writes require explicit unprotect.
+A failed mutation does not trigger another automatic mutation; failure
+to restore protection after a successful write is reported as failure.
+Actual transport latency and device completion must be qualified at
+the physical gates. The generic driver is not a recovery transaction
+or a guarantee of protection restoration following interrupted writes.
+
+The same sanitizer regression now exercises the production M25P128
+entry, documented opcode allowlist, exact RDID length, page/sector
+crossing, final byte, all protection codes, status preservation,
+write-enable and busy-state handling, bulk erase and injected
+deadline failures. These are mock transactions only; no real flash
+commands have been issued for this revision.
+
 ## Remaining vendor / physical qualification
 
 The installed ISE worker only exposes fixed BitGen arguments

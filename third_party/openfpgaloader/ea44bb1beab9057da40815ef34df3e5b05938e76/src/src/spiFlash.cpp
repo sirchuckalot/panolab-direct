@@ -10,6 +10,8 @@
 #include <unistd.h>
 #include <algorithm>
 #include <climits>
+#include <chrono>
+#include <thread>
 #include <map>
 #include <iostream>
 
@@ -94,9 +96,25 @@ SPIFlash::SPIFlash(FlashInterface *spi, bool unprotect, int8_t verbose):
 	_flash_model(NULL), _unprotect(unprotect), _must_relock(false),
 	_status(0), _addr_4b_mode(false)
 {
-	reset();
-	power_up();
-	read_id();
+	/* A standard read-only ID probe allows devices with no reset or
+	 * deep-power-down commands to opt out of legacy initialization.
+	 * Unidentified/asleep devices retain the existing initialization path. */
+	uint8_t probe[3] = {};
+	if (_spi->spi_put(0x9f, NULL, probe, sizeof(probe)) != 0)
+		throw std::runtime_error("Read initial flash ID failed");
+	const uint32_t initial_id = (uint32_t(probe[0]) << 16) |
+			(uint32_t(probe[1]) << 8) | probe[2];
+	const auto match = flash_list.find(initial_id);
+	if (match != flash_list.end() && !match->second.legacy_reset_wakeup) {
+		_flash_model = &match->second;
+		read_id();
+		if ((_jedec_id >> 8) != initial_id)
+			throw std::runtime_error("Flash identity changed during initialization");
+	} else {
+		reset();
+		power_up();
+		read_id();
+	}
 
 	/* A Micron flash larger than 16MB leaves reset in the address mode set
 	 * by its nonvolatile configuration register, and Intel Active Serial
@@ -110,6 +128,38 @@ SPIFlash::SPIFlash(FlashInterface *spi, bool unprotect, int8_t verbose):
 			throw std::runtime_error("Read flag status failed");
 		_addr_4b_mode = (fsr & 0x01) != 0;
 	}
+}
+
+int SPIFlash::wait_status(uint8_t mask, uint8_t value, uint32_t polls, uint32_t timeout_ms)
+{
+	if (!timeout_ms)
+		return _spi->spi_wait(FLASH_RDSR, mask, value, polls) == 0 ? 0 : -1;
+
+	/* Explicit device deadlines must not depend on JTAG/SPI clock rate or
+	 * transport-specific poll counts. Each transaction is still bounded by
+	 * the underlying transport's own execution/error handling. */
+	using clock = std::chrono::steady_clock;
+	const auto deadline = clock::now() + std::chrono::milliseconds(timeout_ms);
+	const auto interval = std::chrono::milliseconds(timeout_ms >= 1000 ? 10 : 1);
+	do {
+		uint8_t status;
+		if (_spi->spi_put(FLASH_RDSR, NULL, &status, 1) != 0)
+			return -1;
+		if (clock::now() > deadline)
+			break;
+		if ((status & mask) == value)
+			return 0;
+		std::this_thread::sleep_until(std::min(deadline, clock::now() + interval));
+	} while (clock::now() < deadline);
+	printError("Flash status deadline exceeded");
+	return -1;
+}
+
+int SPIFlash::wait_ready(uint32_t polls, uint32_t timeout_ms)
+{
+	const uint8_t mask = (_flash_model && _flash_model->completion_clears_wel) ?
+			FLASH_RDSR_WIP | FLASH_RDSR_WEL : FLASH_RDSR_WIP;
+	return wait_status(mask, 0, polls, timeout_ms);
 }
 
 int SPIFlash::bulk_erase(bool verbose, bool skip_bp_check)
@@ -152,7 +202,7 @@ int SPIFlash::bulk_erase(bool verbose, bool skip_bp_check)
 	}
 	ret2 = _spi->spi_put(FLASH_CE, NULL, NULL, 0);
 	if (ret2 == 0)
-		ret2 = _spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WIP, 0x00, timeout);
+		ret2 = wait_ready(timeout, _flash_model ? _flash_model->bulk_timeout_ms : 0);
 	if (verbose) {
 		if (ret2 == 0)
 			printSuccess("DONE");
@@ -160,7 +210,7 @@ int SPIFlash::bulk_erase(bool verbose, bool skip_bp_check)
 			printError("FAIL");
 	}
 
-	if (!skip_bp_check && (bp != 0))
+	if (ret2 == 0 && !skip_bp_check && (bp != 0))
 		ret = enable_protection(bp);
 
 	return ret | ret2;
@@ -187,7 +237,8 @@ int SPIFlash::sector_erase(int addr)
 
 int SPIFlash::block32_erase(int addr)
 {
-	if (!valid_range(addr, 0x8000) || addr % 0x8000 != 0)
+	if (!valid_range(addr, 0x8000) || addr % 0x8000 != 0 ||
+			(_flash_model && !_flash_model->block32_erase_supported))
 		return -1;
 	uint8_t tx[5];
 	uint32_t len = 0;
@@ -269,7 +320,7 @@ int SPIFlash::sectors_erase(int base_addr, int size)
 				(block <= uint32_t(end_addr - addr));
 		if ((!use_large && !small) || write_enable() != 0 ||
 				(use_large ? block64_erase(addr) : sector_erase(addr)) != 0 ||
-				_spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WIP, 0x00, 100000, false) != 0) {
+				wait_ready(100000, _flash_model ? _flash_model->erase_timeout_ms : 0) != 0) {
 			progress.fail();
 			return -1;
 		}
@@ -311,7 +362,7 @@ int SPIFlash::write_page(int addr, const uint8_t *data, int len)
 
 	if (_spi->spi_put(write_cmd, tx, NULL, len+addr_len) != 0)
 		return -1;
-	return _spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WIP, 0x00, 1000) == 0 ? 0 : -1;
+	return wait_ready(1000, _flash_model ? _flash_model->program_timeout_ms : 0);
 }
 
 int SPIFlash::read(int base_addr, uint8_t *data, int len)
@@ -449,7 +500,10 @@ bool SPIFlash::prepare_flash(const int base_addr, const int len, const int reque
 	}
 
 	/* check Block Protect Bits (hide WIP/WEN bits) */
-	_status = read_status_reg() & ~0x03;
+	const uint8_t current_status = read_status_reg();
+	if (_flash_model && _flash_model->completion_clears_wel && (current_status & 0x01))
+		return false;
+	_status = current_status & ~0x03;
 	if (_verbose > 0)
 		display_status_reg(_status);
 
@@ -601,7 +655,8 @@ bool SPIFlash::erase_and_prog(const std::vector<FlashDataSection> &sections, boo
 
 	/* and if required: relock blocks */
 	if (_must_relock) {
-		enable_protection(_status);
+		if (enable_protection(_status) != 0)
+			return false;
 		if (_verbose > 0)
 			display_status_reg(read_status_reg());
 	}
@@ -645,7 +700,8 @@ int SPIFlash::erase_and_prog(int base_addr, const uint8_t *data, int len)
 
 	/* and if required: relock blocks */
 	if (_must_relock) {
-		enable_protection(_status);
+		if (enable_protection(_status) != 0)
+			return -1;
 		if (_verbose > 0)
 			display_status_reg(read_status_reg());
 	}
@@ -723,6 +779,8 @@ bool SPIFlash::verify(const int &base_addr, const uint8_t *data,
 
 void SPIFlash::reset()
 {
+	if (_flash_model && !_flash_model->legacy_reset_wakeup)
+		return;
 	uint8_t data[8];
 	memset(data, 0xff, 8);
 	_spi->spi_put(0xff, data, NULL, 8);
@@ -732,11 +790,11 @@ void SPIFlash::reset()
 
 void SPIFlash::read_id()
 {
-	int len = 4;
-	uint8_t rx[512];
+	int len = _flash_model ? _flash_model->id_read_len : 4;
+	uint8_t rx[512] = {};
 	bool has_edid = false;
 
-	if (_spi->spi_put(0x9F, NULL, rx, 4) != 0)
+	if (_spi->spi_put(0x9F, NULL, rx, len) != 0)
 		throw std::runtime_error("Read ID failed");
 	_flash_model = NULL;
 	_jedec_id = 0;
@@ -748,7 +806,7 @@ void SPIFlash::read_id()
 	}
 
 	/* something wrong with read */
-	if ((_jedec_id >> 8) == 0xffff || (_jedec_id >> 8) == 0x0000)
+	if ((_jedec_id >> 8) == 0xffffff || (_jedec_id >> 8) == 0xffff || (_jedec_id >> 8) == 0x0000)
 		throw std::runtime_error("Read ID failed");
 
 	if (_verbose > 0)
@@ -919,20 +977,30 @@ uint16_t SPIFlash::readVolatileCfgReg()
 
 void SPIFlash::power_up()
 {
+	if (_flash_model && !_flash_model->legacy_reset_wakeup)
+		return;
 	_spi->spi_put(FLASH_POWER_UP, NULL, NULL, 0);
 }
 
 void SPIFlash::power_down()
 {
+	if (_flash_model && !_flash_model->legacy_reset_wakeup)
+		return;
 	_spi->spi_put(FLASH_POWER_DOWN, NULL, NULL, 0);
 }
 
 int SPIFlash::write_enable()
 {
+	const bool strict = _flash_model && _flash_model->completion_clears_wel;
+	if (strict && (read_status_reg() & FLASH_RDSR_WIP)) {
+		printError("Flash is busy; write-enable refused");
+		return -1;
+	}
 	if (_spi->spi_put(FLASH_WREN, NULL, NULL, 0) != 0)
 		return -1;
 	/* wait WEL */
-	if (_spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WEL, FLASH_RDSR_WEL, 1000)) {
+	if (wait_status(strict ? FLASH_RDSR_WIP | FLASH_RDSR_WEL : FLASH_RDSR_WEL,
+			FLASH_RDSR_WEL, 1000, _flash_model ? _flash_model->status_timeout_ms : 0) != 0) {
 		printf("write en: Error\n");
 		return -1;
 	}
@@ -942,9 +1010,10 @@ int SPIFlash::write_enable()
 
 int SPIFlash::write_disable()
 {
-	_spi->spi_put(FLASH_WRDIS, NULL, NULL, 0);
+	if (_spi->spi_put(FLASH_WRDIS, NULL, NULL, 0) != 0)
+		return -1;
 	/* wait ! WEL */
-	int ret = _spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WEL, 0x00, 1000);
+	int ret = wait_status(FLASH_RDSR_WEL, 0, 1000, _flash_model ? _flash_model->status_timeout_ms : 0);
 	if (ret == -1)
 		printf("write disable: Error\n");
 	else if (_verbose > 0)
@@ -962,15 +1031,17 @@ int SPIFlash::disable_protection()
 	/* only set to 0 bp bits */
 	uint8_t mask = get_bp_mask();
 	data &= ~mask;
+	if (_flash_model && _flash_model->status_preserve_mask)
+		data &= _flash_model->status_preserve_mask;
 
 	if (write_enable() == -1)
 		return -1;
-	_spi->spi_put(FLASH_WRSR, &data, NULL, 1);
-	if (_spi->spi_wait(FLASH_RDSR, 0xff, data, 1000) < 0)
+	if (_spi->spi_put(FLASH_WRSR, &data, NULL, 1) != 0 ||
+			wait_status(0xff, data, 1000, _flash_model ? _flash_model->status_timeout_ms : 0) != 0)
 		return -1;
 
 	/* read status */
-	if (read_status_reg() != 0) {
+	if (read_status_reg() != data) {
 		std::cout << "disable protection failed" << std::endl;
 		return -1;
 	}
@@ -989,6 +1060,12 @@ int SPIFlash::enable_protection(uint8_t protect_code)
 		return -1;
 	}
 
+	/* Preserve hardware status-protect bits on devices with an explicit
+	 * preserve mask; the generic BP interface must not change them. */
+	if (_flash_model && _flash_model->status_preserve_mask)
+		protect_code = (protect_code & get_bp_mask()) |
+				(read_status_reg() & _flash_model->status_preserve_mask);
+
 	/* enable write (required to access WRSR) */
 	if (write_enable() == -1) {
 		printError("Error: can't enable write");
@@ -996,8 +1073,8 @@ int SPIFlash::enable_protection(uint8_t protect_code)
 	}
 
 	/* write status register and wait until Flash idle */
-	_spi->spi_put(FLASH_WRSR, &protect_code, NULL, 1);
-	if (_spi->spi_wait(FLASH_RDSR, 0xff, protect_code, 1000) < 0) {
+	if (_spi->spi_put(FLASH_WRSR, &protect_code, NULL, 1) != 0 ||
+			wait_status(0xff, protect_code, 1000, _flash_model ? _flash_model->status_timeout_ms : 0) != 0) {
 		printError("Error: enable protection failed\n");
 		return -1;
 	}
@@ -1356,6 +1433,8 @@ bool SPIFlash::global_unlock()
 
 bool SPIFlash::enter_4Byte_addr_mode()
 {
+	if (_flash_model && _flash_model->capacity() <= 0x1000000)
+		return false;
 	if (write_enable() != 0)
 		return false;
 	return _spi->spi_put(EN4BYTEADDR, NULL, NULL, 0) == 0;
@@ -1363,6 +1442,8 @@ bool SPIFlash::enter_4Byte_addr_mode()
 
 bool SPIFlash::exit_4Byte_addr_mode()
 {
+	if (_flash_model && _flash_model->capacity() <= 0x1000000)
+		return false;
 	if (write_enable() != 0)
 		return false;
 	return _spi->spi_put(EX4BYTEADDR, NULL, NULL, 0) == 0;

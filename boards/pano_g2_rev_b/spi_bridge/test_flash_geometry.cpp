@@ -23,6 +23,16 @@ class MockFlash final : public FlashInterface {
 public:
     explicit MockFlash(uint32_t id) : jedec(id) {}
     uint32_t jedec;
+    bool strict_m25() const { return jedec == 0x202018; }
+    unsigned busy_reads = 0;
+    bool hold_busy = false;
+    bool reject_mutation = false;
+    bool hardware_protected = false;
+    unsigned status_reads = 0;
+    unsigned status_writes = 0;
+    unsigned legacy_polls = 0;
+    std::vector<uint8_t> commands;
+    std::vector<unsigned> id_lengths;
     uint8_t status = 0;
     uint8_t fail_op = 0;
     bool fail_wait = false;
@@ -37,18 +47,28 @@ public:
     unsigned waits = 0;
 
     int spi_put(uint8_t op, const uint8_t *tx, uint8_t *rx, uint32_t len) override {
+        commands.push_back(op);
+        if (strict_m25()) {
+            const std::vector<uint8_t> allowed{0x9f,0x05,0x06,0x04,0x01,0x03,0x02,0xd8,0xc7};
+            assert(std::find(allowed.begin(),allowed.end(),op) != allowed.end());
+        }
         if (op == fail_op && fail_op)
             return -5;
         if (rx)
             std::memset(rx, 0, len);
         if (op == 0x9f) {
             if (fail_id) return -5;
-            assert(rx && len == 4);
+            assert(rx && (len == 3 || len == 4));
+            if (strict_m25()) assert(len == 3);
+            id_lengths.push_back(len);
             for (int i = 0; i < 3; ++i)
                 rx[i] = jedec >> (16 - i * 8);
         } else if (op == 0x05) {
             assert(rx && len == 1);
+            ++status_reads;
             rx[0] = status;
+            if (strict_m25() && busy_reads && !hold_busy && --busy_reads == 0)
+                status &= ~3;
         } else if (op == 0x70) {
             ++flag_reads;
             rx[0] = four_byte_mode ? 1 : 0;
@@ -56,11 +76,21 @@ public:
             mode_commands.push_back(op);
         } else if (op == 0x06) {
             ++enables;
+            if (strict_m25() && !(status & 1)) status |= 2;
+        } else if (op == 0x04) {
+            if (strict_m25()) status &= ~2;
         } else if (op == 0x98) {
             ++unlocks;
         } else if (op == 0x01) {
             assert(tx && len);
-            status = tx[0];
+            ++status_writes;
+            if (strict_m25()) {
+                assert(status & 2);
+                if (!hardware_protected && !reject_mutation) {
+                    status = (tx[0] & 0x9c) | 3;
+                    busy_reads = 2;
+                }
+            } else status = tx[0];
         } else if (op == 0xd8 || op == 0xdc || op == 0x20 || op == 0x21 ||
                    op == 0x02 || op == 0x12 || op == 0x03 || op == 0x13) {
             const unsigned n = (op == 0xdc || op == 0x21 || op == 0x12 ||
@@ -71,17 +101,30 @@ public:
             transfers.push_back({op, addr, len-n, n});
             if (op == 0x02 || op == 0x12)
                 assert((addr & 255) + len - n <= 256);
+            if (strict_m25() && (op == 0x02 || op == 0xd8)) {
+                assert(status & 2);
+                assert(addr < 0x1000000);
+                if (op == 0xd8) assert(addr % 0x40000 == 0);
+                if (!reject_mutation) { status |= 1; busy_reads = 2; }
+            }
             if (rx)
                 for (unsigned i = n; i < len; ++i)
                     rx[i] = static_cast<uint8_t>(addr + i - n);
         } else if (op == 0xc7) {
             transfers.push_back({op, 0, 0, 0});
+            if (strict_m25()) {
+                assert(status & 2);
+                assert(!(status & 0x1c));
+                if (!reject_mutation) { status |= 1; busy_reads = 2; }
+            }
         }
         return 0;
     }
 
     int spi_wait(uint8_t, uint8_t mask, uint8_t, uint32_t, bool) override {
         ++waits;
+        ++legacy_polls;
+        assert(!strict_m25());
         const bool program = !transfers.empty() &&
             (transfers.back().op == 0x02 || transfers.back().op == 0x12);
         return mask == 1 && (fail_wait || (fail_program_wait && program)) ? -110 : 0;
@@ -105,6 +148,15 @@ public:
         model.bp_offset[1] = 8;
         model.bp_offset[2] = 16;
         model.tb_register = NONER;
+        _flash_model = &model;
+    }
+    flash_t model;
+    using SPIFlash::len_to_bp;
+};
+
+class DeviceProbe final : public SPIFlash {
+public:
+    explicit DeviceProbe(MockFlash &bus) : SPIFlash(&bus,false,-1), model(*_flash_model) {
         _flash_model = &model;
     }
     flash_t model;
@@ -263,12 +315,87 @@ int main() {
     old64.fail_id = true;
     assert(!old64.read(bytes,0,1));
 
-    // Every unchanged database entry retains its prior counting geometry.
+    // The real M25P128 production entry uses only documented commands.
+    MockFlash m25(0x202018);
+    DeviceProbe m25f(m25);
+    assert((m25.commands == std::vector<uint8_t>{0x9f,0x9f}));
+    assert((m25.id_lengths == std::vector<unsigned>{3,3}));
+    assert(m25f.model.model == "M25P128" && m25f.model.nr_sector == 64);
+    assert(m25f.model.capacity() == 0x1000000 && m25f.model.sector_size == 0x40000);
+    assert(m25f.model.sector_erase && !m25f.model.subsector_erase);
+    assert(m25f.model.status_timeout_ms >= 15 && m25f.model.program_timeout_ms >= 7);
+    assert(m25f.model.erase_timeout_ms >= 6000 && m25f.model.bulk_timeout_ms >= 250000);
+    m25f.reset(); m25f.power_up(); m25f.power_down();
+    assert(m25.commands.size() == 2);
+    m25f.read_id();
+    assert(m25.id_lengths.back() == 3 && m25.commands.size() == 3);
+    // Restore the private test descriptor after rereading the actual DB.
+    // The subsequent test uses a fresh descriptor copy below for short timeouts.
+    assert(m25f.sector_erase(0) == -1);
+    assert(m25f.block32_erase(0) == -1);
+    assert(!m25f.enter_4Byte_addr_mode() && !m25f.exit_4Byte_addr_mode());
+    assert(m25.commands.size() == 3);
+    assert(m25f.erase_and_prog(0x3ffff,bytes,2) == 0);
+    expect(m25, {{0xd8,0,0,3},{0xd8,0x40000,0,3},{0x02,0x3ffff,1,3},{0x02,0x40000,1,3}});
+    assert(m25f.erase_and_prog(0xffff00,bytes,256) == 0);
+    expect(m25, {{0xd8,0xfc0000,0,3},{0x02,0xffff00,256,3}});
+    assert(m25.status_reads >= 6 && m25.legacy_polls == 0);
+    assert(m25f.read(0xffffff,bytes,1) == 0);
+    expect(m25, {{0x03,0xffffff,1,3}});
+    assert(m25f.read(0xffffff,bytes,2) == -1);
+    assert(m25f.sectors_erase(0xffffff,2) == -1);
+    for (unsigned code=1; code<=7; ++code) {
+        const auto range = m25f.bp_to_len(code << 2,0);
+        const uint32_t extent = 0x40000u << (code-1);
+        assert(range.at("start") == 0x1000000u - extent);
+        assert(range.at("end") == 0xffffff);
+        assert(m25f.len_to_bp(extent) == (code << 2));
+    }
+    m25.status = 0x84;
+    assert(m25f.erase_and_prog(0xfc0000,bytes,1) == -1);
+    assert(m25.transfers.empty());
+    assert(m25f.disable_protection() == 0 && m25.status == 0x80);
+    assert(m25f.enable_protection(uint32_t(0x40001)) == 0 && m25.status == 0x88);
+    assert(m25f.enable_protection(uint8_t(0x04)) == 0 && m25.status == 0x84);
+    assert(!m25f.set_quad_bit(true));
+    assert(m25f.disable_protection() == 0 && m25.status == 0x80);
+    assert(m25f.bulk_erase() == 0);
+    expect(m25, {{0xc7,0,0,0}});
+
+    // Negative timing tests use an intentionally short local copy of the
+    // real descriptor, never shorten production limits to pass simulation.
+    DeviceProbe short_timeout(m25);
+    short_timeout.model.erase_timeout_ms = 5;
+    short_timeout.model.program_timeout_ms = 5;
+    short_timeout.model.status_timeout_ms = 5;
+    m25.reject_mutation = true;
+    assert(short_timeout.erase_and_prog(0,bytes,1) == -1);
+    expect(m25, {{0xd8,0,0,3}});
+    assert(m25.status & 2); // WEL remained set: ignored operation, not success
+    m25.reject_mutation = false;
+    m25.status = 0x80;
+    m25.hold_busy = true;
+    assert(short_timeout.erase_and_prog(0,bytes,1) == -1);
+    expect(m25, {{0xd8,0,0,3}});
+    const auto before_busy = m25.enables;
+    assert(short_timeout.write_enable() == -1 && m25.enables == before_busy);
+    m25.hold_busy = false; m25.busy_reads = 0; m25.status = 0x84;
+    m25.hardware_protected = true;
+    assert(short_timeout.disable_protection() == -1);
+    assert((m25.status & 0x9c) == 0x84);
+    m25.hardware_protected = false;
+
+    // Every unchanged database entry retains its prior counting geometry
+    // and initialization/poll policy.
     for (const auto &entry : flash_list) {
+        if (entry.first == 0x202018) continue;
         const auto &m = entry.second;
         assert(m.sector_size == 0x10000 && m.protection_unit == 0x10000);
         assert(m.capacity() == uint64_t(m.nr_sector) * 0x10000);
         assert(m.sector_erase || m.subsector_erase);
+        assert(m.block32_erase_supported && m.legacy_reset_wakeup && m.id_read_len == 4 && !m.completion_clears_wel);
+        assert(!m.status_preserve_mask && !m.status_timeout_ms && !m.program_timeout_ms &&
+               !m.erase_timeout_ms && !m.bulk_timeout_ms);
     }
     std::cout << "OFL_FLASH_GEOMETRY=PASS (mock transport only)\n";
 }

@@ -161,6 +161,8 @@ class SPIFlash {
 		bool prepare_flash(const int base_addr, const int len, const int requested_addr);
 		bool valid_range(int addr, int len) const;
 		bool erase_bounds(int addr, int len, int &start, int &end) const;
+		int wait_status(uint8_t mask, uint8_t value, uint32_t polls, uint32_t timeout_ms);
+		int wait_ready(uint32_t polls, uint32_t timeout_ms);
 
 	public:
 		/*!
