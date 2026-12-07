@@ -956,10 +956,12 @@ FPGA startup checks passed; the target was returned to its original
 flash boot. The pinned application README identifies audible music
 and serial playback output as the application-level observables.
 The existing development container exposes neither a serial interface
-nor a sound-device interface; actual playback during SRAM operation
-was not independently observed. G2 remains open specifically for
-that runtime observation; do not infer music playback from FPGA
-configuration flags. Preserve the verified programming milestone
+nor a sound-device interface; actual playback was not directly observable by the agent. The owner
+subsequently confirmed firsthand on 2026-12-07 that music was playing,
+stopped during the reload, and resumed after configuration. This is the
+physical application-level startup observation, distinct from the measured
+FPGA configuration status. G2 is preliminarily accepted under the approved
+fallback; no repeat programming or serial capture is required. Preserve the verified programming milestone
 and private logs under build/pano-openfpgaloader/gate-g/. No Codex
 job was invoked per owner direction; the existing eventual independent
 audit obligation remains.
