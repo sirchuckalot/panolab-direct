@@ -1,0 +1,2 @@
+-g UnusedPin:Pullnone
+-g StartUpClk:JtagClk

@@ -119,6 +119,13 @@ previous unit's identity. The private acquisition record and both raw
 images are retained under the ignored build root. See the [operations
 procedure](../../docs/GETTING_STARTED.md#pano-g2-spi-readback).
 
+## Native openFPGALoader SPI bridge development
+
+See the [board-specific native bridge candidate](spi_bridge/README.md).
+Host profile compilation, warm chain detection and five simulated native
+bridge checks passed. Vendor bitstream and independent physical flash
+readback remain unqualified; the installed loader is unchanged.
+
 ## Automated reference timing evidence check
 
 Use [timing_check.py](timing_check.py) for the G2 Rev B, XC6SLX150-2-FGG484,
