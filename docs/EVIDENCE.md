@@ -945,3 +945,8 @@ From published F3 checkpoint 0504470b62ec1f92456029716a5f2c68b65d0572, unchanged
 ## OFL-G-R2 — Owner-observed application startup closes physical SRAM qualification, 2026-12-07 UTC
 
 [Application playback observation](https://github.com/sirchuckalot/panolab-direct/commit/d31536388f0cb39a51ff9f1ac8f876a27cb7b3e2) supplements the preceding measured SRAM and restoration evidence. Owner directly heard music, interruption during reload, and resumed playback; the application startup criterion is met by physical owner observation, not inferred from STAT or represented as an agent audio capture. No repeat hardware operation or implementation change was needed. Documentation 8/8 passed. G2 preliminarily accepted, 29/49 revisions, 6/10 gates; eventual independent audit remains pending, no Codex invocation.
+
+
+## OFL-G-R3 — Flash boot, reset and application-independent recovery, 2026-12-07 UTC
+
+[Reviewed composite recovery evidence](https://github.com/sirchuckalot/panolab-direct/commit/b636bc762432f2e6df13e399a59815ed9be7c227) closes G3 using physical E2–E4, F4 and G2 results: application-independent JTAG and legacy recovery readback, subsequent bridge loading and native flash boot restoration, full 16 MiB equality after the authorized F campaign, return from application SRAM to healthy settled flash boot, owner-observed playback and 32/32 native regression. No redundant physical action; no new persistent operation in G2. Initial CRC failure cause remains unisolated and owner power-cycle recovery retained. Documentation 8/8 passed. G3 preliminarily accepted, 30/49 revisions, 6/10 gates; eventual independent audit pending.
