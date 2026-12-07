@@ -8,6 +8,7 @@ import (
  "compress/gzip"
  "sort"
  "reflect"
+ "strconv"
  "syscall"
  "crypto/sha256"
  "crypto/subtle"
@@ -40,6 +41,7 @@ type Info struct {
  Profiles []string `json:"profiles"`
  TimingQueryVersion string `json:"timing_query_version,omitempty"`
  BridgeArtifactVersion string `json:"bridge_artifact_version,omitempty"`
+ BridgeDiagnosticVersion string `json:"bridge_diagnostic_version,omitempty"`
  ISE bool `json:"ise_available"`
  License bool `json:"license_available"`
  LicenseValidated bool `json:"license_validated"`
@@ -52,7 +54,7 @@ type StartOutput struct { ID string `json:"job_id"`; State string `json:"state"`
 type JobInput struct { ID string `json:"job_id"`; Artifact string `json:"artifact,omitempty"`; Offset int64 `json:"offset,omitempty"` }
 type Status struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"` }
 type Artifact struct { Name string `json:"name"`; SHA256 string `json:"sha256"`; Bytes int64 `json:"bytes"`; MediaType string `json:"media_type"` }
-type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"`; RoutedSHA256 map[string]string `json:"routed_sha256,omitempty"`; TimingEvidence map[string]any `json:"timing_evidence,omitempty"`; TimingFailure string `json:"timing_failure,omitempty"`; BridgeSourceSHA256 string `json:"bridge_source_sha256,omitempty"` }
+type BuildResult struct { ID string `json:"job_id"`; State string `json:"state"`; ExitCode int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"`; Logs string `json:"log_tail"`; LogsTruncated bool `json:"logs_truncated"`; Artifacts []Artifact `json:"artifacts"`; ChunkBase64 string `json:"chunk_base64,omitempty"`; ChunkOffset int64 `json:"chunk_offset,omitempty"`; NextOffset int64 `json:"next_offset,omitempty"`; ChunkEOF bool `json:"chunk_eof,omitempty"`; RoutedSHA256 map[string]string `json:"routed_sha256,omitempty"`; TimingEvidence map[string]any `json:"timing_evidence,omitempty"`; TimingFailure string `json:"timing_failure,omitempty"`; BridgeSourceSHA256 string `json:"bridge_source_sha256,omitempty"`; BridgeDiagnostics *bridgeDiagnosticEvidence `json:"bridge_diagnostics,omitempty"` }
 type projectSpec struct { Top string `json:"top"`; Part string `json:"part"`; Verilog []string `json:"verilog"`; UCF string `json:"ucf"`; MemoryInit []string `json:"memory_init,omitempty"` }
 type job struct { id, state, project, profile string; exit int; cancel context.CancelFunc }
 type jobRecord struct { ID string `json:"job_id"`; State string `json:"state"`; Exit int `json:"exit_code"`; Project string `json:"project"`; Profile string `json:"profile"` }
@@ -235,7 +237,7 @@ func toolchain(ctx context.Context,r *mcp.CallToolRequest,in Empty)(*mcp.CallToo
  } else if proof != "" {
   validation = "validated"
  }
- return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile,bridgeImplementationProfile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",BridgeArtifactVersion:"b1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
+ return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile,bridgeImplementationProfile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",BridgeArtifactVersion:"b1",BridgeDiagnosticVersion:"d1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
 }
 func loadProject(name string)(projectSpec,string,error){
  if !safeName.MatchString(name){return projectSpec{},"",errors.New("invalid project ID")}
@@ -434,6 +436,10 @@ func result(ctx context.Context,r *mcp.CallToolRequest,in JobInput)(*mcp.CallToo
  j,err:=lookup(in.ID);if err!=nil{return nil,BuildResult{},err}
  out:=BuildResult{ID:j.id,State:j.state,ExitCode:j.exit,Project:j.project,Profile:j.profile,Artifacts:[]Artifact{}}
  dir:=filepath.Join(root,j.id)
+ if strings.HasPrefix(in.Artifact,"bridge-diagnostics:") {
+  out,err=bridgeDiagnosticResult(j,in,dir)
+  return nil,out,err
+ }
  if in.Artifact=="bridge-metadata" || strings.HasPrefix(in.Artifact,"bridge-file:") {
   out,err=bridgeResult(j,in,dir)
   return nil,out,err
@@ -643,6 +649,73 @@ func bridgeResult(j job,in JobInput,dir string)(BuildResult,error) {
   return out,nil
  }
  return out,errors.New("bridge artifact unavailable")
+}
+
+// Failed bridge diagnostics expose typed facts, not raw log text, paths,
+// license notices, source snippets or arbitrary identifiers. Existing
+// retained jobs can be inspected without repeating vendor execution.
+var bridgeDiagnosticStages=map[string]bool{"xst.log":true,"ngdbuild.log":true,"map.log":true,"par.log":true,"trce.log":true,"bitgen.log":true}
+var bridgeDiagnosticHead=regexp.MustCompile(`^ERROR:[ \t]*(?:(HDLCompiler|Xst|NgdBuild|Map|Par|Route|Place|Timing|PhysDesignRules|Bitgen|ConstraintSystem):([0-9]{1,6})(?:[ \t:-]|$))?`)
+var bridgeDiagnosticLine=regexp.MustCompile(`(?i)\b(?:bridge|design)\.ucf(?:(?:\()([0-9]{1,7})\)|(?:["']?[ \t]+(?:line[ \t]+)?)([0-9]{1,7}))`)
+var bridgeDiagnosticWords=[]string{"maxdelay","timespec","period","tnm_net","timegrp","pads","from","to","net","constraint","syntax","not found","does not exist","not supported","not allowed","invalid","unrecognized","illegal","cannot","could not","failed","unknown","unmatched","no matching","empty","expected","ignored","error"}
+type bridgeDiagnosticRecord struct {
+ Category string `json:"category"`
+ Code int `json:"code"`
+ UCFLine int `json:"ucf_line"`
+ Terms []string `json:"terms"`
+}
+type bridgeDiagnosticEvidence struct {
+ ErrorCount int `json:"error_count"`
+ Records []bridgeDiagnosticRecord `json:"records"`
+ Truncated bool `json:"truncated"`
+}
+func extractBridgeDiagnostics(data []byte) bridgeDiagnosticEvidence {
+ out:=bridgeDiagnosticEvidence{Records:[]bridgeDiagnosticRecord{}}
+ for _,line:=range strings.Split(string(data),"\n"){
+  line=strings.TrimSpace(line)
+  if !strings.HasPrefix(line,"ERROR:"){continue}
+  out.ErrorCount++
+  if len(out.Records)>=32{out.Truncated=true;continue}
+  rec:=bridgeDiagnosticRecord{Category:"unclassified",Terms:[]string{}}
+  if match:=bridgeDiagnosticHead.FindStringSubmatch(line);len(match)==3&&match[1]!=""{
+   rec.Category=match[1];rec.Code,_=strconv.Atoi(match[2])
+   detail:=line[len(match[0]):]
+   if len(detail)<=4096{
+    if loc:=bridgeDiagnosticLine.FindStringSubmatch(detail);len(loc)==3{
+     rec.UCFLine,_=strconv.Atoi(loc[1]+loc[2])
+    }
+    detail=strings.ToLower(detail)
+    for _,term:=range bridgeDiagnosticWords{
+     // Match words, not substrings of arbitrary identifiers.
+     if regexp.MustCompile(`\b`+regexp.QuoteMeta(term)+`\b`).MatchString(detail){rec.Terms=append(rec.Terms,term)}
+    }
+   }
+  }
+  out.Records=append(out.Records,rec)
+ }
+ return out
+}
+func bridgeDiagnosticResult(j job,in JobInput,dir string)(BuildResult,error){
+ out:=BuildResult{ID:j.id,State:j.state,ExitCode:j.exit,Project:j.project,Profile:j.profile,Artifacts:[]Artifact{}}
+ name:=strings.TrimPrefix(in.Artifact,"bridge-diagnostics:")
+ if j.profile!=bridgeImplementationProfile||j.state!="failed"||j.exit<=0||in.Offset!=0||!bridgeDiagnosticStages[name]{
+  return out,errors.New("failed bridge diagnostic required")
+ }
+ source,err:=readProjectFile(dir,"bridge-source.sha256")
+ if err!=nil||!timingDigest.Match(source)||!bridgeProjectName.MatchString(j.project)||!strings.HasSuffix(j.project,"-"+string(source[:12])){
+  return out,errors.New("bridge source identity missing")
+ }
+ f,info,err:=openArtifact(filepath.Join(dir,name))
+ if err!=nil{return out,err}
+ defer f.Close()
+ if info.Size()<=0||info.Size()>bridgeReportLimit{return out,errors.New("invalid diagnostic log size")}
+ data,err:=io.ReadAll(io.LimitReader(f,bridgeReportLimit+1))
+ if err!=nil||int64(len(data))!=info.Size(){return out,errors.New("diagnostic log read failed")}
+ evidence:=extractBridgeDiagnostics(data)
+ out.BridgeSourceSHA256=string(source)
+ out.Artifacts=[]Artifact{bridgeArtifactIdentity(name,data)}
+ out.BridgeDiagnostics=&evidence
+ return out,nil
 }
 
 func cancel(ctx context.Context,r *mcp.CallToolRequest,in JobInput)(*mcp.CallToolResult,Status,error){

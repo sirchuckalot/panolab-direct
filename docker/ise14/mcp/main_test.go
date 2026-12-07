@@ -413,3 +413,37 @@ func TestBridgeArtifactExportIntegrityAndBounds(t *testing.T){
  if err=os.Remove(filepath.Join(dir,"design.bgn"));err!=nil{t.Fatal(err)}
  if err=captureBridgeArtifacts(dir);err==nil{t.Fatal("missing actual BitGen report accepted")}
 }
+
+func TestFailedBridgeDiagnostics(t *testing.T){
+ dir:=t.TempDir()
+ source:=strings.Repeat("a",64)
+ log:=[]byte("ERROR:ConstraintSystem:59 - Constraint <NET drck MAXDELAY = 10 ns> [bridge.ucf(16)]: NET not found.\nERROR:NgdBuild:989 - Failed to process constraints.\nWARNING:Security:43 - /private/license.lic\nERROR:Security:44 - private-token-example\n")
+ for name,body:=range map[string][]byte{"bridge-source.sha256":[]byte(source),"ngdbuild.log":log}{
+  if err:=os.WriteFile(filepath.Join(dir,name),body,0600);err!=nil{t.Fatal(err)}
+ }
+ j:=job{id:"1796629619661393563",state:"failed",exit:2,project:"bridge-"+source[:12],profile:bridgeImplementationProfile}
+ in:=JobInput{Artifact:"bridge-diagnostics:ngdbuild.log"}
+ out,err:=bridgeDiagnosticResult(j,in,dir)
+ if err!=nil||out.BridgeSourceSHA256!=source||len(out.Artifacts)!=1||out.Artifacts[0]!=bridgeArtifactIdentity("ngdbuild.log",log){t.Fatal("identity failed",out,err)}
+ e:=out.BridgeDiagnostics
+ if e==nil||e.ErrorCount!=3||e.Truncated||len(e.Records)!=3||e.Records[0].Category!="ConstraintSystem"||e.Records[0].Code!=59||e.Records[0].UCFLine!=16{t.Fatal("diagnostic facts missing",e)}
+ if e.Records[2].Category!="unclassified"||e.Records[2].Code!=0||len(e.Records[2].Terms)!=0{t.Fatal("security diagnostic leaked",e)}
+ encoded,_:=json.Marshal(out)
+ for _,private:=range []string{"private-token-example","/private/license","Constraint <NET","drck"}{
+  if bytes.Contains(encoded,[]byte(private)){t.Fatal("raw diagnostic content escaped")}
+ }
+ for _,bad:=range []JobInput{{Artifact:"bridge-diagnostics:../license"},{Artifact:"bridge-diagnostics:design.bit"},{Artifact:"bridge-diagnostics:ngdbuild.log",Offset:1}}{
+  if _,err:=bridgeDiagnosticResult(j,bad,dir);err==nil{t.Fatal("invalid diagnostic admitted",bad)}
+ }
+ for _,state:=range []string{"running","succeeded","cancelled","interrupted"}{
+  other:=j;other.state=state
+  if _,err:=bridgeDiagnosticResult(other,in,dir);err==nil{t.Fatal("invalid state admitted",state)}
+ }
+ other:=j;other.profile=implementationProfile
+ if _,err:=bridgeDiagnosticResult(other,in,dir);err==nil{t.Fatal("ordinary job admitted")}
+ if err=os.Remove(filepath.Join(dir,"ngdbuild.log"));err!=nil{t.Fatal(err)}
+ if err=os.Symlink("bridge-source.sha256",filepath.Join(dir,"ngdbuild.log"));err!=nil{t.Fatal(err)}
+ if _,err:=bridgeDiagnosticResult(j,in,dir);err==nil{t.Fatal("symlink admitted")}
+ many:=extractBridgeDiagnostics([]byte(strings.Repeat("ERROR:NgdBuild:1 - failed\n",33)))
+ if many.ErrorCount!=33||len(many.Records)!=32||!many.Truncated{t.Fatal("record bound not enforced")}
+}

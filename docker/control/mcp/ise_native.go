@@ -145,6 +145,10 @@ func nativeISEArguments(tool string,args Out)(Out,error){
    selector,ok:=args["Artifact"].(string)
    if len(args)!=2||!ok{return nil,invalid}
    if selector=="design.twr:identity"||selector=="timing-evidence"||selector=="bridge-metadata"{return Out{"job_id":id,"artifact":selector},nil}
+   if strings.HasPrefix(selector,"bridge-diagnostics:"){
+    if !nativeBridgeDiagnosticStages[strings.TrimPrefix(selector,"bridge-diagnostics:")]{return nil,invalid}
+    return Out{"job_id":id,"artifact":selector},nil
+   }
    name,offset,ok:=parseNativeBridgeSelector(selector)
    if !ok{return nil,invalid}
    return Out{"job_id":id,"artifact":"bridge-file:"+name,"offset":offset},nil
@@ -263,6 +267,10 @@ func projectNativeISE(tool string,args,data Out)(Out,error){
   for _,profile:=range allowed{if profile==nativeBridgeProfile{bridgeAvailable=true}}
   if bridgeAvailable!=(data["bridge_artifact_version"]=="b1"){return nil,bad}
   if bridgeAvailable{out["bridge_artifact_version"]="b1"}
+  if data["bridge_diagnostic_version"]!=nil{
+   if !bridgeAvailable||data["bridge_diagnostic_version"]!="d1"{return nil,bad}
+   out["bridge_diagnostic_version"]="d1"
+  }
   return out,nil
  }
  id,ok:=data["job_id"].(string)
@@ -277,6 +285,9 @@ func projectNativeISE(tool string,args,data Out)(Out,error){
  if !validNativeExit(data["exit_code"],state){return nil,bad}
  out["exit_code"]=data["exit_code"]
  if tool!="build_result"{return out,nil}
+ if selector,ok:=args["artifact"].(string);ok&&strings.HasPrefix(selector,"bridge-diagnostics:"){
+  return projectNativeBridgeDiagnostic(selector,data,out)
+ }
  if state!="succeeded"||data["exit_code"]!=float64(0){
   if args["artifact"]!="timing-evidence"||
      (data["profile"]!="ise14-reference-timing"&&data["profile"]!="ise14-diagnostic-timing")||
@@ -332,7 +343,7 @@ func nativeBridgeRequest(tool string,args Out)bool{
  if tool=="build_start"{return args["Profile"]==nativeBridgeProfile}
  if tool=="build_result"{
   s,ok:=args["Artifact"].(string)
-  return ok&&(s=="bridge-metadata"||strings.HasPrefix(s,"bridge-file:"))
+  return ok&&(s=="bridge-metadata"||strings.HasPrefix(s,"bridge-file:")||strings.HasPrefix(s,"bridge-diagnostics:"))
  }
  return false
 }
@@ -407,5 +418,58 @@ func projectNativeBridge(args,data,out Out)(Out,error){
  out["next_offset"]=end
  out["chunk_eof"]=end==size
  out["chunk_base64"]=encoded
+ return out,nil
+}
+
+var nativeBridgeDiagnosticStages=map[string]bool{"xst.log":true,"ngdbuild.log":true,"map.log":true,"par.log":true,"trce.log":true,"bitgen.log":true}
+var nativeBridgeDiagnosticCategories=map[string]bool{"HDLCompiler":true,"Xst":true,"NgdBuild":true,"Map":true,"Par":true,"Route":true,"Place":true,"Timing":true,"PhysDesignRules":true,"Bitgen":true,"ConstraintSystem":true,"unclassified":true}
+var nativeBridgeDiagnosticTerms=map[string]bool{"maxdelay":true,"timespec":true,"period":true,"tnm_net":true,"timegrp":true,"pads":true,"from":true,"to":true,"net":true,"constraint":true,"syntax":true,"not found":true,"does not exist":true,"not supported":true,"not allowed":true,"invalid":true,"unrecognized":true,"illegal":true,"cannot":true,"could not":true,"failed":true,"unknown":true,"unmatched":true,"no matching":true,"empty":true,"expected":true,"ignored":true,"error":true}
+func diagnosticInteger(v any,max float64)(float64,bool){
+ n,ok:=v.(float64)
+ return n,ok&&n>=0&&n<=max&&n==float64(int64(n))
+}
+func projectNativeBridgeDiagnostic(selector string,data,out Out)(Out,error){
+ bad:=errors.New("INVALID_NATIVE_ISE_RESPONSE")
+ name:=strings.TrimPrefix(selector,"bridge-diagnostics:")
+ if !nativeBridgeDiagnosticStages[name]||data["profile"]!=nativeBridgeProfile||data["state"]!="failed"{return nil,bad}
+ exit,ok:=data["exit_code"].(float64)
+ if !ok||exit<=0{return nil,bad}
+ source,sok:=data["bridge_source_sha256"].(string)
+ project,pok:=data["project"].(string)
+ if !sok||!nativeISEDigest.MatchString(source)||!pok||!nativeBridgeProject.MatchString(project)||!strings.HasSuffix(project,"-"+source[:12]){return nil,bad}
+ artifacts,ok:=data["artifacts"].([]any)
+ if !ok||len(artifacts)!=1{return nil,bad}
+ a,ok:=artifacts[0].(map[string]any)
+ if !ok||a["name"]!=name||a["media_type"]!="text/plain"{return nil,bad}
+ digest,ok:=a["sha256"].(string)
+ size,sizeOK:=diagnosticInteger(a["bytes"],1<<20)
+ if !ok||!nativeISEDigest.MatchString(digest)||!sizeOK||size==0{return nil,bad}
+ e,ok:=data["bridge_diagnostics"].(map[string]any)
+ if !ok{return nil,bad}
+ count,countOK:=diagnosticInteger(e["error_count"],1<<20)
+ truncated,tok:=e["truncated"].(bool)
+ entries,rok:=e["records"].([]any)
+ if !countOK||!tok||!rok||len(entries)>32||float64(len(entries))!=min(count,32)||truncated!=(count>32){return nil,bad}
+ records:=[]Out{}
+ for _,entry:=range entries{
+  rec,ok:=entry.(map[string]any)
+  if !ok{return nil,bad}
+  category,cok:=rec["category"].(string)
+  code,codeOK:=diagnosticInteger(rec["code"],999999)
+  line,lineOK:=diagnosticInteger(rec["ucf_line"],9999999)
+  terms,tok:=rec["terms"].([]any)
+  if !cok||!nativeBridgeDiagnosticCategories[category]||!codeOK||!lineOK||!tok||len(terms)>len(nativeBridgeDiagnosticTerms)||(category=="unclassified"&&(code!=0||line!=0||len(terms)!=0)){return nil,bad}
+  safe:=[]string{}
+  seen:=map[string]bool{}
+  for _,value:=range terms{
+   term,ok:=value.(string)
+   if !ok||!nativeBridgeDiagnosticTerms[term]||seen[term]{return nil,bad}
+   seen[term]=true;safe=append(safe,term)
+  }
+  records=append(records,Out{"category":category,"code":code,"ucf_line":line,"terms":safe})
+ }
+ out["profile"]=nativeBridgeProfile;out["project"]=project;out["bridge_source_sha256"]=source
+ out["artifacts"]=[]Out{{"name":name,"sha256":digest,"bytes":size,"media_type":"text/plain"}}
+ out["bridge_diagnostics"]=Out{"error_count":count,"truncated":truncated,"records":records}
  return out,nil
 }

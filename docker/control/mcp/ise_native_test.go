@@ -235,10 +235,58 @@ func TestNativeBridgeCapabilityDiscovery(t *testing.T){
   "license_available":true,"ise_available":true,
   "profiles":[]any{"ise14-implementation",nativeBridgeProfile},"bridge_artifact_version":"b1"}
  got,err:=projectNativeISE("toolchain_info",Out{},data)
- if err!=nil||got["bridge_artifact_version"]!="b1"{t.Fatal("bridge capability missing",err)}
+ if err!=nil||got["bridge_artifact_version"]!="b1"||got["bridge_diagnostic_version"]!=nil{t.Fatal("bridge capability missing or invented",err)}
+ data["bridge_diagnostic_version"]="d1"
+ got,err=projectNativeISE("toolchain_info",Out{},data)
+ if err!=nil||got["bridge_diagnostic_version"]!="d1"{t.Fatal("diagnostic capability missing",err)}
+ data["bridge_diagnostic_version"]="arbitrary"
+ if _,err=projectNativeISE("toolchain_info",Out{},data);err==nil{t.Fatal("unsupported diagnostic version accepted")}
+ delete(data,"bridge_diagnostic_version")
  delete(data,"bridge_artifact_version")
  if _,err=projectNativeISE("toolchain_info",Out{},data);err==nil{t.Fatal("unversioned bridge advertised")}
  data["profiles"]=[]any{"ise14-implementation"}
  data["bridge_artifact_version"]="b1"
  if _,err=projectNativeISE("toolchain_info",Out{},data);err==nil{t.Fatal("export without bridge profile advertised")}
+}
+
+func TestNativeBridgeFailedDiagnostic(t *testing.T){
+ selector:="bridge-diagnostics:ngdbuild.log"
+ args:=Out{"ID":nativeTestJob,"Artifact":selector}
+ if !nativeISEDispatch("build_result",args,false){t.Fatal("diagnostic fallback")}
+ request,err:=nativeISEArguments("build_result",args)
+ if err!=nil||request["artifact"]!=selector{t.Fatal("diagnostic admission",err)}
+ for _,bad:=range []string{"bridge-diagnostics:../license","bridge-diagnostics:design.bit","bridge-diagnostics:ngdbuild.log:0"}{
+  args:=Out{"ID":nativeTestJob,"Artifact":bad}
+  if !nativeISEDispatch("build_result",args,false){t.Fatal("unsafe diagnostic fallback")}
+  if _,err:=nativeISEArguments("build_result",args);err==nil{t.Fatal("unsafe diagnostic admitted")}
+ }
+ digest:=strings.Repeat("a",64)
+ rec:=map[string]any{"category":"ConstraintSystem","code":float64(59),"ucf_line":float64(16),"terms":[]any{"maxdelay","not found"},"private":"must not be forwarded"}
+ evidence:=map[string]any{"error_count":float64(1),"truncated":false,"records":[]any{rec}}
+ artifact:=map[string]any{"name":"ngdbuild.log","sha256":digest,"bytes":float64(1569),"media_type":"text/plain","private":"must not be forwarded"}
+ data:=Out{"job_id":nativeTestJob,"state":"failed","exit_code":float64(2),"project":"bridge-"+digest[:12],"profile":nativeBridgeProfile,"bridge_source_sha256":digest,
+  "artifacts":[]any{artifact},"bridge_diagnostics":evidence,"log_tail":"private raw log","chunk_base64":"private raw bytes"}
+ got,err:=projectNativeISE("build_result",request,data)
+ if err!=nil{t.Fatal("valid diagnostic rejected",err)}
+ raw,_:=json.Marshal(got)
+ if strings.Contains(string(raw),"private")||strings.Contains(string(raw),"chunk_base64")||got["state"]!="failed"{t.Fatal("invalid projection",got)}
+ for _,bad:=range []struct{key string;value any}{
+  {"state","running"},{"state","succeeded"},{"exit_code",float64(0)},{"profile","ise14-implementation"},{"project","bridge-bbbbbbbbbbbb"},{"job_id","1796431554275610894"},
+ }{
+  old:=data[bad.key];data[bad.key]=bad.value
+  if _,err:=projectNativeISE("build_result",request,data);err==nil{t.Fatal("invalid diagnostic identity",bad)}
+  data[bad.key]=old
+ }
+ for _,bad:=range []struct{key string;value any}{
+  {"category","Security"},{"terms",[]any{"/private/license"}},{"terms",[]any{"net","net"}},{"code",float64(-1)},{"ucf_line",float64(1.5)},
+ }{
+  old:=rec[bad.key];rec[bad.key]=bad.value
+  if _,err:=projectNativeISE("build_result",request,data);err==nil{t.Fatal("invalid diagnostic record",bad)}
+  rec[bad.key]=old
+ }
+ artifact["name"]="bitgen.log"
+ if _,err:=projectNativeISE("build_result",request,data);err==nil{t.Fatal("wrong stage accepted")}
+ artifact["name"]="ngdbuild.log"
+ evidence["error_count"]=float64(2)
+ if _,err:=projectNativeISE("build_result",request,data);err==nil{t.Fatal("incomplete record count accepted")}
 }

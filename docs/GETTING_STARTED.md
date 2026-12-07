@@ -306,7 +306,8 @@ mounts. It recreates the Manager only if its image changes. No additional
 persistent container is created and no image is deleted by the refresh.
 The original first-cutover rollback pair remains preserved until
 acceptance. The local authenticated canary must advertise all six implementation profiles,
-both timing profiles, q1 runtime-query support and b1 bridge artifact export.
+both timing profiles, q1 runtime-query support, b1 bridge artifact export
+and d1 bounded failed-bridge diagnostics.
 See the [bounded SPI bridge contract](TOOLCHAIN_MCP_CONTRACT.md#bounded-spi-bridge-build-and-artifact-export). On failure restoration is attempted from
 the immediately preceding images. After live qualification and approved
 publication, retire only the exact superseded resources under the

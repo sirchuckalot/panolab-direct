@@ -47,6 +47,7 @@ for i,tool in enumerate(tools,2):
                                                    "ise14-diagnostic-timing", "ise14-implementation-spi-bridge"}, tool
         assert details.get("timing_query_version") == "q1", tool
         assert details.get("bridge_artifact_version") == "b1", tool
+        assert details.get("bridge_diagnostic_version") == "d1", tool
     elif len(sys.argv) > 1 and not native_ise:
         assert details.get("branch") == "development" and details.get("head") == sys.argv[1], tool
         assert details.get("clean") is True, tool
@@ -54,4 +55,4 @@ for i,tool in enumerate(tools,2):
         assert details.get("head") and not details.get("git_error"), tool
 print('PASS: private authenticated MCP, anonymous request rejected, status and repo tools')
 if native_ise:
-    print("PASS: authenticated direct ISE MCP advertises all six implementation profiles, both timing profiles, q1 timing queries and b1 bridge export")
+    print("PASS: authenticated direct ISE MCP advertises all six implementation profiles, both timing profiles, q1 timing queries, b1 bridge export and d1 failed-bridge diagnostics")

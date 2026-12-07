@@ -151,9 +151,31 @@ job bitstreams, invalid offsets or nonterminal/failed jobs are admitted
 by these export selectors. The native Manager never receives a
 Docker socket; there is no broker-side vendor execution or fallback.
 
+Failed bridge jobs retain stage logs. Capability
+`bridge_diagnostic_version: "d1"` permits the existing result operation
+with `bridge-diagnostics:ngdbuild.log` (or one of the fixed xst.log,
+map.log, par.log, trce.log, bitgen.log names). Only failed bridge jobs
+with positive exit status and valid full staged source identity are
+admitted. The worker reads a regular stage log of at most 1 MiB and
+returns its exact size and SHA-256 with the number of ERROR records,
+up to 32 typed diagnostic records, and an explicit truncation flag.
+Records contain a fixed vendor category, numeric diagnostic code,
+recognized UCF line number (zero when unavailable), and a set of
+allowlisted diagnostic terms. These are extracted terms, not verbatim
+messages or a root-cause verdict. Unrecognized error categories are
+counted as unclassified. The Manager independently validates and
+projects those fields, not the raw stage log, arbitrary paths,
+source excerpts, license material or opaque diagnostic strings.
+Compare job, project, source and log identity to previously recorded
+results; missing detail is not a diagnostic pass. This selector
+supports retained failures without rerunning the vendor job and
+does not admit ordinary job logs, failed bitstreams, or arbitrary
+files. The b1 success-only export rules are unchanged.
+
 Use the existing owner-local native Manager/ISE worker refresh
 procedure. It verifies all six implementation profiles, both timing
-profiles, q1 timing and b1 bridge export in the authenticated canary.
+profiles, q1 timing, b1 bridge export and d1 diagnostic capability
+in the authenticated canary.
 After activation, verify the existing fixture and retained timing
 results, build a bridge through ordinary staging/admission, verify its
 actual configuration report and retrieve its bitstream through b1.
