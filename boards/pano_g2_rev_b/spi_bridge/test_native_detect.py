@@ -226,7 +226,7 @@ class NativeBoardProfile(unittest.TestCase):
 
 class BridgeTap(IdcodeTap):
     """Independent transaction observer: synthetic IR capture/status and
-    USER4 response, USER1 read-only commands. Reject any other command."""
+    USER4 response and scoped USER1 commands. Reject any other command."""
     def __init__(self, *, init=True, done=True, version=b"02.00",
                  jedec=b"\x20\x20\x18", status=0, idcode=0x3401D093):
         super().__init__(idcode)
@@ -250,6 +250,7 @@ class BridgeTap(IdcodeTap):
         self.erases = []
         self.writes = []
         self.ignore_program = False
+        self.hold_program_busy = False
 
     @staticmethod
     def number(bits, reverse=False):
@@ -360,14 +361,14 @@ class BridgeTap(IdcodeTap):
                             val = self.number(self.dr_bits[hlen+32+j*8:hlen+40+j*8],True)
                             if not self.ignore_program:
                                 self.storage[addr-0x3c0000+j] &= val
-                    self.status = 0
+                    self.status = 3 if op == 2 and self.hold_program_busy else 0
             if out:
                 result[i//8] |= bit
             self.state = TAP[self.state][mode]
         return result
 
 
-def bridge_session(tap, directory, extra, *, short_reply=False):
+def bridge_session(tap, directory, extra, *, short_reply=False, interrupt_after=None):
     # Deliberately tiny parser-only bitstream; never used outside loopback.
     target = pathlib.Path(directory) / "spiOverJtag_pano_g2_rev_b.bit.gz"
     payload = b"\xaa\x99\x55\x66" + bytes(range(12))
@@ -405,7 +406,7 @@ def bridge_session(tap, directory, extra, *, short_reply=False):
                             assert 0 < count <= 8192
                             n = (count+7)//8
                             reply = tap.shift(count,exact(conn,n),exact(conn,n))
-                            if short_reply and tap.programmed:
+                            if (short_reply and tap.programmed) or (interrupt_after is not None and interrupt_after in tap.opcodes):
                                 conn.sendall(reply[:-1])
                                 conn.shutdown(socket.SHUT_WR)
                                 break
@@ -538,6 +539,65 @@ class NativeGateE(unittest.TestCase):
                         self.assertEqual(tap.storage[240:540],data)
                         self.assertEqual(tap.storage[:240],b"\xff"*240)
                         self.assertEqual(tap.storage[540:],b"\xff"*(0x40000-540))
+
+    def test_gate_f_mutation_transport_interrupt_and_read_recovery(self):
+        # The TAP fixture accepts one mutation and loses the reply. The
+        # client must report failure and must not silently replay it.
+        for op in (0xd8,2,3):
+            with self.subTest(op=op), tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
+                tap=BridgeTap()
+                tap.mutation=True
+                f=pathlib.Path(d)/"pattern.bin"
+                data=bytes((i*31+7)&255 for i in range(300))
+                f.write_bytes(data)
+                rc,out=bridge_session(tap,d,("--write-flash","--verify","--skip-reset","--offset","0x3c00f0",str(f)),interrupt_after=op)
+                self.assertNotEqual(rc,0,out)
+                self.assertEqual(tap.erases,[0x3c0000])
+                if op == 0xd8:
+                    self.assertEqual(tap.writes,[])
+                elif op == 2:
+                    self.assertEqual(tap.writes,[(0x3c00f0,16)])
+                else:
+                    self.assertEqual(tap.writes,[(0x3c00f0,16),(0x3c0100,256),(0x3c0200,28)])
+                # Fresh independent TAP session uses only the observed
+                # persistent state; no repeated destructive command.
+                fresh=BridgeTap()
+                fresh.mutation=True
+                fresh.storage[:]=tap.storage
+                recovered=pathlib.Path(d)/"recovered.bin"
+                rc,out=bridge_session(fresh,d,("--dump-flash","--offset","0x3c00f0","--file-size","300","--skip-reset",str(recovered)))
+                self.assertEqual(rc,0,out)
+                self.assertEqual(recovered.read_bytes(),tap.storage[240:540])
+                self.assertFalse(fresh.erases or fresh.writes)
+
+    def test_gate_f_program_busy_deadline(self):
+        with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
+            tap=BridgeTap()
+            tap.mutation=True
+            tap.hold_program_busy=True
+            f=pathlib.Path(d)/"pattern.bin"
+            f.write_bytes(b"\x00"*300)
+            rc,out=bridge_session(tap,d,("--write-flash","--verify","--skip-reset","--offset","0x3c00f0",str(f)))
+            self.assertNotEqual(rc,0,out)
+            self.assertIn("Flash status deadline exceeded",out)
+            self.assertEqual(tap.erases,[0x3c0000])
+            self.assertEqual(tap.writes,[(0x3c00f0,16)])
+            self.assertFalse(tap.reads)
+            self.assertEqual(tap.status,3)
+
+    def test_gate_f_protected_device_rejected_without_mutation(self):
+        # BP=7 covers the whole device. No permission to modify BP/SRWD.
+        with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
+            tap=BridgeTap(status=0x9c)
+            tap.mutation=True
+            f=pathlib.Path(d)/"pattern.bin"
+            f.write_bytes(b"\x00")
+            rc,out=bridge_session(tap,d,("--write-flash","--verify","--skip-reset","--offset","0x3c0000",str(f)))
+            self.assertNotEqual(rc,0,out)
+            self.assertIn("block protection is set",out)
+            self.assertFalse(tap.erases or tap.writes)
+            self.assertNotIn(6,tap.opcodes)
+            self.assertEqual(tap.status,0x9c)
 
     def test_gate_f_file_and_extent_rejections(self):
         with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:

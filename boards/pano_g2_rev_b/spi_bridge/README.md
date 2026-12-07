@@ -769,3 +769,47 @@ bridge, USER4 02.00, JEDEC 202018, RDSR 00; live boot prefix, all
 three sectors, filesystem prefix and last 64 KiB matched originals.
 F1 admission is satisfied. F2–F4 physical results are separate.
 Independent Codex revalidation remains mandatory.
+
+
+### Gate F verified results and closure
+
+The owner-approved campaign completed seven native contiguous writes,
+each using the same 750 kHz cable/bridge and exactly one logged D8 at
+0x3c0000. F2 seeded 1025 non-FF bytes across all 1024 pages and then
+restored every byte to FF. F3 qualified 29 bytes at 0x3c0011, 256 at
+0x3c0100, 513 crossing pages at 0x3c01f0, and one at 0x3fffff.
+Before and after every operation, a separate 768 KiB acquisition of
+the selected sector and both guards matched expected data, and
+USER4/JEDEC/status remained 02.00/202018/00.
+F4 restored the selected sector, then independently acquired and
+compared all 16 MiB and all 64 sectors with all three original
+acquisitions. The four full images share SHA-256
+1773049f710e8bfa6f52f9ea2eb552345896285e1603ce8b90b32c5e029f7ec4.
+Normal native boot reset and a separate STAT 0x2000 check passed.
+No claim of application audio/network health or detection of
+redundant erase of already-FF neighboring sectors is made.
+
+F5 uses the maintained offline fixtures rather than risking a physical
+disconnect during erase/program. The 30 CLI/TAP methods include
+short-reply faults after D8, first PP and verification READ, nonzero
+exit and independent read-only reopening of the modeled persistent
+state (no replay), actual production page-program deadline and
+full-device protection rejection before WREN. The fake FX2 backend
+tests five control/negative/short bulk transfer faults, verifies that
+uncertain sessions remain latched and never replay, and demonstrates
+a fresh synthetic backend instance can transfer successfully.
+The ASan/UBSan geometry/stateful NOR regression covers unsupported
+erase operations, invalid ranges, injected status/read/erase/program
+failures, busy/ignored commands, verify mismatch, reversible modeled
+BP changes and SRWD preservation. Physical protection bits were not
+changed; actual pre/post status was always zero. This is offline
+failure/protection qualification, not physical disconnect or
+power-loss testing. The physically qualified binary and bridge are
+unchanged by the F5 test-only changes.
+
+Gate F preliminary acceptance is limited to the exact unit,
+authorized sector and 750 kHz. The campaign is complete; the target
+is restored and no further physical mutation is inferred.
+The temporary sector guard remains until a subsequent explicitly
+reviewed integration/qualification change. Independent Codex review
+is required, with the observable erase-extent limitation retained.

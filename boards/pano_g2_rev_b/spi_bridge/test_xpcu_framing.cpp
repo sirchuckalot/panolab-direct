@@ -9,7 +9,8 @@
 #include "xilinxPlatformCableUSB.hpp"
 
 static unsigned wire_count, packets;
-static bool fail_write;
+enum class Fault { none, control, write_error, write_short, read_error, read_short };
+static Fault fault = Fault::none;
 static std::vector<unsigned> tdi_bits, tms_bits, sampled;
 static std::vector<uint8_t> response;
 
@@ -22,6 +23,7 @@ int FX2_ll::write_ctrl(uint8_t req, uint16_t value, uint8_t *, uint16_t, uint16_
         assert(index > 0 && index <= 8191 && index % 4 != 0);
         wire_count = index;
         ++packets;
+        if (fault == Fault::control) return 0;
     }
     return 1;
 }
@@ -31,7 +33,8 @@ int FX2_ll::read_ctrl(uint8_t, uint16_t, uint8_t *buf, uint16_t len, uint16_t) {
 }
 int FX2_ll::write(uint8_t ep, uint8_t *buf, uint16_t len) {
     assert(ep == 2 && len == ((wire_count+3)/4)*2);
-    if (fail_write) return -1;
+    if (fault == Fault::write_error) return -1;
+    if (fault == Fault::write_short) return len-1;
     sampled.clear();
     for (unsigned i=0; i < len*2u; ++i) {
         unsigned j=(i/4)*2, b=i%4;
@@ -57,6 +60,8 @@ int FX2_ll::write(uint8_t ep, uint8_t *buf, uint16_t len) {
 }
 int FX2_ll::read(uint8_t ep, uint8_t *buf, uint16_t len) {
     assert(ep==0x86 && len==response.size());
+    if (fault == Fault::read_error) return -1;
+    if (fault == Fault::read_short) return len-1;
     std::memcpy(buf,response.data(),len);
     return len;
 }
@@ -81,12 +86,24 @@ int main() {
             }
         }
     }
-    fail_write=true;
-    uint8_t zero=0;
-    unsigned before=packets;
-    assert(cable.writeTDI(&zero,nullptr,4,true)<0);
-    assert(packets==before+1);
-    assert(cable.flush()<0);
-    assert(packets==before+1);
-    std::cout<<"OFL_XPCU_FRAMING=PASS 38 transfer cases and failed-transfer no-replay\n";
+    for (auto failure : {Fault::control, Fault::write_error, Fault::write_short,
+                         Fault::read_error, Fault::read_short}) {
+        // Independent backend instance for each injected fault.
+        fault=Fault::none;
+        XilinxPlatformCableUSB broken(0x03fd,0x000d,750000,"synthetic");
+        uint8_t tx=0x5a, rx=0;
+        unsigned before=packets;
+        fault=failure;
+        assert(broken.writeTDI(&tx,&rx,8,true)<0);
+        assert(packets==before+1);
+        fault=Fault::none;
+        // Once uncertain, fail closed even after the transport resumes.
+        assert(broken.flush()<0);
+        assert(broken.writeTDI(&tx,&rx,8,true)<0);
+        assert(packets==before+1);
+        XilinxPlatformCableUSB reopened(0x03fd,0x000d,750000,"synthetic");
+        assert(reopened.writeTDI(&tx,&rx,8,true)==8);
+        assert(reopened.flush()==0 && rx==uint8_t(tx^255));
+    }
+    std::cout<<"OFL_XPCU_FRAMING=PASS 38 transfer cases, 5 fault/no-replay and fresh reopen cases\n";
 }
