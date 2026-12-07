@@ -329,6 +329,67 @@ initialization is capture/update driven; power-up electrical behavior
 requires vendor and physical qualification. D2-D5 establish electrical
 constraints, automatic selection and reproducible vendor artifact.
 
+## Pano electrical constraints (OFL-D-R2)
+
+The board-specific interface is the established four-wire SPI connection,
+not a newly reverse-engineered schematic. The pinned LiteX Pano platform
+and historical xc3sprog constraints agree on CS# T5, SCK Y21, MOSI AB20,
+MISO AA20. The Pano BSP and Tom Verbeure's Pano constraints specify
+LVCMOS33 for SPI and 2.5 V VCCAUX; the generic xc3sprog FGG484 UCF's
+3.3 V VCCAUX is not a Pano-specific authority. Target is
+xc6slx150-fgg484-2.
+
+The operational WP/HOLD configuration is verified by the existing
+working hardware interface, not by assuming the exact PCB net topology:
+
+- [Tom's Rev B programming target](https://github.com/tomverbeure/panologic-g2/blob/master/spinal/xc3sprog/Makefile)
+  uses his Pano LX150 xc3sprog bridge for flash programming.
+- [Skip Hansen's Linux installation evidence](https://github.com/skiphansen/panog2_linux)
+  records actual sector erase, page programming and successful verify for
+  gateware, kernel and root filesystem on XC6SLX150 raw ID 0x3401d093,
+  M25P128 JEDEC 202018, 16 MiB, then successful Linux boot. The recorded
+  bridge header is top.ncd, 6slx150fgg484, 2019-11-09 17:21:29.
+- The owner-supplied Tom, pano_blocks and litex-buildenv-pano archives
+  contain byte-identical LX150 bridge binaries at
+  spinal/xc3sprog/pano_g2_lx150.bit, cores/xc3sprog/xc6slx150.bit and
+  targets/pano_logic_g2/flash_proxies/bscan_spi_xc6slx150_pano.bit,
+  respectively. Their SHA-256 equals the preserved locally proven
+  readback bridge: af66b86bd1cf0aece5efe423ace7d6e4520141b29692c8eb91f30e702fe012c4.
+  The public log identifies the matching bridge by name/header, not by
+  its own independently recorded hash.
+- The pinned xc3sprog Spartan-6 ancestor exposes only MOSI, CSB, DRCK1
+  and MISO. Its host erase/program implementation uses ordinary SPI
+  commands (WREN, D8, PP, RDSR, READ). Independently,
+  [pano_blocks firmware](https://github.com/skiphansen/pano_blocks/blob/master/fw/common/spi_drv.c)
+  explicitly identifies the Rev B M25P128 and implements write/erase
+  using those same ordinary SPI signals and commands. No auxiliary
+  GPIO sequence is required by these established implementations.
+- [Skip's direct report on Tom's issue 7](https://github.com/tomverbeure/panologic-g2/issues/7#issuecomment-559855807)
+  confirms successful xc3sprog programming on both revisions after
+  leaving unused outputs floating.
+
+This verifies that the existing board configuration permits normal
+four-wire programming without FPGA control of WP# or HOLD#. It does
+not establish their exact pull resistors, net names or measured voltages
+on this unit. The M25P128 datasheet distinguishes HOLD# (pause serial
+communication) from W#/VPP (status-register hardware protection in
+combination with SRWD). Preserve the existing physical configuration:
+no auxiliary FPGA outputs, no inferred tie-offs or board modifications,
+no attempt to defeat status protection. Existing driver fail-closed
+protection checks and the later actual status/read/program/restore
+acceptance remain mandatory.
+
+D1 simulation and structural verification establish the four logical
+ports; D2 checks the existing UCF mapping/standards and exact target
+against the above sources and prior target observation. Keep explicit
+`-g UnusedPin:Pullnone` and `-g StartUpClk:JtagClk`; the latter matches
+the upstream JSTART/TCK startup flow. This is preliminary source and
+historical functional electrical acceptance; actual implemented pin,
+configuration, timing and bitstream reports are required at D5 before
+any hardware-loadable artifact is admitted, and the native bridge
+requires separate physical authorization and verification at E/F.
+No new physical operation was performed. Independent Codex audit remains.
+
 ## Remaining vendor / physical qualification
 
 The installed ISE worker only exposes fixed BitGen arguments
