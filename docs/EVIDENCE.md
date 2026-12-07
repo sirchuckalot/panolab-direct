@@ -950,3 +950,8 @@ From published F3 checkpoint 0504470b62ec1f92456029716a5f2c68b65d0572, unchanged
 ## OFL-G-R3 — Flash boot, reset and application-independent recovery, 2026-12-07 UTC
 
 [Reviewed composite recovery evidence](https://github.com/sirchuckalot/panolab-direct/commit/b636bc762432f2e6df13e399a59815ed9be7c227) closes G3 using physical E2–E4, F4 and G2 results: application-independent JTAG and legacy recovery readback, subsequent bridge loading and native flash boot restoration, full 16 MiB equality after the authorized F campaign, return from application SRAM to healthy settled flash boot, owner-observed playback and 32/32 native regression. No redundant physical action; no new persistent operation in G2. Initial CRC failure cause remains unisolated and owner power-cycle recovery retained. Documentation 8/8 passed. G3 preliminarily accepted, 30/49 revisions, 6/10 gates; eventual independent audit pending.
+
+
+## OFL-G-R4 — Applicable Spartan-6 diagnostic coverage, 2026-12-07 UTC
+
+[Published diagnostic capability classification](https://github.com/sirchuckalot/panolab-direct/commit/c3944a54009be0575a594859da9ada04c386f358) distinguishes physically verified identification, chain enumeration, configuration completion, STAT and boot status from unsupported native DNA/other-register and inapplicable later-family XADC operations. Four offline invalid-operation checks rejected before cable creation; documentation 8/8 passed. No redundant physical action or new silicon feature. G4 preliminarily accepted, 31/49 revisions, 6/10 gates, eventual independent audit pending.
