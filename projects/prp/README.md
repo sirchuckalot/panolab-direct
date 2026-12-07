@@ -19,6 +19,21 @@ as completion of PRP-2/R1–R5 or authorize deployment of offline fixtures.
 All routine investigation and builds occur inside dev with outputs in
 `/repo/build`; no alternate source tree or driver fork is required.
 
+## PRP-2/R3–R5 — physical JTAG and SPI acquisition evidence
+
+An owner-authorized stock `xc3sprog` scan identified XC6SLX150, raw IDCODE
+`0x3401d093`, IR length 6. The Pano-specific volatile bridge enabled direct
+SPI JEDEC interrogation and two matching full 16 MiB reads. Flash JEDEC
+`20 20 18` identifies M25P128 with 256-byte pages and 64 256-KiB erase
+sectors (datasheet-derived, not tested by erasing). See the [BSP physical
+access notes](../../boards/pano_g2_rev_b/README.md#physical-access-and-recovery-qualification)
+and [readback procedure](../../docs/GETTING_STARTED.md#pano-g2-spi-readback).
+The acquired address contents differ from the historical stock map; board
+revision, factory identity, protected-region reconciliation, recovery
+restoration, actual allocation envelope and independent audit remain open.
+Do not treat this matching readback as authorization for persistent writes
+or as complete PRP-2 gate acceptance.
+
 ## PRP-2/R2 — offline configuration source checkpoint
 
 The build-time MAC allocation helper preserves the factory management address, validates 48-bit unicast arithmetic and explicit overrides, and checks supplied network inventory for conflicts. It has no hardware access and does not discover or authenticate a device. Run the standalone regression on the laptop:

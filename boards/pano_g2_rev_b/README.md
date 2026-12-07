@@ -105,6 +105,20 @@ identity. Preserve the board-specific physical verification, flash geometry,
 same-unit backup and independent recovery requirements in the PRP plan.
 No routine FPGA/flash modification is implied by cable access.
 
+The December 7 UTC owner-authorized acquisition used Ubuntu Noble stock
+`xc3sprog` (`0+svn795+dfsg-4`) with the documented Pano-specific
+XC6SLX150 JTAG-to-SPI bridge in volatile FPGA memory. The bridge bytes
+matched three owner-supplied upstream archives. The independent chain
+scan recognized XC6SLX150, raw IDCODE `0x3401d093`, IR length 6.
+The flash returned JEDEC `20 20 18`: M25P128, 16 MiB, 256-byte pages,
+64 sectors of 256 KiB per the manufacturer's datasheet. Two full
+acquisitions using different chunk boundaries matched exactly. No flash
+write/erase or restore was performed. The actual image layout differs
+from the historical stock map; do not assume its factory region or the
+previous unit's identity. The private acquisition record and both raw
+images are retained under the ignored build root. See the [operations
+procedure](../../docs/GETTING_STARTED.md#pano-g2-spi-readback).
+
 ## Automated reference timing evidence check
 
 Use [timing_check.py](timing_check.py) for the G2 Rev B, XC6SLX150-2-FGG484,

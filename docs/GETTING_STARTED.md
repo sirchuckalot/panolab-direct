@@ -850,6 +850,46 @@ operations. Revocation stops/replaces dev to close USB descriptors and
 restores the disabled profile; verify both mounts are absent. Enabled
 processes may perform raw USB I/O subject to host permissions.
 
+### Pano G2 SPI readback
+
+For an expressly authorized readback of a connected XC6SLX150 target,
+the Pano community's [xc3sprog procedure](https://github.com/tomverbeure/panologic-g2/wiki/xc3sprog)
+uses a board-specific SRAM bridge that preserves JTAG reference voltage.
+Do not load a generic bridge merely because the FPGA part matches.
+The stock installed openFPGALoader v1.2.0 lacks this non-T LX150 ID entry
+and Pano board profile. The verified alternative used the unmodified Ubuntu
+Noble `xc3sprog` package `0+svn795+dfsg-4` and its runtime dependencies
+extracted into the existing private ignored build area, not installed on
+the host or into a replacement image. Use the actual current cable and
+target identity and exact known bridge before any volatile loading.
+The [upstream Pano bridge](https://github.com/skiphansen/pano_blocks/blob/master/cores/xc3sprog/xc6slx150.bit)
+matched three owner-supplied archives, SHA-256
+`af66b86bd1cf0aece5efe423ace7d6e4520141b29692c8eb91f30e702fe012c4`.
+The observed read-only command form (from within the private build directory,
+with the extracted runtime's library path) is:
+
+```sh
+runtime/usr/bin/xc3sprog -c xpc -v -j
+# Load only the authorized volatile bridge, then probe 64 KiB:
+runtime/usr/bin/xc3sprog -c xpc -Ixc6slx150.bit probe.bin:r:0:bin:65536
+# Reuse loaded bridge for reads, with explicit byte offsets/lengths:
+runtime/usr/bin/xc3sprog -c xpc -I chunk.bin:r:0:bin:1048576
+```
+
+Use fresh file names, private permissions, explicit read-only action `r`,
+binary output, and bounded chunk sizes; never supply erase or write flags.
+Check actual JEDEC identity and capacity, exact output lengths, ordered
+address coverage and all transfer diagnostics. Concatenate contiguous
+chunks and compare a second full read with different chunk boundaries.
+Retain both raw images and private provenance/geometry/sector-hash manifest;
+never commit them. The observed M25P128 geometry is 16 MiB, 256-byte pages,
+64 256-KiB sectors. Identical reads are not proof of restore success or
+historical factory identity; preserve all flash and reconcile actual
+protected regions before any later approved mutation. The bridge may
+remain loaded until an explicitly planned return to boot configuration.
+The [board notes](../boards/pano_g2_rev_b/README.md#physical-access-and-recovery-qualification)
+record scope and open qualifications.
+
 ### Retained owner-local detector
 
 The previously published standalone detector remains available for separately
