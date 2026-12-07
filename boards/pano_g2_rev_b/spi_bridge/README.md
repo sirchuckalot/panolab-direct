@@ -40,7 +40,7 @@ before upstream submission.
 - [Profile patch](pano-g2-profile.patch): two additions to the upstream
   part and board tables, with normalized IDCODE 0x0401d093, IR length 6,
   board name `pano_g2_rev_b`, target XC6SLX150-FGG484. No cable-driver edits.
-- [Adapter RTL](pano_g2_spi_bridge.v), [constraints](pano_g2_spi_bridge.ucf),
+- [Canonical upstream wrapper](../../../third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/spiOverJtag/xilinx_spiOverJtag.v), [constraints](pano_g2_spi_bridge.ucf),
   [required BitGen options](bitgen-options.txt): four-pin, single-wire SPI
   board wrapper; build target `xc6slx150-fgg484-2`.
 - [Simulation model](bscan_model.v) and [test](test_bridge.v):
@@ -99,15 +99,15 @@ physical support, firmware availability, or full packaging of other
 boards. The pristine baseline lacked both the Pano profile and non-T XC6SLX150.
 Subsequent OFL-C revisions develop those features in the same source.
 
-The preliminary bridge simulation can now run against the same
-canonical upstream snapshot:
+The maintained bridge simulation uses the canonical upstream wrapper
+and unchanged protocol core:
 
 ```sh
 cd /repo
 base=boards/pano_g2_rev_b/spi_bridge
 upstream=third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src
 printf '%s  %s\n' 3844577787dd70f8de317c3f28542f81d50ea8855de93837d3e6c53d464ee230 "$upstream/spiOverJtag/spiOverJtag_core.v" | sha256sum -c -
-iverilog -g2012 -s test_bridge -o /repo/build/pano-openfpgaloader/bridge-sim "$base/bscan_model.v" "$upstream/spiOverJtag/spiOverJtag_core.v" "$base/pano_g2_spi_bridge.v" "$base/test_bridge.v"
+iverilog -g2012 -Dspartan6 -Dspartan6_no_aux_spi -s test_bridge -o /repo/build/pano-openfpgaloader/bridge-sim "$base/bscan_model.v" "$upstream/spiOverJtag/spiOverJtag_core.v" "$upstream/spiOverJtag/xilinx_spiOverJtag.v" "$base/test_bridge.v"
 vvp /repo/build/pano-openfpgaloader/bridge-sim
 ```
 
@@ -305,6 +305,29 @@ crossing, final byte, all protection codes, status preservation,
 write-enable and busy-state handling, bulk erase and injected
 deadline failures. These are mock transactions only; no real flash
 commands have been issued for this revision.
+
+## Native Spartan-6 wrapper reuse (OFL-D-R1)
+
+The canonical upstream Xilinx wrapper uses BSCAN_SPARTAN6 USER1 and
+USER4 and the unchanged protocol core. The narrowly scoped
+`spartan6_no_aux_spi` build define (together with `spartan6`) removes
+the auxiliary WP/HOLD top-level ports and leaves the corresponding
+core outputs unconnected. The default Spartan-6 build retains both
+outputs. The preliminary separate Pano wrapper was retired only
+after identical expanded test results with both implementations.
+No second protocol implementation remains.
+
+Icarus verifies version 02.00, 1/4/31/32/33/65/260/8191-byte
+transactions including every MOSI payload bit, MISO return, short
+and extended header boundaries, extra clocks after CS termination,
+UPDATE abort, infinite mode and successive transactions. Yosys
+elaboration and check confirm exactly four Pano ports and unchanged
+six-port ordinary Spartan-6 interface. The BSCAN model is a simulation
+fixture, not a vendor primitive timing model or actual JTAG link.
+No hardware or ISE placement/BitGen evidence is implied. Core CS
+initialization is capture/update driven; power-up electrical behavior
+requires vendor and physical qualification. D2-D5 establish electrical
+constraints, automatic selection and reproducible vendor artifact.
 
 ## Remaining vendor / physical qualification
 

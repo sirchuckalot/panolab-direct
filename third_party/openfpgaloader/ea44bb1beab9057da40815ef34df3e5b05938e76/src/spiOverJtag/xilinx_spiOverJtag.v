@@ -14,9 +14,11 @@ module spiOverJtag
 	output wire sdi_dq0
 `else
 	output wire sdi_dq0,
-	input  wire sdo_dq1,
-	output wire wpn_dq2,
+	input  wire sdo_dq1
+`ifndef spartan6_no_aux_spi
+	,output wire wpn_dq2,
 	output wire hldn_dq3
+`endif
 `endif
 `endif // xilinxultrascale
 
@@ -68,8 +70,13 @@ module spiOverJtag
 		.sck(spi_clk),
 		.sdi_dq0(sdi_dq0),
 		.sdo_dq1(sdo_dq1),
+`ifdef spartan6_no_aux_spi
+		.wpn_dq2(),
+		.hldn_dq3()
+`else
 		.wpn_dq2(wpn_dq2),
 		.hldn_dq3(hldn_dq3)
+`endif
 	);
 `endif /* !virtex6 */
 `endif /* !spartan3e */
