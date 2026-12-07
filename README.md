@@ -18,6 +18,9 @@ remains separate. See [USB operation](docs/GETTING_STARTED.md#modern-container-j
 and [engineering policy](AGENTS.md#owner-directed-transparent-usb-access-2026-12-07-utc).
 Routine development does not require a Docker rebuild or owner terminal
 intervention. Physical recovery remains a separately verified capability.
+The [native Pano G2 Rev B board-support development baseline](boards/pano_g2_rev_b/spi_bridge/README.md)
+has completed operational qualification through Gate G, pending independent
+review and unified-image installation; the currently installed loader remains stock.
 
 | Start here | Purpose |
 | --- | --- |

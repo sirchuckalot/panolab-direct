@@ -781,6 +781,14 @@ openFPGALoader --cable xilinxPlatformCableUsb --pid 0x000d \
   --probe-firmware /run/panolab-usb/xusb_emb.hex --freq 750000 --detect
 ```
 
+For the dedicated board-support branch, the newer [qualified development
+commands and capability matrix](../boards/pano_g2_rev_b/spi_bridge/README.md#current-operating-baseline-and-capability-matrix)
+cover native board selection, SRAM, flash readback, scoped historical
+program/verify, normal boot and temporary XVC. The tracked candidate is
+not the installed stock binary above. Use only specifically authorized
+physical operations; keep the existing cold firmware procedure and
+private recovery artifacts. H4/H5 installation is not yet qualified.
+
 Use independent stock utilities and bounded read-only diagnostics for
 further authorized identification. If the device is not already warm, the
 original firmware can be initialized with stock fxload from within dev,

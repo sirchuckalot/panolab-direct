@@ -365,6 +365,15 @@ chain, board identity, programming or recovery qualification. Independent
 Codex audit remains outstanding.
 [Image and forwarding qualification](GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
 
+The dedicated openFPGALoader board-support branch now contains the
+[preliminarily qualified native implementation](../boards/pano_g2_rev_b/spi_bridge/README.md),
+not the installed stock binary. The normal authenticated interface and
+existing dev container qualified native direct and temporary loopback
+XVC operations, without a new service or alternate source tree. Gate G
+passed on the named board at 750 kHz, subject to documented limitations
+and independent review. The installed stock image is unchanged until
+H4/H5 controlled owner-local deployment and installed-tool verification.
+
 The previously published owner-local detector remains available as a
 separately authorized diagnostic and recovery aid; it is not a second
 MCP execution route. The measured host diagnostic and its limitations

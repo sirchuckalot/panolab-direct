@@ -53,7 +53,9 @@ USB profile enabled. Compile, run simulations and experiment in the
 existing dev container; place transient output in `/repo/build`. Do not
 create alternate source trees, restart the container for ordinary tests,
 or ask the owner to run development commands. Stock openFPGALoader and
-fxload are available alongside the native and LiteX tools. Inspect the
+fxload are available alongside the native and LiteX tools. The [qualified
+Pano board-support development candidate](../boards/pano_g2_rev_b/spi_bridge/README.md)
+is separate from the installed stock loader pending H4/H5. Inspect the
 actual attached device and select an approved physical operation; USB
 availability does not itself authorize FPGA writes. ISE remains accessible
 through the existing bounded vendor interface. Record only coherent verified

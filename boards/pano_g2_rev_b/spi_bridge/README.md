@@ -1,6 +1,117 @@
-# Pano G2 native openFPGALoader SPI bridge candidate
+# Pano G2 Rev B native openFPGALoader board support
 
 Status: **Gates A–G preliminarily accepted; Gate H source and toolchain integration in progress.** The exact native bridge, readback, bounded single-sector erase/program/verify and original flash restoration were physically demonstrated on the authorized Rev B unit at 750 kHz. The mutation campaign is complete; no further physical operation is inferred. Installed openFPGALoader remains stock. Independent Codex audit remains required.
+
+
+## Current operating baseline and capability matrix
+
+The current qualified **development** executable is built from the tracked
+openFPGALoader snapshot (pinned upstream ea44bb1beab9057da40815ef34df3e5b05938e76,
+with reviewed local changes). Gate G acceptance: 29c2ca5ab77956ea642e1a2e3c404bbe7ea8568f.
+The installed modern image still contains the stock upstream utility; do
+not mistake its v1.2.0 version string for this board-support build.
+All entries below remain preliminary pending independent Codex audit.
+
+| Capability / revision | Source, software or licensed vendor evidence | Actual physical evidence and limits |
+| --- | --- | --- |
+| Board and device (C1–C3) | Native profile and part-table regression | Rev B XC6SLX150-FGG484, raw IDCODE 0x3401d093, normalized 0x0401d093, one device, IR6 from table |
+| Cable (C3, G1) | Native driver, framing and fault tests | Platform Cable USB II at 750 kHz; separate stock cold initialization and fresh-process warm access; same-process cold reopen unqualified |
+| Application SRAM (G2) | Known compatible .bit, input rejection, TAP regression | Both implicit and explicit SRAM loads; owner-observed playback; not arbitrary part-matching images |
+| Bridge (D1–D5, E2) | Native USER1/USER4 v2 RTL, 13 simulation observations; ISE 14.7 exact constrained routed artifact, reproducibility and BitGen evidence below | Four-pin LVCMOS33, qualified volatile bridge load, version 2.00; no auxiliary WP/HOLD drive |
+| Flash geometry/status (C4–C5, E3) | Actual SPIFlash sanitizer/stateful NOR tests, M25P128 descriptor | JEDEC 0x202018, 16 MiB, 64 x 256 KiB sectors, 256-byte pages, RDSR read |
+| Read/offset (E3–E4) | Native framing, bounds and failure tests | Bounded and full 16 MiB native acquisition matched both legacy originals |
+| Erase/program/verify/restore (F1–F5) | Scope predicates, page/sector and negative tests | Selected 0x3c0000–0x3fffff erase unit only; readback, complete original restoration verified; adjacent FF content cannot exclude redundant erase of already-FF sectors |
+| Protection/error handling (F5) | Reversible BP/SRWD preservation and failure injection modeled | Status observed; protection bits not physically changed; no irreversible setting operation |
+| Reset/boot/recovery (G3–G4) | Native INIT/DONE/STAT and failure checks | Successful normal boot from bridge/application; recurrent configuration CRC and failed JTAG-only recovery deferred; power cycle is workaround |
+| Other diagnostics (G4) | Native DNA and other register operations rejected; later-family XADC not applicable | STAT and identification physically verified; no claim of physical DNA/other-register capability |
+| XVC (G5–G6) | Actual native client/server tests and mixed-vector model | Temporary loopback only, exclusive cable ownership, reconnect, remote application/bridge and 74240 read-only bytes matched, restored boot; remote persistent write not performed |
+| Build and distribution (B2, D5, G7, H) | Native source closure 56 TUs/32 features, exact reproducible executable and qualified bridge; source manifests and original license notices retained | Development binary qualified for this unit; installed image, independent audit, broader hardware, contribution licensing and upstream submission still pending |
+
+### Qualified development commands
+
+Use only the specifically owner-authorized operation on the identified unit.
+Verify the exact candidate executable, bridge, compatible application and
+both private recovery backups against the recorded hashes before physical
+operations. Keep one controller. Use the existing stock cold-cable procedure
+in [operations](../../../docs/GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification);
+the warm cable must enumerate 03fd:0008. Never reload an already warm cable.
+
+From the existing dev container (Bash):
+
+```sh
+cd /repo
+ofl=/repo/build/pano-openfpgaloader/native-build/openFPGALoader
+export OPENFPGALOADER_SOJ_DIR=/repo/build/pano-openfpgaloader
+common=(-b pano_g2_rev_b --cable xilinxPlatformCableUsb --pid 0x000d
+        --probe-firmware /run/panolab-usb/xusb_emb.hex --freq 750000)
+"$ofl" "${common[@]}" --detect
+"$ofl" "${common[@]}" --read-register STAT
+```
+
+The expected healthy settled STAT is 0x373c (required startup flags
+asserted and error flags clear; evaluate flags rather than insisting on
+unrelated bits). A DONE-only 0x2000 is not full startup verification.
+An explicitly authorized volatile application load uses the normal
+positional compatible .bit or --write-sram path:
+
+```sh
+"$ofl" "${common[@]}" --write-sram "$VERIFIED_APPLICATION_BIT"
+```
+
+For authorized flash identification and read-only access, automatic bridge
+selection uses spiOverJtag_pano_g2_rev_b.bit.gz from OPENFPGALOADER_SOJ_DIR.
+Check IR INIT/DONE, bridge 2.00, JEDEC 0x202018 and RDSR 0x00 before reuse.
+The following is the qualified readback syntax (new private output path):
+
+```sh
+"$ofl" "${common[@]}" --detect -f --skip-reset
+"$ofl" "${common[@]}" --dump-flash --offset 0x0 --file-size 65536 \
+  --skip-load-bridge --skip-reset "$PRIVATE_READBACK"
+"$ofl" "${common[@]}" --reset
+"$ofl" "${common[@]}" --detect
+"$ofl" "${common[@]}" --read-register STAT
+```
+
+Only use --skip-load-bridge after verified bridge load; every new client
+checks version and flash identity. Full readback uses length 16777216.
+Compare output with both original backups and do not overwrite either.
+Preserve unique logs privately. On CRC error, missing DONE or uncertain
+transfer, stop dependent flash operations; do not blindly retry.
+For the documented intermittent CRC fault, the owner-approved recovery
+workaround is a Pano power cycle, followed by warm detection and settled
+status; JTAG-only recovery is not qualified.
+
+Historical F qualification used the native --write-flash --offset
+--verify --skip-reset raw .bin path, with the preloaded verified bridge
+and the exact authorized sector. The currently tracked engineering guard
+admits only raw verified binary writes within that one sector and rejects
+bulk erase, MCS, protection mutation, arbitrary bridge selection and other
+unqualified modes. The F campaign is complete. This document grants no
+new write authorization. Do not treat the guard as a general security
+boundary. Future broader normal operational policy must be reviewed
+before installation or upstream submission.
+
+For authorized temporary XVC, start the same executable with common cable
+arguments, --xvc --ip 127.0.0.1 --port <temporary-port>. Keep stdin open;
+one physical controller only. Use a fresh client with -b pano_g2_rev_b
+--cable xvc-client --ip 127.0.0.1 --port <same-port> --freq 750000 and
+the applicable operations above. Confirm restoration, terminate server by
+newline, verify exit/listener closure and direct detection/settled status.
+No public listener or persistent service is authorized.
+
+### Build, installation and recovery ownership
+
+Use the existing build-native.sh fetch-deps/build/stage-bridge commands
+and licensed D4/D5 bridge generation below; the tracked source and
+registry, not an ignored checkout or patch queue, are authoritative.
+This is a reproducible development build, not an installed utility.
+Unified image installation and actual deployment verification belong to
+H4/H5, after applicable review and owner-local authorization, through the
+[controlled development image upgrade](../../../docs/GETTING_STARTED.md#controlled-development-image-upgrade).
+Do not manually install from private build outputs or replace the running
+dev container. Keep legacy xc3sprog and the original private acquisitions
+as independent recovery references until approved migration and acceptance.
+
 
 ## Provenance and design decision
 

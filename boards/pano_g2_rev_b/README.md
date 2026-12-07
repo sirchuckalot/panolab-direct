@@ -121,10 +121,15 @@ procedure](../../docs/GETTING_STARTED.md#pano-g2-spi-readback).
 
 ## Native openFPGALoader SPI bridge development
 
-See the [board-specific native bridge candidate](spi_bridge/README.md).
-Host profile compilation, warm chain detection and five simulated native
-bridge checks passed. Vendor bitstream and independent physical flash
-readback remain unqualified; the installed loader is unchanged.
+See the [native board-support operating baseline and capability matrix](spi_bridge/README.md#current-operating-baseline-and-capability-matrix).
+Gates A–G are preliminarily accepted: the development binary and exact
+ISE bridge passed native application SRAM, full flash readback, scoped
+single-sector erase/program/verify/restore, reset, and temporary loopback
+XVC volatile configuration and read-only flash qualification. The known
+intermittent CRC/JTAG-only recovery defect is deferred; separate stock
+cold initialization remains required. Independent audit, installation,
+upstream contribution and legacy migration are not complete. The
+installed loader remains stock; no new physical operation is authorized.
 
 ## Automated reference timing evidence check
 
