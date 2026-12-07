@@ -1260,3 +1260,55 @@ OPL3 SRAM result. No additional destructive transport test is necessary.
 The owner-deferred recurrent configuration CRC/JTAG-only recovery defect
 remains open; no fix or guaranteed arbitrary-state recovery is claimed.
 Private logs and sampled readbacks are in ignored gate-g output.
+
+
+## Gate G7 complete applicable native regression — PASS (2026-12-07 UTC)
+
+Reviewed the existing G1–G6 physical evidence and repeated the maintained
+software regression from the clean published G6 checkpoint
+9fe5453826198a95528e2e6eca15803c03929437. Normal build verified source
+closure (56 translation units, 32 feature definitions); executable
+SHA-256 470c84167c0daf55606513a2a4c4109d60e18b1c1130f0413a052fd451607edd
+was identical to the exact G5/G6 physically exercised candidate.
+
+| Maintained test | Result |
+| --- | --- |
+| Native CLI/TAP/XVC | 38/38 |
+| Physical-cable driver framing model | 38 direct, 7 mixed, 10 fault/no-replay |
+| Native bridge RTL simulation | 13 PASS observations |
+| Bridge selection / actual BitParser / v2 framing / F1 scope | PASS |
+| Flash geometry / stateful NOR model with ASan/UBSan | PASS |
+| Source registry / snapshot integrity / documentation | 9/9, 7/7, 8/8 |
+
+The deliberately injected errors in the framing, parser and NOR tests
+were expected negative test cases. No physical mutation was performed by
+this regression. The D5 licensed implementation and timing evidence
+remain applicable to the unchanged exact bridge gzip
+24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41.
+The exact known OPL3 bitstream hash was also unchanged. Both original
+16 MiB backups and the native E4/F4 full-chip readback files were
+independently rehashed: all four have length 16777216 and SHA-256
+1773049f710e8bfa6f52f9ea2eb552345896285e1603ce8b90b32c5e029f7ec4.
+This verifies retained evidence, not a new live complete acquisition.
+
+Integrated physical acceptance uses C3/E/F/G1–G6: named board and target
+identification, warm cable and documented stock initialization,
+application SRAM and bridge configuration, automatic bridge selection,
+USER4 v2, flash identification/geometry, complete readback, authorized
+single-sector erase/page programming/verify and complete restoration,
+normal boot and recovery, applicable status and XVC detection,
+exclusive ownership, remote volatile and bounded read-only operation.
+Normal flash boot was verified by settled direct STAT 0x373c after G6;
+all temporary servers and loaders are stopped. Do not repeat destructive
+qualification solely to exercise another transport.
+
+Known limitations: owner-frozen separate stock firmware initialization,
+unresolved same-process cold reopen; intermittent configuration CRC
+and unsuccessful JTAG-only recovery from that failure state, explicitly
+deferred by owner (manual power cycle is a verified workaround, not a
+fix); unsupported diagnostics per G4; no physical qualification of other
+cables or board revisions; no remote persistent write authorized; no
+new audible observation. G7 and Gate G are preliminarily accepted
+under the owner-authorized fallback, with these known limitations and
+the independent Codex audit still required. No final release,
+installation, public contribution or PRP integration is implied.
