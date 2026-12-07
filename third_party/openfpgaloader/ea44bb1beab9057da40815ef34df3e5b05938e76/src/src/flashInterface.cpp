@@ -246,14 +246,14 @@ bool FlashInterface::read(uint8_t *data, uint32_t base_addr, uint32_t len)
 
 	try {
 		SPIFlash flash(this, false, _spif_verbose);
-		ret = flash.read(base_addr, data, len);
+		ret = flash.read(base_addr, data, len) == 0;
 	} catch (std::exception &e) {
 		printError(e.what());
 		ret = false;
 	}
 
 	/* reload bitstream */
-	return post_flash_access() && ret == 0;
+	return post_flash_access() && ret;
 }
 
 bool FlashInterface::dump(uint32_t base_addr, uint32_t len)

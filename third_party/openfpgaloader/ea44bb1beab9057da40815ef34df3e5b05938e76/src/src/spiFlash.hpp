@@ -88,7 +88,7 @@ class SPIFlash {
 		 */
 		int block32_erase(int addr);
 		/*!
-		 * \brief erase one 64Kb block
+		 * \brief erase one D8 block (device-specific size)
 		 */
 		int block64_erase(int addr);
 		/*!
@@ -158,7 +158,9 @@ class SPIFlash {
 		uint8_t get_bp_mask();
 
 	private:
-		bool prepare_flash(const int base_addr, const int len);
+		bool prepare_flash(const int base_addr, const int len, const int requested_addr);
+		bool valid_range(int addr, int len) const;
+		bool erase_bounds(int addr, int len, int &start, int &end) const;
 
 	public:
 		/*!

@@ -22,8 +22,8 @@ typedef enum {
 typedef struct {
 	std::string manufacturer; /**< manufacturer name */
 	std::string model;        /**< chip name */
-	uint32_t nr_sector;       /**< number of sectors */
-	bool sector_erase;        /**< 64KB erase support */
+	uint32_t nr_sector;       /**< number of capacity units (sector_size bytes) */
+	bool sector_erase;        /**< D8 erase support (sector_size bytes) */
 	/* missing 32KB erase */
 	bool subsector_erase;     /**< 4KB erase support */
 	bool has_extended;
@@ -35,6 +35,9 @@ typedef struct {
 	tb_loc_t quad_register;   /**< TOP/BOTTOM bit offset */
 	uint16_t quad_mask;       /** Quad Enable bit offset */
 	bool global_lock;         /** Global lock/unlock bit */
+	uint32_t sector_size = 0x10000; /**< capacity unit and D8 erase size */
+	uint32_t protection_unit = 0x10000; /**< first BP code size, independent of erase geometry */
+	uint64_t capacity() const { return uint64_t(nr_sector) * sector_size; }
 } flash_t;
 
 static std::map <uint32_t, flash_t> flash_list = {

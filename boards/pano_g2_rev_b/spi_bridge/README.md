@@ -227,6 +227,54 @@ bridge and alternate-protocol requests. A successful mock detect is
 not physical identity or programming evidence. C3 requires the
 specific physical detection authorization and attached programmer/target.
 
+## Generic SPI NOR geometry (OFL-C-R4)
+
+The native `flash_t` descriptor now records the capacity/D8 erase
+unit and the independent block-protection unit. Existing entries retain
+their 64 KiB defaults and existing 4 KiB subsector capability flags.
+No M25P128 production entry is added at this revision. The generic
+planner calculates the real aligned erase extent before write-enable
+or protection changes, rejects invalid/overflowing/unsupported ranges,
+and selects D8/DC or 20/21 using the actual block size and address
+width. For sparse sections it merges touched erase units without
+erasing untouched whole units in gaps. Bytes outside a requested write
+but within a touched erase unit are still erased, not automatically
+preserved; that is the existing erase/program contract. Unaligned writes
+are split at actual 256-byte page boundaries, and a read crossing 16 MiB
+uses separate 3- and 4-byte transactions. Protection calculations use
+their own unit and capacity, check the rounded erase range, and reject
+unrepresentable lengths rather than wrapping the BP code. Transport
+and busy-wait errors on the tested operations propagate as failures.
+
+Run the regression against the actual imported C++ implementation,
+without opening any hardware:
+
+```sh
+cd /repo
+src=third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src
+out=build/pano-openfpgaloader
+c++ -std=gnu++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
+  -I"$src" boards/pano_g2_rev_b/spi_bridge/test_flash_geometry.cpp \
+  "$src/spiFlash.cpp" "$src/flashInterface.cpp" "$src/progressBar.cpp" \
+  "$src/display.cpp" -o "$out/test-flash-geometry"
+ASAN_OPTIONS=detect_leaks=1 "$out/test-flash-geometry"
+```
+
+The [mock-transport regression](test_flash_geometry.cpp) covers legacy
+64 KiB-only, mixed 4/64 KiB and 4 KiB-only entries, a synthetic 16 MiB
+256 KiB-only geometry, first/final/unaligned/overflow bounds, page
+splits, sparse erase ranges, full erase, protection overlap, verify,
+read/erase/program failure injection and a legacy Micron 4-byte-mode
+transition. Existing database capacities/defaults are checked.
+The canonical full-feature native build and all 13 CLI/TAP regressions
+also pass. This is software-only evidence. Existing flash database
+entries have not been requalified individually against their datasheets
+or physical hardware; unused alternate erase opcodes and vendor-specific
+protection encodings remain outside this correction. Do not use the
+development binary to perform flash operations before the respective
+physical gates. Actual M25P128 identification and timing are OFL-C-R5
+and OFL-E/F requirements.
+
 ## Remaining vendor / physical qualification
 
 The installed ISE worker only exposes fixed BitGen arguments
