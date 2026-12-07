@@ -1,6 +1,6 @@
 # Pano G2 native openFPGALoader SPI bridge candidate
 
-Status: **Gates A–F preliminarily accepted; Gate G operational qualification in progress.** The exact native bridge, readback, bounded single-sector erase/program/verify and original flash restoration were physically demonstrated on the authorized Rev B unit at 750 kHz. The mutation campaign is complete; no further physical operation is inferred. Installed openFPGALoader remains stock. Independent Codex audit remains required.
+Status: **Gates A–G preliminarily accepted; Gate H source and toolchain integration in progress.** The exact native bridge, readback, bounded single-sector erase/program/verify and original flash restoration were physically demonstrated on the authorized Rev B unit at 750 kHz. The mutation campaign is complete; no further physical operation is inferred. Installed openFPGALoader remains stock. Independent Codex audit remains required.
 
 ## Provenance and design decision
 
@@ -34,9 +34,7 @@ before upstream submission.
 
 ## Files and verification
 
-- [Profile patch](pano-g2-profile.patch): two additions to the upstream
-  part and board tables, with normalized IDCODE 0x0401d093, IR length 6,
-  board name `pano_g2_rev_b`, target XC6SLX150-FGG484. No cable-driver edits.
+- Canonical [board table](../../../third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src/board.hpp) and [device table](../../../third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src/part.hpp): native `pano_g2_rev_b`, XC6SLX150-FGG484, normalized IDCODE 0x0401d093, IR6, automatic board-specific bridge. The preliminary two-entry patch is retired; Git history preserves it.
 - [Canonical upstream wrapper](../../../third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/spiOverJtag/xilinx_spiOverJtag.v), [constraints](pano_g2_spi_bridge.ucf),
   [required BitGen options](bitgen-options.txt): four-pin, single-wire SPI
   board wrapper; build target `xc6slx150-fgg484-2`.
@@ -46,7 +44,7 @@ before upstream submission.
 ## Canonical native source and build (OFL-B-R1/R2)
 
 The [pristine import](https://github.com/sirchuckalot/panolab-direct/commit/70ec1d1abc3ba87b331f122833a86b5e2e01212c)
-is authoritative. The two selected snapshots and their original licenses,
+preserves the original upstream identity; the current tracked snapshot and its manifest select the locally qualified implementation. The two selected snapshots and their original licenses,
 file manifests and registry entries are under the existing
 [central source registry](../../../third_party/registry.toml):
 `third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/`
@@ -1312,3 +1310,28 @@ new audible observation. G7 and Gate G are preliminarily accepted
 under the owner-authorized fallback, with these known limitations and
 the independent Codex audit still required. No final release,
 installation, public contribution or PRP integration is implied.
+
+
+## OFL-H-R1 final source reconciliation (2026-12-07 UTC)
+
+From accepted G7 baseline 8d0dfaea2e759e17cd656150ea79f114b71e153f,
+the historical two-entry pano-g2-profile.patch has been retired. Both
+entries are present in canonical board.hpp and part.hpp; the native board
+descriptor additionally selects the verified board-specific bridge.
+The patch was not a build dependency. Its original bytes remain in Git
+history. The only active implementation is the tracked openFPGALoader
+snapshot; the original import and subsequent distinct modifications
+remain reviewable in Git. The BSP owns the UCF, BitGen settings, vendor
+staging, regression and operating evidence, not a duplicate wrapper.
+The original Apache-2.0 license and separately licensed legacy
+reference remain preserved. The BSP license copy is retained as the
+local attribution notice, not another implementation. Legacy xc3sprog
+is not linked into the native build. Historical ignored checkouts are
+retained only as evidence/reference until unique recovery and provenance
+material is inventoried; neither is an input to native compilation or
+bridge staging. Do not infer permission to remove recovery artifacts.
+No programming, reset, driver, flash or XVC source is changed.
+The existing board-scoped qualification restrictions remain in place
+pending installation/operational review and owner-approved mutation
+scope; they are not upstream contribution requirements or a security
+boundary. Independent audit and licensing for contribution remain open.
