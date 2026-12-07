@@ -1,0 +1,255 @@
+diff --git a/src/fx2_ll.cpp b/src/fx2_ll.cpp
+index afd911e..a22bd91 100644
+--- a/src/fx2_ll.cpp
++++ b/src/fx2_ll.cpp
+@@ -7,6 +7,8 @@
+ #include <stdint.h>
+ #include <unistd.h>
+ 
++#include <array>
++#include <memory>
+ #include <stdexcept>
+ #include <string>
+ #include <vector>
+@@ -20,64 +22,139 @@
+ #define FX2_GCR_CPUCS          0xe600
+ #define FX2_GCR_CPUCS_8051_RES (1 << 0)
+ 
+-FX2_ll::FX2_ll(uint16_t uninit_vid, uint16_t uninit_pid,
+-		uint16_t vid, uint16_t pid, const std::string &firmware_path)
++namespace {
++struct FX2Port {
++	uint8_t bus = 0;
++	std::vector<uint8_t> ports;
++};
++
++FX2Port fx2_port(libusb_device *device)
+ {
+-	int ret;
+-	bool reenum = false;
++	std::array<uint8_t, 8> ports{};
++	const int count = libusb_get_port_numbers(device, ports.data(), ports.size());
++	if (count <= 0)
++		throw std::runtime_error("FX2: USB port path unavailable");
++	return {libusb_get_bus_number(device),
++		std::vector<uint8_t>(ports.begin(), ports.begin() + count)};
++}
+ 
+-	if (libusb_init(&usb_ctx) < 0) {
+-		throw std::runtime_error("libusb init failed");
+-	}
++struct DeviceListDeleter {
++	void operator()(libusb_device **list) const { libusb_free_device_list(list, 1); }
++};
+ 
+-	/* try to open uninitialized device */
+-	if (uninit_vid != 0 && uninit_pid != 0) {
+-		dev_handle = libusb_open_device_with_vid_pid(usb_ctx,
+-				uninit_vid, uninit_pid);
+-		if (dev_handle) {
+-			ret = libusb_claim_interface(dev_handle, 0);
+-			if (ret) {
+-				libusb_close(dev_handle);
+-				libusb_exit(usb_ctx);
+-				throw std::runtime_error("claim interface failed");
+-			}
+-			/* load firmware */
+-			if (!load_firmware(firmware_path)) {
+-				libusb_close(dev_handle);
+-				libusb_exit(usb_ctx);
+-				throw std::runtime_error("fx2 firmware load failed");
+-			}
+-			close();
+-			reenum = true;
+-		}
++/* Select exactly one cold or warm device before opening anything.
++ * During reload never accept a warm device on a different physical port.
++ * A port path correlates the attachment; it is not a unique serial number.
++ */
++libusb_device_handle *open_fx2(libusb_context *ctx,
++	uint16_t cold_vid, uint16_t cold_pid, uint16_t vid, uint16_t pid,
++	const FX2Port *expected, FX2Port &selected, bool &cold, int &error)
++{
++	libusb_device **raw = nullptr;
++	const ssize_t count = libusb_get_device_list(ctx, &raw);
++	if (count < 0)
++		throw std::runtime_error("FX2: device enumeration failed: " +
++			std::string(libusb_error_name(static_cast<int>(count))));
++	std::unique_ptr<libusb_device *, DeviceListDeleter> list(raw);
++	libusb_device *match = nullptr;
++	for (ssize_t i = 0; i < count; ++i) {
++		libusb_device_descriptor desc{};
++		if (libusb_get_device_descriptor(raw[i], &desc) != 0)
++			continue;
++		const bool warm = desc.idVendor == vid && desc.idProduct == pid;
++		const bool uninitialized = cold_vid && cold_pid &&
++			desc.idVendor == cold_vid && desc.idProduct == cold_pid && !warm;
++		if (!warm && !uninitialized)
++			continue;
++		if (match)
++			throw std::runtime_error("FX2: ambiguous cold/warm programmers; connect only one");
++		match = raw[i];
++		cold = uninitialized;
+ 	}
+-
+-	/* try to open an already init device
+-	 * since fx2 may be not immediatly ready
+-	 * retry with a delay
++	error = LIBUSB_ERROR_NOT_FOUND;
++	if (!match)
++		return nullptr;
++	if (expected || cold) {
++		selected = fx2_port(match);
++		if (expected && (selected.bus != expected->bus || selected.ports != expected->ports))
++			throw std::runtime_error("FX2: programmer appeared on a different USB port");
++	}
++	/* The cold identity can remain briefly visible during reload.
++	 * Do not open it again and never replay firmware.
+ 	 */
+-	ProgressBar progress("Waiting reload", 100, 50, false);
+-	int timeout = 100;
+-	do {
+-		dev_handle = libusb_open_device_with_vid_pid(usb_ctx,
+-				vid, pid);
+-		timeout--;
+-		progress.display(100-timeout);
+-		if (!dev_handle)
+-			sleep(1);
+-	} while (!dev_handle && timeout > 0 && reenum);
+-
+-	if (!dev_handle) {
+-		progress.fail();
+-		throw std::runtime_error("FX2: fail to open device");
++	if (expected && cold)
++		return nullptr;
++	libusb_device_handle *handle = nullptr;
++	error = libusb_open(match, &handle);
++	if (error != LIBUSB_SUCCESS)
++		return nullptr;
++	error = libusb_claim_interface(handle, 0);
++	if (error != LIBUSB_SUCCESS) {
++		libusb_close(handle);
++		throw std::runtime_error("FX2: claim interface failed: " +
++			std::string(libusb_error_name(error)));
+ 	}
+-	progress.done();
++	return handle;
++}
++} // namespace
++
++FX2_ll::FX2_ll(uint16_t uninit_vid, uint16_t uninit_pid,
++		uint16_t vid, uint16_t pid, const std::string &firmware_path)
++	: dev_handle(nullptr), usb_ctx(nullptr)
++{
++	try {
++		if (libusb_init(&usb_ctx) < 0)
++			throw std::runtime_error("libusb init failed");
++		FX2Port original;
++		bool cold = false;
++		int error = LIBUSB_ERROR_NOT_FOUND;
++		dev_handle = open_fx2(usb_ctx, uninit_vid, uninit_pid, vid, pid,
++			nullptr, original, cold, error);
++		if (!dev_handle)
++			throw std::runtime_error("FX2: fail to open device: " +
++				std::string(libusb_error_name(error)));
++		if (!cold)
++			return;
+ 
+-	ret = libusb_claim_interface(dev_handle, 0);
+-	if (ret) {
+-		libusb_close(dev_handle);
++		if (!load_firmware(firmware_path))
++			throw std::runtime_error("fx2 firmware load failed");
++		if (!close())
++			throw std::runtime_error("FX2: cold handle release failed");
+ 		libusb_exit(usb_ctx);
+-		throw std::runtime_error("claim interface failed");
++		usb_ctx = nullptr;
++
++		/* Linux libusb may not receive hotplug notifications in an isolated
++		 * network namespace. A fresh context scans the present devices.
++		 * The disconnected handle MUST be closed before exiting its context.
++		 */
++		ProgressBar progress("Waiting reload", 100, 50, false);
++		for (int attempt = 1; attempt <= 100; ++attempt) {
++			if (libusb_init(&usb_ctx) < 0)
++				throw std::runtime_error("FX2: libusb reload init failed");
++			FX2Port selected;
++			dev_handle = open_fx2(usb_ctx, uninit_vid, uninit_pid, vid, pid,
++				&original, selected, cold, error);
++			progress.display(attempt);
++			if (dev_handle) {
++				progress.done();
++				return;
++			}
++			libusb_exit(usb_ctx);
++			usb_ctx = nullptr;
++			if (error != LIBUSB_ERROR_NOT_FOUND && error != LIBUSB_ERROR_NO_DEVICE &&
++				error != LIBUSB_ERROR_ACCESS)
++				break;
++			if (attempt < 100)
++				sleep(1);
++		}
++		progress.fail();
++		throw std::runtime_error("FX2: warm device reopen failed: " +
++			std::string(libusb_error_name(error)) + "; firmware not retried");
++	} catch (...) {
++		close();
++		if (usb_ctx)
++			libusb_exit(usb_ctx);
++		throw;
+ 	}
+ }
+ 
+@@ -106,21 +183,15 @@ FX2_ll::~FX2_ll()
+  */
+ bool FX2_ll::close()
+ {
+-	if (dev_handle) {
+-        int ret;
+-        ret = libusb_release_interface(dev_handle, 0);
+-        if (ret != 0) {
+-            /* device is already disconnected ... */
+-            if (ret == LIBUSB_ERROR_NO_DEVICE) {
+-                return true;
+-            } else {
+-                printError("Error: Fail to release interface");
+-                return false;
+-            }
+-        }
+-        libusb_close(dev_handle);
+-        dev_handle = NULL;
+-    }
++	if (!dev_handle)
++		return true;
++	const int ret = libusb_release_interface(dev_handle, 0);
++	libusb_close(dev_handle);
++	dev_handle = nullptr;
++	if (ret != 0 && ret != LIBUSB_ERROR_NO_DEVICE) {
++		printError("Error: Fail to release interface");
++		return false;
++	}
+ 	return true;
+ }
+ 
+@@ -165,6 +236,10 @@ int FX2_ll::write_ctrl(uint8_t bRequest, uint16_t wValue,
+ 				+ std::string(libusb_error_name(ret)));
+ 		return false;
+ 	}
++	if (ret != len) {
++		printError("FX2: short control write");
++		return false;
++	}
+ 	return true;
+ }
+ 
+@@ -191,7 +266,8 @@ int FX2_ll::read_ctrl(uint8_t bRequest, uint16_t wValue,
+ bool FX2_ll::load_firmware(std::string firmware_path)
+ {
+ 	IhexParser ihex(firmware_path, false, true);
+-	ihex.parse();
++	if (ihex.parse() != 0)
++		return false;
+ 
+ 	/* reset */
+ 	if (!reset(1))

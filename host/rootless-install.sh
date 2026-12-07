@@ -537,7 +537,7 @@ for n in "$prefix-setup-1" "$prefix-docker-broker-1" "$prefix-repo-git-1" "$pref
   if new_exists "$n"; then new_valid "$n" || fail "Foreign rootless container: $n"; fi
 done
 if new_exists "$dev"; then dev_valid "$rootless" || fail "Foreign rootless dev container."; fi
-modern_recipe="modern-unified-dev-20261206-v3"
+modern_recipe="modern-unified-dev-20261207-v4"
 installed_recipe="$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' panolab-direct-modern:local 2>/dev/null || true)"
 if [[ "$installed_recipe" != "$modern_recipe" ]]; then
   r buildx version >/dev/null || fail "Buildx CLI missing; run bash ./panolab-install.sh --finalize-maintenance first."

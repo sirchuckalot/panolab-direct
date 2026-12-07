@@ -700,6 +700,14 @@ The image recipe builds openFPGALoader v1.2.0 at
 [`befbab4f646207dbaf1daf8b144dd980ad283dd5`](https://github.com/trabucayre/openFPGALoader/commit/befbab4f646207dbaf1daf8b144dd980ad283dd5)
 with the XPCU and DirtyJTAG USB backends. DirtyJTAG availability is a
 software check. The measured profile applies to Platform Cable USB II.
+The guarded [FX2 reload patch](../docker/modern/openfpgaloader-fx2-reload.patch)
+closes disconnected handles, ends the old libusb context and uses fresh
+contexts for bounded warm-device rediscovery. It rejects ambiguous cold/warm
+candidates and checks the original USB bus/port chain; it never repeats
+firmware transfer during the retry. The build runs the compiled synthetic
+lifecycle regression before compiling the installed loader. The patched
+recipe is `modern-unified-dev-20261207-v4`; live cold-start qualification
+and independent Codex review remain required.
 The image installs the loader and its upstream license. The owner retains
 the ISE 14.7 `xusb_emb.hex` outside Git and the image.
 
@@ -802,10 +810,18 @@ permissions separately, compare fresh-process enumeration with a process
 that already held a libusb context, and record the actual libusb version.
 Test clear denial diagnostics and multiple cold/warm candidates with
 enumeration only. Disconnect extra candidates before any firmware transfer.
-The pinned loader can retain a stale FX2 handle after disconnect and may
-miss the warm device in the existing context. If either occurs, retain the
-failure evidence and stop. Never replay a firmware transfer or write
-automatically after timeout or reenumeration.
+The original v3 image transferred firmware and reenumerated the cable
+successfully, but its same-process warm reopen timed out; a fresh process
+opened the warm cable. The v4 recipe corrects the FX2 handle/context lifecycle
+and checks the original port path. Validate the correction in a single
+cold-start invocation of the command below with the FPGA disconnected:
+the loader must complete firmware transfer and warm reopen and report cable
+versions and frequency; a missing JTAG chain is expected in that venue.
+Confirm the warm identity and device access, record the new binary digest,
+and repeat from cold without restarting dev. A fresh-process retry alone
+does not qualify the correction. If the reopen fails, retain the failure
+evidence and stop. Never automatically replay firmware transfer or writes
+after timeout or reenumeration.
 
 After USB access qualification and with specific approval for the enrolled
 target and recovery path, power-cycle the cable and run the measured scan

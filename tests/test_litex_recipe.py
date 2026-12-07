@@ -68,7 +68,7 @@ class LiteXRecipeTests(unittest.TestCase):
                      "iverilog","verilator","yosys",
                      "litex-bootstrap.py","litex-upstream.lock.json",
                      "litex-requirements.txt",
-                     'org.panolab.litex.recipe="modern-unified-dev-20261206-v3"'):
+                     'org.panolab.litex.recipe="modern-unified-dev-20261207-v4"'):
             self.assertIn(name,self.dockerfile)
 
     def test_openfpgaloader_recipe_and_upgrade_probes(self):
@@ -77,6 +77,10 @@ class LiteXRecipeTests(unittest.TestCase):
             'blob(original).startswith("6b28741")',
             'blob(patched).startswith("bdb6ad6")',
             '{0x0401d093, {"xilinx", "spartan6", "xc6slx150", 6}}',
+            "git apply --check /opt/panolab/recipes/openfpgaloader-fx2-reload.patch",
+            "afd911e79b7ece4201d9f34fc783be7af0ccbf9b",
+            "a22bd913c55b511ac2b17d74f072e1b838a5e4d7",
+            "./fx2-regression fx2-fixture.hex",
             "-DENABLE_XILINX_PLATFORM_CABLE_USB=ON",
             "-DENABLE_DIRTYJTAG=ON",
             "^xilinxPlatformCableUsb[[:space:]]",
@@ -100,7 +104,8 @@ class LiteXRecipeTests(unittest.TestCase):
     def test_docker_context_is_allowlist(self):
         ignored=(IMAGE/".dockerignore").read_text().splitlines()
         self.assertIn("*",ignored)
-        for allowed in ("Dockerfile","litex-bootstrap.py","litex-upstream.lock.json","litex-requirements.txt"):
+        for allowed in ("Dockerfile","litex-bootstrap.py","litex-upstream.lock.json","litex-requirements.txt",
+                        "openfpgaloader-fx2-reload.patch","test-fx2-reload.cpp"):
             self.assertIn("!"+allowed,ignored)
 
     def test_build_helper_checks_pins_and_no_flash(self):
@@ -114,7 +119,7 @@ class LiteXRecipeTests(unittest.TestCase):
         self.assertIn("PANOLAB_LAB_MAC",entry)
 
     def test_installer_rebuilds_labeled_image_without_deleting_live_dev(self):
-        self.assertIn("modern-unified-dev-20261206-v3",self.installer)
+        self.assertIn("modern-unified-dev-20261207-v4",self.installer)
         self.assertIn('if [[ "$dev_image" != "$current_modern_image" ]]',self.installer)
         self.assertIn("Preserving it and all mounts",self.installer)
         self.assertIn("verify-only",self.installer)

@@ -63,6 +63,7 @@ ENV PYTHONPATH="/opt/panolab/litex/upstream/pythondata-software-picolibc:/opt/pa
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake libusb-1.0-0-dev \
     && rm -rf /var/lib/apt/lists/*
+COPY openfpgaloader-fx2-reload.patch test-fx2-reload.cpp /opt/panolab/recipes/
 RUN <<'SH'
 set -eu
 revision=befbab4f646207dbaf1daf8b144dd980ad283dd5
@@ -72,6 +73,17 @@ git -C "$src" fetch --depth=1 https://github.com/trabucayre/openFPGALoader.git "
 git -C "$src" checkout --detach FETCH_HEAD
 test "$(git -C "$src" rev-parse HEAD)" = "$revision"
 cd "$src"
+# Exact pinned-source correction, plus compiled synthetic USB lifecycle test.
+test "$(git hash-object src/fx2_ll.cpp)" = afd911e79b7ece4201d9f34fc783be7af0ccbf9b
+git apply --check /opt/panolab/recipes/openfpgaloader-fx2-reload.patch
+git apply /opt/panolab/recipes/openfpgaloader-fx2-reload.patch
+test "$(git hash-object src/fx2_ll.cpp)" = a22bd913c55b511ac2b17d74f072e1b838a5e4d7
+printf ':01000000AA55\n:00000001FF\n' > fx2-fixture.hex
+g++ -std=c++17 $(pkg-config --cflags libusb-1.0) -Isrc \
+    /opt/panolab/recipes/test-fx2-reload.cpp src/fx2_ll.cpp src/ihexParser.cpp \
+    src/configBitstreamParser.cpp src/display.cpp src/progressBar.cpp \
+    -o fx2-regression
+./fx2-regression fx2-fixture.hex
 python3 - <<'PY'
 from hashlib import sha1
 from pathlib import Path
@@ -100,7 +112,7 @@ doc=/usr/local/share/doc/openfpgaloader
 install -D -m 0644 LICENSE "$doc/LICENSE"
 if test -f NOTICE; then install -m 0644 NOTICE "$doc/NOTICE"; fi
 sed '/^ \*\/$/q; /^\*\/$/q' src/cxxopts.hpp > "$doc/cxxopts-notice"
-printf '%s\n' "$revision" 'PanoLab adds the XC6SLX150 IDCODE entry in src/part.hpp.' > "$doc/SOURCE"
+printf '%s\n' "$revision" 'PanoLab adds the XC6SLX150 IDCODE entry in src/part.hpp.' 'PanoLab applies openfpgaloader-fx2-reload.patch to src/fx2_ll.cpp (fresh contexts, port correlation, cleanup and bounded no-replay retry).' > "$doc/SOURCE"
 test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
 cables="$(openFPGALoader --list-cables)"
 printf '%s\n' "$cables" | grep -Eq '^xilinxPlatformCableUsb[[:space:]]'
@@ -124,7 +136,7 @@ RUN if ! getent group 1000 >/dev/null; then groupadd --gid 1000 dev; fi && \
 
 
 # [08] Versioned single-image acceptance contract. Update on tool recipe changes.
-LABEL org.panolab.litex.recipe="modern-unified-dev-20261206-v3"
+LABEL org.panolab.litex.recipe="modern-unified-dev-20261207-v4"
 # A deterministic CLI environment is at /opt/panolab/litex/env.sh.
 # Codex credentials are passed as an owner-private mount, never COPY-ed.
 WORKDIR /workspace

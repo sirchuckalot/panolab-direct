@@ -342,8 +342,13 @@ rootless security settings and rely on the host permissions and rootless
 runtime for device access. Raw USB processes can change the target. The
 broker denies remote dev execution and new idle-gated engineering work
 while a USB profile is selected. The owner controls activation, revocation
-and separately approved physical validation. Live access and reenumeration
-qualification remain open.
+and separately approved physical validation. Owner-local cold/warm USB access,
+hotplug without container restart, firmware transfer, USB reenumeration and
+revocation have been demonstrated. The original loader could not reopen the
+warm cable in the same process. The v4 recipe contains a tested source-level
+FX2 context/handle correction; live corrected-loader qualification,
+independent Codex audit, actual FPGA identification and approved agent JTAG
+integration remain open.
 [Image and forwarding qualification](GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
 
 The previously published owner-local detector remains available as a
