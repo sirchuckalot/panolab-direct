@@ -18,6 +18,39 @@
 #include "jtag.hpp"
 #include "flashInterface.hpp"
 
+/* Temporary Pano G2 laboratory campaign. */
+namespace pano_g2_campaign {
+constexpr uint32_t begin = 0x3c0000;
+constexpr uint32_t end = 0x400000;
+
+inline bool range(uint32_t addr, uint64_t len)
+{
+	return addr >= begin && addr < end &&
+		len > 0 && len <= end - addr;
+}
+
+inline bool spi_allowed(bool active, uint8_t cmd, const uint8_t *tx,
+	const uint8_t *rx, uint32_t len)
+{
+	if (cmd == 0x9f || cmd == 0x05 || cmd == 0x03)
+		return true;
+	if (!active || rx)
+		return false;
+	if (cmd == 0x06)
+		return len == 0;
+	if (!tx || len < 3)
+		return false;
+	const uint32_t addr = (uint32_t(tx[0]) << 16) |
+		(uint32_t(tx[1]) << 8) | tx[2];
+	if (cmd == 0xd8)
+		return len == 3 && addr == begin;
+	if (cmd == 0x02)
+		return len > 3 && len - 3 <= 256 - (addr & 255) &&
+			range(addr, len - 3);
+	return false;
+}
+}  // namespace pano_g2_campaign
+
 class Xilinx: public Device, FlashInterface {
 	public:
 		Xilinx(Jtag *jtag, const std::string &filename,
@@ -31,7 +64,8 @@ class Xilinx: public Device, FlashInterface {
 				bool verify, int8_t verbose,
 				bool skip_load_bridge, bool skip_reset,
 				bool read_dna, bool read_xadc,
-				const std::string &board_bridge = "");
+				const std::string &board_bridge = "",
+				const std::string &board_name = "");
 		~Xilinx();
 
 		void program(unsigned int offset, bool unprotect_flash) override;
@@ -171,7 +205,7 @@ class Xilinx: public Device, FlashInterface {
 		using FlashInterface::spi_put;
 		uint32_t max_spi_payload() const override;
 		uint32_t required_jedec_id() const override {
-			return _board_bridge == "pano_g2_rev_b" ? 0x202018 : 0;
+			return _is_pano_g2 ? 0x202018 : 0;
 		}
 		int spi_put(uint8_t cmd, const uint8_t *tx, uint8_t *rx,
 				uint32_t len) override;
@@ -271,6 +305,7 @@ class Xilinx: public Device, FlashInterface {
 		std::string _device_package;
 		std::string _spiOverJtagPath; /**< spiOverJtag explicit path */
 		std::string _board_bridge; /**< board-specific SPI bridge name suffix */
+		const bool _is_pano_g2;
 		int _xc95_line_len; /**< xc95 only: number of col by flash line */
 		uint16_t _cpld_nb_row; /**< number of flash rows */
 		uint16_t _cpld_nb_col; /**< number of cols in a row */

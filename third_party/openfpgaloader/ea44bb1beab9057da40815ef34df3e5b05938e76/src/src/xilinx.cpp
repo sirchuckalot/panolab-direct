@@ -329,12 +329,12 @@ Xilinx::Xilinx(Jtag *jtag, const std::string &filename,
 	const std::string &target_flash,
 	bool verify, int8_t verbose,
 	bool skip_load_bridge, bool skip_reset, bool read_dna, bool read_xadc,
-	const std::string &board_bridge):
+	const std::string &board_bridge, const std::string &board_name):
 	Device(jtag, filename, file_type, verify, verbose),
 	FlashInterface(filename, verbose, 256, verify, skip_load_bridge,
 				 skip_reset),
 	_device_package(device_package), _spiOverJtagPath(spiOverJtagPath),
-	_board_bridge(board_bridge),
+	_board_bridge(board_bridge), _is_pano_g2(board_name == "pano_g2_rev_b"),
 	_irlen(6), _secondary_filename(secondary_filename), _soj_is_v2(false),
 	_jtag_chain_len(1), _is_bpi_board(!spi_flash_type)
 {
@@ -634,7 +634,7 @@ void Xilinx::reset()
 	_jtag->shiftIR(get_ircode(_ircode_map, "BYPASS"), NULL, _irlen);
 	_jtag->set_state(Jtag::RUN_TEST_IDLE);
 	_jtag->toggleClk(2000);
-	if (_board_bridge == "pano_g2_rev_b") {
+	if (_is_pano_g2) {
 		uint8_t ir[1] = {};
 		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
 		do {
@@ -739,7 +739,7 @@ void Xilinx::program(unsigned int offset, bool unprotect_flash)
 	// For the native Pano application path, validate the parsed target before
 	// entering the SRAM programming sequence. This is not a substitute for
 	// the board-compatible artifact verification in the qualification procedure.
-	if (_board_bridge == "pano_g2_rev_b" && _mode == Device::MEM_MODE) {
+	if (_is_pano_g2 && _mode == Device::MEM_MODE) {
 		const auto headers = bit ? bit->getHeader() : std::map<std::string, std::string>{};
 		const auto part = headers.find("part_name");
 		if (!bit || _file_extension != "bit" || bit->getLength() <= 0 ||
@@ -812,8 +812,10 @@ bool Xilinx::prepare_flash_access()
 
 	/* check SpiOverJtag version */
 	if (ret) {
-		_soj_is_v2 = get_spiOverJtag_version() == 2.0f;
-		if (_board_bridge == "pano_g2_rev_b" && !_soj_is_v2) {
+		if (get_spiOverJtag_version() == 2.0f) {
+			_soj_is_v2 = true;
+		} else if (_is_pano_g2) {
+			_soj_is_v2 = false;
 			printError("Pano G2 requires a version 2 SPI bridge");
 			return false;
 		}
@@ -843,11 +845,13 @@ bool Xilinx::load_bridge()
 		BitParser bridge(bitname, true, _verbose);
 		printSuccess("Use: " + bridge.getFilename());
 
-		if (bridge.parse() != 0 || bridge.getLength() <= 0)
-			throw std::runtime_error("Invalid SPI bridge bitstream: " + bitname);
-		if (_board_bridge == "pano_g2_rev_b" &&
-			std::string(bridge.getHeaderVal("part_name").c_str()) != "6slx150fgg484")
-			throw std::runtime_error("Pano G2 bridge target header mismatch");
+		const int parse_result = bridge.parse();
+		if (_is_pano_g2) {
+			if (parse_result != 0 || bridge.getLength() <= 0)
+				throw std::runtime_error("Invalid SPI bridge bitstream: " + bitname);
+			if (std::string(bridge.getHeaderVal("part_name").c_str()) != "6slx150fgg484")
+				throw std::runtime_error("Pano G2 bridge target header mismatch");
+		}
 		if (_fpga_family == SPARTAN3_FAMILY)
 			xc3s_flow_program(&bridge);
 		else
@@ -987,7 +991,7 @@ float Xilinx::get_spiOverJtag_version()
 	memcpy(rx, &jrx[1], 5);
 	rx[5] = '\0';
 
-	if (_board_bridge == "pano_g2_rev_b" && memcmp(rx, "02.00", 5) != 0)
+	if (_is_pano_g2 && memcmp(rx, "02.00", 5) != 0)
 		throw std::runtime_error("Pano G2 USER4 version response mismatch");
 	float version = atof((const char *)rx);
 	if (version == 0.0f)  // not supported => 1.0
@@ -1000,10 +1004,10 @@ void Xilinx::program_spi(ConfigBitstreamParser * bit, std::string extention,
 {
 	if (!bit)
 		throw std::runtime_error("called with null bitstream");
-	if (_board_bridge == "pano_g2_rev_b") {
+	if (_is_pano_g2) {
 		const int bits = bit->getLength();
 		if (extention != "bin" || bits <= 0 || bits % 8 ||
-			!pano_f_range(offset, uint64_t(bits / 8)) ||
+			!pano_g2_campaign::range(offset, uint64_t(bits / 8)) ||
 			!_spif_verify || !_skip_reset || unprotect_flash)
 			throw std::runtime_error("Pano Gate F parsed binary extent or options rejected");
 		// Scope WREN/D8/PP to this verified contiguous write invocation.
@@ -1032,7 +1036,7 @@ void Xilinx::program_spi(ConfigBitstreamParser * bit, std::string extention,
 
 void Xilinx::program_mem(ConfigBitstreamParser *bitfile)
 {
-	if (!bitfile || bitfile->getLength() <= 0 || bitfile->getLength() % 8)
+	if (_is_pano_g2 && (!bitfile || bitfile->getLength() <= 0 || bitfile->getLength() % 8))
 		throw std::runtime_error("Invalid SRAM configuration length");
 	std::cout << "load program" << std::endl;
 	unsigned char *tx_buf;
@@ -1060,13 +1064,20 @@ void Xilinx::program_mem(ConfigBitstreamParser *bitfile)
 	_jtag->shiftIR(get_ircode(_ircode_map, "JPROGRAM"), NULL, _irlen);
 	/* Poll INIT_B (bit 4 of IR capture) until config memory is cleared */
 	tx_buf = get_ircode(_ircode_map, "BYPASS");
-	const auto init_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-	for (;;) {
-		_jtag->shiftIR(tx_buf, rx_buf, _irlen);
-		if (rx_buf[0] & 0x10) break;
-		if (std::chrono::steady_clock::now() >= init_deadline)
-			throw std::runtime_error("FPGA INIT_B startup deadline exceeded");
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	if (_is_pano_g2) {
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		for (;;) {
+			_jtag->shiftIR(tx_buf, rx_buf, _irlen);
+			if (rx_buf[0] & 0x10)
+				break;
+			if (std::chrono::steady_clock::now() >= deadline)
+				throw std::runtime_error("FPGA INIT_B startup deadline exceeded");
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	} else {
+		do {
+			_jtag->shiftIR(tx_buf, rx_buf, _irlen);
+		} while (!(rx_buf[0] & 0x10));
 	}
 	/*
 	 * 8: Move into the RTI state.                        X     0   10,000(1)
@@ -1175,7 +1186,7 @@ void Xilinx::program_mem(ConfigBitstreamParser *bitfile)
 		printf("ir: %x isc_done %x isc_ena %x init %x done %x\n", ir_c, isc_done, isc_ena,
 			init, done);
 
-		if (_board_bridge == "pano_g2_rev_b" && (!init || !done || ir_c != 1))
+		if (_is_pano_g2 && (!init || !done || ir_c != 1))
 			throw std::runtime_error("Pano G2 SRAM configuration INIT/DONE/IR check failed");
 		if (!done) {
 			read_register("STAT");
@@ -1318,7 +1329,7 @@ static const std::map<std::string, uint8_t> reg_code = {
 
 uint32_t Xilinx::dumpRegister(std::string reg_name)
 {
-	if (_fpga_family == SPARTAN6_FAMILY) {
+	if (_is_pano_g2) {
 		/* UG380 Table 6-5: 16-bit STAT packet, MSB-first config data. */
 		if (reg_name != "STAT")
 			throw std::runtime_error("Unsupported Spartan-6 configuration register");
@@ -1404,7 +1415,7 @@ uint32_t Xilinx::dumpRegister(std::string reg_name)
 }
 
 void Xilinx::displayRegister(const std::string reg_name, const uint32_t reg_val) {
-	if (_fpga_family == SPARTAN6_FAMILY && reg_name == "STAT") {
+	if (_is_pano_g2 && reg_name == "STAT") {
 		printf("Spartan-6 STAT: 0x%04x\n", unsigned(reg_val));
 		printf("DONE=%u INIT_B=%u GWE=%u GTS_CFG_B=%u GHIGH_B=%u ID_ERROR=%u CRC_ERROR=%u DEC_ERROR=%u SWWD=%u\n",
 			(reg_val>>13)&1,(reg_val>>12)&1,(reg_val>>4)&1,(reg_val>>3)&1,(reg_val>>5)&1,
@@ -2400,13 +2411,14 @@ int Xilinx::spi_put(uint8_t cmd,
 {
 	/* Gate F: permit only the approved sector and page extent, and
 	 * only during a validated native contiguous write. */
-	if (_board_bridge == "pano_g2_rev_b") {
-		if (!pano_f_spi_allowed(_pano_f_active, cmd, tx, rx, len)) {
+	if (_is_pano_g2) {
+		if (!pano_g2_campaign::spi_allowed(_pano_f_active, cmd, tx, rx, len)) {
 			printError("Pano G2 Gate F rejects SPI command or extent");
 			return -1;
 		}
 		if (cmd == 0xd8)
-			printf("Pano Gate F D8 address 0x%06x length 0x40000\n", pano_f_begin);
+			printf("Pano Gate F D8 address 0x%06x length 0x%x\n",
+				pano_g2_campaign::begin, pano_g2_campaign::end - pano_g2_campaign::begin);
 	}
 	/* SpiOverJtag v2 */
 	if (_soj_is_v2)

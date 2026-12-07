@@ -11,43 +11,44 @@
 #include "board.hpp"
 #include "common.hpp"
 #include "bitparser.hpp"
+#include "xilinx.hpp"
 
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
     // Temporary F1 scope: exercise exact production range/opcode predicates.
-    assert(pano_f_range(0x3c0000, 0x40000));
-    assert(pano_f_range(0x3fffff, 1));
-    assert(!pano_f_range(0x3bffff, 1));
-    assert(!pano_f_range(0x400000, 1));
-    assert(!pano_f_range(0x3fffff, 2));
-    assert(!pano_f_range(0x3c0000, 0));
-    assert(!pano_f_range(0x3c0000, UINT64_MAX));
+    assert(pano_g2_campaign::range(0x3c0000, 0x40000));
+    assert(pano_g2_campaign::range(0x3fffff, 1));
+    assert(!pano_g2_campaign::range(0x3bffff, 1));
+    assert(!pano_g2_campaign::range(0x400000, 1));
+    assert(!pano_g2_campaign::range(0x3fffff, 2));
+    assert(!pano_g2_campaign::range(0x3c0000, 0));
+    assert(!pano_g2_campaign::range(0x3c0000, UINT64_MAX));
     uint8_t frame[260] = {0x3c,0,0};
     uint8_t rx = 0;
     for (unsigned op=0; op<256; ++op) {
         bool read = op==0x9f || op==5 || op==3;
-        assert(pano_f_spi_allowed(false,op,frame,nullptr,3)==read);
-        assert(pano_f_spi_allowed(true,op,frame,nullptr,3)==(read || op==0xd8));
+        assert(pano_g2_campaign::spi_allowed(false,op,frame,nullptr,3)==read);
+        assert(pano_g2_campaign::spi_allowed(true,op,frame,nullptr,3)==(read || op==0xd8));
     }
-    assert(pano_f_spi_allowed(true,6,nullptr,nullptr,0));
-    assert(!pano_f_spi_allowed(false,6,nullptr,nullptr,0));
-    assert(!pano_f_spi_allowed(true,6,frame,nullptr,1));
-    assert(!pano_f_spi_allowed(true,0xd8,frame,&rx,3));
-    assert(!pano_f_spi_allowed(true,0xd8,frame,nullptr,4));
-    assert(pano_f_spi_allowed(true,2,frame,nullptr,259));
-    assert(!pano_f_spi_allowed(true,2,frame,nullptr,260));
+    assert(pano_g2_campaign::spi_allowed(true,6,nullptr,nullptr,0));
+    assert(!pano_g2_campaign::spi_allowed(false,6,nullptr,nullptr,0));
+    assert(!pano_g2_campaign::spi_allowed(true,6,frame,nullptr,1));
+    assert(!pano_g2_campaign::spi_allowed(true,0xd8,frame,&rx,3));
+    assert(!pano_g2_campaign::spi_allowed(true,0xd8,frame,nullptr,4));
+    assert(pano_g2_campaign::spi_allowed(true,2,frame,nullptr,259));
+    assert(!pano_g2_campaign::spi_allowed(true,2,frame,nullptr,260));
     frame[2]=255;
-    assert(pano_f_spi_allowed(true,2,frame,nullptr,4));
-    assert(!pano_f_spi_allowed(true,2,frame,nullptr,5));
-    assert(!pano_f_spi_allowed(true,0xd8,frame,nullptr,3));
+    assert(pano_g2_campaign::spi_allowed(true,2,frame,nullptr,4));
+    assert(!pano_g2_campaign::spi_allowed(true,2,frame,nullptr,5));
+    assert(!pano_g2_campaign::spi_allowed(true,0xd8,frame,nullptr,3));
     frame[0]=0x3f; frame[1]=255;
-    assert(pano_f_spi_allowed(true,2,frame,nullptr,4));
-    assert(!pano_f_spi_allowed(true,2,frame,nullptr,5));
+    assert(pano_g2_campaign::spi_allowed(true,2,frame,nullptr,4));
+    assert(!pano_g2_campaign::spi_allowed(true,2,frame,nullptr,5));
     frame[0]=0x40; frame[1]=0; frame[2]=0;
-    assert(!pano_f_spi_allowed(true,2,frame,nullptr,4));
-    assert(!pano_f_spi_allowed(true,0xd8,frame,nullptr,3));
-    assert(!pano_f_spi_allowed(true,2,nullptr,nullptr,4));
+    assert(!pano_g2_campaign::spi_allowed(true,2,frame,nullptr,4));
+    assert(!pano_g2_campaign::spi_allowed(true,0xd8,frame,nullptr,3));
+    assert(!pano_g2_campaign::spi_allowed(true,2,nullptr,nullptr,4));
     std::cout << "OFL_F1_SCOPE_PREDICATES=PASS\n";
     // Exercise the exact production header generator across every
     // representable length and the previously broken 32-byte boundary.

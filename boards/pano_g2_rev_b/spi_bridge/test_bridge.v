@@ -2,7 +2,19 @@
 module test_bridge;
 wire csn,sck,mosi;
 reg miso=0;
-spiOverJtag dut(.csn(csn),.sck(sck),.sdi_dq0(mosi),.sdo_dq1(miso));
+`ifndef spartan6_no_aux_spi
+wire wpn,hldn;
+`endif
+spiOverJtag dut(.csn(csn),.sck(sck),.sdi_dq0(mosi),.sdo_dq1(miso)
+`ifndef spartan6_no_aux_spi
+ ,.wpn_dq2(wpn),.hldn_dq3(hldn)
+`endif
+);
+`ifndef spartan6_no_aux_spi
+always @(posedge sck) begin
+ if(wpn!==1'b1 || hldn!==1'b1) $fatal(1,"default auxiliary SPI pins not held high");
+end
+`endif
 `define SPI dut.bscane2_inst
 `define VER dut.bscane2_version
 

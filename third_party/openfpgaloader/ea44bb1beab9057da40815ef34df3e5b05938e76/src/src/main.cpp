@@ -62,9 +62,7 @@
 #ifdef ENABLE_USBBLASTER
 #include "usbBlaster.hpp"
 #endif
-#ifdef ENABLE_XILINX_SUPPORT
 #include "xilinx.hpp"
-#endif
 #ifdef ENABLE_SVF_JTAG
 #include "svf_jtag.hpp"
 #endif
@@ -206,7 +204,8 @@ int main(int argc, char **argv)
 	/* PanoLab Gate E qualification: only identification, flash detection,
 	 * bounded read-only dump and normal boot restoration. This is an
 	 * engineering guard, not an authorization/security boundary. */
-	if (args.board == "pano_g2_rev_b") {
+	const bool is_pano_g2 = args.board == "pano_g2_rev_b";
+	if (is_pano_g2) {
 		const bool detect_only = args.detect && !args.detect_flash &&
 			!args.reset && args.prg_type == Device::PRG_NONE &&
 			args.bit_file.empty() && !args.skip_load_bridge && !args.skip_reset &&
@@ -235,7 +234,7 @@ int main(int argc, char **argv)
 			std::ifstream input(args.bit_file, std::ios::binary | std::ios::ate);
 			const auto size = input.tellg();
 			flash_write = input.good() && size > 0 &&
-				pano_f_range(args.offset, static_cast<uint64_t>(size));
+				pano_g2_campaign::range(args.offset, static_cast<uint64_t>(size));
 		}
 		// Gate G2: admit the existing native volatile .bit path, not a
 		// persistent write or an alternate parser. Board compatibility and
@@ -511,7 +510,7 @@ int main(int argc, char **argv)
 	/* chain detection */
 	std::vector<uint32_t> listDev = jtag->get_devices_list();
 	size_t found = listDev.size();
-	if (args.board == "pano_g2_rev_b" && !args.detect &&
+	if (is_pano_g2 && !args.detect &&
 		(found != 1 || listDev[0] != 0x0401d093)) {
 		printError("Pano G2 physical target mismatch: expected one XC6SLX150");
 		delete jtag;
@@ -626,7 +625,7 @@ int main(int argc, char **argv)
 			fpga = new Xilinx(jtag, args.bit_file, args.secondary_bit_file,
 				args.file_type, args.prg_type, args.fpga_part, args.spi_flash_type, args.bridge_path,
 				args.target_flash, args.verify, args.verbose, args.skip_load_bridge, args.skip_reset,
-				args.read_dna, args.read_xadc, board ? board->spi_bridge : "");
+				args.read_dna, args.read_xadc, board ? board->spi_bridge : "", args.board);
 #else
 			printError("Support for Xilinx FPGAs was not enabled at compile time");
 			delete(jtag);
@@ -718,7 +717,9 @@ int main(int argc, char **argv)
 	}
 
 	/* read internal register */
-	if (!args.read_register.empty()) {
+	if (!args.read_register.empty() && !is_pano_g2)
+		fpga->read_register(args.read_register);
+	if (!args.read_register.empty() && is_pano_g2) {
 		try {
 			if (!fpga->read_register(args.read_register)) {
 				delete fpga;
@@ -766,7 +767,26 @@ int main(int argc, char **argv)
 		}
 	}
 
-	/* Detection/readback/reset failure must be reflected in process status. */
+	if (!is_pano_g2) {
+		if (args.detect_flash)
+			fpga->detect_flash();
+
+		if (args.prg_type == Device::RD_FLASH) {
+			if (args.file_size == 0)
+				printError("Error: 0 size for dump");
+			else
+				fpga->dumpFlash(args.offset, args.file_size);
+		}
+
+		if (args.reset)
+			fpga->reset();
+
+		delete fpga;
+		delete jtag;
+		return EXIT_SUCCESS;
+	}
+
+	/* Report Pano qualification failures to the caller. */
 	try {
 		bool success = true;
 		if (args.detect_flash)

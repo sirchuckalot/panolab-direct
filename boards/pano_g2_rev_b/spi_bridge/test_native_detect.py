@@ -231,9 +231,13 @@ class BridgeTap(IdcodeTap):
     """Independent transaction observer: synthetic IR capture/status and
     USER4 response and scoped USER1 commands. Reject any other command."""
     def __init__(self, *, init=True, done=True, version=b"02.00",
-                 jedec=b"\x20\x20\x18", status=0, idcode=0x3401D093):
+                 jedec=b"\x20\x20\x18", status=0, idcode=0x3401D093,
+                 stat_bits=16, init_delay=0):
         super().__init__(idcode)
         self.init = init
+        self.init_delay = init_delay
+        self.stat_bits = stat_bits
+        self.stat_reads = []
         self.done = done
         self.version = version
         self.jedec = jedec
@@ -245,6 +249,7 @@ class BridgeTap(IdcodeTap):
         self.opcodes = []
         self.reads = []
         self.config_bits = []
+        self.config_exit_bits = []
         self.started = False
         self.programmed = False
         self.restore_requested = False
@@ -270,7 +275,10 @@ class BridgeTap(IdcodeTap):
             if self.state == "reset":
                 self.ir = 0x09
             elif self.state == "capture_ir":
-                self.register = 1 | (0x10 if self.init else 0)
+                ready = self.init and self.init_delay == 0
+                if self.programmed and self.init_delay:
+                    self.init_delay -= 1
+                self.register = 1 | (0x10 if ready else 0)
                 if self.started and self.done:
                     self.register |= 0x20
                 self.ir_bits = []
@@ -303,9 +311,13 @@ class BridgeTap(IdcodeTap):
                     self.shifted += 1
                 elif self.ir == 0x05:
                     self.config_bits.append(data)
+                    if mode:
+                        self.config_exit_bits.append(len(self.config_bits))
                 elif self.ir == 0x04:
-                    assert pos < 16
-                    out = (0x301c >> (15-pos)) & 1
+                    assert pos < self.stat_bits
+                    out = (0x301c >> (self.stat_bits - 1 - pos)) & 1
+                    if mode:
+                        self.stat_reads.append(pos + 1)
                 elif self.ir == 0x1b:
                     assert self.started
                     if 8 <= pos < 48:
@@ -371,7 +383,8 @@ class BridgeTap(IdcodeTap):
         return result
 
 
-def bridge_session(tap, directory, extra, *, short_reply=False, interrupt_after=None):
+def bridge_session(tap, directory, extra, *, short_reply=False, interrupt_after=None,
+                   board="pano_g2_rev_b", loader=None, xvc_capacity=2048):
     # Deliberately tiny parser-only bitstream; never used outside loopback.
     target = pathlib.Path(directory) / "spiOverJtag_pano_g2_rev_b.bit.gz"
     payload = b"\xaa\x99\x55\x66" + bytes(range(12))
@@ -386,9 +399,12 @@ def bridge_session(tap, directory, extra, *, short_reply=False, interrupt_after=
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         listener.settimeout(8)
-        args = [str(LOADER), "--board", "pano_g2_rev_b", "--freq", "750000",
+        args = [str(loader or LOADER), "--freq", "750000",
                 "--cable", "xvc-client", "--ip", "127.0.0.1",
-                "--port", str(listener.getsockname()[1]), *extra]
+                "--port", str(listener.getsockname()[1])]
+        if board:
+            args.extend(("--board", board))
+        args.extend(extra)
         with subprocess.Popen(args, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True) as proc:
             try:
@@ -401,7 +417,7 @@ def bridge_session(tap, directory, extra, *, short_reply=False, interrupt_after=
                         if cmd is None:
                             break
                         if cmd == b"getinfo:":
-                            conn.sendall(b"xvcServer_v1.0:2048\n")
+                            conn.sendall(f"xvcServer_v1.0:{xvc_capacity}\n".encode("ascii"))
                         elif cmd == b"settck:":
                             conn.sendall(exact(conn,4))
                         elif cmd == b"shift:":
@@ -426,6 +442,75 @@ def bridge_session(tap, directory, extra, *, short_reply=False, interrupt_after=
     return proc.returncode, output
 
 
+class NativeLegacyXilinx(unittest.TestCase):
+    # The pinned client interprets the advertised value as bytes for both
+    # vectors, so 512 keeps its requests within the peer's 2048-bit bound.
+    # Both loaders use this advertisement for the same TAP comparisons.
+    XVC_CAPACITY = 512
+
+    def test_legacy_stat_and_reset(self):
+        # Optional exact-pin executable for differential verification. The
+        # same TAP and arguments exercise the legacy path in both builds.
+        reference = os.environ.get("PANOLAB_OFL_PINNED_REFERENCE")
+        observations = []
+        for loader in (LOADER, *([pathlib.Path(reference)] if reference else [])):
+            with self.subTest(loader=loader), tempfile.TemporaryDirectory(
+                    dir=ROOT/"build/pano-openfpgaloader") as d:
+                tap = BridgeTap(idcode=0x4403D093, stat_bits=32)
+                rc, output = bridge_session(tap, d, ("--read-register", "STAT", "--reset"),
+                                            board=None, loader=loader,
+                                            xvc_capacity=self.XVC_CAPACITY)
+                self.assertEqual(rc, 0, output)
+                self.assertEqual(tap.stat_reads, [32])
+                self.assertTrue(tap.restore_requested)
+                self.assertNotIn("Pano G2", output)
+                observations.append((tap.instructions, tap.config_bits, tap.stat_reads))
+        self.assertTrue(all(trace == observations[0] for trace in observations))
+
+    def test_legacy_dump_failure_still_resets(self):
+        reference = os.environ.get("PANOLAB_OFL_PINNED_REFERENCE")
+        for loader in (LOADER, *([pathlib.Path(reference)] if reference else [])):
+            with self.subTest(loader=loader), tempfile.TemporaryDirectory(
+                    dir=ROOT/"build/pano-openfpgaloader") as d:
+                tap = BridgeTap(idcode=0x4403D093)
+                output_file = pathlib.Path(d)/"unavailable.bin"
+                rc, output = bridge_session(
+                    tap, d, ("--dump-flash", "--file-size", "1", "--reset", str(output_file)),
+                    board=None, loader=loader, xvc_capacity=self.XVC_CAPACITY)
+                self.assertEqual(rc, 0, output)
+                self.assertIn("missing device-package information", output)
+                self.assertTrue(tap.restore_requested)
+                self.assertFalse(output_file.exists())
+
+    def test_legacy_sram_bursts(self):
+        reference = os.environ.get("PANOLAB_OFL_PINNED_REFERENCE")
+        for length in (200, 201):
+            observations = []
+            for loader in (LOADER, *([pathlib.Path(reference)] if reference else [])):
+                with self.subTest(loader=loader, length=length), tempfile.TemporaryDirectory(
+                        dir=ROOT/"build/pano-openfpgaloader") as d:
+                    app = pathlib.Path(d)/"synthetic-app.bit"
+                    payload = bytes.fromhex("aa995566") + bytes(range(length - 4))
+                    part = b"6slx150tfgg484\0"
+                    app.write_bytes(b"\0\1\0\0\1b" + struct.pack(">H", len(part)) + part
+                                    + b"e" + struct.pack(">I", len(payload)) + payload)
+                    tap = BridgeTap(idcode=0x4403D093, init_delay=3)
+                    rc, output = bridge_session(tap, d, ("--write-sram", str(app)),
+                                                board=None, loader=loader,
+                                            xvc_capacity=self.XVC_CAPACITY)
+                    self.assertEqual(rc, 0, output)
+                    self.assertEqual(tap.init_delay, 0)
+                    expected = [(byte >> i) & 1 for byte in payload for i in range(7, -1, -1)]
+                    # Upstream leaves the final exact burst in SHIFT_DR.
+                    # The later state change exits with one extra TDI clock.
+                    if loader != LOADER and length == 200:
+                        expected.append(1)
+                    self.assertEqual(tap.config_bits, expected)
+                    self.assertEqual(tap.config_exit_bits, [len(expected)])
+                    observations.append(tap.instructions)
+            self.assertTrue(all(trace == observations[0] for trace in observations))
+
+
 class NativeGateE(unittest.TestCase):
     def run_session(self, tap, *, short=False, extra=("--detect","-f","--skip-reset")):
         with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
@@ -433,9 +518,9 @@ class NativeGateE(unittest.TestCase):
 
     def test_gate_g2_native_application_sram(self):
         # A synthetic parser fixture, used exclusively with the loopback TAP.
-        payload = b"\xaa\x99\x55\x66" + bytes(range(12))
-        for explicit in (False, True):
-            with self.subTest(explicit=explicit), tempfile.TemporaryDirectory(
+        for explicit, length in ((False, 16), (True, 200), (True, 201)):
+            payload = b"\xaa\x99\x55\x66" + bytes(range(length - 4))
+            with self.subTest(explicit=explicit, length=length), tempfile.TemporaryDirectory(
                     dir=ROOT/"build/pano-openfpgaloader") as d:
                 app = pathlib.Path(d)/"synthetic-app.bit"
                 fields = [(b"a", b"fixture\0"), (b"b", b"6slx150fgg484\0"),
@@ -449,6 +534,7 @@ class NativeGateE(unittest.TestCase):
                 self.assertEqual(rc,0,out)
                 self.assertEqual(tap.config_bits,
                     [(b >> i)&1 for b in payload for i in range(7,-1,-1)])
+                self.assertEqual(tap.config_exit_bits, [len(payload) * 8])
                 self.assertIn(0x0c,tap.instructions)
                 self.assertFalse(tap.opcodes)
                 self.assertFalse(tap.erases)
