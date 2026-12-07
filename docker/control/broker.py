@@ -22,6 +22,11 @@ CODEX_AUTH=os.environ["PANOLAB_CODEX_AUTH_HOST"]
 # Enforce rootless Engine identity before honoring this owner-mapped mode.
 ROOTLESS_MODE=os.environ.get("PANOLAB_ROOTLESS_MODE") == "1"
 SINGLE_TREE=os.environ.get("PANOLAB_SINGLE_TREE") == "1"
+USB_PROFILE=os.environ.get("PANOLAB_DEV_USB_PROFILE", "disabled")
+USB_CONFIG=os.environ.get("PANOLAB_CONFIG_DIR", "")
+dev_source.usb_binds(USB_PROFILE, USB_CONFIG)
+if USB_PROFILE != "disabled" and not (SINGLE_TREE and ROOTLESS_MODE):
+    raise ValueError("USB profile requires rootless single-tree dev")
 TRUSTED_MAINTENANCE=ROOTLESS_MODE and not SINGLE_TREE and os.environ.get("PANOLAB_TRUSTED_MAINTENANCE") == "1"
 MAINTENANCE="panolab-direct-trusted-maintenance"
 CONTAINER_DEV_USER="0:0" if ROOTLESS_MODE else "1000:1000"
@@ -74,15 +79,22 @@ def checked(name):
     return name
 
 def repo_configured(name):
+    if SINGLE_TREE:
+        result = command(["docker", "inspect", "--format",
+                          "{{json .Mounts}} {{json .HostConfig}}", name], 15)
+        if not result["ok"]:
+            raise ValueError("could not inspect USB dev configuration")
+        mounts, end = json.JSONDecoder().raw_decode(result["stdout"])
+        host = json.loads(result["stdout"][end:])
+        return (W == REPO + "/build" and dev_source.single_tree_layout(
+            mounts, host.get("Tmpfs") or {}, REPO, CODEX_AUTH,
+            profile=USB_PROFILE, config=USB_CONFIG, host=host))
     result = command(["docker", "inspect", "--format",
                       "{{json .Mounts}} {{json .HostConfig.Tmpfs}}", name], 15)
     if not result["ok"]:
         raise ValueError("could not inspect dev mounts")
     mounts, end = json.JSONDecoder().raw_decode(result["stdout"])
     tmpfs=json.loads(result["stdout"][end:])
-    if SINGLE_TREE:
-        return (W == REPO + "/build" and
-                dev_source.single_tree_layout(mounts,tmpfs,REPO,CODEX_AUTH))
     return dev_source.mount_layout(mounts,tmpfs,REPO,W,CODEX_AUTH)
 
 def verify_dev_sources(name):
@@ -142,6 +154,8 @@ def engineering_idle():
     try:
         if not repo_configured(DEV):
             return {"ok":False,"error":"DEVELOPMENT_MOUNT_POLICY_FAILED"}
+        if USB_PROFILE != "disabled":
+            return {"ok":False,"error":"OWNER_LOCAL_USB_SESSION"}
         dev=command(["docker","exec","--user",CONTAINER_DEV_USER,DEV,
                      "python3","-B","-c",DEV_BUSY_PROBE],15)
         state=dev.get("stdout","").strip()
@@ -278,6 +292,8 @@ def dispatch(r):
             raise ValueError("ISE compatibility call has invalid arguments")
         return ise_proxy.call_worker({"tool":tool,"arguments":arguments},command)
     if a=="exec":
+        if USB_PROFILE != "disabled":
+            return {"ok":False,"error":"OWNER_LOCAL_USB_SESSION"}
         checked(DEV)
         if not verify_dev_sources(DEV):
             raise ValueError("Development source mount admission failed")

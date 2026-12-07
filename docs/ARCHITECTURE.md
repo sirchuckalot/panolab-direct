@@ -336,12 +336,14 @@ hardening independently of the temporary maintenance retirement.
 
 The selected PRP-2 source design adds openFPGALoader to the existing modern
 development image. USB forwarding is disabled in the standard mount recipe.
-An owner-controlled, physically enrolled USB projection must pass the
-rootless isolation and reenumeration checks before activation. During
-an enabled session, processes in dev have raw access to the attached
-programmer and can change the target. The owner authorizes physical use
-and controls access by enabling and revoking the projection. ChatGPT uses
-the existing idle-gated `dev_exec`; Codex runs locally during its managed job.
+The owner-local profiles bind the whole host USB tree read-only. The Xilinx
+profile adds one private firmware file read-only. Both retain the existing
+rootless security settings and rely on the host permissions and rootless
+runtime for device access. Raw USB processes can change the target. The
+broker denies remote dev execution and new idle-gated engineering work
+while a USB profile is selected. The owner controls activation, revocation
+and separately approved physical validation. Live access and reenumeration
+qualification remain open.
 [Image and forwarding qualification](GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
 
 The previously published owner-local detector remains available as a

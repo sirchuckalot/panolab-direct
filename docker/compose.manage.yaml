@@ -17,6 +17,7 @@ services:
       PANOLAB_ISE_TARBALL: ${PANOLAB_ISE_TARBALL:?Required approved ISE media}
       PANOLAB_WORKSPACE_HOST: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/build
       PANOLAB_SINGLE_TREE: "1"
+      PANOLAB_DEV_USB_PROFILE: ${PANOLAB_DEV_USB_PROFILE-disabled}
       PANOLAB_REPO_HOST: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}
       PANOLAB_CODEX_AUTH_HOST: ${PANOLAB_CODEX_AUTH_HOST:?Missing protected Codex auth path}
       PANOLAB_TRUSTED_MAINTENANCE: "0"

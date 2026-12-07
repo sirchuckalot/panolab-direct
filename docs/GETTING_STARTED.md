@@ -723,50 +723,91 @@ dev_docker exec panolab-direct-dev-1 sh -ec '
 '
 ```
 
-USB enablement requires a separate owner-local proof and admission change.
-The existing `single_tree_layout` matches the entire bind set. Extend that
-validation only after the mechanism is proven, with the existing exact
-disabled profile and a separately admitted exact enabled profile. The
-candidate mechanism is a host-controlled directory that projects only real
-USB character nodes for the enrolled full sysfs controller/port and the
-cold `03fd:000d` and warm `03fd:0008` identities. Project nodes at the
-current numeric `BBB/DDD` names into a read-only directory bind at
-`/dev/bus/usb`. The owner also binds only the approved firmware file at
-`/run/panolab-usb/xusb_emb.hex`, read-only. Preserve the existing rootless
-UID mapping, capability drops, read-only root filesystem and isolation.
+#### Activate or revoke USB on the laptop
 
-Qualify node creation and removal at each enumeration on the host.
-Ordinary rootless container processes cannot create the projection.
-The unresolved prerequisite is an owner-approved host mechanism that
-handles removal and minor reuse without stale aliases and allows both
-current device minors under the actual cgroup policy. A static node
-mount cannot follow the new device number. If the runtime needs a wider
-device policy or if the projection cannot deny unrelated nodes through
-hotplug, keep forwarding disabled. Never bind the host's complete USB tree.
+The private PanoLab `.env` in the existing external configuration directory
+selects `PANOLAB_DEV_USB_PROFILE`. Omit the setting or use `disabled` for the
+standard layout. Use `usb` for the read-only, private-propagation bind of the
+entire host `/dev/bus/usb` at the same container path. Use `xilinx` for that
+bind plus the single licensed `xusb_emb.hex` from the same external config
+directory at `/run/panolab-usb/xusb_emb.hex`, read-only. Place the original
+firmware in the config directory as an ordinary owner-owned, nonempty
+regular file with mode `0600`. Keep the firmware out of Git and images.
 
-With the programmer disconnected from the FPGA and separate cable-operation
-authorization in place, first use the actual dev namespace to check UID,
-mounts, device-node opens and firmware access. For each phase set
-`$node` to the observed `/dev/bus/usb/BBB/DDD` and use this open-only
-probe. Compare host sysfs port, VID/PID and the node's major/minor with
-container observations. Expect an open for the enrolled node and
-`ENOENT`, `EACCES` or `EPERM` for another port, another device and the
-retired node. Test these cases during hotplug and after unplug/replug.
+The directory exposes all USB nodes and tracks newly created nodes. Read-only
+mount metadata does not prevent opening character devices for USB transfers.
+Host DAC/ACL, LSM and the running rootless runtime determine which opens
+succeed. The profile supplies no Docker device mappings or cgroup rules.
+Use only the owner-approved attached equipment during the session. The
+existing scoped owner udev rules are the sole host customization. A generic
+example, with `<owner>` replaced locally by the ordinary Docker owner's
+account, is below. PanoLab never writes rules or reloads udev.
+
+```udev
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="03fd", ATTR{idProduct}=="000d", OWNER="<owner>", MODE="0600"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="03fd", ATTR{idProduct}=="0008", OWNER="<owner>", MODE="0600"
+```
+
+After source review and explicit deployment approval, drain remote and
+owner-local engineering work and keep the queue idle throughout activation.
+Record the current broker and dev image/container IDs and the previous private
+profile value. Change the private `.env`, then run from the reviewed checkout
+as the ordinary laptop owner:
 
 ```sh
-dev_docker exec panolab-direct-dev-1 id
+bash ./panolab-install.sh --check
+bash ./panolab-install.sh --activate-dev-usb
+```
+
+Activation refreshes the installed broker image, recreates only the broker
+service and runs the guarded dev replacement. A profile change replaces dev
+even with the same image. The other services keep their existing containers.
+USB mode denies remote dev execution and new idle-gated engineering work.
+Check that authenticated dev execution fails with `OWNER_LOCAL_USB_SESSION`
+and that the unloaded baseline restores normal remote admission. Use the
+owner-local rootless socket for subsequent validation.
+
+If replacement fails, the guarded dev upgrade attempts to restore the old dev,
+and activation restores the previous broker image and profile. Restore the
+previous `.env` value before the next installer invocation. If recovery fails,
+keep engineering idle, stop any enabled dev to close USB descriptors, use the
+reported stopped rollback container and recorded broker image/profile to
+restore the prior deployment, then verify exact identities, mounts and service
+health through the existing controlled-upgrade procedure. For normal revocation
+set `disabled` and rerun the two commands. Verify that neither mount is present
+and that no devices, requests or device cgroup rules were supplied. Retain
+rollback identities through verification and apply the existing exact retirement
+procedure afterward.
+
+#### Qualify USB access with separate physical approval
+
+First disconnect the programmer from the FPGA. Verify the container UID map,
+exact mounts, propagation, capability settings and device fields with the
+owner's rootless Docker socket. Resolve each current node from sysfs VID/PID
+and the observed port chain. Perform an open-close without I/O as the owner
+and in dev. Record the exact errno and phase if access is denied, and keep
+forwarding disabled if the rootless runtime cannot support the approved config.
+
+```sh
 dev_docker exec panolab-direct-dev-1 cat /proc/self/uid_map /proc/self/cgroup
 dev_docker exec panolab-direct-dev-1 stat -c '%F %t:%T' "$node"
 dev_docker exec panolab-direct-dev-1 python3 -B -c \
-  'import os, sys; os.close(os.open(sys.argv[1], os.O_RDWR | os.O_CLOEXEC))' "$node"
-dev_docker exec panolab-direct-dev-1 sh -ec '
-  test -r /run/panolab-usb/xusb_emb.hex
-  findmnt -n -o OPTIONS --mountpoint /run/panolab-usb/xusb_emb.hex |
-    grep -Eq "(^|,)ro(,|$)"
-'
+  'import os, sys; os.close(os.open(sys.argv[1], os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW))' "$node"
 ```
 
-After isolation succeeds and with specific approval for the enrolled
+Check private read-only mount options for the USB directory and, in the
+`xilinx` profile, the firmware. Repeat the open check after unplug/replug
+with the same dev container identity and start time. Verify cold and warm
+permissions separately, compare fresh-process enumeration with a process
+that already held a libusb context, and record the actual libusb version.
+Test clear denial diagnostics and multiple cold/warm candidates with
+enumeration only. Disconnect extra candidates before any firmware transfer.
+The pinned loader can retain a stale FX2 handle after disconnect and may
+miss the warm device in the existing context. If either occurs, retain the
+failure evidence and stop. Never replay a firmware transfer or write
+automatically after timeout or reenumeration.
+
+After USB access qualification and with specific approval for the enrolled
 target and recovery path, power-cycle the cable and run the measured scan
 from cold in dev with the fixed private firmware path:
 
@@ -778,8 +819,7 @@ openFPGALoader --cable xilinxPlatformCableUsb --pid 0x000d \
 Record both USB addresses across reenumeration, the pinned binary and
 firmware digests, and the single normalized IDCODE `0401d093` with IR
 length 6. Repeat from cold after reconnect. Stop dev to close open USB
-descriptors when revoking access, remove the owner-side projection and
-restore dev with the default mount profile. Repeat the default-disabled
+descriptors when revoking access and restore the default mount profile. Repeat the default-disabled
 checks above. Processes in the enabled container can program the target
 via raw USB. A wrapper in dev cannot enforce detect-only access. The
 observed scan provides JTAG identification evidence. Programming, flash

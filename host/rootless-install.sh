@@ -7,7 +7,8 @@ umask 077
 export PYTHONDONTWRITEBYTECODE=1
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 mode="${1:---install}"
-case "$mode" in --install|--check|--status|--fresh-host-check|--upgrade-dev|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help) ;; *) echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help]" >&2; exit 2;; esac
+usage() { echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-dev-usb|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help]"; }
+case "$mode" in --install|--check|--status|--fresh-host-check|--upgrade-dev|--activate-dev-usb|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help) ;; *) usage >&2; exit 2;; esac
 if [[ "$mode" == --fresh-host-check ]]; then
   # Read-only prerequisite inventory, BEFORE requiring Docker or private inputs.
   if ! command -v python3 >/dev/null 2>&1; then
@@ -16,7 +17,7 @@ if [[ "$mode" == --fresh-host-check ]]; then
   fi
   exec python3 "$root/host/fresh-host-audit.py" "$root"
 fi
-if [[ "$mode" == --help ]]; then echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help]"; exit 0; fi
+if [[ "$mode" == --help ]]; then usage; exit 0; fi
 fail() { echo "PANOLAB ROOTLESS BLOCKED: $*" >&2; exit 9; }
 say() { echo "PanoLab rootless: $*"; }
 [[ "$(id -u)" != 0 ]] || fail "Run as ordinary laptop user, never sudo."
@@ -63,6 +64,8 @@ export PANOLAB_CONFIG_DIR PANOLAB_DATA_DIR
 envfile="$PANOLAB_CONFIG_DIR/.env"
 private="$PANOLAB_CONFIG_DIR"
 data="$PANOLAB_DATA_DIR"
+# The private Compose env file is the persistent owner selection.
+unset PANOLAB_DEV_USB_PROFILE
 compose=(docker -H "$rootless" compose --project-name "$project" --env-file "$envfile"
   -f "$root/docker/compose.setup.yaml" -f "$root/docker/compose.manage.yaml"
   -f "$root/host/compose.rootless-laptop.yaml")
@@ -192,6 +195,13 @@ for n,svc in d.items():
     assert not svc.get("privileged"), "privileged container rejected"
     assert not any(x.get("source")=="/var/run/docker.sock" for x in svc.get("volumes",[]))
 ' "$sock" || fail "Merged Compose violates rootless isolation policy."
+PANOLAB_DEV_USB_PROFILE="$("${compose[@]}" config --format json | python3 -c '
+import json, sys
+print(json.load(sys.stdin)["services"]["docker-broker"]["environment"]["PANOLAB_DEV_USB_PROFILE"])
+')" || fail "Cannot resolve configured dev USB profile."
+export PANOLAB_DEV_USB_PROFILE
+python3 -B "$root/docker/control/dev_source.py" --usb-preflight "$PANOLAB_DEV_USB_PROFILE" "$private" ||
+  fail "Dev USB profile prerequisites failed. Check USB directory and private firmware."
 say "PASS: rootless Engine, private credentials, owner data, merged Compose."
 if [[ "$mode" == --check ]]; then say "Read-only preflight completed; no changes."; exit 0; fi
 # Opt-in: give only the repo-git service a private single-repository push
@@ -211,6 +221,60 @@ fi
 if [[ "$mode" == --upgrade-dev ]]; then
   bash "$root/host/upgrade-dev-image.sh" "$root" "$sock" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST"
   exit $?
+fi
+if [[ "$mode" == --activate-dev-usb ]]; then
+  broker="$prefix-docker-broker-1"
+  broker_tag=panolab-direct-broker:local
+  new_valid "$broker" && running_new "$broker" || fail "Existing broker unavailable."
+  dev_valid "$rootless" && running_new "$dev" || fail "Existing managed dev unavailable."
+  bash "$root/host/upgrade-dev-image.sh" "$root" "$sock" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST" --preflight ||
+    fail "Existing dev or selected profile failed preflight."
+  r exec "$dev" python3 -B -c 'import os; assert all(not n.isdigit() or int(n) in (1,os.getpid()) or open("/proc/"+n+"/stat").read().rsplit(")",1)[1].split()[0]=="Z" for n in os.listdir("/proc"))' ||
+    fail "Development is not idle."
+  r exec panolab-direct-ise14-worker-1 python -c 'import os,json; p="/results/jobs"; ids=[n for n in os.listdir(p) if n.isdigit()]; assert not ids or json.load(open(os.path.join(p,max(ids,key=int),"job.json")))["state"] in ("succeeded","failed","cancelled","interrupted")' ||
+    fail "Vendor worker is not confirmed idle."
+  old_broker="$(r inspect -f '{{.Image}}' "$broker")"
+  old_profile="$(r inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$broker" |
+    sed -n 's/^PANOLAB_DEV_USB_PROFILE=//p')"
+  case "$old_profile" in ""|disabled|usb|xilinx) ;; *) fail "Unrecognized installed broker profile.";; esac
+  say "Prior broker image: $old_broker. Prior profile: ${old_profile:-disabled}."
+  DOCKER_BUILDKIT=1 "${compose[@]}" build docker-broker
+  new_broker="$(r image inspect -f '{{.Id}}' "$broker_tag")"
+  recreate_broker() {
+    "${compose[@]}" up -d --no-build --no-deps --force-recreate docker-broker &&
+      running_new "$broker" &&
+      [[ "$(r inspect -f '{{.Image}}' "$broker")" == "$1" ]] &&
+      [[ "$(r exec "$broker" docker info --format '{{json .SecurityOptions}}')" == *'"name=rootless"'* ]] &&
+      r exec "$broker" python3 -c '
+import json, socket, time
+for attempt in range(10):
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.settimeout(25)
+        try:
+            connection.connect("/rpc/panolab.sock")
+        except (FileNotFoundError, ConnectionRefusedError):
+            time.sleep(0.2)
+            continue
+        connection.sendall(json.dumps({"action":"status"}).encode() + b"\n")
+        with connection.makefile("rb") as reply:
+            assert json.loads(reply.readline(65536))["ok"]
+        break
+else:
+    raise SystemExit("Broker RPC did not become ready")
+'
+  }
+  if recreate_broker "$new_broker"; then
+    # Keep errexit active inside the separate guarded replacement script.
+    if bash "$root/host/upgrade-dev-image.sh" "$root" "$sock" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST"; then
+      say "Selected dev USB profile active. Broker image: $new_broker."
+      exit 0
+    fi
+  fi
+  if r image tag "$old_broker" "$broker_tag" &&
+    PANOLAB_DEV_USB_PROFILE="${old_profile:-disabled}" recreate_broker "$old_broker"; then
+    fail "Activation failed. Previous broker restored. Restore its profile in the private .env before retrying."
+  fi
+  fail "Activation and broker recovery failed. Recover the recorded prior broker and dev locally before resuming."
 fi
 # Coordinated owner-local ISE/Manager upgrade. Candidate images must already
 # have passed their normal image build/tests. Do not rebuild other services.
@@ -517,11 +581,16 @@ mounted="$(r inspect -f '{{range .Mounts}}{{if eq .Destination "/var/run/docker.
 [[ "$mounted" == "$sock" ]] || fail "Broker is not bound to rootless Docker socket."
 options="$(r exec "$broker" docker info --format '{{json .SecurityOptions}}' 2>/dev/null || true)"
 [[ "$options" == *'"name=rootless"'* ]] || fail "Broker does not connect to rootless Engine."
+if [[ "$PANOLAB_DEV_USB_PROFILE" != disabled ]]; then
+  [[ "$(r inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$broker" |
+    sed -n 's/^PANOLAB_DEV_USB_PROFILE=//p')" == "$PANOLAB_DEV_USB_PROFILE" ]] ||
+    fail "Refresh the broker with the selected dev USB profile before starting dev."
+fi
 # In the rootless user namespace, UID 0 maps to the current ordinary
 # laptop owner, allowing access to existing owner-only credentials.
 # Do not change host permissions or treat namespace root as host root.
 if ! new_exists "$dev"; then
-  mapfile -d '' -t dev_args < <(python3 -B "$root/docker/control/dev_source.py" --single-run-args "$root" "$PANOLAB_CODEX_AUTH_HOST")
+  mapfile -d '' -t dev_args < <(python3 -B "$root/docker/control/dev_source.py" --single-run-args "$root" "$PANOLAB_CODEX_AUTH_HOST" "$PANOLAB_DEV_USB_PROFILE" "$private")
   [[ ${#dev_args[@]} -gt 0 ]] || fail "Single-tree mount recipe unavailable."
   dev_start="$(python3 -B "$root/docker/control/dev_source.py" --single-start)"
   r run -d --name "$dev" --restart unless-stopped --label panolab.managed=true \
@@ -529,10 +598,10 @@ if ! new_exists "$dev"; then
 else
   [[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]] ||
     fail "Existing dev root filesystem is writable. Use the guarded upgrade."
-  r inspect --format '{{json .Mounts}} {{json .HostConfig.Tmpfs}}' "$dev" |
-    python3 -B "$root/docker/control/dev_source.py" --single-mounts "$root" "$PANOLAB_CODEX_AUTH_HOST" ||
-    fail "Existing dev differs from the approved root mount. Use the guarded upgrade."
 fi
+r inspect "$dev" |
+  python3 -B "$root/docker/control/dev_source.py" --single-inspect "$root" "$PANOLAB_CODEX_AUTH_HOST" "$PANOLAB_DEV_USB_PROFILE" "$private" ||
+  fail "Dev differs from the approved profile. Use the guarded upgrade."
 # Repair pre-policy dev containers in place; never recreate or discard work.
 restart_policy="$(r inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$dev")"
 if [[ "$restart_policy" != unless-stopped ]]; then

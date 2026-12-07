@@ -142,7 +142,7 @@ class LiteXRecipeTests(unittest.TestCase):
         self.assertNotIn('upgrade-smoke',upgrade)
         self.assertNotIn('PANOLAB_RESCUE_OUT',upgrade)
         self.assertIn('r exec "$dev" /bin/sh -ec "$source_probe"',upgrade)
-        self.assertIn('--single-mounts',upgrade)
+        self.assertIn('--single-inspect',upgrade)
         self.assertIn('codex login status',upgrade)
         self.assertIn('no-new-privileges:true',upgrade)
         self.assertNotIn('docker system prune',upgrade)

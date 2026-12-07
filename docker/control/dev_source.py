@@ -99,16 +99,62 @@ SINGLE_TREE_PROBE = " && ".join(
 )
 
 
-def single_tree_layout(mounts, tmpfs, root, auth, *, legacy_alias=False):
+USB_NODE_DIR = "/dev/bus/usb"
+USB_FIRMWARE = "/run/panolab-usb/xusb_emb.hex"
+
+
+def usb_binds(profile, config):
+    if profile == "disabled":
+        return {}
+    if profile not in ("usb", "xilinx") or not os.path.isabs(config) or "," in config:
+        raise ValueError("Invalid USB profile or config directory")
+    binds = {USB_NODE_DIR: (USB_NODE_DIR, False)}
+    if profile == "xilinx":
+        binds[USB_FIRMWARE] = (os.path.join(config, "xusb_emb.hex"), False)
+    return binds
+
+
+def usb_preflight(profile, config):
+    import stat
+
+    for destination, (source, _) in usb_binds(profile, config).items():
+        metadata = os.lstat(source)
+        if destination == USB_NODE_DIR:
+            if not stat.S_ISDIR(metadata.st_mode):
+                raise ValueError("USB device directory required")
+        elif (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid()
+              or stat.S_IMODE(metadata.st_mode) != 0o600 or not metadata.st_size):
+            raise ValueError("Expected private nonempty owner firmware with mode 0600")
+
+
+def single_tree_layout(mounts, tmpfs, root, auth, *, legacy_alias=False,
+                       profile="disabled", config="", host=None):
     expected = {"/repo": (root, True), "/codex-auth": (auth, False)}
     # Only the owner-local migration may recognize the retired layout.
     if legacy_alias:
         expected["/workspace"] = (root+"/build", True)
     expected.update({"/repo/"+p: (root+"/"+p, False) for p in PROTECTED})
+    usb = usb_binds(profile, config)
+    expected.update(usb)
+    if host is not None and (host.get("NetworkMode") == "host" or host.get("Devices")
+                             or host.get("DeviceRequests") or host.get("DeviceCgroupRules")):
+        return False
+    if usb:
+        if (legacy_alias or host is None or host.get("Privileged") is not False
+                or host.get("ReadonlyRootfs") is not True
+                or host.get("NetworkMode") not in ("default", "bridge", "none")
+                or set(host.get("CapDrop") or ()) != {"ALL"}
+                or host.get("CapAdd") or host.get("PidMode") or host.get("UsernsMode")
+                or host.get("UTSMode") or host.get("IpcMode") == "host"
+                or host.get("SecurityOpt") != ["no-new-privileges:true"]):
+            return False
+        if any(m.get("Propagation") != "rprivate" for m in mounts
+               if m["Type"] == "bind"):
+            return False
     local = {"/tmp", "/home", "/repo/.git"}
     binds = [m for m in mounts if m["Type"] == "bind"]
     actual = {m["Destination"]: (m["Source"], m["RW"]) for m in binds}
-    return (len(binds) == len(actual) and actual == expected and
+    return (len({m["Destination"] for m in mounts}) == len(mounts) and actual == expected and
             all(m["Type"] == "bind" or
                 (m["Type"] == "tmpfs" and m["Destination"] in local) for m in mounts) and
             set(tmpfs) == local and tmpfs["/repo/.git"] == MASK)
@@ -125,7 +171,7 @@ done
 exec sleep infinity
 """
 
-def single_tree_run_args(root, auth):
+def single_tree_run_args(root, auth, profile="disabled", config=""):
     if any("," in p or not os.path.isabs(p) for p in (root, auth)):
         raise ValueError("Invalid mount path")
     args = ["--user","0:0","--workdir","/repo","--cap-drop","ALL",
@@ -140,6 +186,8 @@ def single_tree_run_args(root, auth):
             "--env","PYTHONDONTWRITEBYTECODE=1","--env","PANOLAB_SINGLE_TREE=1"]
     for p in PROTECTED:
         args.extend(["--mount",f"type=bind,src={root}/{p},dst=/repo/{p},readonly"])
+    for destination, (source, _) in usb_binds(profile, config).items():
+        args.extend(["--mount", f"type=bind,src={source},dst={destination},readonly,bind-propagation=rprivate"])
     return args
 
 if __name__ == "__main__":
@@ -155,6 +203,15 @@ if __name__ == "__main__":
             print(SINGLE_TREE_START)
         elif sys.argv[1] == "--single-probe":
             print(SINGLE_TREE_PROBE)
+        elif sys.argv[1] == "--usb-preflight":
+            usb_preflight(*sys.argv[2:])
+        elif sys.argv[1] == "--single-inspect":
+            root, auth, profile, config = sys.argv[2:]
+            container, = json.load(sys.stdin)
+            host = container["HostConfig"]
+            if not single_tree_layout(container["Mounts"], host.get("Tmpfs") or {},
+                                      root, auth, profile=profile, config=config, host=host):
+                raise ValueError("Unexpected single-tree layout")
         elif sys.argv[1] == "--single-mounts":
             decoder = json.JSONDecoder()
             raw = sys.stdin.read()

@@ -7,6 +7,7 @@ import socket
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 import importlib.util
 import shutil
@@ -109,6 +110,49 @@ class CanonicalSourceAdmissionTests(unittest.TestCase):
             self.assertFalse(dev_source.single_tree_layout(wrong, TMPFS, "/canonical", "/auth"))
         self.assertFalse(dev_source.single_tree_layout(mounts + [{"Type":"bind","Source":"/old","Destination":"/old","RW":True}], TMPFS, "/canonical", "/auth"))
 
+    def test_usb_profiles_admit_only_exact_binds_and_security(self):
+        base = [dict(m, Propagation="rprivate")
+                for m in layout("/canonical", "/work", "/auth", "single_tree")]
+        usb = dict(Type="bind", Source="/dev/bus/usb", Destination="/dev/bus/usb",
+                   RW=False, Propagation="rprivate")
+        firmware = dict(usb, Source="/private/xusb_emb.hex",
+                        Destination="/run/panolab-usb/xusb_emb.hex")
+        host = dict(Privileged=False, ReadonlyRootfs=True, NetworkMode="default",
+                    CapDrop=["ALL"], SecurityOpt=["no-new-privileges:true"])
+
+        def admitted(profile, mounts, configuration=host):
+            return dev_source.single_tree_layout(
+                mounts, TMPFS, "/canonical", "/auth",
+                profile=profile, config="/private", host=configuration)
+
+        enabled = base + [usb, firmware]
+        self.assertTrue(admitted("disabled", base))
+        self.assertTrue(admitted("usb", base + [usb]))
+        self.assertTrue(admitted("xilinx", enabled))
+        self.assertFalse(admitted("disabled", enabled))
+        self.assertFalse(admitted("usb", enabled))
+        self.assertFalse(admitted("xilinx", base + [usb]))
+        self.assertFalse(admitted("xilinx", enabled + [usb]))
+        self.assertFalse(admitted("xilinx", enabled + [dict(usb, Destination="/extra")]))
+        for change in (dict(Source="/other/xusb_emb.hex"), dict(RW=True),
+                       dict(Propagation="rshared")):
+            with self.subTest(change=change):
+                self.assertFalse(admitted("xilinx", base + [usb, dict(firmware, **change)]))
+        for change in (dict(NetworkMode="host"), dict(Devices=[{}]),
+                       dict(DeviceRequests=[{}]), dict(DeviceCgroupRules=["c 189:* rw"]),
+                       dict(SecurityOpt=["no-new-privileges:true", "seccomp=unconfined"]),
+                       dict(Privileged=True), dict(CapAdd=["SYS_ADMIN"]),
+                       dict(ReadonlyRootfs=False)):
+            with self.subTest(change=change):
+                self.assertFalse(admitted("xilinx", enabled, dict(host, **change)))
+        args = dev_source.single_tree_run_args("/canonical", "/auth", "xilinx", "/private")
+        self.assertIn("type=bind,src=/dev/bus/usb,dst=/dev/bus/usb,readonly,bind-propagation=rprivate", args)
+        self.assertIn("type=bind,src=/private/xusb_emb.hex,dst=/run/panolab-usb/xusb_emb.hex,readonly,bind-propagation=rprivate", args)
+        self.assertNotIn("--device", args)
+        self.assertNotIn("--device-cgroup-rule", args)
+        with self.assertRaises(ValueError):
+            dev_source.single_tree_run_args("/canonical", "/auth", "unknown", "/private")
+
     def test_incorrect_git_mask_is_rejected(self):
         mounts = layout("/canonical", "/work", "/auth", "current")
         self.assertTrue(dev_source.mount_layout(mounts, TMPFS, "/canonical", "/work", "/auth"))
@@ -116,8 +160,46 @@ class CanonicalSourceAdmissionTests(unittest.TestCase):
             self.assertFalse(dev_source.mount_layout(
                 mounts, dict(TMPFS, **{"/repo/.git": mask}), "/canonical", "/work", "/auth"))
 
+    def test_firmware_preflight(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nodes = root / "usb"
+            nodes.mkdir()
+            firmware = root / "xusb_emb.hex"
+            with patch.object(dev_source, "USB_NODE_DIR", str(nodes)):
+                dev_source.usb_preflight("usb", directory)
+                with self.assertRaises(FileNotFoundError):
+                    dev_source.usb_preflight("xilinx", directory)
+                firmware.write_text("synthetic firmware fixture")
+                firmware.chmod(0o640)
+                with self.assertRaises(ValueError):
+                    dev_source.usb_preflight("xilinx", directory)
+                firmware.chmod(0o600)
+                dev_source.usb_preflight("xilinx", directory)
+                firmware.rename(root / "other.hex")
+                firmware.symlink_to(root / "other.hex")
+                with self.assertRaises(ValueError):
+                    dev_source.usb_preflight("xilinx", directory)
+
 
 class BrokerOwnerLocalTests(unittest.TestCase):
+    def test_usb_session_blocks_remote_dev_and_ise_start(self):
+        names = {"engineering_idle", "single_tree_admission", "dispatch"}
+        tree = ast.parse((ROOT / "docker/control/broker.py").read_text())
+        functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+
+        def forbidden(*args, **kwargs):
+            self.fail("USB session request reached remote execution")
+
+        ns = dict(USB_PROFILE="xilinx", SINGLE_TREE=True, DEV=DEV, command=forbidden,
+                  repo_configured=lambda name: True, managed_read=lambda argv: False)
+        exec(compile(ast.Module(body=functions, type_ignores=[]), "broker", "exec"), ns)
+        for request in ({"action": "exec", "argv": ["openFPGALoader", "--detect"]},
+                        {"action": "ise_rpc", "tool": "build_start"},
+                        {"action": "ise_stage"}, {"action": "engineering_idle"}):
+            with self.subTest(request=request):
+                self.assertEqual(ns["dispatch"](request)["error"], "OWNER_LOCAL_USB_SESSION")
+
     def test_normal_creation_and_replacement_denied_without_docker(self):
         tree=ast.parse((ROOT/"docker/control/broker.py").read_text())
         dispatch=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="dispatch")
@@ -156,8 +238,8 @@ docker() {
   case "$1 $2" in
     'info --format') echo '["name=rootless"]';;
     'container inspect') [[ "$3" == "$DEV" && "$CASE" != absent ]];;
-    "inspect $DEV") cat "$MOCK_INSPECT";;
-    'inspect --format') cat "$REPLACEMENT_LAYOUT";;
+    "inspect $DEV")
+      if [[ -f "$MOCK_LOG.created" ]]; then cat "$REPLACEMENT_LAYOUT"; else cat "$MOCK_INSPECT"; fi;;
     'inspect -f')
       case "$3" in
         *'State.Running'*) echo true;;
@@ -165,6 +247,7 @@ docker() {
         *'.Image'*) echo sha256:current;;
         *'.HostConfig.Memory'*) echo '0:0:0';;
         *'.HostConfig.ReadonlyRootfs'*) [[ "$CASE" == single_tree || -f "$MOCK_LOG.created" ]] && echo true || echo false;;
+        *'range .Config.Env'*) printf 'PANOLAB_DEV_USB_PROFILE=%s\n' "$BROKER_PROFILE";;
         *'.Config.Env'*) echo '["HOME=/tmp","XDG_CACHE_HOME=/tmp/.cache","PYTHONDONTWRITEBYTECODE=1"]';;
         *'/repo/research'*) echo "bind|$MOCK_ROOT/research|$REPLACEMENT_WRITABLE";;
         *) return 99;;
@@ -196,7 +279,8 @@ exec bash "$@"
 
 class HostResearchUpgradeTests(unittest.TestCase):
     def run_upgrade(self, case, has_rollback=False, rollback_state="exited",
-                    replacement_writable=False):
+                    replacement_writable=False, old_profile="disabled",
+                    profile="disabled", broker_profile=None, provision_firmware=True):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             repo, config, data = (base / name for name in ("repo", "config", "data"))
@@ -211,23 +295,40 @@ class HostResearchUpgradeTests(unittest.TestCase):
                 (directory / "fixture").touch()
             for rel in dev_source.ROOT_FILES:
                 (repo / rel).touch()
-            shutil.copy(SOURCE, repo / "docker/control/dev_source.py")
+            # Stub the USB-directory stat in the subprocess while retaining the
+            # exact bind recipe and real local firmware checks.
+            (repo / "docker/control/dev_source.py").write_text(SOURCE.read_text().replace(
+                "metadata = os.lstat(source)",
+                "metadata = os.lstat(config if destination == USB_NODE_DIR else source)"))
             shutil.copy(ROOT / "host/storage_paths.py", repo / "host/storage_paths.py")
+            if provision_firmware:
+                firmware = config / "xusb_emb.hex"
+                firmware.write_text("synthetic fixture")
+                firmware.chmod(0o600)
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
             subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            def mounts_for(layout_name, usb_profile):
+                mounts = layout(repo, str(work), str(auth), layout_name)
+                mounts.extend(dict(Type="bind", Source=source, Destination=target, RW=writable)
+                              for target, (source, writable) in
+                              dev_source.usb_binds(usb_profile, str(config)).items())
+                return [dict(m, Propagation="rprivate") for m in mounts]
+
+            host = dict(Privileged=False, ReadonlyRootfs=True, NetworkMode="default",
+                        SecurityOpt=["no-new-privileges:true"], CapDrop=["ALL"], Tmpfs=TMPFS)
             inspect = base / "inspect.json"
             inspect.write_text(json.dumps([{
                 "Config": {"Labels": {"panolab.managed": "true"}, "User": "0:0",
                            "WorkingDir": "/repo" if case in ("single_tree", "retired_alias") else "/workspace",
                            "Env": ["CODEX_HOME=/tmp/panolab-codex" if case in ("single_tree", "retired_alias") else "CODEX_HOME=/codex-auth"]},
-                "HostConfig": {"Privileged": False, "SecurityOpt": ["no-new-privileges:true"],
-                               "CapDrop": ["ALL"], "Tmpfs": TMPFS},
-                "Mounts": layout(repo, str(work), str(auth), case),
+                "HostConfig": host,
+                "Mounts": mounts_for(case, old_profile),
             }]))
             replacement = base / "replacement"
-            replacement.write_text(json.dumps(layout(repo, str(work), str(auth),
-                                         "writable" if replacement_writable else "single_tree")) +
-                                   " " + json.dumps(TMPFS))
+            replacement.write_text(json.dumps([{
+                "Mounts": mounts_for("writable" if replacement_writable else "single_tree", profile),
+                "HostConfig": host,
+            }]))
             log = base / "calls"
             sock = str(base / "fake.sock")
             with socket.socket(socket.AF_UNIX) as fixture:
@@ -242,6 +343,8 @@ class HostResearchUpgradeTests(unittest.TestCase):
                          "HAS_ROLLBACK": "yes" if has_rollback else "no",
                          "MOCK_LOG": str(log), "MOCK_INSPECT": str(inspect),
                          "MOCK_ROOT": str(repo), "REPLACEMENT_LAYOUT": str(replacement),
+                         "PANOLAB_DEV_USB_PROFILE": profile,
+                         "BROKER_PROFILE": profile if broker_profile is None else broker_profile,
                          "PANOLAB_CONFIG_DIR": str(config), "PANOLAB_DATA_DIR": str(data)},
                     text=True, capture_output=True, check=False,
                 )
@@ -276,6 +379,34 @@ class HostResearchUpgradeTests(unittest.TestCase):
         self.assertIn("DEV_IMAGE_AND_SOURCE_MOUNTS_ALREADY_CURRENT=1", result.stdout)
         self.assertNotIn("\nstop ", calls)
         self.assertNotIn("\nrun -d", calls)
+
+    def test_same_image_usb_activation_and_revocation_replace_dev(self):
+        for previous, requested in (("disabled", "xilinx"), ("xilinx", "disabled")):
+            with self.subTest(previous=previous, requested=requested):
+                result, calls = self.run_upgrade("single_tree", old_profile=previous, profile=requested)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                run = next(line for line in calls.splitlines() if line.startswith("run -d"))
+                self.assertEqual("dst=/dev/bus/usb," in run, requested == "xilinx")
+                self.assertEqual("dst=/run/panolab-usb/xusb_emb.hex," in run, requested == "xilinx")
+
+    def test_usb_prerequisites_fail_before_container_replacement(self):
+        for options, error in (({"broker_profile": "disabled"}, "Refresh and verify the broker"),
+                               ({"provision_firmware": False}, "USB profile prerequisites failed")):
+            with self.subTest(options=options):
+                result, calls = self.run_upgrade("single_tree", profile="xilinx", **options)
+                self.assertEqual(result.returncode, 9)
+                self.assertIn(error, result.stderr)
+                self.assertNotIn("\nstop ", calls)
+                self.assertNotIn("\nrun -d", calls)
+
+    def test_failed_usb_replacement_restores_disabled_dev(self):
+        result, calls = self.run_upgrade("single_tree", profile="xilinx",
+                                         replacement_writable=True)
+        self.assertNotEqual(result.returncode, 0)
+        saved = next(line.split()[-1] for line in calls.splitlines()
+                     if line.startswith(f"rename {DEV} "))
+        self.assertIn(f"rename {saved} {DEV}", calls)
+        self.assertIn(f"start {DEV}", calls)
 
     def test_canonical_writable_root_is_replaced(self):
         result,calls=self.run_upgrade("current_writable_root")
