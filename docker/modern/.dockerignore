@@ -4,5 +4,3 @@
 !litex-bootstrap.py
 !litex-upstream.lock.json
 !litex-requirements.txt
-!openfpgaloader-fx2-reload.patch
-!test-fx2-reload.cpp

@@ -61,9 +61,8 @@ ENV PATH="/opt/panolab/litex/venv/bin:${PATH}"
 ENV PYTHONPATH="/opt/panolab/litex/upstream/pythondata-software-picolibc:/opt/panolab/litex/upstream/migen:/opt/panolab/litex/upstream/litex:/opt/panolab/litex/upstream/litex-boards:/opt/panolab/litex/upstream/liteeth:/opt/panolab/litex/upstream/litespi:/opt/panolab/litex/venv/lib/python3.12/site-packages"
 # [06] Direct USB JTAG toolchain. Device access is provisioned separately.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    cmake libusb-1.0-0-dev \
+    cmake libusb-1.0-0-dev fxload \
     && rm -rf /var/lib/apt/lists/*
-COPY openfpgaloader-fx2-reload.patch test-fx2-reload.cpp /opt/panolab/recipes/
 RUN <<'SH'
 set -eu
 revision=befbab4f646207dbaf1daf8b144dd980ad283dd5
@@ -73,43 +72,8 @@ git -C "$src" fetch --depth=1 https://github.com/trabucayre/openFPGALoader.git "
 git -C "$src" checkout --detach FETCH_HEAD
 test "$(git -C "$src" rev-parse HEAD)" = "$revision"
 cd "$src"
-# Exact pinned-source corrections, plus compiled synthetic USB/JTAG regression.
-test "$(git hash-object src/fx2_ll.cpp)" = afd911e79b7ece4201d9f34fc783be7af0ccbf9b
-test "$(git hash-object src/fx2_ll.hpp)" = 8040530335488115b41106a7ec3bde098e077f21
-test "$(git hash-object src/jtag.cpp)" = 2b528c783670e2f9703750b2c32259df44e3b206
-test "$(git hash-object src/xilinxPlatformCableUSB.cpp)" = 817369c20e82678a701ba5f4d596d63bc69c4472
-test "$(git hash-object src/xilinxPlatformCableUSB.hpp)" = 0ad44a5c76aab43b0bbedbc47664d45a39a76ae6
-git apply --check /opt/panolab/recipes/openfpgaloader-fx2-reload.patch
-git apply /opt/panolab/recipes/openfpgaloader-fx2-reload.patch
-test "$(git hash-object src/fx2_ll.cpp)" = 29c274dd7e94ecb645145d4daf0ef6e0a43acd24
-test "$(git hash-object src/fx2_ll.hpp)" = 218804bc8464442715b2f4e811ecf0ba11c23cbb
-test "$(git hash-object src/jtag.cpp)" = a9c3d71d5ff67d2d3ad52788c7eb82c72d55e54b
-test "$(git hash-object src/xilinxPlatformCableUSB.cpp)" = 7346e0cab03350f53efcf735ac541997e1d2fea1
-test "$(git hash-object src/xilinxPlatformCableUSB.hpp)" = d4404659caabf38d1f10af5524bd7e226ae40de2
-python3 - <<'PY'
-from hashlib import sha1
-from pathlib import Path
-
-def blob(data):
-    return sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
-
-path = Path("src/part.hpp")
-original = path.read_bytes()
-anchor = b"\t/* Xilinx Spartan7 */"
-entry = b'\t{0x0401d093, {"xilinx", "spartan6", "xc6slx150", 6}},\n'
-if not blob(original).startswith("6b28741") or original.count(anchor) != 1:
-    raise SystemExit("unexpected upstream src/part.hpp")
-patched = original.replace(anchor, entry + anchor, 1)
-if not blob(patched).startswith("bdb6ad6"):
-    raise SystemExit("unexpected patched src/part.hpp")
-path.write_bytes(patched)
-PY
-printf ':01000000AA55\n:00000001FF\n' > fx2-fixture.hex
-g++ -std=c++17 $(pkg-config --cflags libusb-1.0) -DENABLE_XILINX_PLATFORM_CABLE_USB '-DISE_DIR=""' '-DVIVADO_DIR=""' -Isrc \
-    /opt/panolab/recipes/test-fx2-reload.cpp src/fx2_ll.cpp src/xilinxPlatformCableUSB.cpp src/jtag.cpp src/ihexParser.cpp \
-    src/configBitstreamParser.cpp src/display.cpp src/progressBar.cpp \
-    -o fx2-regression
-./fx2-regression fx2-fixture.hex
+# Stock upstream only. Verify source identity without any PanoLab edits.
+git diff --exit-code HEAD --
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
     -DENABLE_CABLE_ALL=OFF -DENABLE_VENDORS_ALL=OFF -DENABLE_UDEV=OFF \
     -DENABLE_XILINX_PLATFORM_CABLE_USB=ON -DENABLE_DIRTYJTAG=ON \
@@ -120,13 +84,13 @@ doc=/usr/local/share/doc/openfpgaloader
 install -D -m 0644 LICENSE "$doc/LICENSE"
 if test -f NOTICE; then install -m 0644 NOTICE "$doc/NOTICE"; fi
 sed '/^ \*\/$/q; /^\*\/$/q' src/cxxopts.hpp > "$doc/cxxopts-notice"
-printf '%s\n' "$revision" 'PanoLab adds the XC6SLX150 IDCODE entry in src/part.hpp.' 'PanoLab applies openfpgaloader-fx2-reload.patch (fresh contexts, port correlation, cleanup, exact packet-aligned replies, fail-closed JTAG transfers and XPCU A6 count/padding correction).' > "$doc/SOURCE"
+printf '%s\n' "$revision" 'Unmodified upstream source; XPCU and DirtyJTAG enabled.' > "$doc/SOURCE"
+command -v fxload
 test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
 cables="$(openFPGALoader --list-cables)"
 printf '%s\n' "$cables" | grep -Eq '^xilinxPlatformCableUsb[[:space:]]'
 printf '%s\n' "$cables" | grep -Eq '^dirtyJtag[[:space:]]'
-parts="$(openFPGALoader --list-fpga)"
-printf '%s\n' "$parts" | grep -Eq '^0x0401d093[[:space:]]+xilinx[[:space:]]+spartan6[[:space:]]+xc6slx150[[:space:]]*$'
+openFPGALoader --list-fpga >/dev/null
 cd /
 rm -rf "$src"
 SH
@@ -144,7 +108,7 @@ RUN if ! getent group 1000 >/dev/null; then groupadd --gid 1000 dev; fi && \
 
 
 # [08] Versioned single-image acceptance contract. Update on tool recipe changes.
-LABEL org.panolab.litex.recipe="modern-unified-dev-20261207-v6"
+LABEL org.panolab.litex.recipe="modern-unified-dev-20261207-stock"
 # A deterministic CLI environment is at /opt/panolab/litex/env.sh.
 # Codex credentials are passed as an owner-private mount, never COPY-ed.
 WORKDIR /workspace

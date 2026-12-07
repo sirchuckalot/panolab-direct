@@ -183,22 +183,49 @@ class CanonicalSourceAdmissionTests(unittest.TestCase):
 
 
 class BrokerOwnerLocalTests(unittest.TestCase):
-    def test_usb_session_blocks_remote_dev_and_ise_start(self):
+    def test_selected_usb_profiles_use_normal_serialized_admission(self):
+        from types import SimpleNamespace
         names = {"engineering_idle", "single_tree_admission", "dispatch"}
         tree = ast.parse((ROOT / "docker/control/broker.py").read_text())
         functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
-
-        def forbidden(*args, **kwargs):
-            self.fail("USB session request reached remote execution")
-
-        ns = dict(USB_PROFILE="xilinx", SINGLE_TREE=True, DEV=DEV, command=forbidden,
-                  repo_configured=lambda name: True, managed_read=lambda argv: False)
-        exec(compile(ast.Module(body=functions, type_ignores=[]), "broker", "exec"), ns)
-        for request in ({"action": "exec", "argv": ["openFPGALoader", "--detect"]},
-                        {"action": "ise_rpc", "tool": "build_start"},
-                        {"action": "ise_stage"}, {"action": "engineering_idle"}):
-            with self.subTest(request=request):
-                self.assertEqual(ns["dispatch"](request)["error"], "OWNER_LOCAL_USB_SESSION")
+        for profile in ("disabled", "usb", "xilinx"):
+            state = {"mount": True, "source": True, "dev": "idle", "vendor": "idle"}
+            calls = []
+            def command(argv, timeout):
+                calls.append(argv)
+                if argv[-1] == "DEV_PROBE":
+                    return {"ok": True, "stdout": state["dev"]}
+                if argv[-1] == "ISE_PROBE":
+                    return {"ok": True, "stdout": json.dumps({"job_id": "", "state": state["vendor"]})}
+                self.assertEqual(argv, ["docker", "exec", "--user", "0:0", DEV, "/bin/true"])
+                return {"ok": True, "stdout": ""}
+            proxy = SimpleNamespace(WORKER="ise", validate_worker=lambda command: None,
+                                    call_worker=lambda request, command: {"ok": True})
+            ns = dict(USB_PROFILE=profile, SINGLE_TREE=True, DEV=DEV,
+                      CONTAINER_DEV_USER="0:0", DEV_BUSY_PROBE="DEV_PROBE",
+                      ISE_BUSY_PROBE="ISE_PROBE", command=command, ise_proxy=proxy,
+                      json=json, repo_configured=lambda name: state["mount"],
+                      checked=lambda name: name, verify_dev_sources=lambda name: state["source"],
+                      managed_read=lambda argv: False)
+            exec(compile(ast.Module(body=functions, type_ignores=[]), "broker", "exec"), ns)
+            run = ns["dispatch"]
+            req = {"action": "exec", "argv": ["/bin/true"], "user": "dev"}
+            with self.subTest(profile=profile):
+                self.assertTrue(run(req)["ok"])
+                self.assertTrue(run({"action": "ise_rpc", "tool": "build_start"})["ok"])
+                self.assertEqual(run({"action": "build"})["error"], "OWNER_LOCAL_INFRASTRUCTURE_REQUIRED")
+                self.assertEqual(run({"action": "exec", "argv": ["@maintenance"]})["error"],
+                                 "OWNER_LOCAL_INFRASTRUCTURE_REQUIRED")
+                state["dev"] = "busy"
+                self.assertEqual(run(req)["error"], "ENGINEERING_BUSY")
+                state["dev"] = "idle"
+                state["mount"] = False
+                self.assertEqual(run(req)["error"], "DEVELOPMENT_MOUNT_POLICY_FAILED")
+                state["mount"] = True
+                state["source"] = False
+                with self.assertRaisesRegex(ValueError, "source mount admission"):
+                    run(req)
+                self.assertEqual(sum(a[-1] == "/bin/true" for a in calls), 1)
 
     def test_normal_creation_and_replacement_denied_without_docker(self):
         tree=ast.parse((ROOT/"docker/control/broker.py").read_text())
@@ -255,7 +282,7 @@ docker() {
     'image inspect')
       case "$4" in
         *'.Id'*) echo sha256:current;;
-        *) echo modern-unified-dev-20261207-v6;;
+        *) echo modern-unified-dev-20261207-stock;;
       esac;;
     'ps -a')
       if [[ "$HAS_ROLLBACK" == yes ]]; then

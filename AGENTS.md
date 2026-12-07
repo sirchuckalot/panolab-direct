@@ -369,6 +369,26 @@ source paths intrinsically prevent redundant files within the checkout.
 Preserve all technical acceptance, security, independent-review and physical
 approval requirements. Only the owner can approve relaxing the experiment.
 
+### Owner-directed transparent USB access (2026-12-07 UTC)
+
+The owner explicitly directs normal ChatGPT and Codex development access to
+USB devices exposed by the owner-selected existing rootless dev profile.
+The host provides transparent USB forwarding; all routine utility builds,
+software tests and cable diagnostics run inside the same dev container.
+The `usb` and `xilinx` profiles must not disable ordinary authenticated
+agent execution or serialized engineering admission. Retain exact mount
+validation, normal job exclusivity, rootless isolation, the disabled
+profile, private firmware, and all existing infrastructure restrictions.
+USB forwarding exposes the owner-permitted device nodes, not a detect-only
+hardware sandbox. This changes the prior owner-local-only USB restriction;
+physical FPGA operations still require the existing specific approval and
+recovery path. Do not patch vendor/upstream programming utilities merely
+to qualify USB forwarding. Use stock tools and keep transient builds in
+`/repo/build`; rebuild the image only for an actual toolchain/deployment
+change. The prior custom openFPGALoader experiments are superseded, not
+new product dependencies. No host services, new containers or alternative
+source trees are authorized by this direction.
+
 ### Owner-directed reusable board engineering baseline (2026-12-04)
 
 Treat each supported physical board revision, FPGA part/package/speed grade

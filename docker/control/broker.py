@@ -151,11 +151,10 @@ else:
 """
 
 def engineering_idle():
+    # Owner-selected USB profiles retain ordinary serialized engineering admission.
     try:
         if not repo_configured(DEV):
             return {"ok":False,"error":"DEVELOPMENT_MOUNT_POLICY_FAILED"}
-        if USB_PROFILE != "disabled":
-            return {"ok":False,"error":"OWNER_LOCAL_USB_SESSION"}
         dev=command(["docker","exec","--user",CONTAINER_DEV_USER,DEV,
                      "python3","-B","-c",DEV_BUSY_PROBE],15)
         state=dev.get("stdout","").strip()
@@ -292,8 +291,6 @@ def dispatch(r):
             raise ValueError("ISE compatibility call has invalid arguments")
         return ise_proxy.call_worker({"tool":tool,"arguments":arguments},command)
     if a=="exec":
-        if USB_PROFILE != "disabled":
-            return {"ok":False,"error":"OWNER_LOCAL_USB_SESSION"}
         checked(DEV)
         if not verify_dev_sources(DEV):
             raise ValueError("Development source mount admission failed")

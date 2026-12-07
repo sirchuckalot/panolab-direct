@@ -332,29 +332,31 @@ See [independent installation evidence](EVIDENCE.md#disposable-ise-installation)
 The regular broker's Docker-socket authority still requires long-term
 hardening independently of the temporary maintenance retirement.
 
-### Owner-local JTAG detection
+### Transparent development USB forwarding
 
-The selected PRP-2 source design adds openFPGALoader to the existing modern
-development image. USB forwarding is disabled in the standard mount recipe.
-The owner-local profiles bind the whole host USB tree read-only. The Xilinx
-profile adds one private firmware file read-only. Both retain the existing
-rootless security settings and rely on the host permissions and rootless
-runtime for device access. Raw USB processes can change the target. The
-broker denies remote dev execution and new idle-gated engineering work
-while a USB profile is selected. The owner controls activation, revocation
-and separately approved physical validation. Owner-local cold/warm USB access,
-hotplug without container restart, firmware transfer, USB reenumeration and
-revocation have been demonstrated. The original loader could not reopen the
-warm cable in the same process. The v4 FX2 context/handle correction
-passed two live cold-start programmer initializations. Subsequent bulk-read
-overflows revealed that upstream chain detection ignored failed transfers.
-The v5 source correction uses packet-aligned exact-length replies and
-fail-closed JTAG scan handling. The v5 physical run measured a six-byte
-reply where four were expected. The v6 recipe corrects the A6 wire-operation
-count and four-operation boundary padding against the xc3sprog protocol
-reference; strict reply validation remains. Physical framing qualification,
-actual FPGA identification, independent Codex audit and approved agent JTAG
-integration remain open.
+The existing modern development container is the selected PRP-2 integration
+path. The default `disabled` profile exposes no USB or private firmware.
+The owner-selected `usb` and `xilinx` profiles bind the complete host USB
+node directory read-only, with the latter adding the private original cable
+firmware read-only. Dynamic node creation and cold/warm access have been
+demonstrated without a container restart. Rootless host permissions still
+govern character-device opens; read-only mount metadata does not prevent
+USB I/O. No host packages, driver services, privileged container or extra
+hardware container are required.
+
+The owner directs both agents to use the normal authenticated, serialized
+development interface while USB is enabled; the prior owner-local-only
+broker denial is removed in source. Exact mount admission, the existing
+owner-local activation/revocation path, job exclusivity, and all other
+infrastructure controls remain. Raw USB access is not detect-only, and
+target operations require specific owner approval and recovery evidence.
+The unified image builds unmodified pinned openFPGALoader and includes
+stock fxload for separate firmware initialization when required. The
+previous custom loader patches are withdrawn from the active recipe.
+The previously measured warm reenumeration and device open qualify USB
+forwarding only, not the stock loader's single-process reload or target
+identification. Live deployment and remote USB admission verification
+remain required.
 [Image and forwarding qualification](GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification)
 
 The previously published owner-local detector remains available as a

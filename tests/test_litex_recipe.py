@@ -68,22 +68,15 @@ class LiteXRecipeTests(unittest.TestCase):
                      "iverilog","verilator","yosys",
                      "litex-bootstrap.py","litex-upstream.lock.json",
                      "litex-requirements.txt",
-                     'org.panolab.litex.recipe="modern-unified-dev-20261207-v6"'):
+                     'org.panolab.litex.recipe="modern-unified-dev-20261207-stock"'):
             self.assertIn(name,self.dockerfile)
 
     def test_openfpgaloader_recipe_and_upgrade_probes(self):
         for contract in (
             "revision=befbab4f646207dbaf1daf8b144dd980ad283dd5",
-            'blob(original).startswith("6b28741")',
-            'blob(patched).startswith("bdb6ad6")',
-            '{0x0401d093, {"xilinx", "spartan6", "xc6slx150", 6}}',
-            "git apply --check /opt/panolab/recipes/openfpgaloader-fx2-reload.patch",
-            "afd911e79b7ece4201d9f34fc783be7af0ccbf9b",
-            "29c274dd7e94ecb645145d4daf0ef6e0a43acd24",
-            "./fx2-regression fx2-fixture.hex",
-            "src/xilinxPlatformCableUSB.cpp src/jtag.cpp",
-            "a9c3d71d5ff67d2d3ad52788c7eb82c72d55e54b",
-            "7346e0cab03350f53efcf735ac541997e1d2fea1",
+            "git diff --exit-code HEAD --",
+            "fxload",
+            "Unmodified upstream source",
             "-DENABLE_XILINX_PLATFORM_CABLE_USB=ON",
             "-DENABLE_DIRTYJTAG=ON",
             "^xilinxPlatformCableUsb[[:space:]]",
@@ -91,6 +84,9 @@ class LiteXRecipeTests(unittest.TestCase):
         ):
             with self.subTest(contract=contract):
                 self.assertIn(contract, self.dockerfile)
+
+        for forbidden in ("git apply", "src/part.hpp", "fx2-regression", "openfpgaloader-fx2-reload.patch"):
+            self.assertNotIn(forbidden, self.dockerfile)
 
         version_check = 'test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"'
         self.assertIn(version_check, self.dockerfile)
@@ -107,9 +103,11 @@ class LiteXRecipeTests(unittest.TestCase):
     def test_docker_context_is_allowlist(self):
         ignored=(IMAGE/".dockerignore").read_text().splitlines()
         self.assertIn("*",ignored)
-        for allowed in ("Dockerfile","litex-bootstrap.py","litex-upstream.lock.json","litex-requirements.txt",
-                        "openfpgaloader-fx2-reload.patch","test-fx2-reload.cpp"):
+        for allowed in ("Dockerfile","litex-bootstrap.py","litex-upstream.lock.json","litex-requirements.txt"):
             self.assertIn("!"+allowed,ignored)
+        for obsolete in ("openfpgaloader-fx2-reload.patch","test-fx2-reload.cpp"):
+            self.assertNotIn("!"+obsolete,ignored)
+            self.assertFalse((IMAGE/obsolete).exists())
 
     def test_build_helper_checks_pins_and_no_flash(self):
         helper = (PROJECT/"build_probe.sh").read_text()
@@ -122,7 +120,7 @@ class LiteXRecipeTests(unittest.TestCase):
         self.assertIn("PANOLAB_LAB_MAC",entry)
 
     def test_installer_rebuilds_labeled_image_without_deleting_live_dev(self):
-        self.assertIn("modern-unified-dev-20261207-v6",self.installer)
+        self.assertIn("modern-unified-dev-20261207-stock",self.installer)
         self.assertIn('if [[ "$dev_image" != "$current_modern_image" ]]',self.installer)
         self.assertIn("Preserving it and all mounts",self.installer)
         self.assertIn("verify-only",self.installer)

@@ -681,9 +681,10 @@ device at index 0, `idcode 0x401d093`, manufacturer `xilinx`, family
 of 750,000 Hz. The zero-padded normalized IDCODE `0401d093` provides no
 raw revision reading, board revision, FPGA package or speed grade.
 
-The [modern image recipe](../docker/modern/Dockerfile) owns the one-line
-`src/part.hpp` patch. It checks the exact upstream commit and the observed
-Git blob prefixes `6b28741` before the edit and `bdb6ad6` after it.
+This was a historical diagnostic build with a one-line device-table edit.
+The active modern recipe now uses unmodified upstream source. The raw
+IDCODE observation is retained; recognition by a stock utility is separate
+from USB forwarding.
 
 The diagnostic did not capture source, binary or firmware SHA-256 values.
 For the next approved owner-local repeat, record
@@ -700,27 +701,15 @@ The image recipe builds openFPGALoader v1.2.0 at
 [`befbab4f646207dbaf1daf8b144dd980ad283dd5`](https://github.com/trabucayre/openFPGALoader/commit/befbab4f646207dbaf1daf8b144dd980ad283dd5)
 with the XPCU and DirtyJTAG USB backends. DirtyJTAG availability is a
 software check. The measured profile applies to Platform Cable USB II.
-The guarded [FX2 reload patch](../docker/modern/openfpgaloader-fx2-reload.patch)
-closes disconnected handles, ends the old libusb context and uses fresh
-contexts for bounded warm-device rediscovery. It rejects ambiguous cold/warm
-candidates and checks the original USB bus/port chain; it never repeats
-firmware transfer during the retry. The v4 image passed two physical
-cold-start warm reopens. The v5 recipe additionally receives EP6 data into
-a packet-aligned buffer, checks the exact protocol reply length, aborts
-failed JTAG transfers before decoding an IDCODE, and discards buffered work
-after transfer failure. A physical v5 scan measured six bytes instead of
-four, with a 64-byte endpoint packet. The v6 recipe corrects A6 framing:
-the direct wire-operation count is sent, and an all-zero operation is
-appended at multiples of four without adding a JTAG clock or TDO sample.
-The response length and decoding rules remain strict and unchanged.
-The protocol facts were checked against the owner-supplied
-xc3sprog source archive (ioxpc.cpp, A6 external transfers, file SHA-256
-`3eba0b7f330950c12f29afff708e3aeabaad7747024e2760dc535fe`);
-the patch independently modifies the existing Apache-2.0 loader.
-The build runs the compiled synthetic USB/JTAG lifecycle and framing
-regression before compiling the installed loader. The patched recipe is
-`modern-unified-dev-20261207-v6`; live framing qualification and
-independent Codex review remain required.
+The active recipe uses the exact unmodified upstream revision and includes
+stock `fxload` for separate cable firmware loading when needed. The
+former v4–v6 custom driver changes and dedicated synthetic tests have
+been removed from the active source tree at the owner's direction.
+The stock loader may require separate volatile firmware initialization and
+a fresh process after USB reenumeration; it need not recognize this exact
+FPGA to establish transparent USB access. Keep all such investigation in
+the running development container, not in recurring image rebuilds.
+The recipe label is `modern-unified-dev-20261207-stock`.
 The image installs the loader and its upstream license. The owner retains
 the ISE 14.7 `xusb_emb.hex` outside Git and the image.
 
@@ -738,7 +727,8 @@ dev_docker exec panolab-direct-dev-1 sh -ec '
   cables="$(openFPGALoader --list-cables)"
   printf "%s\n" "$cables" | grep -E "^xilinxPlatformCableUsb[[:space:]]"
   printf "%s\n" "$cables" | grep -E "^dirtyJtag[[:space:]]"
-  openFPGALoader --list-fpga | grep -E "^0x0401d093[[:space:]]+xilinx[[:space:]]+spartan6[[:space:]]+xc6slx150"
+  command -v fxload
+  openFPGALoader --list-fpga >/dev/null
   test ! -e /dev/bus/usb
   test ! -e /run/panolab-usb/xusb_emb.hex
 '
@@ -783,10 +773,12 @@ bash ./panolab-install.sh --activate-dev-usb
 Activation refreshes the installed broker image, recreates only the broker
 service and runs the guarded dev replacement. A profile change replaces dev
 even with the same image. The other services keep their existing containers.
-USB mode denies remote dev execution and new idle-gated engineering work.
-Check that authenticated dev execution fails with `OWNER_LOCAL_USB_SESSION`
-and that the unloaded baseline restores normal remote admission. Use the
-owner-local rootless socket for subsequent validation.
+The selected USB profile admits normal authenticated agent execution and
+serial engineering work after the ordinary exact-mount and idle checks.
+Verify normal remote `dev_exec` with a harmless command, then enumerate
+and open-close the single enrolled cable's current device node inside dev.
+No host command is required for routine subsequent development. The owner
+retains control of activation, revocation and physical target approvals.
 
 If replacement fails, the guarded dev upgrade attempts to restore the old dev,
 and activation restores the previous broker image and profile. Restore the
@@ -817,55 +809,22 @@ dev_docker exec panolab-direct-dev-1 python3 -B -c \
 ```
 
 Check private read-only mount options for the USB directory and, in the
-`xilinx` profile, the firmware. Repeat the open check after unplug/replug
-with the same dev container identity and start time. Verify cold and warm
-permissions separately, compare fresh-process enumeration with a process
-that already held a libusb context, and record the actual libusb version.
-Test clear denial diagnostics and multiple cold/warm candidates with
-enumeration only. Disconnect extra candidates before any firmware transfer.
-The original v3 image transferred firmware and reenumerated the cable
-successfully, but its same-process warm reopen timed out; a fresh process
-opened the warm cable. The v4 recipe corrects the FX2 handle/context lifecycle
-and checks the original port path. Validate the correction in a single
-cold-start invocation of the command below with the FPGA disconnected:
-the loader must complete firmware transfer and warm reopen and report cable
-versions and frequency; a missing JTAG chain is expected in that venue.
-Confirm the warm identity and device access, record the new binary digest,
-and repeat from cold without restarting dev. A fresh-process retry alone
-does not qualify the correction. Two v4 cold runs passed reopen and cable
-initialization but encountered `LIBUSB_ERROR_OVERFLOW` in subsequent JTAG
-reads, followed by inconsistent IDCODEs. The upstream scan ignored the
-failed transfer and could interpret uninitialized memory. The v5 driver
-rejects the response and reports expected and actual lengths when libusb
-can measure them; it does not accept or truncate excess data. See
-[libusb's packet overflow guidance](https://libusb.sourceforge.io/api-1.0/libusb_packetoverflow.html).
-The v5 cold run measured six bytes instead of the expected four.
-The reference A6 protocol specifies a direct operation count and avoids
-multiples of four; v6 corrects those discrepancies. The previous framing
-fails the new protocol oracle. Confirm the expected response on hardware
-before accepting this as the cause of the oversized reply.
-If a read fails, retain the precise diagnostic; no IDCODE from that scan
-is valid. If the reopen fails, retain the failure evidence and stop.
-Never automatically replay firmware transfer or writes after timeout,
-reenumeration or transfer failure.
+`xilinx` profile, the firmware. Verify cold and warm node access and dynamic
+hotplug, preferably using the normal authenticated agent execution path.
+An open-close without I/O of the enrolled node confirms the usable USB
+boundary. The earlier owner-local tests demonstrated firmware loading,
+reenumeration and a fresh-process warm device open. Subsequent experimental
+driver modifications did not resolve a JTAG reply-size discrepancy; those
+are utility-specific findings, not USB forwarding failures.
 
-After USB access qualification and with specific approval for the enrolled
-target and recovery path, power-cycle the cable and run the measured scan
-from cold in dev with the fixed private firmware path:
-
-```sh
-openFPGALoader --cable xilinxPlatformCableUsb --pid 0x000d \
-  --probe-firmware /run/panolab-usb/xusb_emb.hex --freq 750000 --detect
-```
-
-Record both USB addresses across reenumeration, the pinned binary and
-firmware digests, and the single normalized IDCODE `0401d093` with IR
-length 6. Repeat from cold after reconnect. Stop dev to close open USB
-descriptors when revoking access and restore the default mount profile. Repeat the default-disabled
-checks above. Processes in the enabled container can program the target
-via raw USB. A wrapper in dev cannot enforce detect-only access. The
-observed scan provides JTAG identification evidence. Programming, flash
-access and independent recovery require their own verification and approvals.
+Stop the forwarding qualification at the USB boundary. Use stock tools
+inside the running container for separately authorized cable/target work.
+Do not require a successful FPGA IDCODE scan while the FPGA is disconnected.
+Do not replay failed hardware writes automatically. Target identification,
+programming, flash and independent recovery remain separately qualified
+operations. Revocation stops/replaces dev to close USB descriptors and
+restores the disabled profile; verify both mounts are absent. Enabled
+processes may perform raw USB I/O subject to host permissions.
 
 ### Retained owner-local detector
 
