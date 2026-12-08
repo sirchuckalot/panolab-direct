@@ -822,7 +822,9 @@ int run_xvc_server(const struct arguments &args, const cable_t &cable,
 				args.usb_serial_num, args.freq, args.verbose, args.ip_adr,
 				args.invert_read_edge, args.probe_firmware);
 		/* create connection */
-		if (!xvc->open_connection() || !xvc->listen_loop())
+		const bool opened = xvc->open_connection();
+		const bool served = opened && xvc->listen_loop();
+		if (cable.type == MODE_XPCU && !served)
 			return EXIT_FAILURE;
 	} catch (std::exception &e) {
 		printError("XVC_server failed with " + std::string(e.what()));

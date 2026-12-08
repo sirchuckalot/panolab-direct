@@ -49,7 +49,7 @@ XVC_server::XVC_server(int port, const cable_t & cable,
 			_winsock_started(false),
 			_is_stopped(false), _must_stop(false),
 			_vector_bits(_xpcu ? 8192 : 1048576),
-			_buffer_size(2 * ((_vector_bits + 7) / 8)), _state(Jtag::RUN_TEST_IDLE)
+			_buffer_size(_xpcu ? 2 * (_vector_bits / 8) : _vector_bits), _state(Jtag::RUN_TEST_IDLE)
 {
 	(void)pin_conf;
 	(void)firmware_path;
@@ -128,13 +128,11 @@ XVC_server::~XVC_server()
 
 bool XVC_server::open_connection()
 {
+	char hostname[256];
 	struct sockaddr_in sock_addr = {};
 	sock_addr.sin_family = AF_INET;
 	sock_addr.sin_port = htons(_port);
-	if (inet_pton(AF_INET, _ip_adr.c_str(), &sock_addr.sin_addr) != 1) {
-		printError("Invalid XVC bind address");
-		return false;
-	}
+	sock_addr.sin_addr.s_addr = htonl(_xpcu ? INADDR_LOOPBACK : INADDR_ANY);
 #ifdef _WIN32
 	WSADATA wsa_data;
 	if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
@@ -166,10 +164,18 @@ bool XVC_server::open_connection()
 		return false;
 	}
 
+	if (_xpcu) {
+		strcpy(hostname, "127.0.0.1");
+	} else if (gethostname(hostname, sizeof(hostname)) != 0) {
+		printError("hostname lookup");
+		close_connection();
+		return false;
+	}
+
 	char mess[512];
 	snprintf(mess, sizeof(mess),
 		"INFO: To connect to this xvcServer instance, use: TCP:%s:%d\n\n",
-		_ip_adr.c_str(), _port);
+		hostname, _port);
 	printInfo(mess);
 
 	return true;
@@ -194,8 +200,6 @@ bool XVC_server::close_connection()
 	return true;
 }
 
-// The cable is one physical TAP. Admit at most one client and never
-// interleave its clock vectors with a second connection.
 static void close_client(xvc_server_socket_t fd)
 {
 #ifdef _WIN32
@@ -225,63 +229,141 @@ static bool send_response(xvc_server_socket_t fd, const void *data, size_t len)
 
 void XVC_server::thread_listen()
 {
-	xvc_server_socket_t client = INVALID_SOCKET;
+	fd_set conn;
+	xvc_server_socket_t maxfd = 0;
+
+#ifndef _WIN32
+	if (_xpcu && _sock >= FD_SETSIZE) {
+		printError("XVC listener fd out of range");
+		_thread_failed = true;
+		_is_stopped = true;
+		return;
+	}
+#endif
+	FD_ZERO(&conn);
+	FD_SET(_sock, &conn);
+
+	maxfd = _sock;
+	xvc_server_socket_t xpcu_client = INVALID_SOCKET;
+
 	try {
-#ifndef _WIN32
-		if (_sock >= FD_SETSIZE) throw std::runtime_error("XVC listener fd out of range");
-#endif
 		while (!_must_stop) {
-			fd_set ready;
-			FD_ZERO(&ready);
-			FD_SET(_sock, &ready);
-			if (client != INVALID_SOCKET) FD_SET(client, &ready);
-			const auto maxfd = client != INVALID_SOCKET && client > _sock ? client : _sock;
-			struct timeval tv = {0, 250000};
-			const int n = select(maxfd + 1, &ready, nullptr, nullptr, &tv);
-			if (n < 0) throw std::runtime_error("XVC select failed");
-			if (!n || _must_stop) continue;
-			// Process a departed client before admitting its replacement.
-			if (client != INVALID_SOCKET && FD_ISSET(client, &ready)) {
-				const int ret = handle_data(client);
-				if (ret) {
-					close_client(client);
-					client = INVALID_SOCKET;
-					if (ret == 4) throw std::runtime_error("XVC backend transfer failed");
-				}
+			fd_set read = conn, except = conn;
+			xvc_server_socket_t fd;
+
+			struct timeval tv;
+			tv.tv_sec = _xpcu ? 0 : 1;
+			tv.tv_usec = _xpcu ? 250000 : 0;
+			if (select(maxfd + 1, &read, 0, &except, &tv) < 0) {
+				if (_xpcu)
+					throw std::runtime_error("XVC select failed");
+				printError("select");
+				break;
 			}
-			if (FD_ISSET(_sock, &ready)) {
-				const auto fd = accept(_sock, nullptr, nullptr);
-				if (fd == INVALID_SOCKET) throw std::runtime_error("XVC accept failed");
-				if (client != INVALID_SOCKET
-#ifndef _WIN32
-					|| fd >= FD_SETSIZE
-#endif
-				) {
-					close_client(fd);
-					continue;
-				}
-				client = fd;
+
+			if (_xpcu && _must_stop)
+				break;
+			for (fd = 0; fd <= maxfd; ++fd) {
+				if (FD_ISSET(fd, &read)) {
+					if (fd == _sock) {
+						xvc_server_socket_t newfd;
 #ifdef _WIN32
-				DWORD timeout = 2000;
+						int nsize = sizeof(struct sockaddr_in);
 #else
-				struct timeval timeout = {2, 0};
+						socklen_t nsize = sizeof(struct sockaddr_in);
 #endif
-				int flag = 1;
-				if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO,
-					reinterpret_cast<const char *>(&timeout), sizeof(timeout)) != 0 ||
-					setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO,
-					reinterpret_cast<const char *>(&timeout), sizeof(timeout)) != 0 ||
-					setsockopt(fd, IPPROTO_TCP, TCP_NODELAY,
-					reinterpret_cast<const char *>(&flag), sizeof(flag)) != 0)
-					throw std::runtime_error("XVC client socket setup failed");
-				printInfo("XVC client connected");
+						struct sockaddr_in peer_addr = {};
+
+						newfd = accept(_sock, (struct sockaddr*) &peer_addr,
+							&nsize);
+
+						if (newfd == INVALID_SOCKET) {
+							throw std::runtime_error("accept");
+						} else {
+							if (_xpcu) {
+								// A FIN and a new connection can be ready in the same select.
+								char pending;
+								if (xpcu_client != INVALID_SOCKET && FD_ISSET(xpcu_client, &read) &&
+									recv(xpcu_client, &pending, 1, MSG_PEEK) <= 0) {
+									close_client(xpcu_client);
+									FD_CLR(xpcu_client, &conn);
+									FD_CLR(xpcu_client, &read);
+									FD_CLR(xpcu_client, &except);
+									xpcu_client = INVALID_SOCKET;
+								}
+#ifdef _WIN32
+								DWORD timeout = 2000;
+#else
+								struct timeval timeout = {2, 0};
+#endif
+								if (xpcu_client != INVALID_SOCKET
+#ifndef _WIN32
+									|| newfd >= FD_SETSIZE
+#endif
+								) {
+									close_client(newfd);
+									continue;
+								}
+								xpcu_client = newfd;
+								if (setsockopt(newfd, SOL_SOCKET, SO_RCVTIMEO,
+									reinterpret_cast<const char *>(&timeout), sizeof(timeout)) != 0 ||
+									setsockopt(newfd, SOL_SOCKET, SO_SNDTIMEO,
+										reinterpret_cast<const char *>(&timeout), sizeof(timeout)) != 0)
+									throw std::runtime_error("XVC client socket setup failed");
+							}
+							printInfo("connection accepted - fd " +
+								std::to_string(newfd));
+							printInfo("setting TCP_NODELAY to 1\n");
+							int flag = 1;
+							int optResult = setsockopt(newfd, IPPROTO_TCP,
+									TCP_NODELAY, (char *)&flag, sizeof(int));
+							if (optResult < 0)
+								throw std::runtime_error("TCP_NODELAY error");
+							if (newfd > maxfd) {
+								maxfd = newfd;
+							}
+							FD_SET(newfd, &conn);
+						}
+					} else {
+						int ret = handle_data(fd);
+						if (ret != 0) {
+							printInfo("connection closed - fd " + std::to_string(fd));
+#ifdef _WIN32
+							closesocket(static_cast<SOCKET>(fd));
+#else
+							close(fd);
+#endif
+							FD_CLR(fd, &conn);
+							if (_xpcu)
+								xpcu_client = INVALID_SOCKET;
+							if (ret == (_xpcu ? 4 : 3))
+								throw std::runtime_error(_xpcu ? "XVC backend transfer failed" : "communication failure");
+						}
+					}
+				} else if (FD_ISSET(fd, &except)) {
+					if (_xpcu && fd == _sock)
+						throw std::runtime_error("XVC listener aborted");
+					printWarn("connection aborted - fd " + std::to_string(fd));
+#ifdef _WIN32
+					closesocket(static_cast<SOCKET>(fd));
+#else
+					close(fd);
+#endif
+					FD_CLR(fd, &conn);
+					if (_xpcu && fd == xpcu_client)
+						xpcu_client = INVALID_SOCKET;
+					if (fd == _sock)
+						break;
+				}
 			}
 		}
-	} catch (const std::exception &e) {
-		printError(std::string("XVC server: ") + e.what());
-		_thread_failed = true;
+	} catch (const std::exception& e) {
+		std::cerr << "thread exiting with error: " << e.what() << std::endl;
+		if (_xpcu)
+			_thread_failed = true;
 	}
-	if (client != INVALID_SOCKET) close_client(client);
+	if (xpcu_client != INVALID_SOCKET)
+		close_client(xpcu_client);
 	_is_stopped = true;
 }
 
@@ -292,6 +374,14 @@ bool XVC_server::listen_loop()
 	_thread_failed = false;
 	_thread = new std::thread(&XVC_server::thread_listen, this);
 	printInfo("Press to quit");
+	if (!_xpcu) {
+		getchar();
+		_must_stop = true;
+		_thread->join();
+		delete _thread;
+		close_connection();
+		return true;
+	}
 #ifdef _WIN32
 	getchar();
 #else
@@ -318,7 +408,8 @@ int XVC_server::sread(xvc_server_socket_t fd, void *target, int len)
 	unsigned char *t = (unsigned char *)target;
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 	while (len) {
-		if (_must_stop || std::chrono::steady_clock::now() >= deadline) return 3;
+		if (_xpcu && (_must_stop || std::chrono::steady_clock::now() >= deadline))
+			return 3;
 		int r =
 #ifdef _WIN32
 			recv(static_cast<SOCKET>(fd), reinterpret_cast<char *>(t), len, 0);
@@ -363,10 +454,12 @@ int XVC_server::handle_data(xvc_server_socket_t fd)
 		if (memcmp(cmd, "ge", 2) == 0) {
 			if ((ret = sread(fd, cmd, 6)) != 1)
 				return ret;
-			if (memcmp(cmd, "tinfo:", 6) != 0) return 1;
+			if (_xpcu && memcmp(cmd, "tinfo:", 6) != 0)
+				return 1;
 			snprintf(xvcInfo, sizeof(xvcInfo),
 				"xvcServer_v1.0:%u\n", _vector_bits);
-			if (!send_response(fd, xvcInfo, strlen(xvcInfo))) {
+			if (_xpcu ? !send_response(fd, xvcInfo, strlen(xvcInfo)) :
+				send(fd, xvcInfo, strlen(xvcInfo), 0) != (ssize_t) strlen(xvcInfo)) {
 				perror("write");
 				return 1;
 			}
@@ -380,20 +473,30 @@ int XVC_server::handle_data(xvc_server_socket_t fd)
 		} else if (memcmp(cmd, "se", 2) == 0) {
 			if ((ret = sread(fd, cmd, 9)) != 1)
 				return ret;
-			if (memcmp(cmd, "ttck:", 5) != 0) return 1;
+			if (_xpcu && memcmp(cmd, "ttck:", 5) != 0)
+				return 1;
 			memcpy(_result, cmd + 5, 4);
+			if (!_xpcu && send(fd, reinterpret_cast<const char *>(_result), 4, 0) != 4) {
+				printError("write");
+				return 1;
+			}
 			uint32_t clk_period =
 				(static_cast<uint32_t>(_result[0]) <<  0) |
 				(static_cast<uint32_t>(_result[1]) <<  8) |
 				(static_cast<uint32_t>(_result[2]) << 16) |
 				(static_cast<uint32_t>(_result[3]) << 24);
 
-			if (clk_period == 0 || (_xpcu && clk_period > 1334)) return 1;
-			const int actual = _jtag->setClkFreq(_xpcu ? 750000 : 1000000000u / clk_period);
-			if (actual < 0 || (_xpcu && actual != 750000)) return 4;
-			if (_xpcu) clk_period = (1000000000u + actual - 1) / actual;
-			for (unsigned i = 0; i < 4; ++i) _result[i] = (clk_period >> (8*i)) & 255;
-			if (!send_response(fd, _result, 4)) return 1;
+			if (_xpcu) {
+				if (clk_period == 0 || clk_period > 1334)
+					return 1;
+				if (_jtag->setClkFreq(750000) != 750000)
+					return 4;
+				const uint8_t period[] = {0x36, 0x05, 0, 0}; // 1334 ns, rounded up
+				if (!send_response(fd, period, sizeof(period)))
+					return 1;
+			} else {
+				_jtag->setClkFreq(static_cast<uint32_t>(1e9/clk_period));
+			}
 
 			if (_verbose) {
 				printInfo(std::to_string((int)time(NULL)) +
@@ -417,7 +520,8 @@ int XVC_server::handle_data(xvc_server_socket_t fd)
 		} else if (memcmp(cmd, "sh", 2) == 0) {
 			if ((ret = sread(fd, cmd, 4)) != 1)
 				return ret;
-			if (memcmp(cmd, "ift:", 4) != 0) return 1;
+			if (_xpcu && memcmp(cmd, "ift:", 4) != 0)
+				return 1;
 			if (_verbose) {
 				printInfo(std::to_string((int)time(NULL)) +
 						" : Received command: 'shift'");
@@ -429,16 +533,20 @@ int XVC_server::handle_data(xvc_server_socket_t fd)
 
 		/* Handling for -> "shift:<num bits><tms vector><tdi vector>" */
 		uint32_t len, nr_bytes;
-		uint8_t length[4];
 		/* 1. len */
-		if ((ret = sread(fd, length, 4)) != 1) {
+		if ((ret = sread(fd, &len, 4)) != 1) {
 			printError("reading length failed");
 			return ret;
 		}
 
-		len = 0;
-		for (unsigned i = 0; i < 4; ++i) len |= uint32_t(length[i]) << (8*i);
-		if (!len || len > _vector_bits) return 1;
+		if (_xpcu) {
+			const auto *bytes = reinterpret_cast<const uint8_t *>(&len);
+			len = uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
+				(uint32_t(bytes[2]) << 16) | (uint32_t(bytes[3]) << 24);
+			if (!len || len > _vector_bits)
+				return 1;
+		}
+
 		/* 2. convert len (in bits) to nr_bytes (in bytes) */
 		nr_bytes = (len + 7) / 8;
 		/* check buffer size */
@@ -460,21 +568,28 @@ int XVC_server::handle_data(xvc_server_socket_t fd)
 			printInfo("\n");
 		}
 
+		if (_xpcu) {
+			if (_must_stop)
+				return 1;
+			if (!_jtag->writeTMSTDI(_tmstdi, _tmstdi + nr_bytes, _result, len))
+				return 4;
+			return send_response(fd, _result, nr_bytes) ? 0 : 1;
+		}
+
 		// Due to a weird bug(??) xilinx impacts goes through another
 		// "capture_ir"/"capture_dr" cycle after reading IR/DR which
 		// unfortunately sets IR to the read-out IR value.
 		// Just ignore these transactions.
 		// ref: https://github.com/tmbinc/xvcd/blob/ftdi/src/xvcd.c#L265
-		if (_xpcu || !((_state == Jtag::EXIT1_IR && len == 5 && _tmstdi[0] == 0x17) ||
+		if (!((_state == Jtag::EXIT1_IR && len == 5 && _tmstdi[0] == 0x17) ||
 				(_state == Jtag::EXIT1_DR && len == 4 && _tmstdi[0] == 0x6b))) {
 			// update state using tms sequence
 			set_state(_tmstdi, len);
-			if (!_jtag->writeTMSTDI(_tmstdi, _tmstdi + nr_bytes, _result, len))
-				return 4;
+			_jtag->writeTMSTDI(_tmstdi, _tmstdi + nr_bytes, _result, len);
 		}
 
 		/* send received TDO sequence */
-		if (!send_response(fd, _result, nr_bytes)) {
+		if (send(fd, reinterpret_cast<const char *>(_result), nr_bytes, 0) != nr_bytes) {
 			printError("write");
 			return 1;
 		}
@@ -503,7 +618,7 @@ Jtag::tapState_t XVC_server::set_state(const uint8_t *tms_seq, uint32_t len)
 				_state = (tms) ? Jtag::EXIT1_DR : Jtag::SHIFT_DR;
 				break;
 			case Jtag::SHIFT_DR:
-				_state = (tms) ? Jtag::EXIT1_DR : Jtag::SHIFT_DR;
+				_state = (tms) ? Jtag::EXIT1_DR : Jtag::CAPTURE_DR;
 				break;
 			case Jtag::EXIT1_DR:
 				_state = (tms) ? Jtag::UPDATE_DR : Jtag::PAUSE_DR;
@@ -526,7 +641,7 @@ Jtag::tapState_t XVC_server::set_state(const uint8_t *tms_seq, uint32_t len)
 				_state = (tms) ? Jtag::EXIT1_IR : Jtag::SHIFT_IR;
 				break;
 			case Jtag::SHIFT_IR:
-				_state = (tms) ? Jtag::EXIT1_IR : Jtag::SHIFT_IR;
+				_state = (tms) ? Jtag::EXIT1_IR : Jtag::CAPTURE_IR;
 				break;
 			case Jtag::EXIT1_IR:
 				_state = (tms) ? Jtag::UPDATE_IR : Jtag::PAUSE_IR;

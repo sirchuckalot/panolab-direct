@@ -64,22 +64,17 @@ XVC_client::XVC_client(const std::string &ip_addr, int port,
 	_server_name = std::move(toto[0]);
 	_server_vers = std::move(toto[1]);
 	// XVC advertises vector width in bits, not combined TMS/TDI bytes.
-	unsigned long vector_bits = 0;
 	try {
-		size_t parsed = 0;
-		vector_bits = std::stoul(toto[2], &parsed);
-		if (toto[2].substr(parsed) != "\n" || toto[2].find_first_not_of("0123456789\n") != std::string::npos)
-			throw std::runtime_error("invalid XVC vector width");
+		const auto vector_bits = std::stoull(toto[2]);
+		if (vector_bits == 0 || vector_bits > UINT32_MAX)
+			throw std::out_of_range("XVC vector width");
+		// Use byte-aligned bursts when possible. Sub-byte peers are also valid.
+		_preferred_xfer_bits = vector_bits >= 8 ? vector_bits & ~7ull : vector_bits;
+		_buffer_size = _preferred_xfer_bits / 8 + (_preferred_xfer_bits % 8 != 0);
 	} catch (const std::exception &) {
 		cleanup();
 		throw std::runtime_error("invalid XVC vector width");
 	}
-	if (vector_bits < 8) {
-		cleanup();
-		throw std::runtime_error("invalid XVC vector width");
-	}
-	_buffer_size = static_cast<uint32_t>(std::min<unsigned long>(vector_bits / 8, 65535));
-	_preferred_xfer_bits = _buffer_size * 8;
 
 	_xfer_buf = reinterpret_cast<uint8_t *>(malloc(sizeof(uint8_t)
 				* ((2*_buffer_size) + 4)));
@@ -130,6 +125,8 @@ int XVC_client::writeTMS(const uint8_t *tms, uint32_t len, bool flush_buffer,
 {
 	// empty buffer
 	// if asked flush
+	if (_sock == INVALID_SOCKET)
+		return -1;
 	if (len == 0)
 		return ((flush_buffer) ? flush() : 0);
 
@@ -137,7 +134,7 @@ int XVC_client::writeTMS(const uint8_t *tms, uint32_t len, bool flush_buffer,
 
 	for (uint32_t pos = 0; pos < len; pos++) {
 		// buffer full -> write
-		if (_num_bits == _buffer_size * 8) {
+		if (_num_bits == _preferred_xfer_bits) {
 			// write
 			if(!ll_write(NULL))
 				throw std::runtime_error("xvc ll_write fails");
@@ -160,7 +157,7 @@ int XVC_client::writeTMS(const uint8_t *tms, uint32_t len, bool flush_buffer,
 	}
 
 	// flush where it's asked or if the buffer is full
-	if (flush_buffer || _num_bits == _buffer_size * 8)
+	if (flush_buffer || _num_bits == _preferred_xfer_bits)
 		return flush();
 	return len;
 }
@@ -169,34 +166,43 @@ int XVC_client::writeTDI(const uint8_t *tx, uint8_t *rx, uint32_t len, bool end)
 {
 	if (len == 0)  // nothing to do
 		return 0;
-	if (_num_bits != 0 && flush() < 0)
+	if (_sock == INVALID_SOCKET || (_num_bits != 0 && flush() < 0))
 		return -1;
 
-	uint32_t xfer_len = _buffer_size * 8;  // default to buffer capacity
-	uint8_t tms = (_last_tms) ? 0xff : 0x00;  // set tms byte
-	const uint8_t *tx_ptr = tx;
-	uint8_t *rx_ptr = rx;  // use pointer to simplify algo
+	const uint8_t tms = _last_tms ? 0xff : 0;
+	for (uint32_t offset = 0; offset < len;) {
+		const uint32_t bits = std::min(_preferred_xfer_bits, len - offset);
+		const uint32_t bytes = bits / 8 + (bits % 8 != 0);
+		const bool byte_aligned = (offset & 7) == 0;
+		memset(_tms, tms, bytes);
+		if (!tx)
+			memset(_tditdo, 0, bytes);
+		else if (byte_aligned)
+			memcpy(_tditdo, tx + offset / 8, bytes);
+		else
+			_tditdo[0] = tx[offset / 8] >> (offset & 7);
+		if (tx && !byte_aligned && (offset & 7) + bits > 8)
+			_tditdo[0] |= tx[offset / 8 + 1] << (8 - (offset & 7));
 
-	/* write by burst */
-	for (uint32_t rest = 0; rest < len; rest += xfer_len) {
-		if ((xfer_len + rest) > len)  // len < buffer size
-			xfer_len = len - rest;  // reduce xfer len
-		uint16_t tt = (xfer_len + 7) >> 3;  // convert to Byte
-		memset(_tms, tms, tt);  // fill tms buffer
-		if (tx_ptr) memcpy(_tditdo, tx_ptr, tt);
-		else memset(_tditdo, 0, tt);
-		_num_bits = xfer_len;  // set buffer size in bit
-		if (end && xfer_len + rest == len) {  // last sequence: set tms 1
+		_num_bits = bits;
+		if (end && bits == len - offset) {
 			_last_tms = 1;
-			uint32_t idx = _num_bits - 1;
-			_tms[(idx >> 3)] |= (1 << (idx & 0x07));
+			const uint32_t last = bits - 1;
+			_tms[last / 8] |= 1 << (last & 7);
 		}
-		if(!ll_write((rx) ? rx_ptr : NULL))  // write
+		if (!ll_write(rx && _preferred_xfer_bits >= 8 ? rx + offset / 8 : NULL))
 			throw std::runtime_error("xvc ll_write fails");
-
-		if (tx_ptr) tx_ptr += tt;
-		if (rx)
-			rx_ptr += tt;
+		if (rx && _preferred_xfer_bits < 8) {
+			for (uint32_t bit = 0; bit < bits; ++bit) {
+				const uint32_t pos = offset + bit;
+				const uint8_t mask = 1 << (pos & 7);
+				if ((pos & 7) == 0)
+					rx[pos / 8] = 0;
+				if (_tditdo[0] & (1 << bit))
+					rx[pos / 8] |= mask;
+			}
+		}
+		offset += bits;
 	}
 	/* Save last tdi state for futur use */
 	const uint32_t last = len - 1;
@@ -218,13 +224,13 @@ int XVC_client::toggleClk(uint8_t /*tms*/, uint8_t /*tdi*/, uint32_t clk_len)
 	uint32_t len = clk_len;
 
 	// flush buffer before starting
-	if (_num_bits != 0 && flush() < 0)
+	if (_sock == INVALID_SOCKET || (_num_bits != 0 && flush() < 0))
 		return -1;
 
 	memset(_tditdo, curr_tdi, _buffer_size);
 	memset(_tms, curr_tms, _buffer_size);
 	do {
-		_num_bits = _buffer_size * 8;
+		_num_bits = _preferred_xfer_bits;
 		if (len < _num_bits)
 			_num_bits = len;
 		len -= _num_bits;
@@ -253,6 +259,7 @@ int XVC_client::setClkFreq(uint32_t clkHz)
 	_xfer_buf[3] = static_cast<uint8_t>((clk_period >> 24) & 0xff);
 
 	if (xfer_pkt("settck:", _xfer_buf, 4, _xfer_buf, 4, true) != 4) {
+		close_connection();
 		printError("setClkFreq: fail to configure frequency");
 		return -EXIT_FAILURE;
 	}
@@ -260,7 +267,7 @@ int XVC_client::setClkFreq(uint32_t clkHz)
 	const uint32_t actual_period = uint32_t(_xfer_buf[0]) |
 		(uint32_t(_xfer_buf[1]) << 8) | (uint32_t(_xfer_buf[2]) << 16) |
 		(uint32_t(_xfer_buf[3]) << 24);
-	if (!actual_period || actual_period > 1000000000u) return -EXIT_FAILURE;
+	if (!actual_period) return -EXIT_FAILURE;
 	_clkHZ = 1000000000u / actual_period;
 
 	return _clkHZ;
@@ -283,7 +290,9 @@ bool XVC_client::open_connection(const std::string &ip_addr)
 	_sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	if (_sock == INVALID_SOCKET) {
 		printError("Socket creation error");
-		close_connection();
+#ifdef _WIN32
+		WSACleanup();
+#endif
 		return false;
 	}
 
@@ -301,14 +310,12 @@ void XVC_client::close_connection()
 	if (_sock != INVALID_SOCKET) {
 #ifdef _WIN32
 		closesocket(static_cast<SOCKET>(_sock));
+		WSACleanup();
 #else
 		close(_sock);
 #endif
 		_sock = INVALID_SOCKET;
 	}
-#ifdef _WIN32
-	WSACleanup();
-#endif
 }
 
 static
@@ -415,9 +422,11 @@ xvc_ssize_t XVC_client::xfer_pkt(const std::string &instr,
 bool XVC_client::ll_write(uint8_t *tdo)
 {
 	int ret;
+	if (_sock == INVALID_SOCKET)
+		return false;
 	if (_num_bits == 0)
 		return true;
-	uint32_t numbytes = (_num_bits + 7) >> 3;
+	uint32_t numbytes = _num_bits / 8 + (_num_bits % 8 != 0);
 
 	_xfer_buf[0] = static_cast<uint8_t>((_num_bits >>  0) & 0xff);
 	_xfer_buf[1] = static_cast<uint8_t>((_num_bits >>  8) & 0xff);
@@ -429,8 +438,10 @@ bool XVC_client::ll_write(uint8_t *tdo)
 	_num_bits = 0;  // clear before transfer; never replay uncertain bits
 	ret = xfer_pkt("shift:\0", _xfer_buf, (2 * numbytes) + 4,
 					_tditdo, numbytes, true);
-	if (ret != static_cast<int>(numbytes))
+	if (ret != static_cast<int>(numbytes)) {
+		close_connection();
 		return false;
+	}
 
 	if (tdo)
 		memcpy(tdo, _tditdo, numbytes);
