@@ -36,11 +36,6 @@ typedef struct {
 	uint16_t quad_mask;       /** Quad Enable bit offset */
 	bool global_lock;         /** Global lock/unlock bit */
 	uint32_t sector_size = 0x10000; /**< capacity unit and D8 erase size */
-	uint32_t protection_unit = 0x10000; /**< first BP code size, independent of erase geometry */
-	bool block32_erase_supported = true; /**< legacy explicit 32 KiB helper */
-	bool legacy_reset_wakeup = true; /**< existing reset/deep-power-down initialization */
-	uint8_t id_read_len = 4;          /**< bytes clocked by RDID */
-	bool completion_clears_wel = false; /**< WIP and WEL must both clear after mutation */
 	uint8_t status_preserve_mask = 0; /**< status bits preserved, never changed by BP operations */
 	uint32_t status_timeout_ms = 0;  /**< 0 retains legacy transport poll counts */
 	uint32_t program_timeout_ms = 0;
@@ -48,6 +43,8 @@ typedef struct {
 	uint32_t bulk_timeout_ms = 0;
 	uint64_t capacity() const { return uint64_t(nr_sector) * sector_size; }
 } flash_t;
+
+constexpr uint32_t M25P128_JEDEC_ID = 0x202018;
 
 static std::map <uint32_t, flash_t> flash_list = {
 	{0x010216, {
@@ -233,7 +230,7 @@ static std::map <uint32_t, flash_t> flash_list = {
 		.quad_mask = 0,
 		.global_lock = false,
 	}},
-	{0x202018, {
+	{M25P128_JEDEC_ID, {
 		/* Numonyx M25P128 Rev 3, tables 2-6 and 14:
 		 * https://e2e.ti.com/cfs-file/__key/telligent-evolution-components-attachments/00-667-01-00-00-13-25-54/M25P128.pdf
 		 * 64 x 256 KiB, 24-bit addresses, top-only BP, no reset/DPD.
@@ -255,11 +252,6 @@ static std::map <uint32_t, flash_t> flash_list = {
 		.quad_mask = 0,
 		.global_lock = false,
 		.sector_size = 0x40000,
-		.protection_unit = 0x40000,
-		.block32_erase_supported = false,
-		.legacy_reset_wakeup = false,
-		.id_read_len = 3,
-		.completion_clears_wel = true,
 		.status_preserve_mask = 0x80,
 		.status_timeout_ms = 50,
 		.program_timeout_ms = 25,

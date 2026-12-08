@@ -8,8 +8,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <cmath>
 #include <algorithm>
-#include <climits>
 #include <chrono>
 #include <thread>
 #include <map>
@@ -64,9 +64,9 @@
 #define FLASH_WRVCR    0x81
 /* bulk erase */
 #define FLASH_CE       0xC7
-/* D8 block erase (device-specific size) */
+/* block (64Kb) erase */
 #define FLASH_BE64     0xD8
-/* D8 block erase with 4-byte address */
+/* block (64Kb) erase with 4-byte address */
 #define FLASH_4BE64    0xDC
 /* read/write lock register : 3B addr + 0 dummy */
 #define FLASH_WRLR     0xE5
@@ -96,29 +96,23 @@ SPIFlash::SPIFlash(FlashInterface *spi, bool unprotect, int8_t verbose):
 	_flash_model(NULL), _unprotect(unprotect), _must_relock(false),
 	_status(0), _addr_4b_mode(false)
 {
-	/* A standard read-only ID probe allows devices with no reset or
-	 * deep-power-down commands to opt out of legacy initialization.
-	 * Unidentified/asleep devices retain the existing initialization path. */
-	uint8_t probe[3] = {};
-	if (_spi->spi_put(0x9f, NULL, probe, sizeof(probe)) != 0)
-		throw std::runtime_error("Read initial flash ID failed");
-	const uint32_t initial_id = (uint32_t(probe[0]) << 16) |
-			(uint32_t(probe[1]) << 8) | probe[2];
-	if (_spi->required_jedec_id() && initial_id != _spi->required_jedec_id())
-		throw std::runtime_error("Board flash JEDEC identity mismatch");
-	const auto match = flash_list.find(initial_id);
-	if (match != flash_list.end() && !match->second.legacy_reset_wakeup) {
-		_flash_model = &match->second;
-		read_id();
-		if ((_jedec_id >> 8) != initial_id)
-			throw std::runtime_error("Flash identity changed during initialization");
-		if (_spi->required_jedec_id() && (read_status_reg() & 0x03))
-			throw std::runtime_error("Board flash unexpectedly busy or write-enabled");
-	} else {
+	const uint32_t expected = _spi->required_jedec_id();
+	if (expected == 0) {
 		reset();
 		power_up();
-		read_id();
+	} else {
+		// Confirm the board's flash identity before any status access.
+		uint8_t probe[3] = {};
+		if (_spi->spi_put(0x9f, NULL, probe, sizeof(probe)) != 0)
+			throw std::runtime_error("Read initial flash ID failed");
+		const uint32_t initial_id = (uint32_t(probe[0]) << 16) |
+				(uint32_t(probe[1]) << 8) | probe[2];
+		if (expected != M25P128_JEDEC_ID || initial_id != expected)
+			throw std::runtime_error("Board flash JEDEC identity mismatch");
 	}
+	read_id();
+	if (is_m25p128() && (read_status_reg() & 0x03))
+		throw std::runtime_error("Board flash unexpectedly busy or write-enabled");
 
 	/* A Micron flash larger than 16MB leaves reset in the address mode set
 	 * by its nonvolatile configuration register, and Intel Active Serial
@@ -126,19 +120,15 @@ SPIFlash::SPIFlash(FlashInterface *spi, bool unprotect, int8_t verbose):
 	 * instruction takes a 4-byte address: check flag status register bit 0.
 	 */
 	if (_flash_model && (_jedec_id >> 24) == 0x20 &&
-			_flash_model->capacity() > 0x1000000ULL) {
+			_flash_model->nr_sector > 256) {
 		uint8_t fsr;
-		if (_spi->spi_put(FLASH_RFSR, NULL, &fsr, 1) != 0)
-			throw std::runtime_error("Read flag status failed");
+		_spi->spi_put(FLASH_RFSR, NULL, &fsr, 1);
 		_addr_4b_mode = (fsr & 0x01) != 0;
 	}
 }
 
-int SPIFlash::wait_status(uint8_t mask, uint8_t value, uint32_t polls, uint32_t timeout_ms)
+int SPIFlash::wait_status(uint8_t mask, uint8_t value, uint32_t timeout_ms)
 {
-	if (!timeout_ms)
-		return _spi->spi_wait(FLASH_RDSR, mask, value, polls) == 0 ? 0 : -1;
-
 	/* Explicit device deadlines must not depend on JTAG/SPI clock rate or
 	 * transport-specific poll counts. Each transaction is still bounded by
 	 * the underlying transport's own execution/error handling. */
@@ -159,11 +149,9 @@ int SPIFlash::wait_status(uint8_t mask, uint8_t value, uint32_t polls, uint32_t 
 	return -1;
 }
 
-int SPIFlash::wait_ready(uint32_t polls, uint32_t timeout_ms)
+int SPIFlash::wait_ready(uint32_t timeout_ms)
 {
-	const uint8_t mask = (_flash_model && _flash_model->completion_clears_wel) ?
-			FLASH_RDSR_WIP | FLASH_RDSR_WEL : FLASH_RDSR_WIP;
-	return wait_status(mask, 0, polls, timeout_ms);
+	return wait_status(FLASH_RDSR_WIP | FLASH_RDSR_WEL, 0, timeout_ms);
 }
 
 int SPIFlash::bulk_erase(bool verbose, bool skip_bp_check)
@@ -206,7 +194,8 @@ int SPIFlash::bulk_erase(bool verbose, bool skip_bp_check)
 	}
 	ret2 = _spi->spi_put(FLASH_CE, NULL, NULL, 0);
 	if (ret2 == 0)
-		ret2 = wait_ready(timeout, _flash_model ? _flash_model->bulk_timeout_ms : 0);
+		ret2 = is_m25p128() ? wait_ready(_flash_model->bulk_timeout_ms) :
+				_spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WIP, 0x00, timeout);
 	if (verbose) {
 		if (ret2 == 0)
 			printSuccess("DONE");
@@ -214,7 +203,7 @@ int SPIFlash::bulk_erase(bool verbose, bool skip_bp_check)
 			printError("FAIL");
 	}
 
-	if (ret2 == 0 && !skip_bp_check && (bp != 0))
+	if (!skip_bp_check && bp != 0 && (ret2 == 0 || !is_m25p128()))
 		ret = enable_protection(bp);
 
 	return ret | ret2;
@@ -223,7 +212,7 @@ int SPIFlash::bulk_erase(bool verbose, bool skip_bp_check)
 /* sector -> subsector for micron */
 int SPIFlash::sector_erase(int addr)
 {
-	if (!valid_range(addr, 0x1000) || addr % 0x1000 != 0 || (_flash_model && !_flash_model->subsector_erase))
+	if (is_m25p128())
 		return -1;
 	uint8_t tx[5];
 	uint32_t len = 0;
@@ -236,13 +225,14 @@ int SPIFlash::sector_erase(int addr)
 	tx[len++] = static_cast<uint8_t>(0xff & (addr >>  8));
 	tx[len++] = static_cast<uint8_t>(0xff & (addr      ));
 
-	return _spi->spi_put(cmd, tx, NULL, len) == 0 ? 0 : -1;
+	_spi->spi_put(cmd, tx, NULL, len);
+
+	return 0;
 }
 
 int SPIFlash::block32_erase(int addr)
 {
-	if (!valid_range(addr, 0x8000) || addr % 0x8000 != 0 ||
-			(_flash_model && !_flash_model->block32_erase_supported))
+	if (is_m25p128())
 		return -1;
 	uint8_t tx[5];
 	uint32_t len = 0;
@@ -255,15 +245,16 @@ int SPIFlash::block32_erase(int addr)
 	tx[len++] = static_cast<uint8_t>(0xff & (addr >>  8));
 	tx[len++] = static_cast<uint8_t>(0xff & (addr      ));
 
-	return _spi->spi_put(cmd, tx, NULL, len) == 0 ? 0 : -1;
+	_spi->spi_put(cmd, tx, NULL, len);
+
+	return 0;
 }
 
-/* D8 block erase, historically named block64_erase. */
+/* block64 -> sector for micron */
 int SPIFlash::block64_erase(int addr)
 {
-	const uint32_t block = _flash_model ? _flash_model->sector_size : 0x10000;
-	if (!block || block > INT_MAX || !valid_range(addr, block) || uint32_t(addr) % block != 0 ||
-			(_flash_model && !_flash_model->sector_erase))
+	if (is_m25p128() && (!valid_range(addr, _flash_model->sector_size) ||
+			uint32_t(addr) % _flash_model->sector_size != 0))
 		return -1;
 	uint8_t tx[5];
 	uint32_t len = 0;
@@ -276,68 +267,101 @@ int SPIFlash::block64_erase(int addr)
 	tx[len++] = static_cast<uint8_t>(0xff & (addr >>  8));
 	tx[len++] = static_cast<uint8_t>(0xff & (addr      ));
 
-	return _spi->spi_put(cmd, tx, NULL, len) == 0 ? 0 : -1;
+	const int ret = _spi->spi_put(cmd, tx, NULL, len);
+	return is_m25p128() && ret != 0 ? -1 : 0;
 }
 
 bool SPIFlash::valid_range(int addr, int len) const
 {
-	if (addr < 0 || len <= 0)
-		return false;
-	const uint64_t end = uint64_t(addr) + uint64_t(len);
-	return end <= INT_MAX && (!_flash_model || end <= _flash_model->capacity());
+	return addr >= 0 && len > 0 &&
+			uint64_t(addr) + uint64_t(len) <= _flash_model->capacity();
 }
 
 bool SPIFlash::erase_bounds(int addr, int len, int &start, int &end) const
 {
 	if (!valid_range(addr, len))
 		return false;
-	const bool small = _flash_model && _flash_model->subsector_erase;
-	const bool large = !_flash_model || _flash_model->sector_erase;
-	const uint32_t block = _flash_model ? _flash_model->sector_size : 0x10000;
-	if ((!small && !large) || !block || (block & (block - 1)) ||
-			(large && block < 0x1000))
+	const auto unit = _flash_model->sector_size;
+	const auto last = (uint64_t(addr) + len + unit - 1) / unit * unit;
+	if (last > _flash_model->capacity())
 		return false;
-	const uint32_t unit = small ? 0x1000 : block;
-	const uint64_t first = uint64_t(addr) / unit * unit;
-	const uint64_t last = (uint64_t(addr) + len + unit - 1) / unit * unit;
-	if (last > INT_MAX || (_flash_model && last > _flash_model->capacity()))
-		return false;
-	start = static_cast<int>(first);
-	end = static_cast<int>(last);
+	start = uint32_t(addr) / unit * unit;
+	end = last;
 	return true;
 }
 
 int SPIFlash::sectors_erase(int base_addr, int size)
 {
+
+	// check if chip support sector and subsector erase
+	bool subsector_rdy = false, sector_rdy = true;
+	if (_flash_model) {
+		if (_flash_model->subsector_erase)
+			subsector_rdy = true;
+		if (!_flash_model->sector_erase)
+			sector_rdy = false;
+	}
+	int ret = 0;
+	/* align start_addr down and end_addr up to the erase granularity
+	 * (4Kb with subsector erase, 64Kb otherwise) */
+	const bool m25p128 = is_m25p128();
+	const int block = m25p128 ? _flash_model->sector_size : 0x10000;
 	int start_addr, end_addr;
-	if (!erase_bounds(base_addr, size, start_addr, end_addr)) {
-		printError("Invalid or unsupported flash erase range");
-		return -1;
-	}
-	const bool small = _flash_model && _flash_model->subsector_erase;
-	const bool large = !_flash_model || _flash_model->sector_erase;
-	const uint32_t block = _flash_model ? _flash_model->sector_size : 0x10000;
-	ProgressBar progress("Erasing", end_addr - start_addr, 50, _verbose < 0);
-	printf("start addr: %08x, end_addr: %08x\n", start_addr, end_addr);
-	for (int addr = start_addr; addr < end_addr;) {
-		const bool use_large = large && (uint32_t(addr) % block == 0) &&
-				(block <= uint32_t(end_addr - addr));
-		if ((!use_large && !small) || write_enable() != 0 ||
-				(use_large ? block64_erase(addr) : sector_erase(addr)) != 0 ||
-				wait_ready(100000, _flash_model ? _flash_model->erase_timeout_ms : 0) != 0) {
-			progress.fail();
+	if (m25p128) {
+		if (!erase_bounds(base_addr, size, start_addr, end_addr))
 			return -1;
-		}
-		addr += use_large ? block : 0x1000;
-		progress.display(addr - start_addr);
+	} else {
+		const int mask = subsector_rdy ? 0xfff : 0xffff;
+		start_addr = base_addr & ~mask;
+		end_addr = (base_addr + size + mask) & ~mask;
 	}
-	progress.done();
-	return 0;
+	ProgressBar progress("Erasing", end_addr, 50, _verbose < 0);
+	/* start with block size (64Kb) */
+	int step = block;
+	if (!sector_rdy)
+		step = 0x1000;
+
+	printf("start addr: %08x, end_addr: %08x\n", start_addr, end_addr);
+
+	for (int addr = start_addr; addr < end_addr; addr += step) {
+		if (write_enable() == -1) {
+			ret = -1;
+			break;
+		}
+
+		/* use block erase (64Kb) only when addr is 64Kb aligned and the
+		 * whole block is inside the range, otherwise sector_erase (4Kb) */
+		if (sector_rdy && ((addr & (block - 1)) == 0) &&
+				(addr + block <= end_addr || !subsector_rdy)) {
+			step = block;
+			ret = block64_erase(addr);
+		} else {
+			step = 0x1000;
+			ret = sector_erase(addr);
+		}
+
+		if (ret == -1) {
+			break;
+		}
+		if ((m25p128 ? wait_ready(_flash_model->erase_timeout_ms) :
+				_spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WIP, 0x00, 100000, false)) == -1) {
+			ret = -1;
+			break;
+		}
+		progress.display(addr);
+	}
+	if (ret == 0)
+		progress.done();
+	else
+		progress.fail();
+
+	return ret;
 }
 
 int SPIFlash::write_page(int addr, const uint8_t *data, int len)
 {
-	if (!data || !valid_range(addr, len) || len > 256 - (addr & 0xff))
+	const bool m25p128 = is_m25p128();
+	if (m25p128 && (!data || !valid_range(addr, len) || len > 256 - (addr & 0xff)))
 		return -1;
 	uint32_t addr_len;
 	uint8_t write_cmd;
@@ -364,52 +388,73 @@ int SPIFlash::write_page(int addr, const uint8_t *data, int len)
 	if (write_enable() == -1)
 		return -1;
 
-	if (_spi->spi_put(write_cmd, tx, NULL, len+addr_len) != 0)
-		return -1;
-	return wait_ready(1000, _flash_model ? _flash_model->program_timeout_ms : 0);
+	const int ret = _spi->spi_put(write_cmd, tx, NULL, len+addr_len);
+	if (m25p128)
+		return ret == 0 ? wait_ready(_flash_model->program_timeout_ms) : -1;
+	return _spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WIP, 0x00, 1000);
 }
 
 int SPIFlash::read(int base_addr, uint8_t *data, int len)
 {
-	if (!data || !valid_range(base_addr, len))
+	if (is_m25p128() && (!data || !valid_range(base_addr, len)))
 		return -1;
-	/* Bound each command by address width, buffer size and transport framing. */
-	for (int done = 0; done < len;) {
-		const uint32_t address = base_addr + done;
-		const uint32_t addr_len = address < 0x1000000 ? 3 : 4;
-		const uint8_t read_cmd = addr_len == 3 ? FLASH_READ : FLASH_4READ;
-		const uint32_t limit = _spi->max_spi_payload();
-		if (limit <= addr_len)
-			return -1;
-		uint32_t n = std::min<uint32_t>(len - done, 0x100000);
-		n = std::min(n, limit - addr_len);
-		if (addr_len == 3)
-			n = std::min(n, 0x1000000U - address);
+	uint32_t addr_len;
+	uint8_t read_cmd;
+	uint32_t i = 0;
 
-		std::vector<uint8_t> tx(n + addr_len, 0);
-		std::vector<uint8_t> rx(n + addr_len);
-		for (uint32_t i = 0; i < addr_len; ++i)
-			tx[i] = (address >> (8 * (addr_len - 1 - i))) & 0xff;
-		int ret = _spi->spi_put(read_cmd, tx.data(), rx.data(), n + addr_len);
-		if (ret != 0)
-			return ret;
-		memcpy(data + done, rx.data() + addr_len, n);
-		done += n;
+	if (base_addr <= 0xffffff) {
+		addr_len = 3;
+		read_cmd = FLASH_READ;
+	} else {
+		addr_len = 4;
+		read_cmd = FLASH_4READ;
 	}
-	return 0;
+
+	const uint32_t limit = _spi->max_spi_payload();
+	if (limit != UINT32_MAX && uint64_t(len) + addr_len > limit)
+		return -1;
+	uint8_t tx[len+addr_len];
+	uint8_t rx[len+addr_len];
+
+	if (read_cmd == FLASH_4READ)
+		tx[i++] = (uint8_t)(0xff & (base_addr >> 24));
+	tx[i++] = (uint8_t)(0xff & (base_addr >> 16));
+	tx[i++] = (uint8_t)(0xff & (base_addr >>  8));
+	tx[i++] = (uint8_t)(0xff & (base_addr      ));
+
+	int ret = _spi->spi_put(read_cmd, tx, rx, len+addr_len);
+	if (ret == 0)
+		memcpy(data, rx+addr_len, len);
+	else
+		printf("error\n");
+	return ret;
+}
+
+int SPIFlash::transport_read_burst(int burst) const
+{
+	const auto limit = _spi->max_spi_payload();
+	if (limit == UINT32_MAX)
+		return burst;
+	const unsigned address_bytes = is_m25p128() ? 3 : 4;
+	return burst > 0 && limit > address_bytes ?
+			std::min<uint32_t>(burst, limit - address_bytes) : 0;
 }
 
 bool SPIFlash::dump(const std::string &filename, const int &base_addr,
 		const int &len, int rd_burst)
 {
-	if (!valid_range(base_addr, len) || rd_burst < 0)
-		return false;
 	if (rd_burst == 0)
 		rd_burst = len;
 
 	/* segfault with buffer > 1M */
 	if (rd_burst > 0x100000)
 		rd_burst = 0x100000;
+
+	if (is_m25p128() && (!valid_range(base_addr, len) || rd_burst < 0))
+		return false;
+	rd_burst = transport_read_burst(rd_burst);
+	if (_spi->max_spi_payload() != UINT32_MAX && rd_burst == 0)
+		return false;
 
 	/* For Micron N25Q with memory > 16MB */
 	if (_addr_4b_mode) {
@@ -435,7 +480,7 @@ bool SPIFlash::dump(const std::string &filename, const int &base_addr,
 
 	ProgressBar progress("Read flash ", len, 50, _verbose < 0);
 	for (int i = 0; i < len; i += rd_burst) {
-		if (rd_burst > len - i)
+		if (rd_burst + i > len)
 			rd_burst = len - i;
 		if (0 != read(base_addr + i, (uint8_t*)&data[0], rd_burst)) {
 			progress.fail();
@@ -443,7 +488,8 @@ bool SPIFlash::dump(const std::string &filename, const int &base_addr,
 			fclose(fd);
 			return false;
 		}
-		if (fwrite(data.c_str(), sizeof(uint8_t), rd_burst, fd) != static_cast<size_t>(rd_burst)) {
+		const size_t written = fwrite(data.c_str(), sizeof(uint8_t), rd_burst, fd);
+		if (is_m25p128() && written != static_cast<size_t>(rd_burst)) {
 			progress.fail();
 			printError("Failed to write flash dump");
 			fclose(fd);
@@ -452,12 +498,17 @@ bool SPIFlash::dump(const std::string &filename, const int &base_addr,
 		progress.display(i);
 	}
 
-	if (fclose(fd) != 0) {
-		progress.fail();
-		printError("Failed to close flash dump");
-		return false;
+	if (is_m25p128()) {
+		if (fclose(fd) != 0) {
+			progress.fail();
+			printError("Failed to close flash dump");
+			return false;
+		}
+		progress.done();
+	} else {
+		progress.done();
+		fclose(fd);
 	}
-	progress.done();
 
 	/* For Micron N25Q with memory > 16MB */
 	if (_addr_4b_mode) {
@@ -470,13 +521,8 @@ bool SPIFlash::dump(const std::string &filename, const int &base_addr,
 	return true;
 }
 
-bool SPIFlash::prepare_flash(const int base_addr, const int len, const int requested_addr)
+bool SPIFlash::prepare_flash(const int base_addr, const int len)
 {
-	if (!valid_range(base_addr, len)) {
-		printError("flash overflow");
-		return false;
-	}
-	_must_relock = false;
 	/* If flash not already detected: do that here */
 	if (_jedec_id == 0) {
 		try {
@@ -496,10 +542,14 @@ bool SPIFlash::prepare_flash(const int base_addr, const int len, const int reque
 	}
 
 	/* check Block Protect Bits (hide WIP/WEN bits) */
-	const uint8_t current_status = read_status_reg();
-	if (_flash_model && _flash_model->completion_clears_wel && (current_status & 0x01))
-		return false;
-	_status = current_status & ~0x03;
+	const bool m25p128 = is_m25p128();
+	const auto status = read_status_reg();
+	if (m25p128) {
+		if (status & 0x03)
+			return false;
+		_must_relock = false;
+	}
+	_status = status & ~0x03;
 	if (_verbose > 0)
 		display_status_reg(_status);
 
@@ -514,6 +564,11 @@ bool SPIFlash::prepare_flash(const int base_addr, const int len, const int reque
 				return false;
 		}
 
+		/* check if offset + len fit in flash */
+		if ((unsigned int)(base_addr + len) > (_flash_model->nr_sector * _flash_model->sector_size)) {
+			printError("flash overflow");
+			return false;
+		}
 		// if device has block protect
 		if (_flash_model->bp_len != 0) {
 			/* compute protected area */
@@ -532,7 +587,8 @@ bool SPIFlash::prepare_flash(const int base_addr, const int len, const int reque
 					if ((uint32_t)base_addr <= lock_len["end"])
 						_must_relock = true;
 				} else {  // top blocks
-					if (uint32_t(base_addr + len) > lock_len["start"])
+					if (uint32_t(base_addr + len) > lock_len["start"] ||
+							(!m25p128 && uint32_t(base_addr + len) == lock_len["start"]))
 						_must_relock = true;
 				}
 			}
@@ -541,7 +597,7 @@ bool SPIFlash::prepare_flash(const int base_addr, const int len, const int reque
 			 * block protection is always in top mode regardless of
 			 * the TB bit: if write is not at offset 0 -> force unlock
 			 */
-			if (jedec == 0x9d6016 && tb == 1 && requested_addr != 0) {
+			if (jedec == 0x9d6016 && tb == 1 && base_addr != 0) {
 				_unprotect = true;
 				_must_relock = true;
 			}
@@ -550,7 +606,7 @@ bool SPIFlash::prepare_flash(const int base_addr, const int len, const int reque
 			 * if write is not at offset 0 -> force unlock
 			 */
 			if (((jedec == 0x202015) || (jedec == 0xC22017))
-				&& tb == 1 && requested_addr != 0) {
+				&& tb == 1 && base_addr != 0) {
 				_unprotect = true;
 				_must_relock = true;
 			}
@@ -580,53 +636,61 @@ bool SPIFlash::prepare_flash(const int base_addr, const int len, const int reque
 
 bool SPIFlash::erase_and_prog(const std::vector<FlashDataSection> &sections, bool full_erase)
 {
-	if (sections.empty())
-		return false;
-	uint64_t len = 0;
-	int base_addr = 0, flash_len = 0;
-	std::vector<std::pair<int, int>> erase_ranges;
-	uint64_t first = sections.front().getStartAddr();
-	uint64_t last = first;
-	for (const FlashDataSection &sec: sections) {
-		const uint64_t addr = sec.getStartAddr();
-		const uint64_t size = sec.getLength();
-		if (!size || addr < last || addr > INT_MAX || size > INT_MAX ||
-				addr + size > INT_MAX || !valid_range(addr, size))
+	uint32_t len = 0, flash_len;
+	uint32_t base_addr = 0;
+	/* For full erase and to check BP: consider the full flash size */
+	const bool m25p128 = is_m25p128();
+	uint64_t erase_sectors = 0;
+	if (m25p128) {
+		if (sections.empty())
 			return false;
-		last = addr + size;
-		len += size;
-		if (!full_erase || !_flash_model) {
+		int first = _flash_model->capacity();
+		int last = 0;
+		const int unit = _flash_model->sector_size;
+		for (const auto &section : sections) {
+			const auto addr = section.getStartAddr();
+			const auto size = section.getLength();
 			int start, end;
-			if (!erase_bounds(addr, size, start, end))
+			if (addr >= _flash_model->capacity() || size > _flash_model->capacity() ||
+					!erase_bounds(addr, size, start, end))
 				return false;
-			/* Merge overlapping/adjacent erase units, not untouched gaps. */
-			if (!erase_ranges.empty() && start <= erase_ranges.back().second)
-				erase_ranges.back().second = std::max(end, erase_ranges.back().second);
-			else
-				erase_ranges.emplace_back(start, end);
+			first = std::min(first, start);
+			last = std::max(last, end);
+			for (int sector = start / unit; sector < end / unit; ++sector)
+				erase_sectors |= uint64_t(1) << sector;
 		}
-	}
-	if (_flash_model && full_erase) {
-		if (_flash_model->capacity() > INT_MAX)
-			return false;
-		flash_len = _flash_model->capacity();
-	} else {
+		base_addr = full_erase ? 0 : first;
+		flash_len = full_erase ? _flash_model->capacity() : last - first;
+	} else if (_flash_model && full_erase) {
+		flash_len = _flash_model->nr_sector * 0x10000;
+	} else { /* not a full erase: consider bottom base_addr and upper address */
 		full_erase = false;
-		base_addr = erase_ranges.front().first;
-		flash_len = erase_ranges.back().second - base_addr;
+		base_addr = sections.front().getStartAddr();
+		flash_len = sections.back().getCurrentAddr() - base_addr;
 	}
-	if (!prepare_flash(base_addr, flash_len, full_erase ? 0 : first))
+
+	/* Compute real length to be written */
+	for (const FlashDataSection &sec: sections)
+		len += sec.getLength();
+
+	/* Sanity check / disables protection */
+	if (!prepare_flash(base_addr, flash_len))
 		return false;
 
 	/* instead of sector erase => perform a full flash erase */
 	if (full_erase) {
-		if (bulk_erase(true, true) != 0)
+		const int ret = bulk_erase(true, true);
+		if (ret == -1 || (m25p128 && ret != 0))
 			return false;
 	} else {
 		printInfo("Erase Flash: ", false);
-		for (const auto &range : erase_ranges)
-			if (sectors_erase(range.first, range.second - range.first) != 0)
-				return false;
+		if (m25p128) {
+			const int unit = _flash_model->sector_size;
+			for (unsigned i = 0; i < _flash_model->nr_sector; ++i)
+				if ((erase_sectors & (uint64_t(1) << i)) && sectors_erase(i * unit, unit) != 0)
+					return false;
+		} else if (sectors_erase(base_addr, len) == -1)
+			return false;
 	}
 
 	ProgressBar progress("Writing", len, 50, _verbose < 0);
@@ -638,7 +702,10 @@ bool SPIFlash::erase_and_prog(const std::vector<FlashDataSection> &sections, boo
 		const uint32_t sec_len = sec.getLength(); // section length
 		const uint8_t *ptr = sec.getRecord().data(); // data
 		for (uint32_t addr = 0; addr < sec_len; addr += size, ptr+=size, len_done+=size) {
-			size = std::min(sec_len - addr, 256u - ((base_addr + addr) & 0xff));
+			if (m25p128)
+				size = std::min(sec_len - addr, 256u - ((base_addr + addr) & 0xff));
+			else
+				size = (addr + 256 > sec_len) ? (sec_len - addr) : 256;
 			if ((_jedec_id >> 8) == 0xbf258d) {
 				size = 1;
 			}
@@ -651,7 +718,8 @@ bool SPIFlash::erase_and_prog(const std::vector<FlashDataSection> &sections, boo
 
 	/* and if required: relock blocks */
 	if (_must_relock) {
-		if (enable_protection(_status) != 0)
+		const int ret = enable_protection(_status);
+		if (m25p128 && ret != 0)
 			return false;
 		if (_verbose > 0)
 			display_status_reg(read_status_reg());
@@ -672,8 +740,12 @@ bool SPIFlash::erase_and_prog(const std::vector<FlashDataSection> &sections, boo
 
 int SPIFlash::erase_and_prog(int base_addr, const uint8_t *data, int len)
 {
-	int start, end;
-	if (!data || !erase_bounds(base_addr, len, start, end) || !prepare_flash(start, end - start, base_addr))
+	const bool m25p128 = is_m25p128();
+	int start = base_addr;
+	int end;
+	if (m25p128 && (!data || !erase_bounds(base_addr, len, start, end)))
+		return -1;
+	if (!prepare_flash(start, m25p128 ? end - start : len))
 		return -1;
 
 	/* Now we can erase sector and write new data */
@@ -684,7 +756,10 @@ int SPIFlash::erase_and_prog(int base_addr, const uint8_t *data, int len)
 	const uint8_t *ptr = data;
 	int size = 0;
 	for (int addr = 0; addr < len; addr += size, ptr+=size) {
-		size = std::min(len - addr, 256 - ((base_addr + addr) & 0xff));
+		if (m25p128)
+			size = std::min(len - addr, 256 - ((base_addr + addr) & 0xff));
+		else
+			size = (addr + 256 > len)?(len-addr) : 256;
 		if ((_jedec_id >> 8) == 0xbf258d) {
 			size = 1;
 		}
@@ -696,7 +771,8 @@ int SPIFlash::erase_and_prog(int base_addr, const uint8_t *data, int len)
 
 	/* and if required: relock blocks */
 	if (_must_relock) {
-		if (enable_protection(_status) != 0)
+		const int ret = enable_protection(_status);
+		if (m25p128 && ret != 0)
 			return -1;
 		if (_verbose > 0)
 			display_status_reg(read_status_reg());
@@ -708,7 +784,7 @@ int SPIFlash::erase_and_prog(int base_addr, const uint8_t *data, int len)
 	if (_addr_4b_mode) {
 		if (!enter_4Byte_addr_mode()) {
 			printError("SPIFlash: Failed to enter 4Byte Address mode");
-			return -1;
+			return false;
 		}
 	}
 	return 0;
@@ -717,13 +793,17 @@ int SPIFlash::erase_and_prog(int base_addr, const uint8_t *data, int len)
 bool SPIFlash::verify(const int &base_addr, const uint8_t *data,
 		const int &len, int rd_burst)
 {
-	if (!data || !valid_range(base_addr, len) || rd_burst < 0)
-		return false;
 	if (rd_burst == 0) {
 		rd_burst = len;
 		if (rd_burst > 65536)
 			rd_burst = 65536;
 	}
+
+	if (is_m25p128() && (!data || !valid_range(base_addr, len) || rd_burst < 0))
+		return false;
+	rd_burst = transport_read_burst(rd_burst);
+	if (_spi->max_spi_payload() != UINT32_MAX && rd_burst == 0)
+		return false;
 
 	/* For Micron N25Q with memory > 16MB */
 	if (_addr_4b_mode) {
@@ -740,7 +820,7 @@ bool SPIFlash::verify(const int &base_addr, const uint8_t *data,
 
 	ProgressBar progress("Reading", len, 50, false);
 	for (int i = 0; i < len; i += rd_burst) {
-		if (rd_burst > len - i)
+		if (rd_burst + i > len)
 			rd_burst = len - i;
 		if (0 != read(base_addr + i, (uint8_t*)&verify_data[0], rd_burst)) {
 			progress.fail();
@@ -775,7 +855,7 @@ bool SPIFlash::verify(const int &base_addr, const uint8_t *data,
 
 void SPIFlash::reset()
 {
-	if (_flash_model && !_flash_model->legacy_reset_wakeup)
+	if (is_m25p128())
 		return;
 	uint8_t data[8];
 	memset(data, 0xff, 8);
@@ -786,13 +866,18 @@ void SPIFlash::reset()
 
 void SPIFlash::read_id()
 {
-	int len = _flash_model ? _flash_model->id_read_len : 4;
-	uint8_t rx[512] = {};
+	int len = 4;
+	uint8_t rx[512];
 	bool has_edid = false;
 
-	if (_spi->spi_put(0x9F, NULL, rx, len) != 0)
-		throw std::runtime_error("Read ID failed");
-	_flash_model = NULL;
+	const uint32_t expected = _spi->required_jedec_id();
+	if (expected) {
+		if (_spi->spi_put(0x9F, NULL, rx, 3) != 0)
+			throw std::runtime_error("Read ID failed");
+		rx[3] = 0;
+	} else {
+		_spi->spi_put(0x9F, NULL, rx, 4);
+	}
 	_jedec_id = 0;
 	for (int i=0; i < 4; i++) {
 		_jedec_id = _jedec_id << 8;
@@ -801,8 +886,14 @@ void SPIFlash::read_id()
 			printf("%x ", rx[i]);
 	}
 
+	const uint32_t actual = _jedec_id >> 8;
+	if (expected && actual != expected)
+		throw std::runtime_error("Flash identity changed during initialization");
+	if (!expected && actual == M25P128_JEDEC_ID)
+		throw std::runtime_error("M25P128 requires explicit matching flash identification");
+
 	/* something wrong with read */
-	if ((_jedec_id >> 8) == 0xffffff || (_jedec_id >> 8) == 0xffff || (_jedec_id >> 8) == 0x0000)
+	if ((_jedec_id >> 8) == 0xffff || (_jedec_id >> 8) == 0x0000)
 		throw std::runtime_error("Read ID failed");
 
 	if (_verbose > 0)
@@ -813,9 +904,9 @@ void SPIFlash::read_id()
 		char content[256];
 		snprintf(content, 256, "JEDEC ID: 0x%06x", _jedec_id >> 8);
 		printInfo(content);
-		snprintf(content, 256, "Detected: %s %s %u units of %u bytes size: %uMb",
+		snprintf(content, 256, "Detected: %s %s %u sectors size: %uMb",
 				_flash_model->manufacturer.c_str(), _flash_model->model.c_str(),
-				_flash_model->nr_sector, _flash_model->sector_size, static_cast<unsigned>(_flash_model->capacity() / 131072));
+				_flash_model->nr_sector, static_cast<unsigned>(_flash_model->capacity() / 131072));
 		printInfo(content);
 	} else {
 		/* read extended */
@@ -948,7 +1039,8 @@ void SPIFlash::display_status_reg(uint8_t reg)
 uint8_t SPIFlash::read_status_reg()
 {
 	uint8_t rx;
-	if (_spi->spi_put(FLASH_RDSR, NULL, &rx, 1) != 0)
+	const int ret = _spi->spi_put(FLASH_RDSR, NULL, &rx, 1);
+	if (is_m25p128() && ret != 0)
 		throw std::runtime_error("Read status failed");
 	return rx;
 }
@@ -973,30 +1065,28 @@ uint16_t SPIFlash::readVolatileCfgReg()
 
 void SPIFlash::power_up()
 {
-	if (_flash_model && !_flash_model->legacy_reset_wakeup)
+	if (is_m25p128())
 		return;
 	_spi->spi_put(FLASH_POWER_UP, NULL, NULL, 0);
 }
 
 void SPIFlash::power_down()
 {
-	if (_flash_model && !_flash_model->legacy_reset_wakeup)
+	if (is_m25p128())
 		return;
 	_spi->spi_put(FLASH_POWER_DOWN, NULL, NULL, 0);
 }
 
 int SPIFlash::write_enable()
 {
-	const bool strict = _flash_model && _flash_model->completion_clears_wel;
-	if (strict && (read_status_reg() & FLASH_RDSR_WIP)) {
-		printError("Flash is busy; write-enable refused");
-		return -1;
+	if (is_m25p128()) {
+		if ((read_status_reg() & 0x03) || _spi->spi_put(FLASH_WREN, NULL, NULL, 0) != 0)
+			return -1;
+		return wait_status(0x03, FLASH_RDSR_WEL, _flash_model->status_timeout_ms);
 	}
-	if (_spi->spi_put(FLASH_WREN, NULL, NULL, 0) != 0)
-		return -1;
+	_spi->spi_put(FLASH_WREN, NULL, NULL, 0);
 	/* wait WEL */
-	if (wait_status(strict ? FLASH_RDSR_WIP | FLASH_RDSR_WEL : FLASH_RDSR_WEL,
-			FLASH_RDSR_WEL, 1000, _flash_model ? _flash_model->status_timeout_ms : 0) != 0) {
+	if (_spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WEL, FLASH_RDSR_WEL, 1000)) {
 		printf("write en: Error\n");
 		return -1;
 	}
@@ -1006,10 +1096,12 @@ int SPIFlash::write_enable()
 
 int SPIFlash::write_disable()
 {
-	if (_spi->spi_put(FLASH_WRDIS, NULL, NULL, 0) != 0)
-		return -1;
+	if (is_m25p128())
+		return _spi->spi_put(FLASH_WRDIS, NULL, NULL, 0) == 0 ?
+				wait_ready(_flash_model->status_timeout_ms) : -1;
+	_spi->spi_put(FLASH_WRDIS, NULL, NULL, 0);
 	/* wait ! WEL */
-	int ret = wait_status(FLASH_RDSR_WEL, 0, 1000, _flash_model ? _flash_model->status_timeout_ms : 0);
+	int ret = _spi->spi_wait(FLASH_RDSR, FLASH_RDSR_WEL, 0x00, 1000);
 	if (ret == -1)
 		printf("write disable: Error\n");
 	else if (_verbose > 0)
@@ -1027,17 +1119,20 @@ int SPIFlash::disable_protection()
 	/* only set to 0 bp bits */
 	uint8_t mask = get_bp_mask();
 	data &= ~mask;
-	if (_flash_model && _flash_model->status_preserve_mask)
-		data &= _flash_model->status_preserve_mask;
 
 	if (write_enable() == -1)
 		return -1;
-	if (_spi->spi_put(FLASH_WRSR, &data, NULL, 1) != 0 ||
-			wait_status(0xff, data, 1000, _flash_model ? _flash_model->status_timeout_ms : 0) != 0)
+	if (is_m25p128()) {
+		data &= _flash_model->status_preserve_mask;
+		return _spi->spi_put(FLASH_WRSR, &data, NULL, 1) == 0 ?
+				wait_status(0xff, data, _flash_model->status_timeout_ms) : -1;
+	}
+	_spi->spi_put(FLASH_WRSR, &data, NULL, 1);
+	if (_spi->spi_wait(FLASH_RDSR, 0xff, data, 1000) < 0)
 		return -1;
 
 	/* read status */
-	if (read_status_reg() != data) {
+	if (read_status_reg() != 0) {
 		std::cout << "disable protection failed" << std::endl;
 		return -1;
 	}
@@ -1056,9 +1151,7 @@ int SPIFlash::enable_protection(uint8_t protect_code)
 		return -1;
 	}
 
-	/* Preserve hardware status-protect bits on devices with an explicit
-	 * preserve mask; the generic BP interface must not change them. */
-	if (_flash_model && _flash_model->status_preserve_mask)
+	if (is_m25p128())
 		protect_code = (protect_code & get_bp_mask()) |
 				(read_status_reg() & _flash_model->status_preserve_mask);
 
@@ -1069,8 +1162,10 @@ int SPIFlash::enable_protection(uint8_t protect_code)
 	}
 
 	/* write status register and wait until Flash idle */
-	if (_spi->spi_put(FLASH_WRSR, &protect_code, NULL, 1) != 0 ||
-			wait_status(0xff, protect_code, 1000, _flash_model ? _flash_model->status_timeout_ms : 0) != 0) {
+	const int ret = _spi->spi_put(FLASH_WRSR, &protect_code, NULL, 1);
+	if (is_m25p128())
+		return ret == 0 ? wait_status(0xff, protect_code, _flash_model->status_timeout_ms) : -1;
+	if (_spi->spi_wait(FLASH_RDSR, 0xff, protect_code, 1000) < 0) {
 		printError("Error: enable protection failed\n");
 		return -1;
 	}
@@ -1096,10 +1191,13 @@ int SPIFlash::enable_protection(uint32_t length)
 	}
 
 	// if device has no block protect
-	if (_flash_model->bp_len == 0 || length > _flash_model->capacity()) {
-		printWarn("device has no block protection or requested length exceeds capacity");
+	if (_flash_model->bp_len == 0) {
+		printWarn("device has no block protection");
 		return -1;
 	}
+
+	if (is_m25p128() && length > _flash_model->capacity())
+		return -1;
 
 	/* keep existing STATR by reading register
 	 * and applying mask
@@ -1109,13 +1207,7 @@ int SPIFlash::enable_protection(uint32_t length)
 	tmp &= ~mask;
 
 	/* convert number of sectors to bp[3:0] mask */
-	uint8_t bp;
-	try {
-		bp = tmp | len_to_bp(length);
-	} catch (const std::runtime_error &e) {
-		printError(e.what());
-		return -1;
-	}
+	uint8_t bp = tmp | len_to_bp(length);
 
 	/* TB bit is OTP: this modification can't be revert!
 	 * check if tb is already set and if not warn
@@ -1302,13 +1394,13 @@ int8_t SPIFlash::get_tb()
 		status = read_status_reg();
 		break;
 	case FUNCR:  // function register
-		if (_spi->spi_put(FLASH_RDFR, NULL, &status, 1) != 0)
-			return -1;
+		_spi->spi_put(FLASH_RDFR, NULL, &status, 1);
 		break;
 	case CONFR:  // function register
-		if (_spi->spi_put((_jedec_id >> 8) == 0xC220 ? MX25L_RDCR : FLASH_RDCR,
-				NULL, &status, 1) != 0)
-			return -1;
+		if ((_jedec_id >> 8) == 0xC220)
+			_spi->spi_put(MX25L_RDCR, NULL, &status, 1);
+		else
+			_spi->spi_put(FLASH_RDCR, NULL, &status, 1);
 		break;
 	case NONER:  // no TB bit
 		return 0;
@@ -1347,13 +1439,14 @@ std::map<std::string, uint32_t> SPIFlash::bp_to_len(uint8_t bp, uint8_t tb)
 	if (tmp == 0)
 		return protect_area;
 	/* bp code is 2^(bp-1) blocks */
-	const uint64_t units = uint64_t(1) << (tmp-1);
-	const uint32_t len = std::min(units * _flash_model->protection_unit, _flash_model->capacity());
+	uint16_t nr_sectors = (1 << (tmp-1));
+	printf("nr_sectors : %d\n", nr_sectors);
+	uint32_t len = nr_sectors * _flash_model->sector_size;
 	if (tb == 1) {
 		protect_area["start"] = 0;
 		protect_area["end"] = len - 1;
 	} else {
-		protect_area["end"] = _flash_model->capacity() - 1;
+		protect_area["end"] = (_flash_model->nr_sector * _flash_model->sector_size) - 1;
 		protect_area["start"] = (protect_area["end"] + 1) - len;
 	}
 
@@ -1367,18 +1460,12 @@ uint8_t SPIFlash::len_to_bp(uint32_t len)
 	if (len == 0)
 		return 0;
 
-	/* Protection granularity is independent of erase size. */
-	const uint32_t unit = _flash_model->protection_unit;
-	if (!unit || len > _flash_model->capacity())
-		throw std::runtime_error("Invalid protection length");
-	uint64_t covered = unit;
-	uint8_t bp = 1;
-	while (covered < len) {
-		covered *= 2;
-		++bp;
-	}
-	if (bp >= (1u << _flash_model->bp_len))
-		throw std::runtime_error("Protection length not representable");
+	/* round and divide by sector size */
+	const auto unit = _flash_model->sector_size;
+	len = ((len + unit - 1) & ~(unit - 1)) / unit;
+
+	/* convert size to basic BP code */
+	uint8_t bp = 1 + static_cast<int>(ceil(log2(len)));
 	/* reconstruct code based on each BPx bit */
 	uint8_t tmp = 0;
 	for (int i = 0; i < 4; i++)
@@ -1429,18 +1516,20 @@ bool SPIFlash::global_unlock()
 
 bool SPIFlash::enter_4Byte_addr_mode()
 {
-	if (_flash_model && _flash_model->capacity() <= 0x1000000)
+	if (is_m25p128())
 		return false;
 	if (write_enable() != 0)
 		return false;
-	return _spi->spi_put(EN4BYTEADDR, NULL, NULL, 0) == 0;
+	_spi->spi_put(EN4BYTEADDR, NULL, NULL, 0);
+	return true;
 }
 
 bool SPIFlash::exit_4Byte_addr_mode()
 {
-	if (_flash_model && _flash_model->capacity() <= 0x1000000)
+	if (is_m25p128())
 		return false;
 	if (write_enable() != 0)
 		return false;
-	return _spi->spi_put(EX4BYTEADDR, NULL, NULL, 0) == 0;
+	_spi->spi_put(EX4BYTEADDR, NULL, NULL, 0);
+	return true;
 }

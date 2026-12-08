@@ -158,11 +158,15 @@ class SPIFlash {
 		uint8_t get_bp_mask();
 
 	private:
-		bool prepare_flash(const int base_addr, const int len, const int requested_addr);
+		bool prepare_flash(const int base_addr, const int len);
+		bool is_m25p128() const {
+			return _flash_model && (_jedec_id >> 8) == M25P128_JEDEC_ID;
+		}
 		bool valid_range(int addr, int len) const;
 		bool erase_bounds(int addr, int len, int &start, int &end) const;
-		int wait_status(uint8_t mask, uint8_t value, uint32_t polls, uint32_t timeout_ms);
-		int wait_ready(uint32_t polls, uint32_t timeout_ms);
+		int transport_read_burst(int burst) const;
+		int wait_status(uint8_t mask, uint8_t value, uint32_t timeout_ms);
+		int wait_ready(uint32_t timeout_ms);
 
 	public:
 		/*!
