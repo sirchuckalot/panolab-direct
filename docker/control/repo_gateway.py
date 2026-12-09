@@ -31,7 +31,7 @@ SENSITIVE_SUFFIXES = (".key", ".pem", ".p12", ".pfx", ".lic")
 MAX_FILE = 1024 * 1024
 MAX_MESSAGE = 160
 WORK_BRANCHES = ("development", "pmc", "applications", "anchor", "prp",
-                 "openfpgaloader-pano-g2-rev-b")
+                 "openfpgaloader-pano-g2-rev-b", "platform")
 APPROVED_BRANCHES = ("main",) + WORK_BRANCHES
 OFL_BRANCH = "openfpgaloader-pano-g2-rev-b"
 OFL_SNAPSHOT = "third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76"
@@ -146,6 +146,8 @@ def create_branch(branch):
         raise ValueError("PRP must be established from the owner-approved PMC revision; use branch switch")
     if branch == "openfpgaloader-pano-g2-rev-b":
         raise ValueError("OFL must be established from the owner-approved PRP revision; use branch switch")
+    if branch == "platform":
+        raise ValueError("Platform must be established from the owner-approved OFL revision; use owner-local admission")
     current, head = require_published()
     if current != "development" or branch == "development":
         raise ValueError("new work branches must start at synchronized development")

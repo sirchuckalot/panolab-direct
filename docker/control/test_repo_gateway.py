@@ -136,6 +136,16 @@ class BranchWorkflow(unittest.TestCase):
         self.assertEqual(gateway.switch_branch("prp")["head"], self.base)
 
 
+    def test_platform_published_admission(self):
+        with self.assertRaisesRegex(ValueError, "owner-approved OFL revision"):
+            gateway.create_branch("platform")
+        self.remote["platform"] = self.base
+        self.assertEqual(gateway.switch_branch("platform")["head"], self.base)
+        self.assertEqual(gateway.status()["branch"], "platform")
+        self.assertTrue(gateway.push()["ok"])
+        self.assertIn(("push", "origin", "HEAD:refs/heads/platform"), self.commands)
+        self.assertEqual(gateway.switch_branch("development")["head"], self.base)
+
     def ofl_fixture(self):
         """Tiny synthetic Git fixture; never edits the actual upstream tree."""
         source = gateway.OFL_SNAPSHOT + "/src/src/board.hpp"

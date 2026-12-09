@@ -129,6 +129,36 @@ Narrow source-import and ISE-interface repairs require the existing reviewed
 owner-local infrastructure process. Preserve upstream source provenance and
 owner-private recovery material; do not publish private flash contents.
 
+## Owner-authorized platform engineering objective (2026-12-09 UTC)
+
+The owner directs execution of the Platform Integration, Physical
+Deployment and End-to-End Qualification Engineering Execution
+Directive v1.0 on platform, originating directly from published
+openfpgaloader-pano-g2-rev-b revision
+80bc77fd6265f55f395c9fa623899714e3522334.
+
+Preserve the existing canonical checkout and all inherited branches.
+The development-based branch creation operation must not create
+platform. Branch admission and infrastructure deployment remain
+owner-local under the established restricted procedure.
+
+During a verified Codex capacity pause, ChatGPT may perform
+platform implementation, integration, simulation, builds, regression
+testing, routine engineering corrections and documentation.
+Preliminary verified milestone publication is permitted with
+independent Codex review obligations explicitly preserved.
+Resume normal role separation when Codex availability is established.
+
+This authorization does not waive infrastructure hard stops,
+source protections, physical-operation approvals, licensing,
+security boundaries, independent review or final owner acceptance.
+No provider-limit circumvention, remote maintenance, additional
+source checkout or automatic branch promotion is authorized.
+
+Use the existing platform-specific hourly supervision mechanism.
+Execute the directive in dependency order, beginning with OFL-H-R4
+after successful platform branch and infrastructure admission.
+
 ## Owner-exclusive process change authority
 
 The owner alone owns and approves changes to the established engineering process and agent interaction model. Neither ChatGPT nor Codex is authorized to unilaterally change, replace, bypass, relax, or reinterpret that process, including the division of work, handoff protocol, feedback loop, verification sequence, escalation path, or interaction between ChatGPT and Codex. Delegated authority to make routine engineering or product implementation decisions does **not** confer authority to change the process by which those decisions are executed and reviewed.
