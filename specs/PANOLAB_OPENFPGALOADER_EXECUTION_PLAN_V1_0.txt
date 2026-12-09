@@ -1,0 +1,3104 @@
+======================================================================
+                         PANOLAB DIRECT
+
+                 NATIVE OPENFPGALOADER SUPPORT
+                   PANO LOGIC G2 REVISION B
+
+           IMPLEMENTATION AND ENGINEERING EXECUTION PLAN
+
+                           VERSION 1.0
+======================================================================
+
+STATUS:
+    Proposed implementation execution authority.
+
+PARENT DOCUMENT:
+    PANOLAB DIRECT
+    NATIVE OPENFPGALOADER SUPPORT
+    PANO LOGIC G2 REVISION B
+    ENGINEERING OBJECTIVE AND EXECUTION PLAN
+
+GOVERNING ENGINEERING POLICY:
+    Canonical repository AGENTS.md
+
+DEVELOPMENT BRANCH:
+    openfpgaloader-pano-g2-rev-b
+
+ORIGINAL PARENT BRANCH:
+    prp
+
+ORIGINAL PARENT REVISION:
+    012c84504da3137e4294c2fb971f07e30806c87e
+
+CURRENT VERIFIED PUBLISHED BASELINE:
+    70ec1d1abc3ba87b331f122833a86b5e2e01212c
+
+PRIMARY UPSTREAM PROJECT:
+    https://github.com/trabucayre/openFPGALoader
+
+PINNED UPSTREAM REVISION:
+    ea44bb1beab9057da40815ef34df3e5b05938e76
+
+LEGACY REFERENCE PROJECT:
+    https://github.com/skiphansen/xc3sprog
+
+PINNED LEGACY REFERENCE REVISION:
+    d2470e5c78bbc638d92ddfe7ff03010e39ce6d47
+
+TARGET BOARD:
+    Pano Logic G2 Revision B
+
+TARGET FPGA:
+    Xilinx Spartan-6 XC6SLX150-FGG484
+
+PROPOSED NATIVE BOARD IDENTIFIER:
+    pano_g2_rev_b
+
+
+======================================================================
+1. ENGINEERING OBJECTIVE
+======================================================================
+
+Implement complete native openFPGALoader board support for the
+Pano Logic G2 Revision B.
+
+The completed implementation shall behave as an ordinary supported
+openFPGALoader board.
+
+The user shall not require:
+
+    - A separate Pano programming utility.
+    - A proprietary Pano programming protocol.
+    - A replacement JTAG cable driver.
+    - A manually selected legacy SPI bridge.
+    - A separate Pano-specific flash programming implementation.
+    - PanoLab Direct infrastructure to use upstream board support.
+    - xc3sprog for normal programming operations.
+    - A separate Docker container for openFPGALoader.
+    - Manual reconstruction of the board-support implementation.
+
+The ultimate deliverable is an upstream-compatible contribution
+that allows the wider FPGA development community to use the Pano G2
+Revision B through normal openFPGALoader operations.
+
+PanoLab Direct is the development, qualification, and initial
+publication environment.
+
+It is not a required dependency of the eventual upstream solution.
+
+
+======================================================================
+2. SYSTEM-LEVEL ARCHITECTURE
+======================================================================
+
+Treat openFPGALoader as an established universal FPGA programming
+framework.
+
+The Pano G2 shall integrate into that framework using the same
+architectural principles employed by other supported FPGA boards.
+
+The intended functional architecture is:
+
+    +--------------------------------------------------------+
+    |             Standard openFPGALoader CLI                |
+    +----------------------------+---------------------------+
+                                 |
+    +----------------------------v---------------------------+
+    |                Native Board Profile                    |
+    |                   pano_g2_rev_b                        |
+    +----------------------------+---------------------------+
+                                 |
+    +----------------------------v---------------------------+
+    |           Existing FPGA and Device Identification      |
+    |                  XC6SLX150 / IR6                       |
+    +----------------------------+---------------------------+
+                                 |
+    +----------------------------v---------------------------+
+    |                 Existing JTAG Framework                |
+    +----------------------------+---------------------------+
+                                 |
+                  +--------------+--------------+
+                  |                             |
+        +---------v---------+         +---------v---------+
+        | Existing Physical |         | Existing XVC      |
+        | JTAG Cable Driver |         | Client / Server   |
+        +---------+---------+         +---------+---------+
+                  |                             |
+                  +--------------+--------------+
+                                 |
+    +----------------------------v---------------------------+
+    |                 Xilinx Spartan-6 FPGA                  |
+    |                                                        |
+    |   Native SRAM Configuration                            |
+    |   Native JTAG Diagnostics                              |
+    |   Native SPI-over-JTAG Bridge                          |
+    +----------------------------+---------------------------+
+                                 |
+    +----------------------------v---------------------------+
+    |                 Physical SPI NOR Flash                 |
+    |                       M25P128                          |
+    +--------------------------------------------------------+
+
+
+The existing upstream implementation shall retain ownership of:
+
+    - Command-line argument processing.
+    - Board selection.
+    - FPGA identification.
+    - JTAG chain management.
+    - JTAG instruction handling.
+    - Cable abstraction.
+    - Physical cable communication.
+    - Xilinx bitstream parsing.
+    - FPGA configuration.
+    - SPI transaction handling.
+    - SPI NOR flash operations.
+    - XVC protocol handling.
+    - Error reporting.
+    - Existing build and packaging mechanisms.
+
+Pano-specific implementation shall be limited to:
+
+    - Board identity.
+    - Applicable FPGA device identification.
+    - Board-specific SPI pin assignments.
+    - Board-specific electrical requirements.
+    - Board-specific bridge selection and generation.
+    - Necessary configuration options.
+    - Board documentation.
+    - Applicable verification.
+
+Generic upstream deficiencies shall be corrected independently
+and only where demonstrated by engineering evidence.
+
+
+======================================================================
+3. GATES, REVISIONS, AND EXPERIMENTS
+======================================================================
+
+Three distinct engineering concepts are established.
+
+----------------------------------------------------------------------
+3.1 Engineering gate
+----------------------------------------------------------------------
+
+A gate represents acceptance of a major subsystem or engineering
+capability.
+
+The ten existing gates shall be retained:
+
+    OFL-A   Source admission and branch establishment.
+    OFL-B   Upstream source and legacy reference consolidation.
+    OFL-C   Native board profile and FPGA identification.
+    OFL-D   Native SPI bridge implementation.
+    OFL-E   Physical volatile configuration and SPI readback.
+    OFL-F   Physical SPI erase, programming and verification.
+    OFL-G   Operational and virtual cable qualification.
+    OFL-H   PanoLab publication and toolchain integration.
+    OFL-I   Upstream community contribution.
+    OFL-J   Legacy operational dependency retirement.
+
+A gate is complete only when every required revision and gate-level
+acceptance criterion has been satisfied.
+
+----------------------------------------------------------------------
+3.2 Engineering revision
+----------------------------------------------------------------------
+
+A revision represents a coherent, independently testable increment
+of implementation within a gate.
+
+Revision identifiers shall use:
+
+    OFL-A-R1
+    OFL-A-R2
+    OFL-B-R1
+    OFL-B-R2
+    ...
+
+Each revision shall define:
+
+    - The starting authoritative Git revision.
+    - The implementation objective.
+    - Required preceding revisions.
+    - The affected source owners.
+    - The expected functional behavior.
+    - Required implementation work.
+    - Required regression tests.
+    - Acceptance criteria.
+    - The publication boundary.
+
+Revision identifiers describe engineering milestones.
+
+They shall not be used to create:
+
+    - Separate Git branches for each revision.
+    - Separate source trees.
+    - Versioned copies of the same source files.
+    - Separate Docker images for each revision.
+    - Artificial product release numbers.
+    - Per-attempt engineering documentation.
+
+A completed revision becomes an authoritative development baseline.
+
+----------------------------------------------------------------------
+3.3 Engineering experiment
+----------------------------------------------------------------------
+
+An experiment is an intermediate engineering activity performed
+while implementing a revision.
+
+Examples include:
+
+    - Investigating source code.
+    - Trying a design correction.
+    - Editing an implementation.
+    - Running a compiler.
+    - Running an HDL simulation.
+    - Investigating a failed regression.
+    - Evaluating an alternative implementation.
+    - Correcting a failed build.
+    - Repeating a physical read-only diagnostic where authorized.
+
+Experiments shall not create individual Git commits or pushes.
+
+An engineering experiment is not a revision.
+
+Do not artificially advance revision numbers to record unsuccessful
+experiments.
+
+
+======================================================================
+4. MANDATORY REVISION EXECUTION CYCLE
+======================================================================
+
+Every implementation revision shall follow this sequence:
+
+    1. ADMISSION
+
+       Read the complete current canonical AGENTS.md.
+
+       Recover the current objective, gate, revision, prior evidence,
+       active job state, permissions, and unresolved findings.
+
+       Verify the authoritative local and published Git revision.
+
+       Verify required tools, source files, specifications, and
+       execution capabilities.
+
+       Verify that no competing engineering operation is active.
+
+    2. DESIGN AND IMPLEMENTATION
+
+       Identify the existing upstream mechanism that should be reused.
+
+       Identify the smallest necessary implementation change.
+
+       Modify the authoritative source within the existing approved
+       source tree.
+
+       Do not introduce redundant implementations.
+
+    3. LOCAL ENGINEERING ITERATION
+
+       Compile.
+       Simulate.
+       Test.
+       Inspect results.
+       Diagnose failures.
+       Correct implementation.
+       Repeat required tests.
+
+       Continue this loop until the revision functions as intended.
+
+       Do not commit or push individual experiments.
+
+    4. REGRESSION VERIFICATION
+
+       Execute all required revision-specific tests.
+
+       Execute affected previous-revision regressions.
+
+       Verify that unrelated supported behavior has not been
+       unintentionally modified.
+
+       Verify negative cases and error handling.
+
+       Resolve all findings that affect revision acceptance.
+
+    5. ENGINEERING REVIEW
+
+       Review the final implementation.
+
+       Review source ownership.
+
+       Review the complete intended change set.
+
+       Remove redundant or abandoned implementations.
+
+       Confirm that the required source closure is complete.
+
+       Confirm licensing and attribution.
+
+       Confirm that acceptance evidence actually supports the
+       claimed functionality.
+
+    6. REVISION ACCEPTANCE
+
+       Determine whether all revision-specific acceptance criteria
+       have been satisfied.
+
+       Distinguish source, simulation, vendor implementation,
+       physical hardware, and independent-review evidence.
+
+       Do not claim unavailable evidence.
+
+    7. PUBLICATION
+
+       Commit only the coherent, reviewed, verified final source
+       and its required maintained tests and documentation.
+
+       Push the accepted revision to the dedicated GitHub branch.
+
+       Verify that local HEAD and published HEAD are identical.
+
+       Verify that the working tree is clean.
+
+       Record significant engineering evidence in the existing
+       engineering milestone ledger.
+
+    8. WORKSPACE RECONCILIATION
+
+       Identify temporary and redundant engineering artifacts.
+
+       Preserve unique evidence and recovery material.
+
+       Remove only confirmed disposable artifacts through
+       authorized procedures.
+
+       Do not perform broad workspace or Docker cleanup.
+
+    9. ADVANCEMENT
+
+       Begin the next revision from the verified published baseline.
+
+       Do not begin a dependent revision while its prerequisite
+       remains unresolved.
+
+
+The normal execution cycle is:
+
+    ADMIT
+      |
+      v
+    IMPLEMENT <-------------------------+
+      |                                 |
+      v                                 |
+    TEST ---------------- FAIL ---------+
+      |
+     PASS
+      |
+      v
+    REVIEW ---------------- FINDING ----+
+      |
+    ACCEPT
+      |
+      v
+    COMMIT
+      |
+      v
+    PUSH
+      |
+      v
+    VERIFY SYNCHRONIZATION
+      |
+      v
+    NEXT REVISION
+
+
+The owner's current direction is to publish completed revisions,
+not unfinished experiments.
+
+Preserve incomplete work locally when interrupted.
+
+Any exception permitting publication of unfinished work shall require
+explicit owner direction and shall not constitute revision acceptance.
+
+Where a revision produces no source change, do not manufacture an
+empty commit merely to record its completion.
+
+Existing accepted historical milestones shall not be rewritten.
+
+
+======================================================================
+5. CANONICAL SOURCE AND DEVELOPMENT ENVIRONMENT
+======================================================================
+
+Maintain one canonical repository:
+
+    ~/Projects/repos/panolab-direct-main
+
+Inside the existing development container:
+
+    /repo
+
+Maintain one active development branch:
+
+    openfpgaloader-pano-g2-rev-b
+
+Maintain one modern FPGA development container.
+
+Maintain the existing isolated licensed ISE 14.7 worker.
+
+Use the existing authenticated remote development infrastructure.
+
+----------------------------------------------------------------------
+5.1 Upstream source
+----------------------------------------------------------------------
+
+The authoritative openFPGALoader source is:
+
+    third_party/openfpgaloader/
+        ea44bb1beab9057da40815ef34df3e5b05938e76/
+            upstream.toml
+            files.sha256
+            LICENSE
+            src/
+
+The authoritative historical xc3sprog reference is:
+
+    third_party/xc3sprog/
+        d2470e5c78bbc638d92ddfe7ff03010e39ce6d47/
+            upstream.toml
+            files.sha256
+            COPYING
+            LICENSE
+            src/
+
+The central dependency registry remains:
+
+    third_party/registry.toml
+
+The pristine import is preserved by Git commit:
+
+    70ec1d1abc3ba87b331f122833a86b5e2e01212c
+
+Subsequent openFPGALoader modifications shall be distinguishable
+from that original pristine import through Git history.
+
+Retain the original upstream identity and distinguish the pristine
+upstream revision from subsequent locally modified source.
+
+Maintain accurate source manifests and provenance.
+
+Do not maintain a separate modified source tree alongside the
+authoritative imported source.
+
+----------------------------------------------------------------------
+5.2 Controlled upstream source modifications
+----------------------------------------------------------------------
+
+The existing development container protects third_party/ with a
+read-only mount.
+
+The existing repository gateway also protects third-party paths.
+
+The pristine import does not remove these protections.
+
+A controlled upstream development procedure is required before
+modifying the imported openFPGALoader implementation.
+
+Use the smallest owner-approved extension of the existing source
+access architecture.
+
+The required design shall:
+
+    - Admit only the selected openFPGALoader development source.
+    - Preserve all unrelated upstream snapshots.
+    - Preserve the historical xc3sprog reference.
+    - Preserve frozen Rescue history.
+    - Preserve main protection.
+    - Retain normal authenticated and serialized engineering access.
+    - Permit explicitly reviewed source commits and publication.
+    - Preserve original upstream provenance.
+
+A narrowly scoped writable source exception may be appropriate,
+provided that the actual access and publication mechanisms are
+reviewed, tested, and owner-authorized.
+
+Do not globally make third_party/ writable.
+
+Do not use GitHub editing as a bypass for protected local source.
+
+Do not create a second source checkout to avoid the restrictions.
+
+Infrastructure activation remains owner-local where required by the
+established security architecture.
+
+Consolidate necessary infrastructure activation rather than requiring
+repeated owner intervention.
+
+----------------------------------------------------------------------
+5.3 Board-specific PanoLab integration
+----------------------------------------------------------------------
+
+The existing BSP remains:
+
+    boards/pano_g2_rev_b/
+
+The existing SPI bridge integration owner remains:
+
+    boards/pano_g2_rev_b/spi_bridge/
+
+Use this existing owner for PanoLab-specific:
+
+    - Integration procedures.
+    - Board qualification requirements.
+    - Test entry points.
+    - Recovery procedures.
+    - Vendor staging integration.
+    - Engineering evidence references.
+
+Upstream-compatible board-support source shall reside in its
+appropriate openFPGALoader source locations.
+
+Do not retain independently maintained copies of the same RTL,
+constraints, or host implementation in both locations.
+
+----------------------------------------------------------------------
+5.4 Generated output
+----------------------------------------------------------------------
+
+Use the existing ignored build root:
+
+    /repo/build/pano-openfpgaloader/
+
+Retain only necessary generated artifacts:
+
+    - Native executable.
+    - Compiler output.
+    - Simulation executable.
+    - Simulation results.
+    - Vendor build inputs.
+    - Generated bitstreams.
+    - Timing and implementation reports.
+    - Qualification logs.
+    - Temporary readback data.
+
+Do not commit routine build products.
+
+The historical temporary upstream checkouts are no longer
+authoritative source.
+
+Retire them only after confirming that all required inputs and
+unique engineering evidence have been preserved.
+
+Original recovery material shall remain outside routine cleanup.
+
+
+======================================================================
+6. ENGINEERING GATE OFL-A
+   SOURCE ADMISSION AND BRANCH ESTABLISHMENT
+======================================================================
+
+OBJECTIVE:
+
+Establish a controlled, synchronized, recoverable engineering
+baseline for the native openFPGALoader initiative.
+
+
+----------------------------------------------------------------------
+OFL-A-R1
+AUTHORITATIVE PRP BASELINE PRESERVATION
+----------------------------------------------------------------------
+
+STATUS:
+    Verified.
+
+Preserve:
+
+    PRP revision:
+        012c84504da3137e4294c2fb971f07e30806c87e
+
+    Existing PMC and other project branches.
+
+    Historical SPI recovery implementation.
+
+    Existing engineering and physical qualification evidence.
+
+ACCEPTANCE:
+
+    PRP remains unchanged and published.
+
+
+----------------------------------------------------------------------
+OFL-A-R2
+DEDICATED BRANCH ESTABLISHMENT
+----------------------------------------------------------------------
+
+STATUS:
+    Verified.
+
+Establish:
+
+    openfpgaloader-pano-g2-rev-b
+
+Verify that the branch originates from the exact published PRP
+baseline.
+
+Do not merge, modify, or promote main.
+
+
+----------------------------------------------------------------------
+OFL-A-R3
+GATEWAY ADMISSION AND ENGINEERING AUTHORITY
+----------------------------------------------------------------------
+
+STATUS:
+    Verified.
+
+Published implementation:
+
+    5555f41502f878d4971997c751f350e830544f90
+
+Completed:
+
+    - Dedicated branch allowlist.
+    - Branch-management regression tests.
+    - Canonical engineering authorization.
+    - Owner-local activation.
+    - Normal authenticated remote access.
+    - Local and published branch synchronization.
+
+Independent Codex audit remains outstanding.
+
+
+----------------------------------------------------------------------
+OFL-A-R4
+RECOVERY PRESERVATION AND ADMISSION CLOSURE
+----------------------------------------------------------------------
+
+STATUS:
+    Preliminary acceptance.
+
+Preserve both original SPI acquisitions, the acquisition manifest,
+and the historical working bridge in owner-private recovery storage.
+
+Verify original SPI acquisition size:
+
+    16,777,216 bytes each.
+
+Verify SHA-256:
+
+    1773049f710e8bfa6f52f9ea2eb552345896285e1603ce8b90b32c5e029f7ec4
+
+Verify historical bridge SHA-256:
+
+    af66b86bd1cf0aece5efe423ace7d6e4520141b29692c8eb91f30e702fe012c4
+
+The owner-local recovery copy verification passed.
+
+The remote original backup hash verification passed.
+
+The external private recovery storage shall not be exposed to
+routine agents merely to repeat a completed verification.
+
+
+GATE OFL-A ACCEPTANCE:
+
+    Dedicated development branch established.
+    Original PRP preserved.
+    Gateway admission verified.
+    Recovery material preserved.
+    Engineering authority established.
+
+CURRENT GATE STATUS:
+
+    PRELIMINARILY ACCEPTED.
+
+    Independent Codex audit outstanding.
+
+
+======================================================================
+7. ENGINEERING GATE OFL-B
+   UPSTREAM SOURCE AND LEGACY REFERENCE CONSOLIDATION
+======================================================================
+
+OBJECTIVE:
+
+Establish the complete authoritative, reproducible upstream source
+foundation before implementing board-specific functionality.
+
+
+----------------------------------------------------------------------
+OFL-B-R1
+PRISTINE UPSTREAM SOURCE IMPORT
+----------------------------------------------------------------------
+
+STATUS:
+    Published; remote acceptance verification pending.
+
+Published commit:
+
+    70ec1d1abc3ba87b331f122833a86b5e2e01212c
+
+Imported:
+
+    openFPGALoader:
+        136 selected source files.
+
+    xc3sprog:
+        11 selected reference source files.
+
+    Associated:
+        License files.
+        Source manifests.
+        Provenance records.
+        Central registry entries.
+
+Required remaining verification:
+
+    Independently verify imported source integrity through the
+    normal remote development environment.
+
+    Verify exact upstream source identities.
+
+    Verify that preliminary local modifications were excluded from
+    the original pristine import.
+
+Do not repeat or rewrite the import unless an actual defect is found.
+
+
+----------------------------------------------------------------------
+OFL-B-R2
+REPRODUCIBLE PRISTINE NATIVE BUILD
+----------------------------------------------------------------------
+
+Implement or establish the maintained native build entry point.
+
+Compile openFPGALoader directly from the authoritative imported
+source.
+
+Use an out-of-source CMake build under /repo/build.
+
+Review and record:
+
+    - CMake configuration.
+    - Compiler version.
+    - Required system libraries.
+    - Enabled device families.
+    - Enabled cable implementations.
+    - Xilinx Platform Cable USB support.
+    - XVC client support.
+    - XVC server support.
+    - Applicable compression support.
+    - Runtime data requirements.
+
+Do not disable unrelated functionality merely to obtain a successful
+build.
+
+Preserve the normal supported build configuration wherever practical.
+
+VERIFY:
+
+    - Clean native compilation.
+    - Executable startup.
+    - Version reporting.
+    - Help output.
+    - Board listing.
+    - FPGA listing.
+    - Cable listing.
+    - Expected build feature availability.
+    - No hidden dependency on temporary upstream checkouts.
+    - No unreviewed generated source modifications.
+
+ACCEPTANCE:
+
+    The pristine imported source produces a reproducible native
+    openFPGALoader executable.
+
+PUBLICATION:
+
+    Maintained build procedure, declared source closure, and
+    applicable regression tests.
+
+    Do not commit the executable.
+
+
+----------------------------------------------------------------------
+OFL-B-R3
+CONTROLLED SOURCE DEVELOPMENT ADMISSION
+----------------------------------------------------------------------
+
+Implement the narrowly scoped source development procedure
+described in Section 5.2.
+
+Review the actual gateway, mount, commit, and source registry
+mechanisms.
+
+Retain Git as the authority for original upstream source history.
+
+Establish how locally modified upstream sources will be represented,
+verified, and published without falsely describing them as pristine.
+
+VERIFY:
+
+    - Approved openFPGALoader development paths are writable through
+      the intended engineering interface.
+
+    - Existing unrelated third-party sources remain protected.
+
+    - Legacy xc3sprog reference remains protected.
+
+    - Frozen historical project sources remain protected.
+
+    - Unauthorized paths remain inaccessible.
+
+    - Normal Git publication remains controlled.
+
+    - Existing authenticated remote execution remains functional.
+
+    - Infrastructure regressions pass.
+
+ACCEPTANCE:
+
+    Routine openFPGALoader implementation can proceed remotely
+    without requiring repeated owner-local source edits.
+
+PUBLICATION:
+
+    Reviewed infrastructure implementation, regression tests,
+    and operational documentation.
+
+Do not weaken unrelated access restrictions.
+
+
+----------------------------------------------------------------------
+OFL-B-R4
+UPSTREAM ARCHITECTURE AND FUNCTIONAL COVERAGE
+----------------------------------------------------------------------
+
+Study representative existing upstream board implementations.
+
+Include existing Spartan-6 examples such as:
+
+    - alinx_ax516
+    - anvyl
+    - dragonL
+    - hseda-xc6slx16
+    - minispartan6
+    - pipistrello
+    - spec45
+    - spec150
+
+Also examine representative modern Xilinx and non-Xilinx boards
+to understand the common programming framework.
+
+Do not copy unrelated board electrical assumptions.
+
+Review the following actual implementation owners:
+
+    src/main.cpp
+    src/board.hpp
+    src/part.hpp
+    src/device.cpp
+    src/jtag.cpp
+    src/jtagInterface.hpp
+    src/cable.hpp
+    src/xilinx.cpp
+    src/xilinx.hpp
+    src/spiFlash.cpp
+    src/spiFlash.hpp
+    src/spiFlashdb.hpp
+    src/flashInterface.cpp
+    src/xilinxPlatformCableUSB.cpp
+    src/fx2_ll.cpp
+    src/xvc_client.cpp
+    src/xvc_server.cpp
+    spiOverJtag/xilinx_spiOverJtag.v
+    spiOverJtag/spiOverJtag_core.v
+    spiOverJtag/build.py
+    spiOverJtag/Makefile
+    CMakeLists.txt
+
+Establish the Pano-specific integration points.
+
+Establish an applicable upstream functionality matrix.
+
+Identify demonstrated generic implementation deficiencies.
+
+Do not interpret support for every FPGA family as a requirement to
+implement those capabilities on Spartan-6.
+
+ACCEPTANCE:
+
+    Complete understanding of the necessary native integration
+    surface and its implementation dependencies.
+
+PUBLICATION:
+
+    Concise maintained architecture decisions and functional
+    acceptance requirements in existing owning documentation.
+
+
+GATE OFL-B ACCEPTANCE:
+
+    - Source integrity verified.
+    - Reproducible pristine build established.
+    - Controlled source editing and publication established.
+    - Upstream architecture understood.
+    - No dependence on experimental source checkouts.
+    - Legacy reference preserved.
+
+
+======================================================================
+8. ENGINEERING GATE OFL-C
+   NATIVE BOARD PROFILE AND FPGA IDENTIFICATION
+======================================================================
+
+OBJECTIVE:
+
+Make the Pano G2 recognizable through the normal openFPGALoader
+board and FPGA identification mechanisms.
+
+
+----------------------------------------------------------------------
+OFL-C-R1
+XC6SLX150 DEVICE IDENTIFICATION
+----------------------------------------------------------------------
+
+Recover the existing preliminary part-table implementation.
+
+Integrate the XC6SLX150 device entry into:
+
+    src/part.hpp
+
+Expected device information:
+
+    Manufacturer:       Xilinx
+    Family:             Spartan-6
+    Model:              XC6SLX150
+    Raw IDCODE:         0x3401D093
+    Normalized IDCODE:  0x0401D093
+    IR length:          6
+
+Review the existing IDCODE version-bit normalization mechanism.
+
+Verify the actual device matching behavior.
+
+Do not confuse XC6SLX150 with XC6SLX150T.
+
+Do not change generic identification logic unless required.
+
+VERIFY:
+
+    - Native compilation.
+    - FPGA listing.
+    - Synthetic identification of the expected IDCODE.
+    - Applicable version-bit handling.
+    - Existing Spartan-6 device matching.
+    - Rejection or appropriate treatment of unknown devices.
+
+ACCEPTANCE:
+
+    Correct recognition of the non-transceiver XC6SLX150.
+
+PUBLICATION:
+
+    Native device-table implementation and required regression
+    coverage.
+
+
+----------------------------------------------------------------------
+OFL-C-R2
+NATIVE PANO BOARD PROFILE
+----------------------------------------------------------------------
+
+Implement the board profile in:
+
+    src/board.hpp
+
+Preferred name:
+
+    pano_g2_rev_b
+
+Define:
+
+    - Board identifier.
+    - FPGA device/package selection.
+    - Applicable SPI flash mode.
+    - Cable selection behavior.
+    - Appropriate clock selection.
+    - Required board-specific bridge selection information.
+
+Follow existing JTAG_BOARD conventions.
+
+Avoid unnecessary new CLI options.
+
+Do not force the use of a specific cable where ordinary upstream
+cable selection is sufficient.
+
+VERIFY:
+
+    - Board listing.
+    - Board profile parsing.
+    - FPGA package resolution.
+    - Explicit cable override behavior.
+    - Existing board-profile compatibility.
+    - Invalid board handling.
+
+ACCEPTANCE:
+
+    The Pano G2 is selectable as a normal native board.
+
+The board shall remain restricted to qualified operations until
+subsequent gates establish flash programming and bridge safety.
+
+
+----------------------------------------------------------------------
+OFL-C-R3
+PHYSICAL JTAG IDENTIFICATION
+----------------------------------------------------------------------
+
+Use the existing Xilinx Platform Cable USB implementation.
+
+Reconcile the current physical cable and connected target identity.
+
+Obtain applicable physical-operation authorization.
+
+Verify:
+
+    - Cable discovery.
+    - Warm cable communication.
+    - FPGA chain detection.
+    - Raw and normalized FPGA identification.
+    - Instruction register length.
+    - Repeated bounded detect operations.
+    - Appropriate error handling.
+
+Cold same-process firmware reopen remains a separately identified
+cable lifecycle issue.
+
+Use a reliable existing upstream-compatible initialization
+procedure where sufficient.
+
+Do not redesign the cable driver as a prerequisite to basic board
+recognition.
+
+ACCEPTANCE:
+
+    The connected Pano G2 is correctly recognized through its
+    native board profile.
+
+
+----------------------------------------------------------------------
+OFL-C-R4
+GENERIC SPI NOR GEOMETRY FOUNDATION
+----------------------------------------------------------------------
+
+This revision addresses a demonstrated upstream implementation
+deficiency.
+
+The imported flash database currently lacks the M25P128.
+
+The existing implementation includes assumptions based on:
+
+    64 KiB erase sectors.
+    4 KiB subsectors.
+
+The Pano G2 flash requires:
+
+    256 KiB erase sectors.
+
+Investigate every affected use of:
+
+    - Flash capacity.
+    - Sector count.
+    - Erase size.
+    - Erase opcode.
+    - Alignment.
+    - Address bounds.
+    - Programming extent.
+    - Protection-region calculations.
+    - Capacity reporting.
+    - Three-byte versus four-byte addressing.
+
+Do not merely add a database entry with an artificial sector count
+that conceals the actual erase geometry.
+
+Implement the smallest generic geometry extension compatible with
+existing supported flash devices.
+
+Preserve existing behavior for devices using 4 KiB and 64 KiB
+erase units.
+
+Do not introduce a Pano-specific flash programming driver.
+
+VERIFY using simulated or mocked flash transactions:
+
+    - Existing 4 KiB erase behavior.
+    - Existing 64 KiB erase behavior.
+    - New 256 KiB erase behavior.
+    - Unaligned request handling.
+    - Requested range versus actual erase extent.
+    - First and final sector handling.
+    - Capacity limits.
+    - Address arithmetic overflow rejection.
+    - Unsupported erase behavior.
+    - Protection behavior.
+
+ACCEPTANCE:
+
+    Native flash operations can represent actual erase geometry
+    without breaking existing supported devices.
+
+PUBLICATION:
+
+    Independent generic flash geometry correction and its tests.
+
+This shall remain suitable for a separate upstream contribution.
+
+
+----------------------------------------------------------------------
+OFL-C-R5
+M25P128 DEVICE SUPPORT
+----------------------------------------------------------------------
+
+Add the verified device definition to the existing SPI NOR database.
+
+Expected physical device:
+
+    JEDEC ID:       0x202018
+    Capacity:       16 MiB
+    Page size:      256 bytes
+    Erase size:     256 KiB
+    Erase sectors:  64
+
+Verify manufacturer-documented:
+
+    - Read commands.
+    - Page-program behavior.
+    - Erase commands.
+    - Addressing requirements.
+    - Status-register behavior.
+    - Write-enable behavior.
+    - Busy polling.
+    - Protection capabilities.
+    - Applicable timing limits.
+
+Do not infer support for 4 KiB erase operations.
+
+Do not implement unsupported or irreversible security operations.
+
+VERIFY:
+
+    - JEDEC database matching.
+    - Correct reported capacity.
+    - Correct erase geometry.
+    - Correct page boundaries.
+    - Correct address limits.
+    - Generic flash regression tests.
+
+ACCEPTANCE:
+
+    The native framework correctly represents the M25P128 device.
+
+No physical erase or programming is authorized by this revision.
+
+
+GATE OFL-C ACCEPTANCE:
+
+    - Native board profile available.
+    - FPGA identification correct.
+    - Physical JTAG detection verified.
+    - Native flash geometry foundation corrected.
+    - M25P128 represented correctly.
+    - Unrelated board, cable, and flash behavior preserved.
+
+
+======================================================================
+9. ENGINEERING GATE OFL-D
+   NATIVE SPI BRIDGE IMPLEMENTATION
+======================================================================
+
+OBJECTIVE:
+
+Produce a reproducible, electrically compatible native SPI-over-JTAG
+bridge using existing openFPGALoader architecture.
+
+
+----------------------------------------------------------------------
+OFL-D-R1
+UPSTREAM SPARTAN-6 BRIDGE REUSE
+----------------------------------------------------------------------
+
+Review and reuse:
+
+    spiOverJtag/spiOverJtag_core.v
+    spiOverJtag/xilinx_spiOverJtag.v
+
+The upstream Spartan-6 implementation already provides:
+
+    - BSCAN_SPARTAN6.
+    - USER1 SPI transaction interface.
+    - USER4 version interface.
+    - Native version 2 transaction logic.
+
+Determine whether the existing generic wrapper can be used directly.
+
+The existing upstream wrapper exposes WP/HOLD-related outputs.
+
+The Pano preliminary wrapper does not drive those signals.
+
+Resolve this difference through the smallest electrically
+appropriate adaptation.
+
+Prefer:
+
+    - Existing upstream core unchanged.
+    - Existing wrapper reused.
+    - Minimal board-specific port adaptation where necessary.
+    - No duplicate transaction protocol.
+
+Reconcile the previous Pano-specific wrapper.
+
+Retire redundant RTL only after equivalence and regression
+verification.
+
+VERIFY:
+
+    - USER4 version response.
+    - USER1 SPI transactions.
+    - Short transaction handling.
+    - Extended transaction handling.
+    - Command and address framing.
+    - Data transmission and reception.
+    - Transaction abort.
+    - Chip-select termination.
+    - Consecutive transactions.
+    - Applicable boundary conditions.
+
+ACCEPTANCE:
+
+    Maintained simulation coverage demonstrates that the selected
+    native bridge architecture functions as intended.
+
+
+----------------------------------------------------------------------
+OFL-D-R2
+PANO ELECTRICAL AND PIN CONSTRAINTS
+----------------------------------------------------------------------
+
+Reconcile the established board-specific pin mapping.
+
+Preliminary mapping:
+
+    CSN:     T5
+    SCK:     Y21
+    MOSI:    AB20
+    MISO:    AA20
+
+Electrical requirements:
+
+    SPI IOSTANDARD: LVCMOS33
+    VCCAUX:         2.5 V
+
+FPGA target:
+
+    xc6slx150-fgg484-2
+
+Verify against:
+
+    - Existing BSP.
+    - Historical working bridge evidence.
+    - Applicable board schematics and hardware references.
+    - Physical target identity.
+    - Vendor implementation reports.
+
+Verify the physical WP and HOLD configuration.
+
+Do not drive unverified auxiliary SPI or unrelated board signals.
+
+Required preliminary BitGen option:
+
+    -g UnusedPin:Pullnone
+
+Review startup-clock configuration:
+
+    -g StartUpClk:JtagClk
+
+Establish the required setting from actual Spartan-6 configuration
+behavior and upstream programming flow.
+
+VERIFY:
+
+    - Correct logical ports.
+    - Correct physical pin assignments.
+    - Correct voltage standards.
+    - Correct target package.
+    - No unintended driven pins.
+    - Explicit unused-pin behavior.
+
+ACCEPTANCE:
+
+    Board-specific electrical requirements are complete and
+    traceable before generating a hardware-loadable bridge.
+
+
+----------------------------------------------------------------------
+OFL-D-R3
+NATIVE BOARD-SPECIFIC BRIDGE SELECTION
+----------------------------------------------------------------------
+
+Review the existing upstream bridge naming and selection mechanism.
+
+The imported Xilinx implementation resolves its default SPI
+bridge using a device/package-based filename.
+
+That assumption must not cause the Pano G2 to load a generic
+electrically incompatible bridge.
+
+Determine the smallest upstream-compatible approach to:
+
+    - Identify the Pano-specific bridge.
+    - Select it automatically from the native board profile.
+    - Preserve explicit bridge override functionality.
+    - Preserve ordinary device/package selection for existing boards.
+    - Preserve normal upstream CLI behavior.
+
+Review:
+
+    src/board.hpp
+    src/main.cpp
+    src/xilinx.cpp
+    spiOverJtag/build.py
+    spiOverJtag/Makefile
+
+Prefer existing supported extension mechanisms.
+
+Where a generic board-specific bridge selector is required,
+implement the smallest necessary extension.
+
+Do not misrepresent the FPGA device/package identifier merely
+to obtain a different bridge filename.
+
+VERIFY:
+
+    - Native Pano profile selects the correct bridge.
+    - Existing board profiles select their existing bridges.
+    - Explicit override behavior remains functional.
+    - Missing bridge produces a clear failure.
+    - No silent fallback to an electrically incompatible bridge.
+
+ACCEPTANCE:
+
+    The normal native board profile can identify the required
+    Pano-specific bridge without manual bridge selection.
+
+
+----------------------------------------------------------------------
+OFL-D-R4
+BOUNDED ISE BRIDGE BUILD AND ARTIFACT INTERFACE
+----------------------------------------------------------------------
+
+Review the actual existing ISE 14.7 worker.
+
+The current normal build mechanism has previously used fixed
+BitGen arguments.
+
+The current normal remote artifact interface has not established
+the required complete bridge-bitstream export capability.
+
+First determine whether an existing approved mechanism is sufficient.
+
+If not, implement a narrowly scoped interface extension supporting:
+
+    - Validated explicit BitGen settings.
+    - Approved Spartan-6 bridge implementation.
+    - Source identity and staging validation.
+    - Vendor execution result retrieval.
+    - Actual configuration report retrieval.
+    - Verified bitstream retrieval.
+    - Artifact length and SHA-256 verification.
+
+Preserve:
+
+    - Existing isolated licensed worker.
+    - Existing authenticated manager.
+    - Existing job exclusivity.
+    - Existing bounded execution.
+    - Existing vendor license protection.
+    - Existing private artifact boundaries.
+
+Do not introduce arbitrary vendor command execution.
+
+Do not introduce a second ISE worker.
+
+VERIFY:
+
+    - Existing vendor acceptance fixture.
+    - Existing implementation profiles.
+    - Valid bridge profile admission.
+    - Rejection of unsupported settings.
+    - Correct BitGen argument handling.
+    - Correct artifact identity handling.
+    - Rejection of invalid artifact requests.
+    - Existing timing result retrieval.
+
+ACCEPTANCE:
+
+    A complete bridge can be generated and retrieved through
+    the approved normal development interface.
+
+PUBLICATION:
+
+    A coherent infrastructure revision independent of the
+    Pano-specific bridge implementation.
+
+
+----------------------------------------------------------------------
+OFL-D-R5
+NATIVE BRIDGE IMPLEMENTATION AND REPRODUCIBILITY
+----------------------------------------------------------------------
+
+Integrate the selected bridge into the existing upstream bridge
+build structure.
+
+Generate the Pano-specific bridge through licensed ISE 14.7.
+
+Execute:
+
+    - Synthesis.
+    - NGDBuild.
+    - MAP.
+    - PAR.
+    - TRACE.
+    - BitGen.
+
+Inspect:
+
+    - Actual routed design.
+    - Actual pin assignments.
+    - Clock and timing constraints.
+    - Relevant timing reports.
+    - Resource utilization.
+    - Actual BitGen configuration options.
+    - Generated bitstream target metadata.
+    - Artifact size.
+    - Artifact SHA-256.
+
+Verify that the generated artifact, rather than merely the source
+configuration, contains the required configuration behavior.
+
+Repeat the build using the declared authoritative sources.
+
+Establish functional reproducibility.
+
+Where bit-for-bit identity differs because of vendor-generated
+metadata or other nondeterminism, investigate and document it.
+
+Do not claim bit-for-bit reproducibility without demonstrating it.
+
+VERIFY:
+
+    - Full bridge simulation regression.
+    - Licensed implementation success.
+    - Required timing acceptance.
+    - Electrical constraint acceptance.
+    - Explicit floating-unused-pin configuration.
+    - Correct startup-clock behavior requirements.
+    - Verified artifact retrieval.
+
+ACCEPTANCE:
+
+    The generated native bridge is suitable for consideration
+    for authorized volatile physical loading.
+
+
+GATE OFL-D ACCEPTANCE:
+
+    - Existing native SPI bridge architecture reused.
+    - Pano electrical requirements satisfied.
+    - Automatic native bridge selection established.
+    - Required simulations pass.
+    - Licensed implementation passes.
+    - Applicable timing requirements satisfied.
+    - Generated bitstream verified.
+    - Reproducible build procedure established.
+
+Do not load hardware before this gate is accepted.
+
+
+======================================================================
+10. ENGINEERING GATE OFL-E
+    PHYSICAL VOLATILE CONFIGURATION AND SPI READBACK
+======================================================================
+
+OBJECTIVE:
+
+Establish native physical communication with the FPGA and SPI flash
+without modifying persistent flash contents.
+
+
+----------------------------------------------------------------------
+OFL-E-R1
+PHYSICAL ADMISSION AND RECOVERY READINESS
+----------------------------------------------------------------------
+
+Verify:
+
+    - Connected target identity.
+    - Applicable owner authorization.
+    - Cable identity.
+    - Original recovery image hashes.
+    - Legacy recovery tool availability.
+    - Historical bridge integrity.
+    - New native bridge artifact identity.
+    - Required electrical configuration evidence.
+    - Exclusive access to the target.
+
+Establish the credible recovery path required for volatile
+configuration.
+
+Do not assume restoration has already been demonstrated.
+
+ACCEPTANCE:
+
+    All physical-operation prerequisites satisfied.
+
+
+----------------------------------------------------------------------
+OFL-E-R2
+NATIVE VOLATILE BRIDGE CONFIGURATION
+----------------------------------------------------------------------
+
+Load the qualified native bridge into FPGA SRAM using the existing
+native openFPGALoader configuration mechanism.
+
+Verify:
+
+    - Configuration completion.
+    - Continued JTAG communication.
+    - Correct FPGA identification.
+    - Stable board electrical behavior.
+    - Bridge version discovery.
+    - Repeatable applicable volatile loading.
+
+Verify USER4 native bridge version communication.
+
+Stop immediately on unexpected board power behavior,
+JTAG loss, or target mismatch.
+
+ACCEPTANCE:
+
+    The native openFPGALoader bridge operates physically
+    on the Pano G2.
+
+No persistent flash writes.
+
+
+----------------------------------------------------------------------
+OFL-E-R3
+PHYSICAL SPI IDENTIFICATION AND BOUNDED READS
+----------------------------------------------------------------------
+
+Use the native bridge to verify:
+
+    - JEDEC identification.
+    - Detected flash capacity.
+    - Flash status-register reads.
+    - Read behavior.
+    - Address transmission.
+    - Byte ordering.
+    - Read-length interpretation.
+
+Conduct bounded read tests at:
+
+    - Initial flash address.
+    - Nonzero addresses.
+    - Page boundaries.
+    - Sector boundaries.
+    - Final valid flash address.
+
+Compare against corresponding ranges from the preserved original
+legacy flash acquisitions.
+
+VERIFY:
+
+    - Exact requested length.
+    - Exact requested offset.
+    - Correct data.
+    - Correct boundary behavior.
+    - Appropriate invalid-range handling.
+
+ACCEPTANCE:
+
+    Native physical SPI reads are demonstrated across the
+    applicable address range.
+
+
+----------------------------------------------------------------------
+OFL-E-R4
+COMPLETE INDEPENDENT NATIVE FLASH ACQUISITION
+----------------------------------------------------------------------
+
+Acquire the complete flash contents using native openFPGALoader.
+
+Required image length:
+
+    16,777,216 bytes.
+
+Compare against both preserved original acquisitions.
+
+Verify:
+
+    - Exact size.
+    - Exact address coverage.
+    - Byte ordering.
+    - Complete byte-for-byte equality.
+    - SHA-256 equality.
+    - Sector-level comparison where required.
+
+Review actual legacy and native offset/length semantics.
+
+If the native image differs:
+
+    - Preserve all original images.
+    - Identify the exact discrepancy.
+    - Investigate both acquisition paths.
+    - Correct the demonstrated implementation deficiency.
+    - Repeat affected read verification.
+
+Do not accept an unexplained mismatch.
+
+ACCEPTANCE:
+
+    Independent native readback matches the original flash contents,
+    or discrepancies are fully resolved with verified evidence.
+
+
+GATE OFL-E ACCEPTANCE:
+
+    - Native bridge physically operational.
+    - Native JEDEC identification correct.
+    - Native flash capacity correct.
+    - Bounded reads verified.
+    - Complete independent flash acquisition verified.
+    - Original persistent flash contents preserved.
+
+No persistent flash modification is authorized merely by
+completion of this gate.
+
+
+======================================================================
+11. ENGINEERING GATE OFL-F
+    PHYSICAL SPI ERASE, PROGRAMMING AND VERIFICATION
+======================================================================
+
+OBJECTIVE:
+
+Demonstrate complete native persistent flash programming capability
+with verified erase geometry and restoration.
+
+
+----------------------------------------------------------------------
+OFL-F-R1
+FLASH MUTATION SAFETY AND RECOVERY ADMISSION
+----------------------------------------------------------------------
+
+Review actual native erase and program behavior before execution.
+
+Establish:
+
+    - Complete flash address map.
+    - Boot and application dependencies.
+    - Protected identity data.
+    - Candidate test sector.
+    - Actual affected erase extent.
+    - Original complete sector contents.
+    - Independently credible recovery mechanism.
+    - Explicit owner authorization for the target and affected extent.
+
+The previously observed erased-looking region:
+
+    0x2C0000 through 0x4BFFFF
+
+is an investigation candidate only.
+
+Do not treat apparently erased contents as proof that an address
+range is safe to modify.
+
+Select the smallest suitable complete erase unit.
+
+Expected erase unit:
+
+    256 KiB.
+
+Do not begin physical mutation until all prerequisites pass.
+
+
+----------------------------------------------------------------------
+OFL-F-R2
+PHYSICAL ERASE GEOMETRY QUALIFICATION
+----------------------------------------------------------------------
+
+Execute the specifically authorized bounded erase test.
+
+Verify:
+
+    - Selected erase unit behavior.
+    - Actual affected address extent.
+    - Complete erased contents.
+    - Preservation of adjacent sectors.
+    - Appropriate status polling.
+    - Completion and error handling.
+
+Compare readback against the expected change.
+
+Stop on any unexpected change outside the authorized extent.
+
+ACCEPTANCE:
+
+    Actual physical erase geometry matches the native
+    implementation.
+
+
+----------------------------------------------------------------------
+OFL-F-R3
+PHYSICAL PAGE PROGRAMMING AND OFFSET VERIFICATION
+----------------------------------------------------------------------
+
+Program verified test patterns within the authorized extent.
+
+Exercise applicable:
+
+    - Partial-page programming.
+    - Complete-page programming.
+    - Multiple-page programming.
+    - Page-boundary crossing.
+    - Nonzero offset handling.
+    - Data verification.
+    - Status and completion behavior.
+
+Verify native readback and compare against expected contents.
+
+Verify that surrounding contents remain unchanged.
+
+Do not repeat failed persistent operations blindly.
+
+ACCEPTANCE:
+
+    Native flash programming behaves correctly within the
+    authorized erase extent.
+
+
+----------------------------------------------------------------------
+OFL-F-R4
+ORIGINAL CONTENT RESTORATION
+----------------------------------------------------------------------
+
+Restore the original contents of every modified erase unit.
+
+Verify:
+
+    - Exact sector contents.
+    - Adjacent sector integrity.
+    - Complete flash image length.
+    - Complete byte-for-byte image equality.
+    - Complete SHA-256 equality.
+
+The final restored flash image shall match the preserved original
+reference image.
+
+If restoration fails, stop dependent development and execute the
+authorized recovery process.
+
+ACCEPTANCE:
+
+    The original complete persistent flash contents have been
+    restored and independently verified.
+
+
+----------------------------------------------------------------------
+OFL-F-R5
+FLASH ERROR HANDLING AND APPLICABLE PROTECTION
+----------------------------------------------------------------------
+
+Verify existing native error handling for:
+
+    - Invalid ranges.
+    - Unsupported erase operations.
+    - Read failures.
+    - Program failures.
+    - Verification failures.
+    - Busy-state timeout.
+    - Cable interruption.
+    - Recovery after failed operations.
+    - Applicable reversible flash protection.
+
+Prefer simulated or mocked failure injection where actual physical
+failure testing creates unnecessary risk.
+
+Any additional physical mutation requires applicable authorization.
+
+Do not alter irreversible security or protection settings.
+
+ACCEPTANCE:
+
+    Native flash programming provides appropriate bounded behavior
+    and error reporting for the supported device.
+
+
+GATE OFL-F ACCEPTANCE:
+
+    - Physical erase verified.
+    - Actual erase extent verified.
+    - Physical programming verified.
+    - Offset and page behavior verified.
+    - Native verification operational.
+    - Restoration verified.
+    - Complete original flash contents preserved.
+    - Applicable failure handling verified.
+
+
+======================================================================
+12. ENGINEERING GATE OFL-G
+    OPERATIONAL AND VIRTUAL CABLE QUALIFICATION
+======================================================================
+
+OBJECTIVE:
+
+Demonstrate the complete applicable native programming experience.
+
+
+----------------------------------------------------------------------
+OFL-G-R1
+CABLE LIFECYCLE AND CONNECTION RECOVERY
+----------------------------------------------------------------------
+
+Verify the existing Xilinx Platform Cable USB lifecycle:
+
+    - Cold enumeration.
+    - Firmware initialization.
+    - USB reenumeration.
+    - Warm connection.
+    - Repeated programming utility execution.
+    - Disconnect/reconnect behavior.
+    - Appropriate error reporting.
+
+Investigate the demonstrated same-process firmware reload and
+reopen limitation.
+
+Prefer existing reliable initialization procedures.
+
+If an upstream correction is required:
+
+    - Isolate the reproducible generic defect.
+    - Determine its actual cause.
+    - Implement the smallest appropriate correction.
+    - Verify existing cable behavior.
+    - Maintain independent regression coverage.
+
+Do not revive superseded speculative driver implementations.
+
+Keep any necessary generic cable correction independently
+reviewable for upstream contribution.
+
+
+----------------------------------------------------------------------
+OFL-G-R2
+NATIVE APPLICATION SRAM CONFIGURATION
+----------------------------------------------------------------------
+
+Use known board-compatible application artifacts.
+
+Verify:
+
+    - Normal board-profile selection.
+    - Volatile application bitstream loading.
+    - Configuration completion.
+    - Expected application startup.
+    - Continued JTAG availability.
+    - Repeated volatile configuration.
+    - Appropriate invalid-input handling.
+
+Do not load an arbitrary image merely because the FPGA part
+number matches.
+
+ACCEPTANCE:
+
+    Native application SRAM programming operates as intended.
+
+
+----------------------------------------------------------------------
+OFL-G-R3
+FLASH BOOT, RESET AND RECOVERY
+----------------------------------------------------------------------
+
+Verify applicable native behavior for:
+
+    - FPGA reset.
+    - Boot from flash.
+    - Return from temporary bridge configuration.
+    - Return from temporary application configuration.
+    - Programming recovery.
+    - Recovery independent of the running application.
+
+Use the preserved original configuration and approved test
+procedures.
+
+Verify original flash contents again where required.
+
+ACCEPTANCE:
+
+    The native programming workflow supports normal boot,
+    reset, and recovery behavior.
+
+
+----------------------------------------------------------------------
+OFL-G-R4
+APPLICABLE FPGA DIAGNOSTICS
+----------------------------------------------------------------------
+
+Review existing native diagnostics.
+
+Determine actual Spartan-6 applicability of:
+
+    - FPGA identification.
+    - JTAG chain enumeration.
+    - Configuration status.
+    - Configuration completion.
+    - Boot status.
+    - Device DNA.
+    - Other documented diagnostics.
+
+Do not assume that features present on newer Xilinx families
+exist on Spartan-6.
+
+Classify every applicable operation as:
+
+    - Physically verified.
+    - Simulated.
+    - Source-reviewed.
+    - Unsupported.
+    - Not applicable.
+    - Not tested due to unavailable hardware.
+
+ACCEPTANCE:
+
+    Complete and accurate diagnostic capability coverage.
+
+
+----------------------------------------------------------------------
+OFL-G-R5
+NATIVE XVC CLIENT AND SERVER
+----------------------------------------------------------------------
+
+Reuse the existing upstream XVC implementation.
+
+Review existing:
+
+    src/xvc_client.cpp
+    src/xvc_server.cpp
+
+Establish bounded temporary local XVC communication.
+
+Verify:
+
+    - Server startup.
+    - Client connection.
+    - Protocol negotiation.
+    - JTAG operation transfer.
+    - FPGA detection.
+    - Connection termination.
+    - Connection recovery.
+    - Exclusive physical JTAG ownership.
+
+No permanent network service is required for initial qualification.
+
+Do not expose unrestricted physical JTAG access publicly.
+
+
+----------------------------------------------------------------------
+OFL-G-R6
+NATIVE REMOTE PROGRAMMING THROUGH XVC
+----------------------------------------------------------------------
+
+Verify applicable existing native programming operations through
+the qualified XVC path.
+
+Include:
+
+    - FPGA identification.
+    - Volatile configuration.
+    - Applicable SPI bridge loading.
+    - Applicable read-only SPI flash operations.
+    - Supported programming and verification where separately
+      authorized and necessary.
+
+Verify that remote JTAG behavior matches the established
+direct-cable behavior.
+
+Do not duplicate destructive qualification merely to test a
+different transport unless the evidence requires it.
+
+ACCEPTANCE:
+
+    Native XVC provides a functioning supported remote
+    programming path.
+
+
+----------------------------------------------------------------------
+OFL-G-R7
+COMPLETE NATIVE FUNCTIONAL REGRESSION
+----------------------------------------------------------------------
+
+Execute the complete applicable board-support regression.
+
+Verify the integrated behavior of:
+
+    - Native board profile.
+    - Native FPGA identification.
+    - Direct JTAG.
+    - Cable lifecycle.
+    - Native SRAM configuration.
+    - Automatic native SPI bridge selection.
+    - SPI identification.
+    - Flash readback.
+    - Flash programming.
+    - Verification.
+    - Reset and boot.
+    - Recovery.
+    - Applicable diagnostics.
+    - Applicable XVC behavior.
+
+Record actual verification limitations.
+
+Do not claim physical qualification of cable types or platforms
+that were not available.
+
+ACCEPTANCE:
+
+    The complete applicable native board-support functionality
+    has been demonstrated.
+
+
+GATE OFL-G ACCEPTANCE:
+
+    Native openFPGALoader board support is operationally qualified,
+    subject to the independent-review and publication requirements.
+
+
+======================================================================
+13. ENGINEERING GATE OFL-H
+    PANOLAB PUBLICATION AND TOOLCHAIN INTEGRATION
+======================================================================
+
+OBJECTIVE:
+
+Establish the qualified implementation as a normal reproducible
+PanoLab Direct engineering capability.
+
+
+----------------------------------------------------------------------
+OFL-H-R1
+FINAL SOURCE RECONCILIATION
+----------------------------------------------------------------------
+
+Review all accepted implementation revisions.
+
+Reconcile:
+
+    - Original pristine import.
+    - Device-table modifications.
+    - Board profile.
+    - Generic flash corrections.
+    - Flash database.
+    - Bridge implementation.
+    - Bridge selection.
+    - Build configuration.
+    - Maintained regression tests.
+    - Required infrastructure extensions.
+    - Legacy reference.
+    - Licensing and attribution.
+
+Remove redundant source representations.
+
+Retire the preliminary patch representation once the corresponding
+authoritative source implementation has been verified.
+
+Preserve Git history and original upstream provenance.
+
+Verify that no hidden experimental source dependency remains.
+
+
+----------------------------------------------------------------------
+OFL-H-R2
+COMPLETE ENGINEERING DOCUMENTATION
+----------------------------------------------------------------------
+
+Update existing owning documentation.
+
+Include:
+
+    - Supported board identity.
+    - Supported FPGA part.
+    - Cable selection.
+    - Cable initialization.
+    - Native programming commands.
+    - Automatic bridge selection.
+    - Native SRAM programming.
+    - Flash readback.
+    - Flash programming.
+    - Flash verification.
+    - Recovery procedure.
+    - Applicable XVC behavior.
+    - Build and installation procedures.
+    - Supported and unsupported functionality.
+    - Actual qualification evidence.
+
+Use existing source owners:
+
+    README.md
+    AGENTS.md
+    docs/ARCHITECTURE.md
+    docs/GETTING_STARTED.md
+    docs/EVIDENCE.md
+    boards/pano_g2_rev_b/README.md
+    boards/pano_g2_rev_b/spi_bridge/README.md
+    Relevant existing toolchain documentation.
+
+Do not create competing documentation authorities.
+
+
+----------------------------------------------------------------------
+OFL-H-R3
+INDEPENDENT ENGINEERING REVIEW
+----------------------------------------------------------------------
+
+Review all fallback implementation and qualification evidence.
+
+When Codex capacity is established, conduct the required
+independent Codex audit.
+
+Verify:
+
+    - Source correctness.
+    - Upstream architectural consistency.
+    - Generic regression coverage.
+    - Electrical constraints.
+    - Bridge reproducibility.
+    - Physical qualification evidence.
+    - Flash restoration evidence.
+    - Security and access boundaries.
+    - Licensing and provenance.
+
+Resolve findings through the established engineering loop.
+
+Do not claim independent Codex review if it has not occurred.
+
+Final acceptance remains subject to the existing independent
+review requirements.
+
+
+----------------------------------------------------------------------
+OFL-H-R4
+UNIFIED MODERN TOOLCHAIN INTEGRATION
+----------------------------------------------------------------------
+
+Integrate the qualified native implementation into:
+
+    docker/modern/Dockerfile
+
+Maintain the existing modern development image.
+
+Provide reproducible installation of:
+
+    - Qualified openFPGALoader executable.
+    - Required runtime data.
+    - Qualified Pano-specific native SPI bridge.
+    - Applicable supporting configuration.
+
+The installed implementation shall not depend on temporary
+development artifacts.
+
+Preserve other existing FPGA development tools.
+
+Do not create a separate programming container.
+
+VERIFY:
+
+    - Reproducible image build.
+    - Existing tool availability.
+    - Qualified loader installation.
+    - Native board listing.
+    - Native device listing.
+    - Required cable and XVC features.
+    - Native bridge discovery.
+    - Existing development regressions.
+
+Use the established owner-local deployment procedure.
+
+
+----------------------------------------------------------------------
+OFL-H-R5
+INSTALLED TOOLCHAIN AND LABORATORY ACCEPTANCE
+----------------------------------------------------------------------
+
+Verify the actual installed implementation.
+
+Verify:
+
+    - Existing authenticated remote access.
+    - Canonical repository access.
+    - Native installed loader identity.
+    - Automatic bridge resolution.
+    - Approved physical board detection.
+    - Applicable native volatile programming.
+    - Applicable native read-only SPI verification.
+    - Normal development tool availability.
+    - Laboratory service health.
+    - Existing USB forwarding behavior.
+    - No regression of ISE worker operation.
+
+Verify relevant restart recovery when required.
+
+Reconcile and retire exact superseded deployment resources
+through approved owner-local procedures.
+
+Do not perform global Docker cleanup.
+
+ACCEPTANCE:
+
+    Native Pano G2 support is available through the normal
+    PanoLab Direct development environment.
+
+
+----------------------------------------------------------------------
+OFL-H-R6
+QUALIFIED INTERNAL PUBLICATION
+----------------------------------------------------------------------
+
+Publish the complete qualified implementation in the dedicated
+development branch.
+
+Verify:
+
+    - Clean canonical working tree.
+    - Local and published Git synchronization.
+    - Complete maintained source.
+    - Complete build and qualification evidence.
+    - Applicable independent engineering review.
+    - Documented limitations.
+
+Prepare the necessary reviewed integration changes for PRP
+and shared development.
+
+Do not automatically merge the entire engineering branch.
+
+Do not resume PRP development merely because its required
+programming capability is available.
+
+Obtain applicable integration approval.
+
+
+GATE OFL-H ACCEPTANCE:
+
+    PanoLab Direct contains a qualified, reproducible, documented,
+    maintainable native programming implementation.
+
+
+======================================================================
+14. ENGINEERING GATE OFL-I
+    UPSTREAM COMMUNITY CONTRIBUTION
+======================================================================
+
+OBJECTIVE:
+
+Contribute complete native Pano Logic G2 Revision B support to the
+official openFPGALoader project.
+
+
+----------------------------------------------------------------------
+OFL-I-R1
+CURRENT UPSTREAM RECONCILIATION
+----------------------------------------------------------------------
+
+Review the current official upstream repository.
+
+Compare the qualified implementation against the current
+upstream source at the time of contribution.
+
+Determine whether upstream has independently introduced:
+
+    - XC6SLX150 device support.
+    - M25P128 support.
+    - Corrected flash geometry handling.
+    - New board-specific bridge selection functionality.
+    - Cable lifecycle corrections.
+    - Changes to bridge build procedures.
+    - Other relevant changes.
+
+Do not submit duplicated or obsolete implementation.
+
+Retain the internally qualified baseline while preparing the
+upstream-compatible contribution.
+
+Use the approved contribution workflow.
+
+Do not establish a competing PanoLab development authority.
+
+
+----------------------------------------------------------------------
+OFL-I-R2
+CONTRIBUTION SCOPE AND LICENSING
+----------------------------------------------------------------------
+
+Review all intended upstream changes.
+
+Separate where appropriate:
+
+    Contribution A:
+        Generic XC6SLX150 device identification.
+
+    Contribution B:
+        Generic SPI NOR flash geometry correction.
+
+    Contribution C:
+        Native M25P128 flash device support.
+
+    Contribution D:
+        Pano Logic G2 Revision B board profile,
+        bridge selection, constraints, build support,
+        and board documentation.
+
+    Contribution E:
+        Independently demonstrated generic cable lifecycle
+        correction, if necessary.
+
+These are proposed logical contribution groups.
+
+Combine or separate them according to actual dependencies and
+upstream maintainer expectations.
+
+Do not artificially create unnecessary pull requests.
+
+Preserve:
+
+    - Apache-2.0 upstream licensing.
+    - Original copyright and attribution.
+    - Legacy reference licensing.
+    - Required license notices.
+
+Do not incorporate GPLv2-only implementation code into the
+Apache-licensed contribution without a valid licensing basis.
+
+Obtain explicit owner authorization for applicable contribution
+licensing of PanoLab-authored material.
+
+
+----------------------------------------------------------------------
+OFL-I-R3
+UPSTREAM-COMPATIBLE BUILD AND REGRESSION
+----------------------------------------------------------------------
+
+Prepare the smallest complete upstream-compatible changes.
+
+Verify:
+
+    - Upstream build conventions.
+    - Existing supported FPGA families.
+    - Existing supported boards.
+    - Existing cable implementations.
+    - Generic flash behavior.
+    - Native Pano profile.
+    - Pano-specific bridge generation.
+    - Automatic bridge selection.
+    - Required documentation.
+
+Use applicable upstream CI and regression mechanisms.
+
+Do not claim physical verification on unavailable hardware.
+
+The contribution shall not depend on:
+
+    - PanoLab Direct infrastructure.
+    - PanoLab repository paths.
+    - Private recovery images.
+    - Private hardware identities.
+    - Proprietary ISE installation media.
+    - Owner credentials.
+    - Private network configuration.
+
+
+----------------------------------------------------------------------
+OFL-I-R4
+UPSTREAM BOARD SUPPORT PUBLICATION PACKAGE
+----------------------------------------------------------------------
+
+Prepare the official supported-board documentation entry.
+
+Include:
+
+    - Board name.
+    - Native board identifier.
+    - Supported FPGA.
+    - SRAM programming status.
+    - SPI flash programming status.
+    - Required cable information.
+    - Board-specific electrical notes.
+    - Applicable limitations.
+
+Provide the bridge source, constraints, and reproducible build
+definition.
+
+Provide a generated bridge artifact if required by upstream
+conventions and permitted by the applicable redistribution terms.
+
+Include sanitized hardware qualification results.
+
+Do not publish original private flash contents.
+
+
+----------------------------------------------------------------------
+OFL-I-R5
+UPSTREAM SUBMISSION AND REVIEW
+----------------------------------------------------------------------
+
+Obtain explicit owner approval for the final submission.
+
+Submit the qualified changes through the official upstream
+contribution process.
+
+Respond to maintainer observations.
+
+Reproduce and correct demonstrated issues.
+
+Verify requested changes before publishing updated contribution
+revisions.
+
+Keep internal qualified source synchronized with accepted changes
+through the approved integration process.
+
+Do not claim upstream acceptance before it has occurred.
+
+Distinguish:
+
+    CONTRIBUTION_PREPARED
+    CONTRIBUTION_SUBMITTED
+    UPSTREAM_REVIEW
+    UPSTREAM_ACCEPTED
+    UPSTREAM_RELEASED
+
+These are different engineering states.
+
+
+GATE OFL-I ACCEPTANCE:
+
+    Complete upstream-compatible board support prepared,
+    authorized, submitted, and reviewed as applicable.
+
+Upstream acceptance and release are external dependencies.
+
+Track them explicitly rather than represent submission as
+successful upstream integration.
+
+
+======================================================================
+15. ENGINEERING GATE OFL-J
+    LEGACY OPERATIONAL DEPENDENCY RETIREMENT
+======================================================================
+
+OBJECTIVE:
+
+Make native openFPGALoader the normal Pano G2 programming
+mechanism without destroying historical recovery capability.
+
+
+----------------------------------------------------------------------
+OFL-J-R1
+LEGACY DEPENDENCY INVENTORY
+----------------------------------------------------------------------
+
+Identify all active xc3sprog dependencies within:
+
+    - Programming procedures.
+    - PanoLab development tools.
+    - Board integration.
+    - LiteX programming integration.
+    - PRP integration.
+    - Recovery procedures.
+    - Existing application build and deployment interfaces.
+
+Distinguish:
+
+    Active operational dependency.
+
+    Historical engineering reference.
+
+    Independent recovery mechanism.
+
+Do not remove a historical recovery mechanism merely because
+the normal implementation has changed.
+
+
+----------------------------------------------------------------------
+OFL-J-R2
+NATIVE PROGRAMMING MIGRATION
+----------------------------------------------------------------------
+
+Replace applicable routine programming dependencies with the
+qualified native openFPGALoader implementation.
+
+Verify:
+
+    - Board-profile selection.
+    - Volatile loading.
+    - Flash programming.
+    - Verification.
+    - Applicable reset and recovery.
+    - Existing application integration.
+    - Relevant LiteX programming behavior.
+
+Do not resume unrelated project implementation.
+
+Do not break established project interfaces unnecessarily.
+
+
+----------------------------------------------------------------------
+OFL-J-R3
+HISTORICAL RECOVERY PRESERVATION
+----------------------------------------------------------------------
+
+Preserve:
+
+    - Original legacy xc3sprog source.
+    - Original applicable licensing.
+    - Historical working bridge.
+    - Historical bridge provenance.
+    - Original SPI acquisitions.
+    - Acquisition manifest.
+    - Legacy recovery procedures.
+    - Historical qualification evidence.
+
+Verify that all protected recovery material remains available
+after migration.
+
+The legacy implementation shall remain recoverable as an
+independent engineering and restoration reference.
+
+
+----------------------------------------------------------------------
+OFL-J-R4
+FINAL SYSTEM ACCEPTANCE
+----------------------------------------------------------------------
+
+Verify the complete engineering objective.
+
+Confirm:
+
+    - Native programming utility operational.
+    - Native Pano board profile available.
+    - Native device identification correct.
+    - Native SRAM programming qualified.
+    - Native SPI bridge automatically selected.
+    - Native flash read, erase, program, and verification qualified.
+    - Original flash restoration demonstrated.
+    - Applicable diagnostics verified.
+    - Applicable XVC functionality verified.
+    - Reproducible source and toolchain established.
+    - Independent review completed.
+    - Community contribution status accurately recorded.
+    - Legacy normal operational dependency retired.
+    - Historical recovery material preserved.
+
+Record any external upstream review or release dependency
+that remains outstanding.
+
+Do not represent internally qualified support as an officially
+released upstream feature until verified.
+
+
+GATE OFL-J ACCEPTANCE:
+
+    Native openFPGALoader is the normal supported programming
+    mechanism for the Pano G2 Revision B within PanoLab Direct.
+
+    The legacy mechanism remains preserved for historical
+    investigation and independent recovery.
+
+
+======================================================================
+16. COMPLETE FUNCTIONAL ACCEPTANCE MATRIX
+======================================================================
+
+Maintain a concise capability matrix in the existing owning
+technical documentation.
+
+Required capability categories:
+
+    BOARD INTEGRATION
+
+        Native board identifier.
+        Board listing.
+        FPGA package selection.
+        Applicable cable selection.
+        Automatic SPI bridge selection.
+
+    FPGA IDENTIFICATION
+
+        Raw IDCODE.
+        Normalized IDCODE.
+        Device family.
+        Device model.
+        Instruction register length.
+        JTAG chain enumeration.
+
+    PHYSICAL CABLE
+
+        Discovery.
+        Cold initialization.
+        USB reenumeration.
+        Warm communication.
+        Repeated operation.
+        Connection recovery.
+        Error handling.
+
+    VOLATILE CONFIGURATION
+
+        Compatible application loading.
+        Native bridge loading.
+        Configuration completion.
+        Repeated loading.
+        Reset.
+        Return to flash boot.
+
+    SPI BRIDGE
+
+        Native upstream protocol.
+        Version discovery.
+        Correct transaction framing.
+        Correct chip-select behavior.
+        Correct clock behavior.
+        Correct electrical configuration.
+        Correct pin assignments.
+        Reproducible generation.
+
+    SPI FLASH
+
+        JEDEC identification.
+        Capacity.
+        Erase geometry.
+        Page-program behavior.
+        Status-register reads.
+        Bounded read.
+        Complete read.
+        Offset handling.
+        Erase.
+        Program.
+        Verify.
+        Restore.
+        Applicable protection.
+        Failure recovery.
+
+    DIAGNOSTICS
+
+        Applicable FPGA status.
+        Applicable boot status.
+        Applicable device DNA.
+        Other supported native functions.
+
+    VIRTUAL CABLE
+
+        XVC server.
+        XVC client.
+        Remote identification.
+        Remote SRAM programming.
+        Applicable remote flash operations.
+        Connection recovery.
+        Exclusive JTAG access.
+
+    BUILD AND DISTRIBUTION
+
+        Native source build.
+        Native bridge build.
+        Artifact identity.
+        Normal bridge installation.
+        Unified PanoLab toolchain.
+        Upstream-compatible source package.
+        Documentation.
+        Licensing.
+        Contribution readiness.
+
+For each capability record:
+
+    - Applicable or not applicable.
+    - Required revision.
+    - Source verification.
+    - Simulation verification.
+    - Vendor implementation verification.
+    - Physical verification.
+    - Independent review status.
+    - Material limitations.
+
+Do not equate source availability with functional verification.
+
+
+======================================================================
+17. ENGINEERING AGENT RESPONSIBILITIES
+======================================================================
+
+Preserve the established engineering relationship defined in
+canonical AGENTS.md.
+
+ChatGPT owns:
+
+    - System engineering.
+    - Architecture analysis.
+    - Engineering orchestration.
+    - Revision admission.
+    - Design decisions.
+    - Independent verification.
+    - Engineering acceptance.
+    - Milestone ledger ownership.
+    - Authorized publication orchestration.
+    - Blocker resolution coordination.
+
+Codex owns normal:
+
+    - Implementation.
+    - Integration.
+    - Refactoring.
+    - Test implementation.
+    - Build execution.
+    - Simulation execution.
+    - Technical implementation documentation.
+    - Engineering result reporting.
+
+The current owner-authorized openFPGALoader fallback permits
+ChatGPT to perform implementation while Codex remains unavailable.
+
+The fallback does not waive independent review.
+
+Do not repeatedly retry an exhausted provider limit.
+
+Restore the normal role separation when provider capacity
+has been established.
+
+The owner retains:
+
+    - Product direction.
+    - Reserved physical-operation approvals.
+    - Reserved infrastructure activation.
+    - Engineering-process change authority.
+    - Contribution licensing approval.
+    - Final upstream publication approval.
+    - Final integration and release approvals.
+
+Agents shall independently resolve routine engineering problems.
+
+Do not request owner approval for routine decisions already
+within authorized scope.
+
+
+======================================================================
+18. ENGINEERING HARD STOPS
+======================================================================
+
+Apply all canonical AGENTS.md hard-stop requirements.
+
+Distinguish an ordinary engineering finding from an infrastructure
+failure.
+
+An ordinary engineering finding includes:
+
+    - Failed implementation test.
+    - Incorrect RTL behavior.
+    - Incorrect C++ behavior.
+    - Incorrect transaction framing.
+    - Incorrect flash geometry.
+    - Incorrect source integration.
+    - Timing failure with available evidence.
+
+Resolve ordinary engineering findings through the implementation
+and verification loop.
+
+An infrastructure blocker includes:
+
+    - Required canonical source inaccessible.
+    - Required protected source operation unavailable.
+    - Invalid source mount.
+    - Unavailable required execution interface.
+    - Unavailable required vendor artifact.
+    - Authentication failure.
+    - Lost or unverifiable required result.
+    - Required tool unavailable.
+    - Required owner-local infrastructure activation pending.
+
+Stop affected dependent work.
+
+Preserve existing evidence.
+
+Identify the smallest permitted correction.
+
+Verify the original normal-path operation before resuming.
+
+Physical safety blockers include:
+
+    - Target identity mismatch.
+    - Recovery image integrity failure.
+    - Unexpected JTAG loss.
+    - Unexpected board electrical behavior.
+    - Unauthorized flash mutation extent.
+    - Unexpected persistent data changes.
+    - Unresolved restoration failure.
+
+Do not blindly retry physical operations.
+
+Do not substitute unrelated execution routes to circumvent
+the governing engineering controls.
+
+
+======================================================================
+19. ENGINEERING PUBLICATION DISCIPLINE
+======================================================================
+
+Use one dedicated development branch.
+
+Use one authoritative source tree.
+
+Use meaningful completed implementation revisions.
+
+Do not create a commit history representing:
+
+    Experiment 1.
+    Experiment 2.
+    Experiment 3.
+    Compiler correction.
+    Temporary test.
+    Another temporary test.
+    Partial attempted correction.
+    Intermediate failed implementation.
+
+Instead publish coherent verified changes such as:
+
+    OFL-C-R1: Add XC6SLX150 device identification.
+
+    OFL-C-R4: Support actual SPI NOR erase geometry.
+
+    OFL-C-R5: Add M25P128 flash device definition.
+
+    OFL-D-R3: Add native board-specific bridge selection.
+
+Each publication shall contain the final accepted implementation
+for that revision.
+
+Where changes are inseparable, define and document the necessary
+revision grouping before acceptance rather than publish broken
+intermediate source.
+
+Use the existing engineering milestone ledger.
+
+Do not create an individual ledger entry for every failed test
+or minor source change.
+
+Record meaningful source identities, results, material findings,
+and limitations.
+
+Do not rewrite existing published Git history.
+
+Do not force-push.
+
+Do not publish incomplete experiments.
+
+Do not promote main.
+
+
+======================================================================
+20. ENGINEERING EXECUTION ORDER
+======================================================================
+
+The intended sequential implementation order is:
+
+    OFL-A
+        R1  PRP baseline preservation.
+        R2  Dedicated branch establishment.
+        R3  Gateway admission.
+        R4  Recovery preservation.
+
+    OFL-B
+        R1  Pristine source import.
+        R2  Reproducible pristine build.
+        R3  Controlled upstream source development.
+        R4  Upstream architecture and capability coverage.
+
+    OFL-C
+        R1  FPGA identification.
+        R2  Native board profile.
+        R3  Physical JTAG identification.
+        R4  Generic SPI NOR geometry.
+        R5  M25P128 support.
+
+    OFL-D
+        R1  Upstream bridge reuse.
+        R2  Electrical and pin constraints.
+        R3  Automatic native bridge selection.
+        R4  Bounded vendor build and artifact interface.
+        R5  Native bridge implementation and reproducibility.
+
+    OFL-E
+        R1  Physical admission.
+        R2  Native volatile bridge configuration.
+        R3  Physical identification and bounded reads.
+        R4  Complete independent native readback.
+
+    OFL-F
+        R1  Mutation and recovery admission.
+        R2  Physical erase qualification.
+        R3  Physical programming qualification.
+        R4  Original content restoration.
+        R5  Error handling and applicable protection.
+
+    OFL-G
+        R1  Cable lifecycle.
+        R2  Native application SRAM configuration.
+        R3  Flash boot, reset, and recovery.
+        R4  Applicable FPGA diagnostics.
+        R5  Native XVC client and server.
+        R6  Remote programming through XVC.
+        R7  Complete native functional regression.
+
+    OFL-H
+        R1  Final source reconciliation.
+        R2  Engineering documentation.
+        R3  Independent engineering review.
+        R4  Unified toolchain integration.
+        R5  Installed laboratory acceptance.
+        R6  Qualified internal publication.
+
+    OFL-I
+        R1  Current upstream reconciliation.
+        R2  Contribution scope and licensing.
+        R3  Upstream-compatible regression.
+        R4  Upstream board support package.
+        R5  Submission and review.
+
+    OFL-J
+        R1  Legacy dependency inventory.
+        R2  Native programming migration.
+        R3  Historical recovery preservation.
+        R4  Final system acceptance.
+
+TOTAL PLANNED:
+
+    Engineering gates:       10
+    Engineering revisions:  49
+
+These are finite functional milestones, not experiment counters.
+
+Do not expand the revision structure without an identified
+engineering dependency or material acceptance requirement.
+
+Do not preserve a revision whose objective has been demonstrated
+to be redundant.
+
+Resolve proposed changes to the execution plan transparently.
+
+
+======================================================================
+21. IMMEDIATE ENGINEERING RESUMPTION POINT
+======================================================================
+
+CURRENT ACTIVE OBJECTIVE:
+
+    Native openFPGALoader support.
+
+CURRENT ACTIVE BRANCH:
+
+    openfpgaloader-pano-g2-rev-b
+
+CURRENT VERIFIED PUBLISHED REVISION:
+
+    70ec1d1abc3ba87b331f122833a86b5e2e01212c
+
+CURRENT GATE:
+
+    OFL-B
+
+CURRENT REVISION:
+
+    OFL-B-R1
+    Pristine upstream source import acceptance verification.
+
+NEXT REVISION AFTER ACCEPTANCE:
+
+    OFL-B-R2
+    Reproducible pristine native build.
+
+The source import has already been committed and pushed.
+
+Do not repeat the completed source import.
+
+First independently verify the imported source through the
+approved remote development environment.
+
+Then establish the pristine native build directly from the
+authoritative imported source.
+
+Resolve actual build findings before accepting OFL-B-R2.
+
+Subsequently establish the controlled source-development
+procedure under OFL-B-R3.
+
+Do not modify protected upstream source before that procedure
+has been authorized, implemented, and verified.
+
+The current stock installed openFPGALoader shall remain unchanged
+during ordinary development experiments.
+
+The original Pano G2 SPI contents shall remain unchanged until
+the specifically authorized persistent-programming gate.
+
+
+======================================================================
+22. FINAL ENGINEERING INTENT
+======================================================================
+
+The purpose of this initiative is to integrate the Pano Logic G2
+Revision B into the modern open-source FPGA programming ecosystem.
+
+The preferred solution is the smallest complete native board
+integration.
+
+Do not redesign a functioning upstream subsystem.
+
+Do not create an alternative programming architecture when the
+existing architecture is sufficient.
+
+Correct genuine generic deficiencies in their existing upstream
+owners.
+
+Preserve board-specific electrical requirements.
+
+Verify actual behavior on real hardware.
+
+Preserve the original recovery material.
+
+Maintain one authoritative engineering source tree.
+
+Publish only coherent, verified implementation milestones.
+
+Contribute the qualified implementation to the wider
+openFPGALoader community.
+
+The desired final result is that the Pano G2 Revision B appears
+alongside other normally supported boards and can be selected
+through the standard openFPGALoader interface.
+
+The Pano G2 shall not remain an exceptional board requiring a
+separate historical programming workflow.
+
+
+======================================================================
+             END OF IMPLEMENTATION EXECUTION PLAN
+======================================================================

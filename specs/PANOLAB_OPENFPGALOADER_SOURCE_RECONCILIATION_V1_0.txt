@@ -1,0 +1,1254 @@
+======================================================================
+                         PANOLAB DIRECT
+
+                 NATIVE OPENFPGALOADER SUPPORT
+                   PANO LOGIC G2 REVISION B
+
+              MINIMAL ADDITIVE SOURCE RECONCILIATION
+
+                           VERSION 1.0
+======================================================================
+
+STATUS:
+    Joint ChatGPT and Codex corrective engineering plan.
+
+ENGINEERING REVISION:
+    OFL-H-R3 — Corrective Engineering Reconciliation
+
+GOVERNING AUTHORITY:
+    Canonical repository AGENTS.md
+    Existing openFPGALoader engineering specifications
+    Existing Gate and Revision Engineering Execution Plan
+
+ACTIVE DEVELOPMENT BRANCH:
+    openfpgaloader-pano-g2-rev-b
+
+KNOWN-WORKING IMPLEMENTATION:
+    fd18e2971ca7051c33f2fdd1b012e7c9ce7d6874
+
+PUBLISHED CHECKPOINT DESIGNATION:
+    6f38b6c77e2283d695783ac34929c67951f9f399
+
+ORIGINAL PRISTINE IMPORT:
+    70ec1d1abc3ba87b331f122833a86b5e2e01212c
+
+PINNED UPSTREAM REVISION:
+    ea44bb1beab9057da40815ef34df3e5b05938e76
+
+TARGET BOARD:
+    Pano Logic G2 Revision B
+
+NATIVE BOARD IDENTIFIER:
+    pano_g2_rev_b
+
+EXECUTION BOUNDARY:
+    Software source reconciliation and offline verification only.
+
+
+======================================================================
+1. ENGINEERING OBJECTIVE
+======================================================================
+
+Restore the original architectural intent of openFPGALoader.
+
+The completed implementation shall consist of the smallest complete
+additive implementation necessary to support the Pano Logic G2
+Revision B through the existing native openFPGALoader architecture.
+
+The Pano G2 shall behave as an ordinary supported board.
+
+Do not redesign openFPGALoader.
+
+Do not improve unrelated functionality merely because deficiencies
+were discovered during Pano development.
+
+Do not retain broad modifications simply because they have already
+been implemented or tested.
+
+The original upstream implementation is the behavioral reference
+for all previously supported boards, FPGA devices, programming
+cables, flash devices, and programming interfaces.
+
+The existing working Pano implementation is the functional reference
+for the newly introduced board support.
+
+
+======================================================================
+2. FUNDAMENTAL DESIGN RULE
+======================================================================
+
+The implementation shall be understood as:
+
+    ORIGINAL UPSTREAM OPENFPGALOADER
+
+                    +
+
+    MINIMUM NECESSARY PANO G2 BOARD SUPPORT
+
+                    +
+
+    INDISPENSABLE, INDEPENDENTLY DEMONSTRATED
+    SHARED IMPLEMENTATION CORRECTIONS
+
+
+It shall not become:
+
+    PANOLAB-SPECIFIC OPENFPGALOADER
+    WITH MODIFIED GENERAL PROGRAMMING BEHAVIOR
+
+
+Every retained source modification shall satisfy at least one of
+the following conditions:
+
+    A. Directly introduces the Pano G2 board identity.
+
+    B. Directly introduces a required FPGA device definition.
+
+    C. Directly implements the board's electrical requirements.
+
+    D. Directly introduces a required flash device capability.
+
+    E. Enables selection of the correct native SPI bridge.
+
+    F. Corrects a demonstrable upstream defect that prevents
+       required Pano G2 functionality.
+
+    G. Implements necessary board-specific verification or
+       documentation.
+
+If a modification satisfies none of these conditions, restore
+the original upstream implementation.
+
+A legitimate generic improvement is not, by itself, sufficient
+justification for inclusion in this board-support initiative.
+
+
+======================================================================
+3. PRESERVATION OF THE KNOWN-WORKING IMPLEMENTATION
+======================================================================
+
+Preserve the published known-working Git revision.
+
+Preserve the previously qualified executable:
+
+    SHA-256:
+    470c84167c0daf55606513a2a4c4109d60e18b1c1130f0413a052fd451607edd
+
+Preserve the previously qualified native SPI bridge:
+
+    SHA-256:
+    24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41
+
+Preserve:
+
+    - Original physical qualification evidence.
+    - Original SPI flash backups.
+    - Existing application configuration evidence.
+    - Existing native cable qualification evidence.
+    - Existing recovery mechanisms.
+    - Existing licensed bridge implementation evidence.
+    - Original upstream provenance.
+    - Git history.
+
+Do not overwrite unique qualified artifacts during reconciliation.
+
+Use Git as the source recovery mechanism.
+
+Do not create:
+
+    - Another authoritative source tree.
+    - Another implementation branch.
+    - Another programming utility.
+    - Another development container.
+    - A duplicated upstream dependency tree.
+    - A permanent alternative patch queue.
+
+
+======================================================================
+4. SOURCE RECONCILIATION METHOD
+======================================================================
+
+Use the original pinned upstream source as the reference.
+
+For each modified source file:
+
+    1. Identify every difference from pristine upstream.
+
+    2. Identify the existing upstream component responsible
+       for that functionality.
+
+    3. Identify the specific Pano requirement served by the
+       modification.
+
+    4. Determine whether upstream already provides an
+       appropriate extension mechanism.
+
+    5. Restore unrelated upstream behavior.
+
+    6. Retain the smallest necessary implementation.
+
+    7. Verify existing behavior through differential testing.
+
+    8. Verify required Pano behavior through offline testing.
+
+    9. Review the final source delta independently.
+
+   10. Publish the verified coherent revision.
+
+Prefer restoring upstream code and selectively retaining necessary
+additions over continuing to modify an excessively broad
+implementation.
+
+Do not introduce duplicate algorithms merely to isolate behavior.
+
+Use existing board, device, cable, flash, and transport abstractions.
+
+
+======================================================================
+5. FILE-BY-FILE IMPLEMENTATION DISPOSITION
+======================================================================
+
+All paths in this section are relative to the imported upstream
+openFPGALoader project root.
+
+
+----------------------------------------------------------------------
+5.1 src/board.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    KEEP — MINIMAL ADDITIVE BOARD SUPPORT
+
+Retain:
+
+    - pano_g2_rev_b board definition.
+    - XC6SLX150-FGG484 device association.
+    - Optional board-specific SPI bridge identifier.
+
+Preserve existing board definitions and defaults.
+
+Preserve existing cable-selection mechanisms.
+
+Do not introduce a separate board-management architecture.
+
+Pass board identity independently of the selected SPI bridge
+filename.
+
+Selecting a bridge filename shall not implicitly select Pano
+qualification policy.
+
+
+----------------------------------------------------------------------
+5.2 src/part.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    KEEP — ADDITIVE FPGA DEVICE SUPPORT
+
+Retain:
+
+    - XC6SLX150 device identification.
+    - Normalized IDCODE 0x0401D093.
+    - Spartan-6 family association.
+    - Six-bit JTAG instruction register.
+
+Preserve every existing FPGA device entry.
+
+Verify normal identification of representative previously
+supported devices, including the XC6SLX150T.
+
+
+----------------------------------------------------------------------
+5.3 spiOverJtag/xilinx_spiOverJtag.v
+----------------------------------------------------------------------
+
+DISPOSITION:
+    KEEP — OPTIONAL ELECTRICAL CONFIGURATION
+
+Retain the optional Spartan-6 configuration necessary for the
+Pano's four-wire SPI connection.
+
+Preserve:
+
+    - Original default port configuration.
+    - Original default SPI signal assignments.
+    - Original SPI-over-JTAG protocol.
+    - Original bridge state machine.
+    - Original configurations for other supported boards.
+
+The Pano-specific configuration shall only be activated by its
+explicit build configuration.
+
+Retain the existing exact qualified bridge artifact.
+
+No new vendor implementation or physical bridge operation is
+authorized during this software reconciliation.
+
+
+----------------------------------------------------------------------
+5.4 src/common.cpp
+5.5 src/common.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    NARROW
+
+Retain only necessary shared helpers:
+
+    - Optional native bridge filename resolution.
+    - Required SPI-over-JTAG v2 header encoding.
+
+Preserve original explicit-path and device-package fallback
+behavior.
+
+Remove PanoLab experimental campaign policy from unrelated
+generic utility responsibilities.
+
+Keep Pano qualification policy local to the existing Pano
+integration and its applicable enforcement points.
+
+Maintain one authoritative definition of the permitted
+qualification extent.
+
+Do not remove the existing laboratory write protections.
+
+Keep laboratory qualification restrictions independently
+reviewable and excluded from the eventual community contribution.
+
+
+----------------------------------------------------------------------
+5.6 src/flashInterface.cpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    RESTORE
+
+Restore the original pinned upstream implementation.
+
+The independent audit identified an upstream read-result handling
+deficiency.
+
+However, the required Pano readback path uses the existing dump
+mechanism, and programming verification uses SPIFlash verification.
+
+Therefore, the unrelated FlashInterface::read correction shall
+not remain part of the Pano board-support implementation.
+
+Preserve the finding for possible separate upstream consideration.
+
+Do not expand the current objective to correct that unrelated
+deficiency.
+
+
+----------------------------------------------------------------------
+5.7 src/flashInterface.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    NARROW
+
+Retain the minimum optional flash-identification capability
+required by the Pano integration.
+
+Existing callers shall retain their original default behavior.
+
+Retain the maximum SPI payload capability only if required by
+the actual bridge transport and demonstrated by regression.
+
+Prefer existing dump and verification burst-size mechanisms.
+
+Do not change existing flash interface contracts unnecessarily.
+
+
+----------------------------------------------------------------------
+5.8 src/spiFlashdb.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    NARROW — ADDITIVE FLASH DEVICE SUPPORT
+
+Retain the M25P128 device definition:
+
+    JEDEC ID:
+        0x202018
+
+    Capacity:
+        16 MiB
+
+    Erase geometry:
+        64 sectors of 256 KiB
+
+    Page size:
+        256 bytes
+
+    Addressing:
+        24-bit
+
+Retain only additional capabilities actually necessary for
+correct M25P128 operation, including applicable identification,
+erase geometry, status handling, and completion requirements.
+
+Preserve every existing device definition.
+
+Preserve existing device defaults.
+
+Do not alter existing flash protection interpretation.
+
+Remove unused generic capabilities introduced during the
+qualification campaign.
+
+The M25P128 is a flash device, not a separate Pano-specific
+flash programming architecture.
+
+
+----------------------------------------------------------------------
+5.9 src/spiFlash.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    NARROW
+
+Retain only declarations necessary for the minimum device
+capabilities used by the existing SPIFlash implementation.
+
+Remove interfaces introduced solely for:
+
+    - Unrelated sparse-image processing.
+    - Generalized address-mode changes.
+    - Unnecessary flash abstractions.
+    - Unrelated programming policy.
+
+Preserve the existing upstream flash programming architecture.
+
+
+----------------------------------------------------------------------
+5.10 src/spiFlash.cpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    MAJOR SCOPE REDUCTION
+
+This is the highest-risk shared modification.
+
+Restore original flash initialization for existing callers:
+
+    reset();
+    power_up();
+    read_id();
+
+Do not issue a new mandatory pre-reset identification operation
+to every supported SPI flash device.
+
+Use the alternative identification sequence only when the
+applicable explicit flash requirement selects it.
+
+For the M25P128 path:
+
+    - Require the expected JEDEC identity.
+    - Avoid unsupported reset and wake commands.
+    - Verify the required initial status.
+    - Use the actual 256 KiB erase geometry.
+    - Respect 256-byte page boundaries.
+    - Use the applicable 24-bit addressing.
+    - Apply required device completion deadlines.
+    - Preserve applicable protection and status bits.
+    - Verify readback using existing native mechanisms.
+
+Preserve the original implementation for other devices,
+including:
+
+    - Initialization ordering.
+    - Existing erase selection.
+    - Existing address transitions.
+    - Sparse-image programming behavior.
+    - Existing protection calculations.
+    - Existing page-programming behavior.
+    - Existing readback behavior.
+
+Restore the original legacy protection-restoration attempt
+following a failed bulk-erase command or completion wait.
+
+Do not introduce new generic bulk-erase behavior.
+
+Do not create a separate Pano flash driver.
+
+Implement the minimum descriptor-driven extensions within
+the existing native SPIFlash architecture.
+
+Keep only indispensable shared changes demonstrated through
+offline regression evidence.
+
+
+----------------------------------------------------------------------
+5.11 src/xilinx.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    NARROW
+
+Retain:
+
+    - Optional board-specific bridge selection.
+    - Explicit board identity where necessary.
+    - Required board-specific diagnostic selection.
+    - Necessary flash identity information.
+
+All new inputs shall have neutral defaults.
+
+Preserve the existing behavior of callers that do not select
+the Pano G2.
+
+Do not introduce unnecessary family-wide state or policy.
+
+
+----------------------------------------------------------------------
+5.12 src/xilinx.cpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    MAJOR SCOPE REDUCTION
+
+Preserve the existing Xilinx programming architecture.
+
+A. BRIDGE SELECTION
+
+    Retain:
+
+        Explicit bridge path
+                |
+                v
+        Board-specific bridge identifier
+                |
+                v
+        Original device-package fallback
+
+    Existing boards shall retain their original bridge selection.
+
+B. SRAM CONFIGURATION
+
+    Retain the applicable Pano configuration checks.
+
+    Restrict the newly introduced INIT_B timeout and polling
+    policy to the applicable Pano path.
+
+    Restore original startup behavior for other Xilinx devices.
+
+C. FINAL PROGRAMMING BURST
+
+    Independently demonstrate the upstream exact-length final
+    burst deficiency.
+
+    Retain the smallest correction only if required by the
+    Pano configuration path.
+
+    Keep the correction independently reviewable.
+
+D. SPARTAN-6 USER4
+
+    Retain the correct Spartan-6 USER4 opcode if required by
+    the native bridge.
+
+    Treat it as an instruction-level correction, not a
+    Pano-specific redefinition of Spartan-6.
+
+E. SPI-OVER-JTAG V2
+
+    Retain only the required native header encoding and
+    transport-length corrections.
+
+    Preserve existing bridge protocol behavior.
+
+F. DIAGNOSTICS
+
+    Retain the applicable Pano STAT read and decoding.
+
+    Restore original diagnostic behavior for other devices.
+
+G. RESET
+
+    Retain the native upstream reset sequence.
+
+    Apply the additional Pano boot-completion observation
+    only where required.
+
+H. LABORATORY PROTECTION
+
+    Preserve existing Pano write-admission and command-level
+    protections.
+
+    Clear temporary write admission on every applicable
+    completion or failure path.
+
+
+----------------------------------------------------------------------
+5.13 src/xilinxPlatformCableUSB.cpp
+5.14 src/xilinxPlatformCableUSB.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    RETAIN INDISPENSABLE CABLE CORRECTIONS ONLY
+
+The programming cable is an independently supported device.
+
+Correct cable protocol behavior belongs in its existing
+driver and shall not be duplicated inside the Pano board
+implementation.
+
+Retain only demonstrated requirements:
+
+    - Correct A6 wire transaction count.
+    - Correct inert padding.
+    - Correct real-clock TDO extraction.
+    - Required mixed TMS/TDI/TDO operation.
+    - Required transfer-failure handling.
+    - Prevention of uncertain transaction replay.
+
+Use the same underlying packing mechanism for direct and
+mixed-vector transfers.
+
+Preserve:
+
+    - Original cable initialization.
+    - Original device admission.
+    - Original firmware handling.
+    - Existing cold-start behavior.
+
+Do not redesign the cable driver.
+
+Do not artificially select correct cable framing by FPGA
+board identity.
+
+The necessary cable correction shall be an independently
+reviewable prerequisite, separate from the board addition.
+
+
+----------------------------------------------------------------------
+5.15 src/jtag.cpp
+5.16 src/jtag.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    NARROW
+
+Restore original generic JTAG behavior.
+
+Retain only changes required to support demonstrated Xilinx
+Platform Cable USB and applicable native XVC transfer
+contracts.
+
+Verify:
+
+    - Pending TMS handling.
+    - Exact transfer counts where the backend provides them.
+    - Applicable failure propagation.
+    - No continuation after an uncertain cable transfer.
+
+Preserve other backend return-value conventions.
+
+Preserve existing flush semantics for unrelated backends.
+
+Do not introduce Pano board identity into generic JTAG
+management.
+
+Any shared JTAG correction must have a reproducible failing
+test against the original implementation.
+
+
+----------------------------------------------------------------------
+5.17 src/xvc_client.cpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    REDUCE TO INDISPENSABLE PROTOCOL CORRECTIONS
+
+Preserve the existing XVC client architecture.
+
+Retain only demonstrated requirements for interoperability
+with the native Pano programming path:
+
+    - Correct vector-length interpretation.
+    - Required vector segmentation.
+    - Complete protocol response reception.
+    - Correct binary response handling.
+    - Actual returned clock-period handling.
+    - Required null-TDI behavior.
+    - Prevention of uncertain transaction replay.
+
+An uncertain transaction shall not be silently repeated.
+
+Remove unnecessary restrictions on valid existing XVC peers.
+
+Do not impose arbitrary protocol limits.
+
+Do not introduce unrelated XVC features or general
+networking improvements.
+
+Each retained generic correction shall be supported by an
+independent protocol regression.
+
+
+----------------------------------------------------------------------
+5.18 src/xvc_server.cpp
+5.19 src/xvc_server.hpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    MAJOR SCOPE REDUCTION
+
+Restore the original XVC server architecture and existing
+backend behavior.
+
+Introduce Xilinx Platform Cable USB support through the
+existing backend-selection mechanism.
+
+Reuse the existing command handling and JTAG interfaces.
+
+Retain necessary XPCU-specific behavior, including the
+qualified laboratory configuration:
+
+    - Loopback operation.
+    - Bounded vector size.
+    - Qualified cable frequency.
+    - Exclusive physical cable ownership.
+    - Mixed TMS/TDI/TDO operation.
+    - Required connection recovery.
+    - Required transfer-failure handling.
+
+Preserve original behavior for existing backends,
+including FTDI and GPIO:
+
+    - Network binding defaults.
+    - Connection admission.
+    - Existing multi-client handling.
+    - Clock negotiation behavior.
+    - Existing transaction filtering.
+    - Existing lifecycle behavior.
+
+Do not retain the broad server rewrite merely to introduce
+one additional cable backend.
+
+Defer unrelated TAP-state and clock-reporting corrections
+unless specifically required and demonstrated.
+
+
+----------------------------------------------------------------------
+5.20 src/main.cpp
+----------------------------------------------------------------------
+
+DISPOSITION:
+    NARROW
+
+Preserve the original openFPGALoader command-line interface
+and general operation sequencing.
+
+Retain only:
+
+    - Native Pano board selection.
+    - Required constructor parameters.
+    - Applicable Pano device admission.
+    - Applicable Pano failure reporting.
+    - Necessary XPCU server integration.
+
+Restore original CLI behavior for other boards.
+
+Restore original explicit reset sequencing for legacy
+operations.
+
+Retain the existing Pano qualification protections.
+
+Do not expose broader persistent flash operations during
+this reconciliation.
+
+Separate temporary laboratory restrictions from the
+eventual upstream board-support contribution.
+
+
+======================================================================
+6. CORRECTIVE ENGINEERING EXECUTION SEQUENCE
+======================================================================
+
+The following are corrective milestones within the existing
+OFL-H-R3 revision.
+
+Do not establish additional top-level gates.
+
+Complete each milestone before proceeding to a dependent
+milestone.
+
+
+----------------------------------------------------------------------
+MILESTONE 1 — CABLE AND JTAG RECONCILIATION
+----------------------------------------------------------------------
+
+Reconcile:
+
+    xilinxPlatformCableUSB.cpp
+    xilinxPlatformCableUSB.hpp
+    jtag.cpp
+    jtag.hpp
+
+Restore original unrelated backend behavior.
+
+Retain the minimum demonstrated cable corrections.
+
+Verify:
+
+    - Real clock count.
+    - Padding.
+    - Direct transfers.
+    - Mixed-vector transfers.
+    - Buffer boundaries.
+    - TDO extraction.
+    - Transfer failures.
+    - No replay.
+    - Existing non-XPCU backend behavior.
+
+Review and publish only after applicable regression passes.
+
+
+----------------------------------------------------------------------
+MILESTONE 2 — NATIVE DEVICE AND BOARD INTEGRATION
+----------------------------------------------------------------------
+
+Reconcile:
+
+    board.hpp
+    part.hpp
+    xilinx.hpp
+    xilinx.cpp
+    common.hpp
+    common.cpp
+    main.cpp
+    Applicable bridge configuration.
+
+Verify:
+
+    - Existing board definitions.
+    - Existing FPGA identification.
+    - New XC6SLX150 identification.
+    - Native Pano board selection.
+    - Original bridge fallback.
+    - Explicit bridge overrides.
+    - Pano-specific bridge selection.
+    - Applicable programming sequences.
+    - Original non-Pano configuration behavior.
+    - Pano-specific diagnostics.
+    - Applicable reset sequences.
+
+Preserve the exact qualified bridge artifact.
+
+Review and publish only after applicable regression passes.
+
+
+----------------------------------------------------------------------
+MILESTONE 3 — SPI FLASH RECONCILIATION
+----------------------------------------------------------------------
+
+Reconcile:
+
+    flashInterface.cpp
+    flashInterface.hpp
+    spiFlashdb.hpp
+    spiFlash.hpp
+    spiFlash.cpp
+
+Restore original behavior for previously supported devices.
+
+Retain the minimum M25P128 capabilities.
+
+Verify:
+
+    - Existing flash initialization order.
+    - Existing device identification.
+    - Initially unresponsive flash devices.
+    - Existing 4 KiB erase behavior.
+    - Existing 64 KiB erase behavior.
+    - Existing mixed erase behavior.
+    - Existing sparse-image handling.
+    - Existing address transitions.
+    - Existing protection behavior.
+    - Protection restoration following failures.
+    - M25P128 identification.
+    - M25P128 erase geometry.
+    - M25P128 page boundaries.
+    - M25P128 completion deadlines.
+    - M25P128 readback and verification.
+    - Existing Pano qualification restrictions.
+
+Use synthetic transports and stateful NOR simulation.
+
+Use ASan and UBSan where applicable.
+
+No physical flash access.
+
+Review and publish only after applicable regression passes.
+
+
+----------------------------------------------------------------------
+MILESTONE 4 — XVC RECONCILIATION
+----------------------------------------------------------------------
+
+Reconcile:
+
+    xvc_client.cpp
+    xvc_server.cpp
+    xvc_server.hpp
+    Applicable existing integration points.
+
+Restore original unrelated XVC backend behavior.
+
+Retain only indispensable protocol corrections and the
+required native Xilinx cable integration.
+
+Verify:
+
+    - Existing FTDI session behavior.
+    - Existing GPIO behavior where applicable.
+    - Independent XVC peer interoperability.
+    - Vector-length boundaries.
+    - Fragmented responses.
+    - Clock-period handling.
+    - Mixed-vector operation.
+    - Disconnect handling.
+    - Connection recovery.
+    - Applicable cable exclusivity.
+    - No uncertain transaction replay.
+    - Clean server termination.
+
+Use local synthetic transports and bounded loopback tests.
+
+Do not connect to physical hardware.
+
+Review and publish only after applicable regression passes.
+
+
+----------------------------------------------------------------------
+MILESTONE 5 — COMPLETE SOFTWARE REGRESSION
+----------------------------------------------------------------------
+
+Build the reconciled candidate from the single canonical
+source tree.
+
+Use the existing build mechanism.
+
+Run all applicable maintained software regressions:
+
+    - Native CLI and device identification.
+    - JTAG/TAP behavior.
+    - Xilinx cable framing.
+    - SPI bridge simulation.
+    - Bridge selection and parsing.
+    - Flash geometry.
+    - Stateful NOR simulation.
+    - Flash protection.
+    - XVC client/server.
+    - Source registry.
+    - Snapshot integrity.
+    - Documentation.
+
+Verify the original default bridge configuration separately
+from the optional Pano configuration.
+
+Verify existing tool feature coverage.
+
+Verify source and runtime dependency closure.
+
+Do not install the candidate into the active toolchain.
+
+
+======================================================================
+7. DIFFERENTIAL VERIFICATION REQUIREMENTS
+======================================================================
+
+Compare the reconciled implementation directly against
+the original pinned upstream implementation.
+
+Use the same:
+
+    - Test inputs.
+    - Synthetic hardware models.
+    - Mock transports.
+    - Compiler settings.
+    - Test conditions.
+    - Relevant protocol observations.
+
+Use the existing historical upstream Git objects for
+reference comparisons.
+
+Do not create another source checkout.
+
+Where necessary, use bounded generated test inputs within
+the existing ignored build directory.
+
+Do not establish another maintained source representation.
+
+For previously supported functionality, verify equivalent:
+
+    - Commands.
+    - Command ordering.
+    - Clock transitions.
+    - Protocol responses.
+    - Address calculations.
+    - Erase decisions.
+    - Applicable protection behavior.
+    - Return values.
+    - Existing CLI behavior.
+
+Any observed difference must be:
+
+    A. A necessary additive Pano capability.
+
+    B. An independently demonstrated indispensable
+       upstream correction.
+
+Otherwise, restore the original behavior.
+
+Do not classify an unexplained behavioral difference as
+an acceptable regression.
+
+The absence of physical access to every supported board
+shall be explicitly acknowledged.
+
+Do not claim universal hardware qualification from
+software regression alone.
+
+
+======================================================================
+8. CONTRIBUTION DISCIPLINE
+======================================================================
+
+Prepare the implementation so that the eventual community
+contribution can be understood as a small, coherent addition
+to openFPGALoader.
+
+Separate the logical contribution groups:
+
+    A. Required FPGA device identification.
+
+    B. Indispensable shared flash geometry capabilities.
+
+    C. M25P128 flash device definition.
+
+    D. Pano G2 board definition and native SPI bridge.
+
+    E. Indispensable cable or protocol corrections.
+
+Combine groups only where actual dependencies justify it.
+
+Do not bundle unrelated upstream improvements into the
+Pano contribution.
+
+Do not artificially create numerous contributions merely
+to satisfy a preferred organization.
+
+The eventual upstream contribution shall not depend upon:
+
+    - PanoLab Direct.
+    - PanoLab-specific directory structures.
+    - PanoLab qualification-sector restrictions.
+    - Private recovery material.
+    - Private credentials.
+    - Private hardware identities.
+    - Private network configuration.
+    - A separate programming utility.
+
+Preserve upstream Apache-2.0 licensing and attribution.
+
+Keep GPLv2 legacy xc3sprog reference implementation
+separate from the native implementation.
+
+Contribution licensing and actual submission require
+their existing explicit approval.
+
+
+======================================================================
+9. COMMIT AND PUBLICATION DISCIPLINE
+======================================================================
+
+Use the single canonical source tree.
+
+Use the existing approved repository gateway.
+
+Do not relax protected source mounts or Git restrictions.
+
+For every coherent corrective milestone:
+
+    1. Verify the starting published revision.
+
+    2. Define the exact affected source files.
+
+    3. Implement the minimum necessary correction.
+
+    4. Execute applicable software regression.
+
+    5. Independently review the source delta.
+
+    6. Resolve engineering findings.
+
+    7. Refresh the existing source integrity metadata.
+
+    8. Commit the selected verified changes.
+
+    9. Push to the existing approved branch.
+
+   10. Verify local and published revision equality.
+
+   11. Verify the working tree is clean.
+
+   12. Record material evidence in the existing
+       documentation and engineering ledger.
+
+Do not create experimental commits to record failed
+attempts.
+
+Do not publish an unresolved prerequisite as accepted.
+
+Do not rewrite or discard the known-working checkpoint.
+
+
+======================================================================
+10. CHATGPT AND CODEX RESPONSIBILITIES
+======================================================================
+
+ChatGPT shall:
+
+    - Maintain the system-level objective.
+    - Direct the corrective engineering sequence.
+    - Challenge unnecessary modifications.
+    - Review upstream ownership boundaries.
+    - Independently verify source and regression evidence.
+    - Coordinate approved publication.
+    - Maintain the existing engineering milestone ledger.
+
+Codex shall:
+
+    - Perform source reconciliation.
+    - Restore unnecessary modified behavior.
+    - Implement minimum necessary corrections.
+    - Maintain applicable regression tests.
+    - Execute software verification.
+    - Return concrete source and test evidence.
+
+Both agents shall:
+
+    - Follow the canonical AGENTS.md.
+    - Preserve the original upstream architecture.
+    - Preserve the known-working checkpoint.
+    - Resolve findings through the established
+      closed-loop engineering process.
+    - Avoid speculative redesign.
+    - Avoid unnecessary experimentation.
+    - Complete the authorized software objective.
+
+
+======================================================================
+11. EXPLICITLY EXCLUDED WORK
+======================================================================
+
+This execution does not authorize:
+
+    - Physical FPGA programming.
+    - Physical JTAG operations.
+    - Physical SPI flash readback.
+    - Physical SPI flash modification.
+    - Physical erase operations.
+    - Physical XVC qualification.
+    - New licensed vendor implementation.
+    - Docker image modification.
+    - Docker container replacement.
+    - Installed toolchain replacement.
+    - Cold-start cable changes.
+    - New programming infrastructure.
+    - Changes to PMC, PRP, Anchor, or other projects.
+    - Upstream submission.
+    - Legacy utility retirement.
+    - Reopening the deferred intermittent CRC defect.
+
+The source audit does not establish the cause of the
+intermittent CRC defect.
+
+Do not claim that reducing the source modifications
+necessarily resolves that defect.
+
+
+======================================================================
+12. COMPLETION AND ACCEPTANCE CRITERIA
+======================================================================
+
+The software reconciliation objective is complete when:
+
+    - The known-working implementation remains preserved.
+
+    - Every previously modified upstream source file
+      has been reviewed and reconciled.
+
+    - Unnecessary generic modifications have been removed.
+
+    - Existing upstream behavior has been restored
+      wherever no indispensable correction is required.
+
+    - Remaining Pano-specific behavior is appropriately
+      isolated.
+
+    - Remaining generic corrections are demonstrably
+      necessary and independently reviewable.
+
+    - Existing native programming architecture remains
+      intact.
+
+    - Applicable differential software regression passes.
+
+    - Applicable Pano software regression passes.
+
+    - Existing qualification protections remain effective.
+
+    - The final source delta is independently reviewed
+      by both ChatGPT and Codex.
+
+    - The coherent verified implementation is committed
+      and pushed.
+
+    - The canonical laptop and GitHub revisions match.
+
+    - Remaining physical qualification requirements
+      are explicitly identified.
+
+Software reconciliation does not constitute renewed
+physical qualification.
+
+Changed host-side programming behavior must subsequently
+receive applicable separately authorized physical
+requalification.
+
+The previous physical flash campaign does not authorize
+another persistent modification campaign.
+
+Toolchain installation, final Gate H acceptance, and
+community submission remain subsequent controlled steps.
+
+
+======================================================================
+13. FINAL ENGINEERING INTENT
+======================================================================
+
+The Pano G2 shall become an ordinary supported board
+within openFPGALoader.
+
+The community should encounter an understandable,
+maintainable, narrowly scoped board-support contribution.
+
+They should not encounter an extensively modified
+universal FPGA programming utility whose general behavior
+was redesigned to accommodate one board.
+
+The preferred solution is not the most elaborate
+implementation.
+
+The preferred solution is the smallest complete
+implementation that preserves upstream behavior and
+satisfies the actual Pano G2 requirements.
+
+
+======================================================================
+                    END OF EXECUTION DIRECTIVE
+======================================================================

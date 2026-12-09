@@ -1,0 +1,1342 @@
+======================================================================
+PANOLAB DIRECT
+NATIVE OPENFPGALOADER SYSTEM INTEGRATION
+AND COMPLETE PHYSICAL QUALIFICATION
+
+ENGINEERING EXECUTION DIRECTIVE
+VERSION 1.0
+======================================================================
+
+
+======================================================================
+1. ENGINEERING OBJECTIVE
+======================================================================
+
+Complete the integration of native openFPGALoader support for the
+Pano Logic G2 Revision B into the permanent PanoLab Direct
+development environment.
+
+Transition from the successfully reconciled and physically tested
+development executable to a reproducible, normally installed,
+fully qualified native programming capability.
+
+Treat PanoLab Direct as an integrated system.
+
+Do not treat openFPGALoader as an isolated experimental utility.
+
+The completed implementation shall support subsequent PanoLab
+engineering activities without requiring temporary executable paths,
+experimental source trees, manual bridge selection, or dependence
+on obsolete programming processes.
+
+Complete the remaining engineering revisions:
+
+    OFL-H-R4
+        Unified modern toolchain integration.
+
+    OFL-H-R5
+        Installed toolchain and laboratory acceptance.
+
+    OFL-H-R6
+        Qualified internal publication.
+
+Perform complete applicable physical qualification of the resulting
+installed implementation.
+
+Preserve readiness for subsequent community contribution and
+operational migration without automatically commencing those
+separately controlled activities.
+
+
+======================================================================
+2. AUTHORITATIVE ENGINEERING BASELINE
+======================================================================
+
+Use the existing dedicated engineering branch:
+
+    openfpgaloader-pano-g2-rev-b
+
+Current published qualification checkpoint:
+
+    e53e06f1d9c103161a22617fc37904a756b51688
+
+Reconciled native source baseline:
+
+    694811aa0470eabf6e5961f158a90ab07f932b65
+
+Original pinned openFPGALoader revision:
+
+    ea44bb1beab9057da40815ef34df3e5b05938e76
+
+Previously verified reconciled development executable SHA-256:
+
+    88f1da7b26d5dc09319ac7f6df6e77172d0b8ab5e4b1505c229b48df7c3ef4df
+
+Qualified native SPI bridge SHA-256:
+
+    24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41
+
+Qualified bridge implementation source digest:
+
+    028818c34f140d0498fdcf3abee7c8bc15ba5780552cc9a3ad24634f4eb8d7f0
+
+Original complete flash acquisition SHA-256:
+
+    1773049f710e8bfa6f52f9ea2eb552345896285e1603ce8b90b32c5e029f7ec4
+
+Verify these identities against the actual canonical repository
+and retained artifacts before proceeding.
+
+Do not infer their validity solely from this directive.
+
+The five corrective software reconciliation milestones are accepted.
+
+The reconciled development implementation has already demonstrated:
+
+    - Physical JTAG communication.
+    - Native FPGA identification.
+    - Spartan-6 configuration diagnostics.
+    - Physical XVC client/server operation.
+    - Native volatile SPI bridge loading.
+    - Physical SPI flash identification.
+    - Complete 16 MiB flash acquisition.
+    - Byte-for-byte comparison with both original backups.
+    - Normal application boot restoration.
+
+Preserve this evidence.
+
+Do not reopen accepted software reconciliation without a newly
+demonstrated engineering deficiency.
+
+
+======================================================================
+3. SYSTEM ARCHITECTURE AND SCOPE
+======================================================================
+
+Preserve the existing PanoLab Direct architecture.
+
+Maintain:
+
+    - One canonical Git source tree.
+    - One unified modern development image.
+    - Existing restricted development container.
+    - Existing repository gateway.
+    - Existing authenticated MCP Manager.
+    - Existing Docker broker.
+    - Existing licensed ISE worker.
+    - Existing Codex integration.
+    - Existing source registry.
+    - Existing board-support ownership.
+    - Existing USB forwarding mechanism.
+    - Existing security and trust boundaries.
+    - Existing private recovery resources.
+
+The native programming implementation shall become a normal
+capability of the unified modern development environment.
+
+Do not create:
+
+    - A separate programming container.
+    - A separate maintained openFPGALoader source tree.
+    - A parallel programming architecture.
+    - A permanent XVC server.
+    - Another source registry.
+    - A separate engineering evidence ledger.
+    - Unnecessary abstraction or compatibility layers.
+
+Do not resume unrelated PMC, PRP, Anchor, application, or
+virtual peripheral implementation.
+
+
+======================================================================
+4. OFL-H-R4
+   UNIFIED MODERN TOOLCHAIN INTEGRATION
+======================================================================
+
+4.1 AUTHORITATIVE SOURCE INTEGRATION
+----------------------------------------------------------------------
+
+Modify the existing unified development image recipe:
+
+    docker/modern/Dockerfile
+
+Replace the existing stock openFPGALoader build selection with
+the accepted reconciled native implementation.
+
+Build directly from the authoritative selected upstream source
+snapshot maintained within the canonical repository.
+
+Preserve:
+
+    - Original upstream source provenance.
+    - Original upstream licensing.
+    - Original copyright and attribution.
+    - Verified source integrity metadata.
+    - Native upstream programming architecture.
+    - Existing supported board and device definitions.
+
+Do not fetch an unrelated upstream revision during installation.
+
+Do not reconstruct the implementation by applying obsolete
+experimental patches.
+
+Do not install an executable copied from a temporary development
+build directory as the permanent build mechanism.
+
+
+4.2 BUILD AND FEATURE CLOSURE
+----------------------------------------------------------------------
+
+Integrate the existing verified native build requirements into
+the unified modern image.
+
+Preserve the complete required native feature coverage demonstrated
+by the reconciled development build.
+
+The established reference build contains:
+
+    56 translation units.
+    32 feature definitions.
+
+Verify actual feature identities and source closure rather than
+relying exclusively on numerical counts.
+
+Preserve applicable support for:
+
+    - Xilinx FPGA devices.
+    - Xilinx Platform Cable USB.
+    - DirtyJTAG.
+    - Existing FTDI implementations.
+    - Existing GPIO implementations.
+    - Existing USB programming backends.
+    - XVC client.
+    - XVC server.
+    - Existing supported vendors and device families.
+    - Applicable SPI programming functionality.
+
+Provide all required build-time and runtime dependencies through
+the existing unified image recipe.
+
+Do not unnecessarily reduce upstream feature availability to
+accommodate the Pano Logic G2.
+
+
+4.3 NATIVE INSTALLATION
+----------------------------------------------------------------------
+
+Install the resulting executable into the normal system
+programming utility location.
+
+Expected normal invocation:
+
+    openFPGALoader
+
+The installed implementation shall not require:
+
+    - An absolute executable path into /repo/build.
+    - A temporary dependency extraction directory.
+    - A private development build environment.
+    - A separate runtime wrapper.
+    - A manually selected experimental executable.
+    - An obsolete background programming server.
+
+Install applicable runtime libraries, data files and license
+notices through the established image build procedure.
+
+Verify executable identity and dependency resolution.
+
+An identical version string does not establish executable identity.
+
+Record the actual installed binary hash, build configuration and
+source revision.
+
+If the installed binary differs from the development executable,
+establish the reason and verify equivalent source, required
+features and behavior.
+
+
+4.4 NATIVE SPI BRIDGE INTEGRATION
+----------------------------------------------------------------------
+
+Use the existing native Pano G2 Revision B bridge:
+
+    spiOverJtag_pano_g2_rev_b.bit.gz
+
+Install it into the standard native openFPGALoader SPI bridge
+discovery location determined by the actual installed configuration.
+
+Normal board selection shall automatically resolve this bridge.
+
+The ordinary installed programming workflow shall not require:
+
+    OPENFPGALOADER_SOJ_DIR=/repo/build/...
+
+Verify the bridge against:
+
+    - Current authoritative wrapper RTL.
+    - Current authoritative SPI protocol core.
+    - Pano-specific compile definitions.
+    - Current board electrical constraints.
+    - Applicable FPGA part and speed grade.
+    - Existing BitGen configuration.
+    - Qualified implementation source digest.
+    - Qualified compressed and uncompressed artifact identities.
+
+The previously verified bridge source digest is unchanged by
+the host-side reconciliation.
+
+Do not rebuild the licensed bridge merely because the
+openFPGALoader host executable has changed.
+
+Rebuild only if an actual implementation input, required vendor
+configuration, or artifact integrity requirement has changed.
+
+Establish a reproducible, explicitly declared bridge packaging
+mechanism using the verified licensed artifact.
+
+Do not make the permanent image depend upon an undocumented
+file remaining in a temporary build directory.
+
+Preserve applicable redistribution and licensing boundaries.
+
+
+4.5 DEVELOPMENT ENVIRONMENT PRESERVATION
+----------------------------------------------------------------------
+
+Verify that the integration preserves the existing normal
+development environment.
+
+Include applicable existing:
+
+    - Python environment.
+    - Migen.
+    - LiteX.
+    - LiteDRAM.
+    - LiteEth.
+    - LiteSPI.
+    - LiteScope.
+    - FPGA board definitions.
+    - RISC-V development tools.
+    - HDL compilers.
+    - HDL simulators.
+    - Open-source synthesis tools.
+    - Build systems.
+    - Existing firmware development tools.
+    - Existing Git and authenticated repository operations.
+    - Existing Codex execution mechanisms.
+    - Existing MCP interfaces.
+    - Existing licensed ISE interfaces.
+
+Do not modify unrelated toolchain components merely to perform
+the openFPGALoader integration.
+
+
+4.6 REPRODUCIBLE IMAGE BUILD
+----------------------------------------------------------------------
+
+Use the established controlled development image upgrade
+procedure.
+
+Verify:
+
+    - Image build source provenance.
+    - Required dependency installation.
+    - Native executable installation.
+    - Native runtime library closure.
+    - Native board and FPGA listings.
+    - Required cable listings.
+    - Required XVC availability.
+    - Automatic native bridge resolution.
+    - Absence of hidden temporary source dependencies.
+    - Absence of hidden temporary runtime dependencies.
+    - Existing development tool availability.
+
+Preserve rollback capability until the replacement has passed
+its applicable system acceptance checks.
+
+Actual image creation, deployment and replacement shall follow
+the existing owner-local authorization and execution procedure.
+
+Do not bypass restricted remote execution interfaces.
+
+
+======================================================================
+5. OFL-H-R5
+   INSTALLED LABORATORY AND SYSTEM ACCEPTANCE
+======================================================================
+
+5.1 SYSTEM SERVICE HEALTH
+----------------------------------------------------------------------
+
+After controlled deployment, verify actual operation of:
+
+    - MCP Manager.
+    - Repository gateway.
+    - Docker broker.
+    - Development container.
+    - Licensed ISE worker.
+    - Existing authenticated remote access.
+    - Canonical source access.
+    - Existing Git functionality.
+    - Existing managed execution mechanism.
+    - Existing USB device forwarding.
+    - Existing protected firmware access.
+
+Verify actual service functionality.
+
+A running container status alone is insufficient.
+
+Do not expose private credentials or alter existing authentication
+and security boundaries.
+
+
+5.2 PROGRAMMER PROCESS ISOLATION
+----------------------------------------------------------------------
+
+Before every physical qualification campaign, establish that no
+unrelated or obsolete programming process owns the target cable.
+
+Inspect applicable accessible processes for:
+
+    - openFPGALoader.
+    - xc3sprog.
+    - XVC servers.
+    - fxload.
+    - Xilinx programming tools.
+    - Other JTAG controllers.
+
+Verify applicable USB device ownership.
+
+Verify that no active managed job can interfere with the
+physical programming campaign.
+
+When using XVC, establish which exact executable owns the
+temporary server process.
+
+Verify:
+
+    - Executable path.
+    - Executable identity.
+    - Process identity.
+    - Expected temporary listening endpoint.
+    - Exclusive physical cable ownership.
+
+Terminate only positively identified obsolete processes using
+the established authorized procedure.
+
+Do not blindly terminate unrelated system processes.
+
+If host-wide process inspection is unavailable, report that
+limitation and establish the required exclusive-access
+prerequisite through approved interfaces.
+
+Never assume that a successful client connection proves that
+the intended newly installed server is being exercised.
+
+
+5.3 EXISTING SOFTWARE REGRESSION
+----------------------------------------------------------------------
+
+Execute the existing maintained regression procedures against
+the installed implementation where applicable.
+
+Include:
+
+    - Native CLI regression.
+    - Device and board definitions.
+    - JTAG and TAP behavior.
+    - Xilinx cable framing.
+    - XVC protocol behavior.
+    - SPI bridge selection.
+    - Bitstream parsing.
+    - Flash geometry.
+    - Flash protection.
+    - Stateful NOR behavior.
+    - Source registry.
+    - Snapshot integrity.
+    - Documentation.
+    - Existing laboratory platform regression.
+
+Reuse established regression tests.
+
+Do not rewrite passing tests without a demonstrated deficiency.
+
+Do not duplicate established engineering analysis merely to
+obtain another agent-generated report.
+
+Exact previously verified artifacts and unchanged verification
+scope may reuse their established qualification evidence.
+
+
+======================================================================
+6. COMPLETE PHYSICAL QUALIFICATION
+======================================================================
+
+All physical operations shall use the newly installed native
+openFPGALoader implementation.
+
+Do not substitute the previous development executable or
+previously qualified historical executable.
+
+Identify the exact owner-authorized physical reference unit.
+
+    Pano Logic G2 Revision B
+    Xilinx Spartan-6 XC6SLX150-FGG484
+    M25P128 SPI NOR flash
+    Xilinx Platform Cable USB II
+    Owner-installed physical JTAG harness
+
+Preserve private factory identifiers outside public Git history.
+
+Physical qualification shall proceed sequentially.
+
+Do not continue dependent physical operations after an
+unresolved transfer failure or configuration error.
+
+
+----------------------------------------------------------------------
+6.1 PHYSICAL RECOVERY ADMISSION
+----------------------------------------------------------------------
+
+Verify:
+
+    - Exact target identity.
+    - Applicable physical-operation authorization.
+    - Cable identity and exclusive access.
+    - Both original complete flash backups.
+    - Historical independent recovery executable.
+    - Historical independent recovery bridge.
+    - Known-compatible original application bitstream.
+    - Current installed executable identity.
+    - Current installed SPI bridge identity.
+    - Established recovery procedures.
+
+Verify both original backup images:
+
+    16,777,216 bytes each.
+
+Both must retain the expected original SHA-256 identity.
+
+Never overwrite either original recovery image.
+
+Maintain a credible recovery path before changing volatile
+configuration or persistent flash contents.
+
+
+----------------------------------------------------------------------
+6.2 CABLE LIFECYCLE QUALIFICATION
+----------------------------------------------------------------------
+
+Verify applicable existing cable lifecycle operations:
+
+    - Cold USB enumeration.
+    - Separate stock cable firmware initialization.
+    - USB reenumeration.
+    - Fresh-process warm cable access.
+    - Repeated native utility invocation.
+    - Normal cable connection termination.
+    - Disconnect and reconnect recovery.
+
+Use the established reliable cold initialization mechanism.
+
+Do not reopen or redesign the deferred same-process cold
+firmware reload behavior.
+
+Do not repeatedly reload firmware into an already warm cable.
+
+Physical disconnect or power-cycle testing shall use the
+established owner-controlled procedure.
+
+Report any operation that cannot be physically exercised.
+
+
+----------------------------------------------------------------------
+6.3 DIRECT JTAG IDENTIFICATION AND DIAGNOSTICS
+----------------------------------------------------------------------
+
+Verify the installed implementation directly against the FPGA.
+
+Expected:
+
+    Board profile:
+        pano_g2_rev_b
+
+    FPGA:
+        XC6SLX150
+
+    Family:
+        Spartan-6
+
+    Normalized IDCODE:
+        0x0401D093
+
+    Instruction register length:
+        6 bits
+
+    Expected chain:
+        One FPGA
+
+    Qualified initial JTAG frequency:
+        750000 Hz
+
+Read the actual Spartan-6 configuration status register.
+
+Expected healthy settled state:
+
+    STAT = 0x373C
+
+Verify required startup flags and absence of configuration
+errors rather than relying solely on the hexadecimal value.
+
+Required healthy flags:
+
+    DONE       = 1
+    INIT_B     = 1
+    GWE        = 1
+    GTS_CFG_B  = 1
+    GHIGH_B    = 1
+
+Required error flags clear:
+
+    ID_ERROR
+    CRC_ERROR
+    DEC_ERROR
+    SWWD
+
+Do not classify DONE-only status 0x2000 as complete settled
+startup verification.
+
+
+----------------------------------------------------------------------
+6.4 NATIVE APPLICATION SRAM PROGRAMMING
+----------------------------------------------------------------------
+
+Use the preserved, verified board-compatible application
+bitstream.
+
+The known OPL3 application is an established qualification
+artifact for this reference unit.
+
+Verify:
+
+    - Normal board-profile selection.
+    - Native volatile programming.
+    - Correct bitstream admission.
+    - FPGA configuration completion.
+    - Continued JTAG availability.
+    - Healthy configuration status.
+    - Expected application startup.
+    - Actual observable application functionality.
+    - Repeated applicable volatile programming.
+
+Verify both the applicable normal positional programming
+interface and explicit SRAM programming interface.
+
+Do not load arbitrary bitstreams solely because they target
+the same FPGA part.
+
+Record actual observable application behavior.
+
+Do not infer audio playback from DONE status alone.
+
+Use owner observation or another established functional
+observation mechanism where necessary.
+
+
+----------------------------------------------------------------------
+6.5 NATIVE AUTOMATIC SPI BRIDGE LOADING
+----------------------------------------------------------------------
+
+Invoke normal installed native SPI access through the
+Pano-specific board profile.
+
+Do not supply an experimental bridge directory.
+
+Verify:
+
+    - Automatic bridge resolution.
+    - Correct installed bridge identity.
+    - Successful volatile FPGA configuration.
+    - Continued JTAG communication.
+    - INIT and DONE asserted.
+    - Native USER4 bridge version communication.
+
+Expected native bridge version:
+
+    2.00
+
+Verify the actual physical SPI flash device.
+
+Expected:
+
+    Manufacturer:
+        Numonyx / applicable M25P128 identification
+
+    JEDEC ID:
+        0x202018
+
+    Capacity:
+        16 MiB / 128 Mbit
+
+    Erase geometry:
+        64 uniform sectors
+
+    Erase sector size:
+        262144 bytes
+
+    Page size:
+        256 bytes
+
+Verify the physical status register and appropriate idle
+and write-enable conditions before proceeding.
+
+
+----------------------------------------------------------------------
+6.6 PHYSICAL SPI READ QUALIFICATION
+----------------------------------------------------------------------
+
+Verify native reads at:
+
+    - Initial flash address.
+    - Nonzero flash addresses.
+    - Page boundaries.
+    - Page-boundary crossings.
+    - Sector boundaries.
+    - Sector-boundary crossings.
+    - Final valid flash address.
+
+Compare every returned byte with both original independent
+recovery acquisitions.
+
+Verify:
+
+    - Requested address.
+    - Requested length.
+    - Actual returned length.
+    - Correct byte ordering.
+    - Correct address progression.
+    - Correct boundary behavior.
+    - Applicable invalid-range rejection.
+
+Perform potentially risky invalid-operation testing through
+existing software regression where physical execution adds
+no meaningful evidence.
+
+
+----------------------------------------------------------------------
+6.7 COMPLETE PHYSICAL FLASH ACQUISITION
+----------------------------------------------------------------------
+
+Acquire the entire physical flash using the installed
+openFPGALoader implementation.
+
+Address range:
+
+    0x000000 through 0xFFFFFF
+
+Required acquisition size:
+
+    16777216 bytes.
+
+Use bounded sequential acquisition if required by the
+approved execution interface.
+
+Verify:
+
+    - Complete address coverage.
+    - No missing or duplicated ranges.
+    - Exact image size.
+    - Byte-for-byte equality with backup 1.
+    - Byte-for-byte equality with backup 2.
+    - Complete SHA-256 equality.
+    - Individual comparison of all 64 sectors.
+
+Required differing bytes:
+
+    Zero.
+
+Preserve the acquisition and logs privately.
+
+Do not publish flash contents to GitHub.
+
+
+----------------------------------------------------------------------
+6.8 PHYSICAL ERASE AND PROGRAMMING QUALIFICATION
+----------------------------------------------------------------------
+
+The previously completed physical mutation campaign does not
+constitute authorization for another persistent modification.
+
+Before executing this section, obtain explicit owner approval
+for the exact physical target, erase extent and recovery plan.
+
+Previously qualified candidate sector:
+
+    Start:
+        0x3C0000
+
+    End:
+        0x3FFFFF inclusive
+
+    Size:
+        262144 bytes
+
+This sector shall be re-admitted against the actual current
+flash address map and application dependencies.
+
+Do not assume that previously unused space remains unused.
+
+Preserve all existing qualification guards.
+
+Do not broaden the permitted flash mutation extent merely to
+complete qualification.
+
+Once specifically authorized, establish the minimum complete
+persistent programming campaign necessary to verify:
+
+    - Native erase operation.
+    - Actual physical erase geometry.
+    - Native page programming.
+    - Partial-page programming.
+    - Complete-page programming.
+    - Multiple-page programming.
+    - Page-boundary crossing.
+    - Nonzero offset handling.
+    - Native write verification.
+    - Status polling and completion.
+    - Preservation of adjacent sectors.
+    - Preservation of all protected flash contents.
+
+Use the existing verified native programming interface.
+
+Do not add a second SPI programming implementation.
+
+Do not issue chip erase.
+
+Do not modify factory identity, boot, filesystem, or other
+protected regions.
+
+Do not alter irreversible protection settings.
+
+Do not introduce deliberate physical cable faults during
+persistent mutation.
+
+Use established software failure-injection tests for dangerous
+or unnecessarily destructive error scenarios.
+
+Minimize erase cycles while obtaining complete applicable
+physical evidence.
+
+
+----------------------------------------------------------------------
+6.9 ORIGINAL FLASH RESTORATION
+----------------------------------------------------------------------
+
+After any authorized persistent mutation, restore the complete
+original contents of every modified erase unit.
+
+Verify:
+
+    - Exact original sector contents.
+    - Adjacent sector integrity.
+    - Complete original flash image size.
+    - Byte-for-byte comparison with both original backups.
+    - Complete SHA-256 equality.
+    - All 64 sectors restored to original contents.
+
+Restore the original application configuration from flash.
+
+Verify:
+
+    - Successful normal boot.
+    - FPGA detection.
+    - Healthy settled configuration status.
+    - Expected application functionality.
+
+Do not declare persistent programming qualification complete
+until restoration has been independently verified.
+
+If persistent mutation authorization is not granted, retain
+this qualification item as outstanding rather than claiming
+that it passed.
+
+
+----------------------------------------------------------------------
+6.10 PHYSICAL XVC QUALIFICATION
+----------------------------------------------------------------------
+
+Use the newly installed openFPGALoader executable as both
+the native XVC server and native XVC client.
+
+Verify server executable identity before client connection.
+
+Use a bounded temporary loopback listener.
+
+Verify:
+
+    - Server startup.
+    - Protocol identification.
+    - Advertised vector capacity.
+    - Actual clock-period negotiation.
+    - Exclusive physical cable ownership.
+    - Complete mixed TMS/TDI/TDO behavior.
+    - Client connection.
+    - Client disconnection.
+    - Fresh-client reconnection.
+    - Clean server termination.
+
+For the established XPCU laboratory configuration, verify:
+
+    Maximum advertised vector:
+        8192 bits
+
+    Qualified cable frequency:
+        750000 Hz
+
+    Returned clock period:
+        1334 ns
+
+Preserve transparent client-controlled TAP behavior.
+
+Do not insert unsolicited TAP reset sequences, silently filter
+valid client vectors, or replay uncertain transactions.
+
+Run applicable physical operations through XVC:
+
+    - FPGA identification.
+    - Configuration diagnostics.
+    - Volatile application programming.
+    - Automatic native SPI bridge loading.
+    - Physical flash identification.
+    - Bounded flash readback.
+    - Normal boot restoration.
+
+Compare remote observations against the established direct
+programming results.
+
+Do not duplicate the entire destructive flash qualification
+campaign merely because a different transport is used.
+
+Additional persistent programming through XVC requires a
+specific engineering justification and applicable authorization.
+
+Preserve existing restrictions on unqualified network exposure.
+
+
+----------------------------------------------------------------------
+6.11 EXTENDED JTAG INTEGRITY
+----------------------------------------------------------------------
+
+Use the established bounded, nonpersistent JTAG integrity
+procedure where applicable.
+
+Verify:
+
+    - Exact transmitted and received bit counts.
+    - Long transfer behavior.
+    - Mixed vector integrity.
+    - TAP sequence transparency.
+    - Continuous operation across transfer boundaries.
+    - No unexpected additional clocks.
+    - No silent uncertain-transfer replay.
+
+The previously established 8,388,608-bit BYPASS integrity
+test may be reused with its verified test procedure.
+
+Verify the applicable TAP starting and ending conditions.
+
+Restore the appropriate normal application state after
+completion.
+
+Do not develop a new custom programming utility merely to
+perform an existing integrity test.
+
+
+----------------------------------------------------------------------
+6.12 FINAL PHYSICAL SYSTEM STATE
+----------------------------------------------------------------------
+
+Conclude the complete physical campaign with:
+
+    - Original flash contents preserved or restored.
+    - Original application booted from flash.
+    - Physical FPGA identity confirmed.
+    - Healthy settled FPGA configuration status.
+    - Applicable application functionality confirmed.
+    - No active temporary SPI bridge.
+    - No obsolete programming processes.
+    - No temporary XVC listener.
+    - No residual physical cable ownership.
+    - Original recovery artifacts preserved.
+
+Verify actual final state.
+
+Do not infer restoration from programming command success alone.
+
+
+======================================================================
+7. SYSTEM RESTART AND DEPLOYMENT RECONCILIATION
+======================================================================
+
+Verify relevant restart behavior through the existing controlled
+laboratory procedure.
+
+Include applicable:
+
+    - Development container restart.
+    - Authenticated MCP reconnection.
+    - Repository gateway availability.
+    - Installed executable availability.
+    - Installed bridge availability.
+    - Required dependency availability.
+    - USB forwarding behavior.
+    - Licensed ISE worker functionality.
+    - Existing development environment functionality.
+
+Do not unnecessarily rebuild unrelated services.
+
+After replacement deployment acceptance, reconcile exact
+superseded deployment resources through approved owner-local
+procedures.
+
+Preserve:
+
+    - Current accepted image.
+    - Current running services.
+    - Required build dependencies.
+    - Private persistent data.
+    - Unique engineering evidence.
+    - Independent recovery resources.
+
+Do not perform global Docker pruning or indiscriminate cleanup.
+
+
+======================================================================
+8. ENGINEERING ERROR HANDLING
+======================================================================
+
+Use the existing binding AGENTS.md policy.
+
+Distinguish:
+
+    Engineering failure.
+    Infrastructure failure.
+    Capacity interruption.
+    Reserved owner decision.
+    Expected negative-test result.
+
+Resolve demonstrated engineering failures at their actual
+source owner.
+
+Do not conceal failures through:
+
+    - Relaxed regression criteria.
+    - Removed assertions.
+    - Substitute executables.
+    - Alternate unqualified bridges.
+    - Repeated blind hardware operations.
+    - Undocumented changes to the normal workflow.
+
+If configuration CRC errors recur:
+
+    - Preserve actual evidence.
+    - Stop dependent physical operations.
+    - Apply the established authorized recovery procedure.
+    - Report the failure accurately.
+
+Do not reopen the separately deferred CRC root-cause
+investigation without authorization.
+
+Successful current operation does not establish that the
+intermittent CRC issue has been resolved.
+
+
+======================================================================
+9. CHATGPT AND CODEX RESOURCE UTILIZATION
+======================================================================
+
+Use the established owner-directed engineering relationship.
+
+ChatGPT shall:
+
+    - Maintain the system-level objective.
+    - Direct applicable engineering activities.
+    - Execute established independent verification procedures.
+    - Review actual source and qualification evidence.
+    - Orchestrate normal physical qualification.
+    - Identify concrete engineering deficiencies.
+    - Coordinate authorized publication.
+
+Codex shall be used for genuine engineering implementation,
+integration, correction, and applicable independent review
+under the established engineering policy.
+
+Do not consume Codex capacity unnecessarily for:
+
+    - Invoking existing passing regression tests.
+    - Repeating completed source reviews.
+    - Rewriting validated test procedures.
+    - Rechecking unchanged accepted engineering decisions.
+    - Routine hardware operation.
+    - Routine evidence collection.
+
+Preserve all existing capacity fallback and hard-stop rules.
+
+The owner's previous waiver of redundant M4/M5 Codex review
+applies specifically to those completed milestones.
+
+Do not interpret that decision as a general waiver of future
+engineering review requirements.
+
+No changes to the established agent relationship or engineering
+policy are implied without explicit owner authorization.
+
+
+======================================================================
+10. SOURCE PUBLICATION AND WORKSPACE DISCIPLINE
+======================================================================
+
+The published post-reconciliation physical qualification
+checkpoint is a meaningful authoritative engineering milestone.
+
+Preserve it.
+
+Routine laboratory operations shall not generate individual
+Git commits.
+
+Do not commit and push merely because:
+
+    - A diagnostic command passed.
+    - A flash acquisition completed.
+    - A regression suite passed again.
+    - An application was temporarily loaded.
+    - An XVC server was started or stopped.
+    - A routine hardware operation completed.
+
+Retain routine execution evidence in the existing ignored
+engineering build area.
+
+Publish only meaningful coherent engineering milestones.
+
+Expected publication boundaries include:
+
+    - Verified permanent toolchain integration.
+    - Completed installed system qualification.
+    - Significant resolved engineering deficiencies.
+    - Final qualified internal publication.
+
+Do not unnecessarily combine unrelated source changes.
+
+Do not publish raw experimental logs, temporary executables,
+private flash acquisitions, credentials or hardware identities.
+
+When a meaningful publication boundary is reached:
+
+    1. Review actual source changes.
+    2. Verify applicable engineering acceptance.
+    3. Select only authoritative deliverables.
+    4. Commit coherent changes.
+    5. Push through the approved repository gateway.
+    6. Verify local and published revision equality.
+    7. Verify the canonical working tree is clean.
+    8. Record consolidated meaningful qualification evidence.
+
+Do not rewrite published Git history.
+
+
+======================================================================
+11. OFL-H-R6
+    QUALIFIED INTERNAL PUBLICATION
+======================================================================
+
+Consolidate the completed permanent implementation and
+qualification evidence within the existing source owners.
+
+Update applicable existing documentation:
+
+    README.md
+    docs/ARCHITECTURE.md
+    docs/GETTING_STARTED.md
+    docs/EVIDENCE.md
+    boards/pano_g2_rev_b/README.md
+    boards/pano_g2_rev_b/spi_bridge/README.md
+
+Document:
+
+    - Normal installed programming commands.
+    - Supported physical board.
+    - Supported FPGA.
+    - Supported programming cable.
+    - Applicable cable initialization.
+    - Automatic bridge discovery.
+    - Native SRAM programming.
+    - Native flash identification.
+    - Native flash readback.
+    - Authorized flash programming procedures.
+    - Native verification.
+    - Normal boot and recovery.
+    - Temporary XVC operation.
+    - Reproducible build and deployment.
+    - Actual physical qualification evidence.
+    - Supported and unsupported diagnostics.
+    - Remaining limitations.
+    - Independent recovery mechanisms.
+
+Preserve original upstream licensing and legacy recovery
+licensing.
+
+Do not create competing documentation authorities.
+
+Prepare the reviewed integration scope required for future
+PRP and shared development use.
+
+Do not automatically merge the entire engineering branch
+into development or main.
+
+
+======================================================================
+12. FINAL GATE H ACCEPTANCE CRITERIA
+======================================================================
+
+Gate H is complete when:
+
+    [ ] Native openFPGALoader is permanently integrated into
+        the unified modern development image.
+
+    [ ] Installation is reproducible from authoritative
+        source and declared qualified artifacts.
+
+    [ ] Required native feature coverage is preserved.
+
+    [ ] Native Pano board selection works normally.
+
+    [ ] The native SPI bridge is automatically discovered.
+
+    [ ] No temporary executable or bridge directory is
+        required for normal programming.
+
+    [ ] Existing PanoLab laboratory services remain functional.
+
+    [ ] Existing development tools remain functional.
+
+    [ ] Existing USB forwarding remains functional.
+
+    [ ] Existing licensed ISE operation remains functional.
+
+    [ ] Applicable existing software regression passes.
+
+    [ ] Installed direct physical JTAG qualification passes.
+
+    [ ] Installed volatile application programming passes.
+
+    [ ] Installed native SPI bridge qualification passes.
+
+    [ ] Installed complete flash acquisition passes.
+
+    [ ] Specifically authorized physical persistent
+        programming qualification passes.
+
+    [ ] Original persistent flash contents are verified.
+
+    [ ] Installed physical XVC qualification passes.
+
+    [ ] Normal application boot restoration passes.
+
+    [ ] Applicable system restart verification passes.
+
+    [ ] Superseded deployment resources are reconciled.
+
+    [ ] Historical recovery resources remain preserved.
+
+    [ ] Applicable engineering review is complete.
+
+    [ ] Meaningful qualification evidence is consolidated.
+
+    [ ] Authoritative source is committed and published.
+
+    [ ] Canonical laptop and GitHub revisions match.
+
+    [ ] Canonical working tree is clean.
+
+    [ ] Remaining limitations are accurately documented.
+
+Do not classify an outstanding required acceptance criterion
+as complete.
+
+Where an operation requires reserved owner authorization,
+report the outstanding authorization explicitly.
+
+
+======================================================================
+13. SUBSEQUENT ENGINEERING BOUNDARIES
+======================================================================
+
+Completion of this directive establishes the internally
+qualified native PanoLab programming foundation.
+
+Subsequent activities remain separately controlled:
+
+    OFL-I
+        Official upstream community contribution.
+
+    OFL-J
+        Normal programming migration and legacy dependency
+        retirement.
+
+    Shared development integration.
+
+    PRP development resumption.
+
+Do not automatically submit an upstream contribution.
+
+Do not automatically retire xc3sprog.
+
+Preserve the legacy implementation as an independent
+historical and recovery reference.
+
+Do not automatically remove temporary qualification guards
+or broaden physical flash mutation permissions.
+
+Do not represent internally qualified native Pano support
+as an officially released upstream feature.
+
+
+======================================================================
+14. FINAL ENGINEERING INTENT
+======================================================================
+
+The final product is not an experimental programming executable.
+
+The final product is a reliable native programming capability
+integrated into the complete PanoLab Direct laboratory.
+
+The owner shall be able to use the normal installed
+openFPGALoader command to identify, configure, program,
+verify, diagnose and recover the supported Pano Logic G2,
+within established operating and authorization boundaries.
+
+The implementation shall remain:
+
+    Native.
+    Maintainable.
+    Reproducible.
+    Independently recoverable.
+    Consistent with upstream architecture.
+    Integrated with the existing laboratory.
+    Supported by actual physical qualification evidence.
+
+Prefer established verified implementations over unnecessary
+new development.
+
+Prefer meaningful engineering progress over repeated analysis.
+
+Prefer coherent milestone publication over routine activity
+commits.
+
+Complete the engineering objective without unnecessarily
+consuming Codex capacity or transferring routine engineering
+responsibility back to the owner.
+
+======================================================================
+                    END OF EXECUTION DIRECTIVE
+======================================================================

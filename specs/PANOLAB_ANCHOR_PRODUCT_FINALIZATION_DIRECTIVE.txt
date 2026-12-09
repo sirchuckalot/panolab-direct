@@ -1,0 +1,735 @@
+PANOLAB ANCHOR
+FPGA Boot, Recovery and Deployment Platform
+
+PRODUCT FINALIZATION DIRECTIVE
+===============================================
+
+1. PURPOSE
+----------
+
+We are transitioning the PanoLab Rescue project
+from exploratory engineering into a finalized,
+deployable product named PanoLab Anchor.
+
+Rescue was the initial architecture, research,
+specification and experimental development effort.
+
+Anchor is the product realization of that work.
+
+Our objective is NOT to redesign the system or
+start another extensive research and development
+cycle.
+
+Our objective is to consolidate, simplify,
+integrate, qualify and deploy the substantial
+existing implementation.
+
+Anchor must become the dependable foundation
+for our FPGA application development laboratory.
+
+
+2. EXISTING ENGINEERING BASELINE
+---------------------------------
+
+We have completed fifteen iterations of Rescue
+development, including substantial firmware,
+RTL, Python, simulation and integration work.
+
+The engineering checkpoint is published on
+the GitHub development branch:
+
+Repository:
+sirchuckalot/panolab-direct
+
+Checkpoint commit:
+9e79ad9f0c5223d15c6eb89c4c6e25004f06472a
+
+Checkpoint source:
+projects/rescue/experiments/iteration-15/
+
+Existing results include:
+
+- 28 passing component and integration
+  regression groups.
+- A timing-qualified G2 Rev B diagnostic
+  FPGA implementation.
+- VexRiscv CPU and LiteX BIOS integration.
+- Ethernet/GMII full-system simulation.
+- SPI NOR storage components.
+- Protected device identity records.
+- Image and manifest validation.
+- A/B application management.
+- Boot policy and trial state management.
+- Redundant persistent journals.
+- Spartan-6 ICAP simulation.
+- Network session and upload components.
+- Operation ledger and reset recovery models.
+- Host management and reconciliation tools.
+
+These results represent different implementation
+and verification levels.
+
+Iteration 15 is NOT a fully integrated,
+hardware-qualified FPGA image.
+
+Do not confuse passing simulations with
+physical product qualification.
+
+
+3. AUTHORITATIVE ENGINEERING DOCUMENTATION
+------------------------------------------
+
+Before making changes, read and understand
+the actual repository documentation and source.
+
+Primary documents:
+
+specs/PANOLAB_RESCUE_V1.md
+
+specs/PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md
+
+specs/PANOLAB_RESCUE_UPSTREAM_ADOPTION_REVIEW.md
+
+docs/RESCUE_IMPLEMENTATION.md
+
+docs/RESCUE_BUILD_EVIDENCE.md
+
+docs/ENGINEERING_BASELINE.md
+
+projects/rescue/README.md
+
+projects/rescue/ARTIFACTS.md
+
+projects/rescue/experiments/iteration-15/README.md
+
+projects/rescue/experiments/iteration-15/ITERATIONS.md
+
+projects/rescue/experiments/iteration-15/BUILD_RECORD.md
+
+projects/rescue/experiments/iteration-15/RELEASE_CLOSURE.md
+
+projects/rescue/experiments/iteration-15/REPRODUCE.md
+
+research/pano-stock/
+
+AGENTS.md
+
+Also inspect the actual implementation,
+dependencies, firmware entry points,
+build manifests and regression tests.
+
+Use the live PanoLab Direct repository and
+development environment.
+
+Do not rely exclusively on conversation
+summaries when the actual source is available.
+
+The existing Rescue specification remains
+the architectural authority until an explicit,
+documented product specification revision
+is approved.
+
+
+4. PRODUCT DEFINITION
+---------------------
+
+PanoLab Anchor is a compact, independently
+bootable FPGA management environment providing:
+
+- Reliable FPGA startup.
+- Ethernet discovery and management.
+- Persistent device identity.
+- Protected recovery functionality.
+- Application image storage.
+- Image integrity and compatibility validation.
+- Controlled FPGA reconfiguration.
+- Application trial, confirmation and rollback.
+- A dependable return-to-Anchor mechanism.
+
+Anchor is the embedded management and
+deployment platform.
+
+It is NOT the application itself.
+
+USB host development, DDR experiments,
+Etherbone applications, video processing,
+LiteScope instrumentation and other FPGA
+projects remain independent applications.
+
+Anchor and an application do not run
+concurrently on the same FPGA fabric.
+
+An application configuration replaces
+the Anchor configuration.
+
+Applications may be CPU-less.
+
+
+5. FIRST REFERENCE PLATFORM
+----------------------------
+
+Pano Logic G2 Rev B
+
+FPGA:
+Xilinx Spartan-6 XC6SLX150-2-FGG484
+
+Existing implementation foundation:
+
+- LiteX
+- Migen
+- VexRiscv
+- LiteX BIOS
+- LiteEth
+- LiteSPI
+- On-chip ROM and SRAM
+- Spartan-6 ICAP
+- Board-specific clock/reset/button logic
+
+Vendor implementation:
+Xilinx ISE 14.7
+
+Do not introduce Linux, external DDR memory
+or a large operating system as an Anchor
+requirement.
+
+Use the existing pinned upstream source
+registry and rootless toolchain environment.
+
+Maintain portability through board-specific
+BSPs and common product source.
+
+Do not assume that a single bitstream can
+support different FPGA devices or board
+revisions.
+
+
+6. PRIMARY ENGINEERING PRINCIPLE
+---------------------------------
+
+STAY ON TASK.
+
+The exploratory development phase is closed.
+
+We are now finishing a product.
+
+Prefer the smallest coherent implementation
+that satisfies the approved product
+requirements.
+
+Use the code we have already developed.
+
+Do not generate new alternatives merely
+because another implementation is possible.
+
+Do not create additional layers, abstractions,
+protocol versions, optional features or
+standalone experimental subsystems unless
+a specific failed acceptance requirement
+demonstrates their necessity.
+
+Every engineering iteration must close
+a named integration or qualification gate.
+
+If an iteration does not contribute directly
+to product completion, defer it.
+
+
+7. PRESERVE EXISTING ENGINEERING WORK
+-------------------------------------
+
+Do not delete the original Rescue source,
+iteration history, tests or evidence.
+
+Preserve the iteration-15 checkpoint.
+
+Review existing components and classify them:
+
+CORE:
+Required for initial physical operation.
+
+PRODUCT:
+Required for finalized Anchor functionality.
+
+DEFERRED:
+Useful functionality not required for the
+initial deployment milestone.
+
+SUPERSEDED:
+Earlier experimental implementation replaced
+by an existing better implementation.
+
+UNQUALIFIED:
+Implemented but not yet sufficiently tested
+or integrated.
+
+Deferred and superseded code remains preserved.
+
+Do not silently remove mandatory reliability,
+integrity, recovery or identity protections
+from the approved product requirements.
+
+Simplification means reducing unnecessary
+implementation complexity, not abandoning
+required behavior.
+
+
+8. CONSOLIDATE THE PRODUCT SOURCE
+----------------------------------
+
+Establish one authoritative Anchor product
+source tree, following our existing source
+architecture standard.
+
+Proposed product location:
+
+projects/anchor/
+
+Expected organization:
+
+projects/anchor/
+    README.md
+    ARTIFACTS.md
+    project.toml
+    build.sh
+    test.sh
+    soc/
+    firmware/
+    rtl/
+    host/
+    tests/
+    docs/
+
+Use the existing repository conventions.
+
+Board-specific implementation belongs under:
+
+boards/<board-id>/
+
+Genuinely reusable PanoLab components belong
+under shared/ where justified.
+
+Upstream source remains under third_party/
+using the existing central dependency registry.
+
+Retain original upstream licenses, notices,
+attribution and provenance.
+
+Do not flatten all components into one
+license or duplicate upstream repositories.
+
+Do not blindly copy every Rescue experiment
+into Anchor.
+
+Select the best existing implementation of
+each required subsystem and integrate it.
+
+Maintain traceability from each selected
+component back to its Rescue source,
+iteration and verification evidence.
+
+Avoid maintaining two competing active
+product implementations.
+
+
+9. INITIAL PRODUCT RESOURCE TARGETS
+------------------------------------
+
+Keep Anchor compact.
+
+Existing verified reference measurements:
+
+Read-only diagnostic BIOS:
+25,972 bytes
+
+Richest simulated session-management BIOS:
+46,004 bytes
+
+Configured BIOS ROM:
+65,536 bytes
+
+Previously proposed engineering target:
+53,248 bytes maximum BIOS
+
+Preferred reserve:
+12 KiB within the existing ROM allocation
+
+Measure the actual consolidated firmware,
+rather than estimating its size by adding
+individual component sizes.
+
+Exclude simulation-only fixtures from the
+physical product build.
+
+Measure ROM, SRAM, stack requirements,
+FPGA resource utilization, timing and
+external flash consumption independently.
+
+Do not expand hardware resource allocations
+without a demonstrated engineering need.
+
+
+10. FINITE PRODUCT COMPLETION SEQUENCE
+--------------------------------------
+
+GATE A: PRODUCT DESIGN FREEZE
+
+Review the existing specification against
+the actual implemented source.
+
+Produce a concise implementation coverage
+matrix identifying:
+
+- Existing implementation.
+- Selected implementation.
+- Current verification evidence.
+- Missing integration.
+- Required physical qualification.
+- Deferred functionality.
+
+Finalize the Anchor product specification
+using the existing Rescue specification.
+
+Identify any proposed specification changes
+explicitly rather than silently rewriting
+the product requirements.
+
+Establish a finite list of completion gates.
+
+Do not expand the product feature set.
+
+
+GATE B: CORE PRODUCT CONSOLIDATION
+
+Select and integrate the existing:
+
+- Board support and clock/reset logic.
+- LiteX SoC.
+- VexRiscv CPU.
+- BIOS startup and recovery button policy.
+- Ethernet diagnostics.
+- SPI identification and protected reads.
+- Device identity handling.
+
+Establish a single reproducible product
+build and test entry point.
+
+Use our existing timing-qualified diagnostic
+candidate as the starting point.
+
+Do not wait for every advanced update
+feature before qualifying the physical
+foundation.
+
+
+GATE C: FIRST PHYSICAL BRING-UP
+
+Prepare a precisely identified build for the
+first physical Anchor engineering test.
+
+Verify actual board startup, Ethernet
+communications, clock/reset behavior,
+recovery button, SPI identification and
+device identity.
+
+The existing stock Pano research provides
+valuable physical evidence, but does not
+establish Anchor operation.
+
+The complete original stock SPI image and
+factory identity records have been captured
+and preserved privately.
+
+JTAG restoration is an intended independent
+recovery route, not yet a demonstrated
+restoration test.
+
+Keep the recovery artifacts available.
+
+Physical programming requires separate
+owner approval of the exact device,
+image and operation.
+
+Do not perform physical programming merely
+because this directive was supplied.
+
+
+GATE D: APPLICATION MANAGEMENT
+
+Integrate the minimum existing components
+necessary for reliable application deployment:
+
+- Partition-aware SPI storage.
+- Bounded image staging.
+- Compatibility and manifest validation.
+- SHA-256 image verification.
+- Independent readback verification.
+- Protected identity and recovery regions.
+- Persistent boot state.
+- Spartan-6 ICAP handoff.
+- Application return-to-Anchor behavior.
+
+Validate the actual flash geometry and
+generated image sizes.
+
+Do not assume that a simulated partition
+layout is the approved physical layout.
+
+Use existing implementations wherever
+possible.
+
+Qualify the physical operations individually.
+
+
+GATE E: COMPLETE BOOT AND RECOVERY LIFECYCLE
+
+Demonstrate:
+
+- Anchor-first startup.
+- Button-held maintenance mode.
+- Configurable autoboot interval.
+- Validated application selection.
+- Trial application execution.
+- Return to Anchor.
+- Health confirmation.
+- Confirmed application selection.
+- Rollback after failed or unconfirmed trial.
+- Preservation of protected identity and
+  recovery information.
+
+Remember that successful FPGA configuration
+does not prove application health.
+
+Do not claim automatic recovery from a hung
+application without an independently proven
+reset or watchdog mechanism.
+
+
+GATE F: RELIABILITY CONSOLIDATION
+
+Review the existing advanced components:
+
+- Network session management.
+- Upload ownership and expiry.
+- Replay and retry handling.
+- Durable operation ledger.
+- Reset reconciliation.
+- Interrupted upload recovery.
+
+Determine which functions are necessary
+to meet the approved product requirements.
+
+Reuse the existing tested implementation
+or simplify overlapping mechanisms.
+
+Avoid unnecessary independent state machines
+that represent the same persistent operation.
+
+Do not integrate complexity solely because
+it was developed during exploration.
+
+Retain all required power-failure, transaction
+integrity and recovery guarantees.
+
+Document any deferred functionality and
+unmet qualification requirements.
+
+
+GATE G: PRODUCT QUALIFICATION AND RELEASE
+
+Complete the applicable acceptance requirements
+from the existing architecture specification.
+
+Verify the consolidated product through:
+
+- Native component regression tests.
+- Firmware compilation.
+- RTL simulation.
+- Full-system simulation where applicable.
+- Vendor synthesis and implementation.
+- Timing and resource analysis.
+- Physical device operation.
+- Application deployment and recovery tests.
+
+Produce one coherent, versioned Anchor
+product release only when the applicable
+acceptance gates are satisfied.
+
+Do not claim product qualification based
+only on the historical component tests.
+
+
+11. ENGINEERING WORKFLOW
+------------------------
+
+Continue our established agentic workflow:
+
+HUMAN:
+Product direction, engineering decisions,
+scope, physical authorization and review.
+
+CHATGPT:
+Systems engineering, orchestration,
+architecture alignment, independent
+verification and documentation.
+
+CODEX:
+Implementation, source integration,
+refactoring, simulation and focused tests.
+
+PHYSICAL HARDWARE:
+Final engineering evidence.
+
+Keep the cycle focused on product completion.
+
+Perform development and testing within
+the existing laptop rootless Docker lab.
+
+Do not use GitHub CI as the primary
+development environment.
+
+Do not create unnecessary containers,
+reconfigure host services or modify the
+working laboratory merely to develop
+Anchor.
+
+Use the existing approved tools and
+repository access mechanisms.
+
+
+12. DOCUMENTATION AND PUBLICATION
+----------------------------------
+
+Maintain agreement between:
+
+- Product specification.
+- Product README.
+- Repository README.
+- Engineering baseline.
+- Actual source structure.
+- Build manifests.
+- Test and qualification evidence.
+- Artifact provenance.
+- Licensing documentation.
+
+Record actual results, not intended results.
+
+Keep historical Rescue documentation and
+iteration evidence identifiable as history.
+
+Publish authored source, build definitions,
+test fixtures and documentation to GitHub.
+
+Preserve generated binaries, vendor outputs
+and intermediate build artifacts privately
+according to the existing source architecture.
+
+Never publish device-specific raw factory
+images, credentials or private identifiers.
+
+Commit coherent engineering milestones
+locally and publish to development.
+
+The existing authenticated GitHub publication
+and laptop fast-forward synchronization
+workflow may be used for large atomic
+milestones when appropriate.
+
+Keep main unchanged unless explicitly
+authorized otherwise.
+
+
+13. CHANGE CONTROL AND STOP CONDITIONS
+---------------------------------------
+
+No uncontrolled feature expansion.
+
+No speculative redesign.
+
+No unnecessary new dependencies.
+
+No unnecessary protocol proliferation.
+
+No weakening of required recovery protection.
+
+No silent modification of established
+architectural or security boundaries.
+
+If a genuine engineering blocker occurs:
+
+1. Identify the failed acceptance gate.
+2. Explain the observed evidence.
+3. Identify the smallest practical correction.
+4. Reuse existing implementation where possible.
+5. Test the correction.
+6. Return to the product completion sequence.
+
+Escalate actual architectural conflicts for
+review instead of silently changing the
+product requirements.
+
+Do not treat every possible future
+improvement as a prerequisite to deployment.
+
+
+14. DEFINITION OF DONE
+----------------------
+
+PanoLab Anchor is complete when we have:
+
+- One authoritative product specification.
+- One coherent, maintainable product source.
+- One reproducible product build process.
+- One qualified reference-board configuration.
+- Reliable Ethernet management.
+- Preserved device identity.
+- Verified application deployment.
+- Reliable application switching.
+- Demonstrated recovery and rollback.
+- Documented resource and timing results.
+- Complete source and qualification evidence.
+- A versioned product release.
+
+The finished product must enable us to
+move forward with our actual FPGA
+application projects, especially the
+microcoded USB host controller.
+
+Anchor is infrastructure for that work,
+not an endless development project
+in its own right.
+
+
+15. IMMEDIATE INSTRUCTION
+-------------------------
+
+Begin with Gate A.
+
+Inspect the existing repository, source code,
+specifications and iteration-15 checkpoint.
+
+Determine the minimum coherent Anchor product
+implementation using what we have already
+written.
+
+Present the selected component architecture,
+proposed source organization, specification
+finalization decisions and finite remaining
+integration gates.
+
+Clearly distinguish existing verified code,
+required integration and physical
+qualification.
+
+Then proceed through the approved completion
+sequence without introducing unnecessary
+new functionality.
+
+The objective is to FINISH THE PRODUCT.
+
+Preserve Rescue.
+Finalize Anchor.
+Qualify the hardware.
+Move on to FPGA application development.
+
+===============================================
+END OF PRODUCT FINALIZATION DIRECTIVE
