@@ -739,8 +739,8 @@ class NativeGateE(unittest.TestCase):
     def test_gate_f_file_and_extent_rejections(self):
         with tempfile.TemporaryDirectory(dir=ROOT/"build/pano-openfpgaloader") as d:
             f=pathlib.Path(d)/"pattern.bin"
-            for off,size,options in ((0x3bffff,1,()),(0x400000,1,()),
-                (0x3fffff,2,()),(0x3c0000,0,()),(0x3c0000,0x40001,()),
+            for off,size,options in ((0x1000000,1,()),(0x1000001,1,()),
+                (0xffffff,2,()),(0x3c0000,0,()),(0xfc0000,0x40001,()),
                 (0x3c0000,1,("--unprotect-flash",)),(0x3c0000,1,("--bulk-erase",))):
                 f.write_bytes(b"\x00"*size)
                 p=subprocess.run([str(LOADER),"--board","pano_g2_rev_b",

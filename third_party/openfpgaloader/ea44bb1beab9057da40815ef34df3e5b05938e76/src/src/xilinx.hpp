@@ -18,10 +18,11 @@
 #include "jtag.hpp"
 #include "flashInterface.hpp"
 
-/* Temporary Pano G2 laboratory campaign. */
+/* Pano G2 Rev B: full physical NOR range, per-operation erase bounds. */
 namespace pano_g2_campaign {
-constexpr uint32_t begin = 0x3c0000;
-constexpr uint32_t end = 0x400000;
+constexpr uint32_t begin = 0;
+constexpr uint32_t end = 0x1000000;
+constexpr uint32_t sector = 0x40000;
 
 inline bool range(uint32_t addr, uint64_t len)
 {
@@ -30,7 +31,8 @@ inline bool range(uint32_t addr, uint64_t len)
 }
 
 inline bool spi_allowed(bool active, uint8_t cmd, const uint8_t *tx,
-	const uint8_t *rx, uint32_t len)
+	const uint8_t *rx, uint32_t len,
+	uint32_t lo = begin, uint32_t hi = end)
 {
 	if (cmd == 0x9f || cmd == 0x05 || cmd == 0x03)
 		return true;
@@ -42,11 +44,13 @@ inline bool spi_allowed(bool active, uint8_t cmd, const uint8_t *tx,
 		return false;
 	const uint32_t addr = (uint32_t(tx[0]) << 16) |
 		(uint32_t(tx[1]) << 8) | tx[2];
+	if (lo >= hi || hi > end || addr < lo || addr >= hi)
+		return false;
 	if (cmd == 0xd8)
-		return len == 3 && addr == begin;
+		return len == 3 && addr % sector == 0 && sector <= hi - addr;
 	if (cmd == 0x02)
 		return len > 3 && len - 3 <= 256 - (addr & 255) &&
-			range(addr, len - 3);
+			range(addr, len - 3) && len - 3 <= hi - addr;
 	return false;
 }
 }  // namespace pano_g2_campaign
@@ -317,7 +321,8 @@ class Xilinx: public Device, FlashInterface {
 		std::string _secondary_file_extension; /* file type for the secondary flash file */
 		int _flash_chips; /* bitfield to select the target in boards with two flash chips */
 		std::string _user_instruction; /* which USER bscan instruction to interface with SPI */
-		bool _pano_f_active = false; /**< temporary scoped mutation admission */
+		bool _pano_f_active = false; /**< active contiguous flash write */
+		uint32_t _pano_write_begin = 0, _pano_write_end = 0;
 		bool _soj_is_v2; /* SpiOverJtag version (1.0 or 2.0) */
 		uint32_t _jtag_chain_len; /* Jtag Chain Length */
 		bool _is_bpi_board; /* true if board uses BPI parallel flash */

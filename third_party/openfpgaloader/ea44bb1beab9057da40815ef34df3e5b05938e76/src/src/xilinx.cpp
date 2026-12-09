@@ -1011,6 +1011,8 @@ void Xilinx::program_spi(ConfigBitstreamParser * bit, std::string extention,
 			!_spif_verify || !_skip_reset || unprotect_flash)
 			throw std::runtime_error("Pano Gate F parsed binary extent or options rejected");
 		// Scope WREN/D8/PP to this verified contiguous write invocation.
+		_pano_write_begin = offset & ~(pano_g2_campaign::sector - 1);
+		_pano_write_end = (offset + bits/8 + pano_g2_campaign::sector - 1) & ~(pano_g2_campaign::sector - 1);
 		_pano_f_active = true;
 		try {
 			const bool ok = FlashInterface::write(offset, bit->getData(), bits/8, false);
@@ -2412,13 +2414,13 @@ int Xilinx::spi_put(uint8_t cmd,
 	/* Gate F: permit only the approved sector and page extent, and
 	 * only during a validated native contiguous write. */
 	if (_is_pano_g2) {
-		if (!pano_g2_campaign::spi_allowed(_pano_f_active, cmd, tx, rx, len)) {
+		if (!pano_g2_campaign::spi_allowed(_pano_f_active, cmd, tx, rx, len, _pano_write_begin, _pano_write_end)) {
 			printError("Pano G2 Gate F rejects SPI command or extent");
 			return -1;
 		}
 		if (cmd == 0xd8)
 			printf("Pano Gate F D8 address 0x%06x length 0x%x\n",
-				pano_g2_campaign::begin, pano_g2_campaign::end - pano_g2_campaign::begin);
+				(uint32_t(tx[0]) << 16) | (uint32_t(tx[1]) << 8) | tx[2], pano_g2_campaign::sector);
 	}
 	/* SpiOverJtag v2 */
 	if (_soj_is_v2)

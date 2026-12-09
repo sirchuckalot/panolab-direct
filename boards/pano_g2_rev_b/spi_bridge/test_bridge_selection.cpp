@@ -16,12 +16,12 @@
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
-    // Temporary F1 scope: exercise exact production range/opcode predicates.
+    // Full device address space and transaction-specific erase bounds.
     assert(pano_g2_campaign::range(0x3c0000, 0x40000));
     assert(pano_g2_campaign::range(0x3fffff, 1));
-    assert(!pano_g2_campaign::range(0x3bffff, 1));
-    assert(!pano_g2_campaign::range(0x400000, 1));
-    assert(!pano_g2_campaign::range(0x3fffff, 2));
+    assert(pano_g2_campaign::range(0x8c0000, 0x40000));
+    assert(!pano_g2_campaign::range(0x1000000, 1));
+    assert(!pano_g2_campaign::range(0xffffff, 2));
     assert(!pano_g2_campaign::range(0x3c0000, 0));
     assert(!pano_g2_campaign::range(0x3c0000, UINT64_MAX));
     uint8_t frame[260] = {0x3c,0,0};
@@ -46,8 +46,12 @@ int main(int argc, char **argv)
     assert(pano_g2_campaign::spi_allowed(true,2,frame,nullptr,4));
     assert(!pano_g2_campaign::spi_allowed(true,2,frame,nullptr,5));
     frame[0]=0x40; frame[1]=0; frame[2]=0;
-    assert(!pano_g2_campaign::spi_allowed(true,2,frame,nullptr,4));
-    assert(!pano_g2_campaign::spi_allowed(true,0xd8,frame,nullptr,3));
+    assert(pano_g2_campaign::spi_allowed(true,2,frame,nullptr,4));
+    assert(pano_g2_campaign::spi_allowed(true,0xd8,frame,nullptr,3));
+    assert(!pano_g2_campaign::spi_allowed(true,0xd8,frame,nullptr,3,0x3c0000,0x400000));
+    frame[0]=0x8c;
+    assert(pano_g2_campaign::spi_allowed(true,0xd8,frame,nullptr,3,0x8c0000,0x900000));
+    assert(!pano_g2_campaign::spi_allowed(true,2,frame,nullptr,4,0x3c0000,0x400000));
     assert(!pano_g2_campaign::spi_allowed(true,2,nullptr,nullptr,4));
     std::cout << "OFL_F1_SCOPE_PREDICATES=PASS\n";
     // Exercise the exact production header generator across every
