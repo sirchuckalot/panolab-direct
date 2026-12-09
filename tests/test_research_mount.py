@@ -282,7 +282,7 @@ docker() {
     'image inspect')
       case "$4" in
         *'.Id'*) echo sha256:current;;
-        *) echo modern-unified-dev-20261207-stock;;
+        *) echo modern-unified-dev-20261209-native-ofl;;
       esac;;
     'ps -a')
       if [[ "$HAS_ROLLBACK" == yes ]]; then

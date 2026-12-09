@@ -21,6 +21,9 @@ class RootlessInstallTests(unittest.TestCase):
             # Stub availability checks without requiring executable temp files.
             script = 'command() { [ "$1" = -v ]; }\n' + script
             script = script.replace("/opt/panolab", str(tools))
+            self.assertIn("/usr/local/libexec/panolab/verify-openfpgaloader", script)
+            script = script.replace("/usr/local/libexec/panolab/verify-openfpgaloader", "verify_ofl")
+            script = 'verify_ofl() { [ "$VERIFY_OFL" = yes ]; }\n' + script
             script = re.sub(r"/usr/local/bin/codex(?:-code-mode-host)?", "/bin/sh", script)
             (tools / "litex").mkdir()
             (tools / "litex/env.sh").write_text("fixture")
@@ -32,9 +35,10 @@ class RootlessInstallTests(unittest.TestCase):
             bin_dir.mkdir()
             (bin_dir / "python3").symlink_to(sys.executable)
             loader = bin_dir / "openFPGALoader"
-            env = {**os.environ, "PATH": str(bin_dir)}
-            for version in (None, "v1.1.0", "v1.2.0"):
-                with self.subTest(version=version):
+            env = {**os.environ, "PATH": str(bin_dir), "VERIFY_OFL": "yes"}
+            for version, native in ((None, False), ("v1.1.0", False), ("v1.2.0", False), ("v1.2.0", True)):
+                with self.subTest(version=version, native=native):
+                    env["VERIFY_OFL"] = "yes" if native else "no"
                     if version is not None:
                         loader.write_text(
                             '#!/bin/sh\n'
@@ -46,7 +50,7 @@ class RootlessInstallTests(unittest.TestCase):
                         ["/bin/sh", "-ec", script], env=env,
                         capture_output=True, text=True,
                     )
-                    if version != "v1.2.0":
+                    if version != "v1.2.0" or not native:
                         self.assertNotEqual(result.returncode, 0)
                         self.assertEqual(result.stdout, "")
                     else:

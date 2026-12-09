@@ -18,6 +18,7 @@ See [architecture](../docs/ARCHITECTURE.md) for current operation and
 | `jtag-detect.py` | Owner-local qualification source | [Enrolled XPCU cold-start and detect-only JTAG](../docs/GETTING_STARTED.md#owner-local-jtag-cable-qualification) |
 | `compose.rootless-laptop.yaml` | Current host-specific Compose overlay | Rootless owner mapping, safe private mounts and resource policy |
 | `test_fresh_host_audit.py` | Regression tests | Clean-home/credential-exclusion/source validation |
+| `build-modern-image.sh` | Guarded owner-local build | Shared unified image recipe, exact canonical OFL source and private qualified bridge; no container replacement or hardware access |
 | `upgrade-dev-image.sh` | Guarded explicit maintenance | Modern tool image upgrade only after version and rollback checks |
 | `enable-github-push.sh` | Guarded opt-in credential setup | Fine-grained, owner-scoped push credential for `development`; never general agent credentials |
 | `install-rootless-buildx.sh` | Guarded one-time dependency helper | Only if Buildx is actually missing; preserve unrelated Docker installations |

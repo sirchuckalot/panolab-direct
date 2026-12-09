@@ -105,8 +105,17 @@ Use the existing build-native.sh fetch-deps/build/stage-bridge commands
 and licensed D4/D5 bridge generation below; the tracked source and
 registry, not an ignored checkout or patch queue, are authoritative.
 This is a reproducible development build, not an installed utility.
-Unified image installation and actual deployment verification belong to
-H4/H5, after applicable review and owner-local authorization, through the
+The platform H4 recipe reuses the same `package-lock` and `check-build`
+entry points for the unified Docker installation and invokes the maintained
+native regression suite against the installed executable and its exact
+compiled objects. It preserves the exact D5 licensed bridge through the
+owner-local content-addressed input described in
+[operations](../../../docs/GETTING_STARTED.md#modern-container-jtag-source-and-owner-local-qualification).
+The deployment candidate uses normal system libraries and native bridge
+discovery; it does not copy the reference development executable or its
+workspace RPATH. H4/H5 acceptance requires actual image build and installed
+environment evidence, including applicable renewed physical tests. The
+existing running image remains stock until controlled deployment through the
 [controlled development image upgrade](../../../docs/GETTING_STARTED.md#controlled-development-image-upgrade).
 Do not manually install from private build outputs or replace the running
 dev container. Keep legacy xc3sprog and the original private acquisitions

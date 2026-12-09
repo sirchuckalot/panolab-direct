@@ -68,24 +68,34 @@ class LiteXRecipeTests(unittest.TestCase):
                      "iverilog","verilator","yosys",
                      "litex-bootstrap.py","litex-upstream.lock.json",
                      "litex-requirements.txt",
-                     'org.panolab.litex.recipe="modern-unified-dev-20261207-stock"'):
+                     'org.panolab.litex.recipe="modern-unified-dev-20261209-native-ofl"'):
             self.assertIn(name,self.dockerfile)
 
     def test_openfpgaloader_recipe_and_upgrade_probes(self):
         for contract in (
-            "revision=befbab4f646207dbaf1daf8b144dd980ad283dd5",
-            "git diff --exit-code HEAD --",
-            "fxload",
-            "Unmodified upstream source",
+            "revision=ea44bb1beab9057da40815ef34df3e5b05938e76",
+            "OFL_IMAGE_SOURCE_CLOSURE=PASS",
+            'bash "$helper" package-lock',
+            'bash "$helper" check-build "$src" "$work/build"',
+            'cmake -S "$src" -B "$work/build"',
+            'cmake --install "$work/build"',
+            "-DCMAKE_SKIP_RPATH=ON",
+            "-DENABLE_CABLE_ALL=ON -DENABLE_VENDORS_ALL=ON",
             "-DENABLE_XILINX_PLATFORM_CABLE_USB=ON",
             "-DENABLE_DIRTYJTAG=ON",
-            "^xilinxPlatformCableUsb[[:space:]]",
-            "^dirtyJtag[[:space:]]",
+            "-DENABLE_XILINX_VIRTUAL_CABLE_CLIENT=ON",
+            "-DENABLE_XILINX_VIRTUAL_CABLE_SERVER=ON",
+            "OFL_UPSTREAM_RUNTIME_DATA=PASS",
+            "24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41",
+            "pano_g2_rev_b",
+            "OFL_INSTALLED_OFFLINE=PASS",
+            "fxload",
         ):
             with self.subTest(contract=contract):
                 self.assertIn(contract, self.dockerfile)
-
-        for forbidden in ("git apply", "src/part.hpp", "fx2-regression", "openfpgaloader-fx2-reload.patch"):
+        for forbidden in ("git apply", "src/part.hpp", "fx2-regression",
+                          "openfpgaloader-fx2-reload.patch",
+                          "befbab4f646207dbaf1daf8b144dd980ad283dd5"):
             self.assertNotIn(forbidden, self.dockerfile)
 
         version_check = 'test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"'
@@ -99,6 +109,25 @@ class LiteXRecipeTests(unittest.TestCase):
                 probe = re.search(re.escape(entrypoint) + r"'([^']+)'", upgrade)
                 self.assertIsNotNone(probe)
                 self.assertIn(version_check, probe.group(1))
+                self.assertIn("/usr/local/libexec/panolab/verify-openfpgaloader", probe.group(1))
+
+    def test_native_image_inputs_are_scoped_and_shared(self):
+        helper = (ROOT/"host/build-modern-image.sh").read_text()
+        for context, var in (("ofl_snapshot","snapshot"), ("ofl_support","support"), ("ofl_bridge","bridge_dir")):
+            self.assertIn(f'--build-context "{context}=$'+var+'"', helper)
+            self.assertIn(f"from={context},target=", self.dockerfile)
+        self.assertIn("from shared.source_registry import resolve", helper)
+        self.assertIn("actual == expected", helper)
+        self.assertIn('"qualified-artifacts", "openfpgaloader", sha', helper)
+        self.assertIn("set(parent.iterdir()) == {dst}", helper)
+        self.assertIn("os.link(tmp, dst)", helper)
+        self.assertIn('panolab-direct-modern:local "$root/docker/modern"', helper)
+        for script in (self.installer,(ROOT/"host/upgrade-dev-image.sh").read_text()):
+            self.assertIn('bash "$root/host/build-modern-image.sh"', script)
+            self.assertNotIn("buildx build --builder default", script)
+        self.assertNotIn("docker rm", helper)
+        self.assertNotIn("docker run", helper)
+        self.assertNotIn("docker system prune", helper)
 
     def test_docker_context_is_allowlist(self):
         ignored=(IMAGE/".dockerignore").read_text().splitlines()
@@ -120,7 +149,7 @@ class LiteXRecipeTests(unittest.TestCase):
         self.assertIn("PANOLAB_LAB_MAC",entry)
 
     def test_installer_rebuilds_labeled_image_without_deleting_live_dev(self):
-        self.assertIn("modern-unified-dev-20261207-stock",self.installer)
+        self.assertIn("modern-unified-dev-20261209-native-ofl",self.installer)
         self.assertIn('if [[ "$dev_image" != "$current_modern_image" ]]',self.installer)
         self.assertIn("Preserving it and all mounts",self.installer)
         self.assertIn("verify-only",self.installer)

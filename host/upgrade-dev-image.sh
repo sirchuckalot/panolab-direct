@@ -12,7 +12,7 @@ root="$(realpath -e "$1")"; socket="$2"
 workspace="$(realpath -e "$3")"; auth="$(realpath -e "$4")"
 dev=panolab-direct-dev-1
 image=panolab-direct-modern:local
-recipe=modern-unified-dev-20261207-stock
+recipe=modern-unified-dev-20261209-native-ofl
 r() { docker -H "unix://$socket" "$@"; }
 die() { echo "PANOLAB DEV UPGRADE BLOCKED: $*" >&2; exit 9; }
 say() { printf 'PanoLab dev upgrade: %s\n' "$*"; }
@@ -102,7 +102,7 @@ if [[ "$label" != "$recipe" || "${PANOLAB_REBUILD_DEV:-0}" == 1 ]]; then
   r buildx version >/dev/null || die "Buildx CLI missing; run --finalize-maintenance first."
   r buildx inspect default | grep -Eq '^Driver:[[:space:]]+docker$' ||
     die "Default embedded Docker builder required."
-  r buildx build --builder default --platform linux/amd64 --load -t "$image" "$root/docker/modern" || die "Build failed; old dev untouched."
+  bash "$root/host/build-modern-image.sh" "$root" "$socket" || die "Build failed; old dev untouched."
 fi
 new_id="$(r image inspect -f '{{.Id}}' "$image")"
 [[ "$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' "$image")" == "$recipe" ]] ||
@@ -114,6 +114,7 @@ r run --rm --network none --read-only --cap-drop ALL \
 command -v python3; command -v yosys; command -v verilator; command -v iverilog
 command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja; command -v codex
 test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
+/usr/local/libexec/panolab/verify-openfpgaloader
 test -s /opt/panolab/litex/env.sh
 python3 /opt/panolab/recipes/litex-bootstrap.py \
   --prefix /opt/panolab/litex --lock /opt/panolab/recipes/litex-upstream.lock.json \
@@ -186,6 +187,7 @@ r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec '
 command -v yosys; command -v iverilog; command -v verilator
 command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja
 test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
+/usr/local/libexec/panolab/verify-openfpgaloader
 test -x /usr/local/bin/codex; test -s /opt/panolab/litex/env.sh'
 r exec "$dev" /usr/local/bin/codex login status >/dev/null
 for pair in 'cpu.max:max 100000' 'memory.max:max' 'pids.max:256'; do

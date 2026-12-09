@@ -19,7 +19,12 @@ import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-LOADER = ROOT / "build/pano-openfpgaloader/native-build/openFPGALoader"
+# The unified image build runs the same suite against the installed executable
+# and links the synthetic FX2 fixture from that exact build's objects.
+NATIVE_BUILD = pathlib.Path(os.environ.get(
+    "OFL_NATIVE_BUILD", str(ROOT / "build/pano-openfpgaloader/native-build")))
+LOADER = pathlib.Path(os.environ.get(
+    "OFL_NATIVE_LOADER", str(NATIVE_BUILD / "openFPGALoader")))
 # IEEE 1149.1 TAP transitions for TMS=0,1.
 TAP = {
     "reset": ("idle", "reset"),
@@ -767,7 +772,7 @@ class NativeXVCServer(unittest.TestCase):
     negotiation, cable framing and CLI guard are under test."""
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(dir=LOADER.parent.parent)
+        cls.tmp = tempfile.TemporaryDirectory(dir=NATIVE_BUILD.parent)
         cls.addClassCleanup(cls.tmp.cleanup)
         out = pathlib.Path(cls.tmp.name)
         source = ROOT/"third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src"
@@ -779,12 +784,12 @@ class NativeXVCServer(unittest.TestCase):
         subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra",
                         "-DOFL_FAKE_NATIVE","-I"+str(source),*includes,
                         "-c",str(fixture),"-o",str(obj)],check=True,timeout=30)
-        link = shlex.split((LOADER.parent/"CMakeFiles/openFPGALoader.dir/link.txt").read_text())
+        link = shlex.split((NATIVE_BUILD/"CMakeFiles/openFPGALoader.dir/link.txt").read_text())
         indexes = [i for i,x in enumerate(link) if x.endswith("/fx2_ll.cpp.o")]
         if len(indexes)!=1: raise AssertionError("expected exact FX2 replacement")
         link[indexes[0]] = str(obj)
         link[link.index("-o")+1] = str(cls.server)
-        subprocess.run(link,cwd=LOADER.parent,check=True,timeout=30)
+        subprocess.run(link,cwd=NATIVE_BUILD,check=True,timeout=30)
 
     def test_generic_jtag_backend_contract(self):
         out = pathlib.Path(self.tmp.name)
@@ -797,13 +802,13 @@ class NativeXVCServer(unittest.TestCase):
              "-c", str(fixture), "-o", str(fixture_obj)],
             check=True, timeout=30,
         )
-        link = shlex.split((LOADER.parent/"CMakeFiles/openFPGALoader.dir/link.txt").read_text())
+        link = shlex.split((NATIVE_BUILD/"CMakeFiles/openFPGALoader.dir/link.txt").read_text())
         for filename in ("main.cpp.o", "remoteBitbang_client.cpp.o", "xvc_client.cpp.o"):
             indexes = [i for i, arg in enumerate(link) if arg.endswith("/"+filename)]
             self.assertEqual(len(indexes), 1, filename)
             link[indexes[0]:indexes[0]+1] = [str(fixture_obj)] if filename == "main.cpp.o" else []
         link[link.index("-o")+1] = str(binary)
-        subprocess.run(link, cwd=LOADER.parent, check=True, timeout=30)
+        subprocess.run(link, cwd=NATIVE_BUILD, check=True, timeout=30)
         subprocess.run([str(binary)], check=True, timeout=5)
         subprocess.run([str(binary), "xvc"], check=True, timeout=5)
 

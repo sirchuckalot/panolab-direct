@@ -350,9 +350,17 @@ broker denial is removed in source. Exact mount admission, the existing
 owner-local activation/revocation path, job exclusivity, and all other
 infrastructure controls remain. Raw USB access is not detect-only, and
 target operations require specific owner approval and recovery evidence.
-The unified image builds unmodified pinned openFPGALoader and includes
-stock fxload for separate firmware initialization when required. The
-previous custom loader patches are withdrawn from the active recipe.
+The deployed stock image builds unmodified pinned openFPGALoader and
+includes stock fxload for separate firmware initialization when required.
+The platform H4 unified-image recipe instead compiles the reconciled
+canonical native source, installs checked system dependencies and pinned
+runtime data including the exact qualified Pano bridge, and preserves
+the same USB forwarding and rootless configuration. H4 build and H5
+installed-environment qualification remain distinct; the candidate
+recipe does not establish that the running container has been replaced.
+The [owner-local builder](../host/build-modern-image.sh) supplies scoped
+source and single-artifact contexts; no private device or recovery
+contents enter the image.
 The previously measured warm reenumeration and device open qualify USB
 forwarding only, not the stock loader's single-process reload or target
 identification. The corrected stock-tool image and broker were deployed and normal remote

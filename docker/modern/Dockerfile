@@ -59,40 +59,196 @@ ENV PANOLAB_RESCUE_UPSTREAM=/opt/panolab/litex/upstream \
     VIRTUAL_ENV=/opt/panolab/litex/venv
 ENV PATH="/opt/panolab/litex/venv/bin:${PATH}"
 ENV PYTHONPATH="/opt/panolab/litex/upstream/pythondata-software-picolibc:/opt/panolab/litex/upstream/migen:/opt/panolab/litex/upstream/litex:/opt/panolab/litex/upstream/litex-boards:/opt/panolab/litex/upstream/liteeth:/opt/panolab/litex/upstream/litespi:/opt/panolab/litex/venv/lib/python3.12/site-packages"
-# [06] Direct USB JTAG toolchain. Device access is provisioned separately.
+# [06] Native reconciled openFPGALoader and direct USB JTAG toolchain.
+# The owner-local builder passes only the canonical snapshot, its maintained
+# board build helpers, and the exact private qualified bridge artifact.
+# No repository build/ directory, private flash image or temporary binary
+# is included in the Docker build context.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake libusb-1.0-0-dev fxload \
     && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=bind,from=ofl_snapshot,target=/repo/third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76 \
+    --mount=type=bind,from=ofl_support,target=/repo/boards/pano_g2_rev_b/spi_bridge \
+    --mount=type=bind,from=ofl_bridge,target=/mnt/ofl-bridge <<'SH'
+set -eu
+revision=ea44bb1beab9057da40815ef34df3e5b05938e76
+snapshot=/repo/third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76
+src="$snapshot/src"
+helper=/repo/boards/pano_g2_rev_b/spi_bridge/build-native.sh
+bridge=spiOverJtag_pano_g2_rev_b.bit.gz
+bridge_sha=24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41
+doc=/usr/local/share/doc/openfpgaloader
+data=/usr/local/share/openFPGALoader
+work="$(mktemp -d)"
+mkdir -p "$doc" "$data" "$work/debs"
+
+# Verify the exact repository-managed source closure again inside BuildKit.
+python3 -B - "$snapshot" "$revision" <<'PY'
+import hashlib, sys, tomllib
+from pathlib import Path
+root = Path(sys.argv[1])
+meta = tomllib.loads((root/"upstream.toml").read_text())
+assert meta["revision"] == sys.argv[2]
+assert meta["origin"] == "https://github.com/trabucayre/openFPGALoader.git"
+digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+assert digest(root/"files.sha256") == meta["file_manifest_sha256"]
+assert digest(root/"LICENSE") == meta["license_sha256"]
+expected = {}
+for line in (root/"files.sha256").read_text().splitlines():
+    sha, name = line.split("  ", 1)
+    p = Path(name)
+    assert not p.is_absolute() and ".." not in p.parts and name not in expected
+    expected[name] = sha
+actual = {}
+for p in (root/"src").rglob("*"):
+    assert not p.is_symlink()
+    if p.is_file():
+        actual[p.relative_to(root/"src").as_posix()] = digest(p)
+assert actual == expected and len(actual) == meta["file_count"]
+print("OFL_IMAGE_SOURCE_CLOSURE=PASS", len(actual))
+PY
+
+# Reuse the exact dependency archive lock of the qualified development build.
+# Install normal Ubuntu packages, not copied libraries or a build-tree RPATH.
+bash "$helper" package-lock > "$doc/dependency-archives.lock"
+test "$(wc -l < "$doc/dependency-archives.lock")" -eq 9
+while read -r hash path; do
+    file="$work/debs/${path##*/}"
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --connect-timeout 15 --max-time 90 \
+        "https://archive.ubuntu.com/ubuntu/$path" -o "$file"
+    printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
+done < "$doc/dependency-archives.lock"
+apt-get update
+apt-get install -y --no-install-recommends "$work"/debs/*.deb
+for file in "$work"/debs/*.deb; do
+    dpkg-query -W -f='${Package} ${Version}\n' "$(dpkg-deb -f "$file" Package)"
+done > "$doc/installed-dependencies"
+dpkg-query -W -f='${Package} ${Version}\n' \
+    gcc g++ cmake libusb-1.0-0-dev zlib1g-dev >> "$doc/installed-dependencies"
+rm -rf /var/lib/apt/lists/* "$work/debs"
+
+cmake -S "$src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_SKIP_RPATH=ON \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+    -DENABLE_CABLE_ALL=ON -DENABLE_VENDORS_ALL=ON \
+    -DENABLE_XILINX_PLATFORM_CABLE_USB=ON -DENABLE_DIRTYJTAG=ON \
+    -DENABLE_XILINX_VIRTUAL_CABLE_CLIENT=ON \
+    -DENABLE_XILINX_VIRTUAL_CABLE_SERVER=ON
+cmake --build "$work/build" --target openFPGALoader --parallel 8
+bash "$helper" check-build "$src" "$work/build"
+cmake --install "$work/build"
+
+# The selected tracked source excludes unrelated upstream prebuilt bridges.
+# Acquire only runtime data from the exact original Git object, never
+# compile host source from this temporary bare data-acquisition repository.
+git init --bare -q "$work/upstream-data"
+git --git-dir="$work/upstream-data" fetch --depth=1 --no-tags \
+    https://github.com/trabucayre/openFPGALoader.git "$revision"
+test "$(git --git-dir="$work/upstream-data" rev-parse FETCH_HEAD)" = "$revision"
+git --git-dir="$work/upstream-data" show "$revision:LICENSE" | cmp - "$snapshot/LICENSE"
+python3 -B - "$work/upstream-data" "$revision" "$data" <<'PY'
+import gzip, re, subprocess, sys
+from pathlib import Path
+repo, rev, target = sys.argv[1:]
+target = Path(target)
+git = ["git", "--git-dir="+repo]
+entries = subprocess.check_output(git+["ls-tree", "-r", "-z", rev, "--",
+                                      "spiOverJtag", "bpiOverJtag"])
+seen = set()
+for entry in entries.split(b"\0"):
+    if not entry:
+        continue
+    meta, name = entry.decode().split("\t", 1)
+    if not re.fullmatch(r"(?:spiOverJtag/spiOverJtag_|bpiOverJtag/bpiOverJtag_)[A-Za-z0-9_.+-]+\.(?:bit|rbf)(?:\.gz)?", name):
+        continue
+    mode, kind, object_id = meta.split()
+    assert mode == "100644" and kind == "blob"
+    payload = subprocess.check_output(git+["cat-file", "blob", object_id])
+    output = Path(name).name
+    if output.endswith(".gz"):
+        assert gzip.decompress(payload)
+    else:
+        output += ".gz"
+        payload = gzip.compress(payload, compresslevel=9, mtime=0)
+    assert output not in seen and not (target/output).exists()
+    (target/output).write_bytes(payload)
+    (target/output).chmod(0o644)
+    seen.add(output)
+assert len(seen) == 117, len(seen)
+print("OFL_UPSTREAM_RUNTIME_DATA=PASS", len(seen))
+PY
+
+# Exact physically qualified Pano bridge. The private artifact context
+# contains only this file; never regenerate or select an alternative.
+test "$(find /mnt/ofl-bridge -mindepth 1 -maxdepth 1 | wc -l)" -eq 1
+printf '%s  %s\n' "$bridge_sha" "/mnt/ofl-bridge/$bridge" | sha256sum -c -
+test ! -e "$data/$bridge"
+install -m 0644 "/mnt/ofl-bridge/$bridge" "$data/$bridge"
+install -m 0644 "$snapshot/LICENSE" "$doc/LICENSE"
+install -m 0644 "$snapshot/upstream.toml" "$doc/upstream.toml"
+install -m 0644 "$snapshot/files.sha256" "$doc/source-files.sha256"
+sed '/^ \*\/$/q; /^\*\/$/q' "$src/src/cxxopts.hpp" > "$doc/cxxopts-notice"
+install -m 0644 "$src/70-openfpgaloader.rules" "$src/99-openfpgaloader.rules" "$doc/"
+(cd "$data"; sha256sum -- *.gz) > "$doc/runtime-assets.sha256"
+sha256sum /usr/local/bin/openFPGALoader > "$doc/executable.sha256"
+{
+    printf 'upstream_revision=%s\n' "$revision"
+    printf 'source_manifest_sha256=%s\n' "$(sha256sum "$snapshot/files.sha256" | cut -d' ' -f1)"
+    printf 'qualified_bridge_sha256=%s\n' "$bridge_sha"
+    printf 'qualified_development_reference_sha256=88f1da7b26d5dc09319ac7f6df6e77172d0b8ab5e4b1505c229b48df7c3ef4df\n'
+    printf 'source=canonical reconciled PanoLab snapshot; installed system packages; no development RPATH\n'
+    printf 'bridge_provenance=licensed ISE jobs 1796631076459600016 and 1796631198268967329; board BSP and upstream notices retained in repository\n'
+    gcc --version | sed -n '1p'
+    cmake --version | sed -n '1p'
+} > "$doc/SOURCE"
+# Run maintained native client, board, flash-model, legacy and XVC-server
+# regressions against this installed binary and the exact same build objects.
+# The test's synthetic transports never require a real cable or FPGA.
+mkdir -p /repo/build/pano-openfpgaloader
+OFL_NATIVE_BUILD="$work/build" \
+    OFL_NATIVE_LOADER=/usr/local/bin/openFPGALoader \
+    python3 -B "$(dirname "$helper")/test_native_detect.py"
+rm -rf /repo/build "$work"
+SH
 RUN <<'SH'
 set -eu
-revision=befbab4f646207dbaf1daf8b144dd980ad283dd5
-src="$(mktemp -d)"
-git -C "$src" init -q
-git -C "$src" fetch --depth=1 https://github.com/trabucayre/openFPGALoader.git "$revision"
-git -C "$src" checkout --detach FETCH_HEAD
-test "$(git -C "$src" rev-parse HEAD)" = "$revision"
-cd "$src"
-# Stock upstream only. Verify source identity without any PanoLab edits.
-git diff --exit-code HEAD --
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-    -DENABLE_CABLE_ALL=OFF -DENABLE_VENDORS_ALL=OFF -DENABLE_UDEV=OFF \
-    -DENABLE_XILINX_PLATFORM_CABLE_USB=ON -DENABLE_DIRTYJTAG=ON \
-    -DENABLE_XILINX_SUPPORT=ON
-cmake --build build --target openFPGALoader --parallel 2
-install -m 0755 build/openFPGALoader /usr/local/bin/openFPGALoader
+# Shared image/installed acceptance probe; strictly offline, no JTAG/USB
+# detection or physical operations. The later H5 test uses actual hardware.
+mkdir -p /usr/local/libexec/panolab
+cat > /usr/local/libexec/panolab/verify-openfpgaloader <<'VERIFY'
+#!/bin/sh
+set -eu
+bin=/usr/local/bin/openFPGALoader
 doc=/usr/local/share/doc/openfpgaloader
-install -D -m 0644 LICENSE "$doc/LICENSE"
-if test -f NOTICE; then install -m 0644 NOTICE "$doc/NOTICE"; fi
-sed '/^ \*\/$/q; /^\*\/$/q' src/cxxopts.hpp > "$doc/cxxopts-notice"
-printf '%s\n' "$revision" 'Unmodified upstream source; XPCU and DirtyJTAG enabled.' > "$doc/SOURCE"
-command -v fxload
+data=/usr/local/share/openFPGALoader
+test "$(command -v openFPGALoader)" = "$bin"
 test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
+test -s "$doc/SOURCE"
+sha256sum -c --status "$doc/executable.sha256"
+test "$(wc -l < "$doc/runtime-assets.sha256")" -eq 118
+test "$(find "$data" -maxdepth 1 -type f | wc -l)" -eq 118
+(cd "$data"; sha256sum -c --status "$doc/runtime-assets.sha256")
+printf '%s  %s\n' 24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41 \
+    "$data/spiOverJtag_pano_g2_rev_b.bit.gz" | sha256sum -c --status
+boards="$(openFPGALoader --list-boards)"
+printf '%s\n' "$boards" | grep -Eq '^pano_g2_rev_b[[:space:]].*xc6slx150fgg484'
+printf '%s\n' "$boards" | grep -Eq '^alinx_ax516[[:space:]]'
+openFPGALoader --list-fpga | grep -Ei '^0x0401d093[[:space:]].*xc6slx150[[:space:]]*$'
 cables="$(openFPGALoader --list-cables)"
-printf '%s\n' "$cables" | grep -Eq '^xilinxPlatformCableUsb[[:space:]]'
-printf '%s\n' "$cables" | grep -Eq '^dirtyJtag[[:space:]]'
-openFPGALoader --list-fpga >/dev/null
-cd /
-rm -rf "$src"
+for cable in xilinxPlatformCableUsb dirtyJtag xvc-client ft2232 cmsisdap libgpiod; do
+    printf '%s\n' "$cables" | grep -Eq "^$cable[[:space:]]"
+done
+help="$(openFPGALoader --help 2>&1)"
+printf '%s\n' "$help" | grep -Fq -- --xvc
+runtime="$(ldd "$bin")"
+if printf '%s\n' "$runtime" | grep -Eq 'not found|/repo/|/workspace/|/tmp/'; then exit 1; fi
+if readelf -d "$bin" | grep -Eq 'RPATH|RUNPATH'; then exit 1; fi
+command -v fxload
+echo "OFL_INSTALLED_OFFLINE=PASS"
+VERIFY
+chmod 0755 /usr/local/libexec/panolab/verify-openfpgaloader
+/usr/local/libexec/panolab/verify-openfpgaloader
 SH
 
 # [07] Runtime user and mountpoints; no identity or license baked in.
@@ -108,7 +264,7 @@ RUN if ! getent group 1000 >/dev/null; then groupadd --gid 1000 dev; fi && \
 
 
 # [08] Versioned single-image acceptance contract. Update on tool recipe changes.
-LABEL org.panolab.litex.recipe="modern-unified-dev-20261207-stock"
+LABEL org.panolab.litex.recipe="modern-unified-dev-20261209-native-ofl"
 # A deterministic CLI environment is at /opt/panolab/litex/env.sh.
 # Codex credentials are passed as an owner-private mount, never COPY-ed.
 WORKDIR /workspace

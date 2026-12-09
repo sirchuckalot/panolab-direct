@@ -755,21 +755,55 @@ independent recovery unverified.
 
 ### Modern container JTAG source and owner-local qualification
 
-The image recipe builds openFPGALoader v1.2.0 at
-[`befbab4f646207dbaf1daf8b144dd980ad283dd5`](https://github.com/trabucayre/openFPGALoader/commit/befbab4f646207dbaf1daf8b144dd980ad283dd5)
-with the XPCU and DirtyJTAG USB backends. DirtyJTAG availability is a
-software check. The measured profile applies to Platform Cable USB II.
-The active recipe uses the exact unmodified upstream revision and includes
-stock `fxload` for separate cable firmware loading when needed. The
-former v4–v6 custom driver changes and dedicated synthetic tests have
-been removed from the active source tree at the owner's direction.
-The stock loader may require separate volatile firmware initialization and
-a fresh process after USB reenumeration; it need not recognize this exact
-FPGA to establish transparent USB access. Keep all such investigation in
-the running development container, not in recurring image rebuilds.
-The recipe label is `modern-unified-dev-20261207-stock`.
-The image installs the loader and its upstream license. The owner retains
-the ISE 14.7 `xusb_emb.hex` outside Git and the image.
+The platform branch integrates the reconciled native openFPGALoader v1.2.0
+source from the canonical snapshot at upstream revision
+`ea44bb1beab9057da40815ef34df3e5b05938e76`, with the reviewed local changes
+and all admitted cable/vendor features. The existing installed stock
+recipe remains operational until H4 build verification and H5 deployment.
+The new recipe label is `modern-unified-dev-20261209-native-ofl`.
+
+The existing installer and guarded dev-only upgrade both call
+[the owner-local unified image builder](../host/build-modern-image.sh).
+It requires a clean reviewed canonical revision, verifies the central
+source registry, and supplies only the exact snapshot, board build helpers
+and one qualified bridge file as scoped BuildKit contexts. On first
+admission the helper preserves the exact 8168-byte bridge (SHA-256
+`24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41`)
+under the existing private data root in
+`qualified-artifacts/openfpgaloader/<bridge-sha256>/`. It never overwrites
+a retained artifact; subsequent builds use that durable input without
+access to temporary build output. If the artifact is unavailable or
+different, stop and recover the exact licensed ISE export. Raw flash
+backups, device identities and credentials are excluded.
+
+The Docker recipe compiles the tracked source, installs checked Ubuntu
+dependency packages using the existing nine-archive lock, installs 117
+upstream runtime bridge assets from the exact pinned upstream Git
+object plus the qualified Pano bridge, and runs the maintained native
+regressions against the installed executable. The native data directory
+is `/usr/local/share/openFPGALoader`; no manual bridge environment variable
+or workspace binary is needed. The installed source/asset/executable
+and toolchain evidence is in `/usr/local/share/doc/openfpgaloader`.
+The image probe `/usr/local/libexec/panolab/verify-openfpgaloader`
+checks the exact installed files, board/device/cable listings, XVC and
+library closure without physical access. The system-linked build
+intentionally removes the development RPATH; compare its actual binary
+and dependency identity with the known-qualified development reference
+and complete renewed H5 physical qualification before claiming equivalence.
+
+For H4 build-only verification, the owner may run from the reviewed
+canonical checkout:
+
+```sh
+bash host/build-modern-image.sh "$(pwd -P)" "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+```
+
+This builds the normal image tag without replacing the running dev.
+Use the existing controlled upgrade only after H4 verification and
+publication. The stock `fxload` and private owner-provided
+`xusb_emb.hex` procedure remain unchanged; firmware is never baked
+into the image. The earlier stock recipe and its measured USB forwarding
+evidence below remain historical until H5 is accepted.
 
 The owner has deployed the stock recipe and enabled the Xilinx profile.
 Normal remote execution, native compilation, warm USB open-close and 44

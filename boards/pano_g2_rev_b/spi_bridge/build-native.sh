@@ -3,6 +3,50 @@
 # Native openFPGALoader development build, not a hardware or installation command.
 set -euo pipefail
 umask 077
+# Ubuntu Noble amd64 archives and SHA-256 values from authenticated APT metadata.
+# Acquisition is explicit and separate from the offline source build.
+package_lock() {
+    cat <<'PACKAGES'
+e29ff4596879ee6e9a35151bde97e51d1da673a1323ac58358242836d42e1044 pool/main/libf/libftdi1/libftdi1-2_1.5-6build5_amd64.deb
+d4c7fc24f7e45e0fb95b3a535f7935106d1d9ca4ecbd7ffa82e56530d02cbd20 pool/main/libf/libftdi1/libftdi1-dev_1.5-6build5_amd64.deb
+48f197a9fd092c7d467da3f78542a4fe085e68790c471d6cef8cbdf43df4bd51 pool/universe/libg/libgpiod/libgpiod-dev_1.6.3-1.1build1_amd64.deb
+2f983a0e18b595ea191ea8f295c7f925df17b010b8538a2a66653cfb2c0b4282 pool/universe/libg/libgpiod/libgpiod2t64_1.6.3-1.1build1_amd64.deb
+2de3aa9fed03b67abcab972b761472665ef71b7c813b514c947c078e74bff548 pool/universe/h/hidapi/libhidapi-dev_0.14.0-1build1_amd64.deb
+940d2f097676c795fb94d61070a7e63547c76d9ba6ea81b87b5cf43f7458032c pool/universe/h/hidapi/libhidapi-hidraw0_0.14.0-1build1_amd64.deb
+f2cf6453e7c1c0ddba9f5ce05f9d01181d625c4ae9e26767c966ee8cee4dfa38 pool/universe/h/hidapi/libhidapi-libusb0_0.14.0-1build1_amd64.deb
+9155ae00b85dd29ae9844bd7645e42cf7d47d8bfc49c8c25a401853b6b4e6b9f pool/main/s/systemd/libudev-dev_255.4-1ubuntu8.19_amd64.deb
+bab9dc308d71f6a5d7b91a50503ff3de70d49bcdad5e3aacfcbf951c88bb9260 pool/main/s/systemd/libudev1_255.4-1ubuntu8.19_amd64.deb
+PACKAGES
+}
+
+# Shared compile-feature/source-closure check for the development and image builds.
+check_build() {
+python3 -B - "$1" "$2" <<'PY'
+import json,shlex,sys
+from pathlib import Path
+src,build=map(Path,sys.argv[1:])
+commands=json.loads((build/"compile_commands.json").read_text())
+assert commands and all(Path(c["file"]).resolve().is_relative_to(src.resolve()) for c in commands)
+required=set("""
+ENABLE_ALTERA_SUPPORT ENABLE_ANLOGIC_SUPPORT ENABLE_COLOGNECHIP_SUPPORT ENABLE_EFINIX_SUPPORT
+ENABLE_GOWIN_SUPPORT ENABLE_ICE40_SUPPORT ENABLE_LATTICE_SUPPORT ENABLE_LATTICESSPI_SUPPORT ENABLE_XILINX_SUPPORT
+ENABLE_ANLOGIC_CABLE ENABLE_CH347 ENABLE_CMSISDAP ENABLE_CMSISDAP_V1 ENABLE_CMSISDAP_V2
+ENABLE_DFU ENABLE_DIGILENT_ADEPT ENABLE_DIRTYJTAG ENABLE_ESP_USB ENABLE_GOWIN_GWU2X ENABLE_JLINK
+ENABLE_LIBGPIOD ENABLE_REMOTEBITBANG ENABLE_SVF_JTAG ENABLE_USB_BLASTERI ENABLE_USB_BLASTERII
+ENABLE_USB_SCAN ENABLE_XILINX_PLATFORM_CABLE_USB ENABLE_XVC_CLIENT ENABLE_XVC_SERVER
+USE_LIBFTDI USE_UDEV HAS_ZLIB
+""".split())
+for command in commands:
+    defines={s[2:].split("=",1)[0] for s in shlex.split(command["command"]) if s.startswith("-D")}
+    assert required <= defines, (command["file"],sorted(required-defines))
+print("OFL_NATIVE_SOURCE_CLOSURE=PASS",len(commands),"translation units;",len(required),"feature definitions")
+PY
+}
+# Read-only recipe inputs, also used by the unified Docker build.
+case "${1:-}" in
+    package-lock) [[ $# == 1 ]] || exit 2; package_lock; exit 0 ;;
+    check-build) [[ $# == 3 ]] || exit 2; check_build "$2" "$3"; exit 0 ;;
+esac
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 [[ "$root" == /repo ]] || { echo "Run in the canonical PanoLab dev container" >&2; exit 2; }
 cd "$root"
@@ -30,21 +74,6 @@ if result["openfpgaloader"] != Path(sys.argv[2]):
     raise SystemExit("Unexpected approved source location")
 print("OFL_SOURCE_VERIFY=PASS")
 PY
-}
-# Ubuntu Noble amd64 archives and SHA-256 values from authenticated APT metadata.
-# Acquisition is explicit and separate from the offline source build.
-package_lock() {
-    cat <<'PACKAGES'
-e29ff4596879ee6e9a35151bde97e51d1da673a1323ac58358242836d42e1044 pool/main/libf/libftdi1/libftdi1-2_1.5-6build5_amd64.deb
-d4c7fc24f7e45e0fb95b3a535f7935106d1d9ca4ecbd7ffa82e56530d02cbd20 pool/main/libf/libftdi1/libftdi1-dev_1.5-6build5_amd64.deb
-48f197a9fd092c7d467da3f78542a4fe085e68790c471d6cef8cbdf43df4bd51 pool/universe/libg/libgpiod/libgpiod-dev_1.6.3-1.1build1_amd64.deb
-2f983a0e18b595ea191ea8f295c7f925df17b010b8538a2a66653cfb2c0b4282 pool/universe/libg/libgpiod/libgpiod2t64_1.6.3-1.1build1_amd64.deb
-2de3aa9fed03b67abcab972b761472665ef71b7c813b514c947c078e74bff548 pool/universe/h/hidapi/libhidapi-dev_0.14.0-1build1_amd64.deb
-940d2f097676c795fb94d61070a7e63547c76d9ba6ea81b87b5cf43f7458032c pool/universe/h/hidapi/libhidapi-hidraw0_0.14.0-1build1_amd64.deb
-f2cf6453e7c1c0ddba9f5ce05f9d01181d625c4ae9e26767c966ee8cee4dfa38 pool/universe/h/hidapi/libhidapi-libusb0_0.14.0-1build1_amd64.deb
-9155ae00b85dd29ae9844bd7645e42cf7d47d8bfc49c8c25a401853b6b4e6b9f pool/main/s/systemd/libudev-dev_255.4-1ubuntu8.19_amd64.deb
-bab9dc308d71f6a5d7b91a50503ff3de70d49bcdad5e3aacfcbf951c88bb9260 pool/main/s/systemd/libudev1_255.4-1ubuntu8.19_amd64.deb
-PACKAGES
 }
 check_package() {
     [[ -f "$2" && ! -L "$2" ]] &&
@@ -145,26 +174,7 @@ done
 grep -Fq -- --xvc "$out/native-help.log"
 ldd "$bin" >"$out/native-runtime.log"
 if grep -q 'not found' "$out/native-runtime.log"; then fail "unresolved runtime libraries"; fi
-python3 -B - "$src" "$build" <<'PY'
-import json,shlex,sys
-from pathlib import Path
-src,build=map(Path,sys.argv[1:])
-commands=json.loads((build/"compile_commands.json").read_text())
-assert commands and all(Path(c["file"]).resolve().is_relative_to(src.resolve()) for c in commands)
-required=set("""
-ENABLE_ALTERA_SUPPORT ENABLE_ANLOGIC_SUPPORT ENABLE_COLOGNECHIP_SUPPORT ENABLE_EFINIX_SUPPORT
-ENABLE_GOWIN_SUPPORT ENABLE_ICE40_SUPPORT ENABLE_LATTICE_SUPPORT ENABLE_LATTICESSPI_SUPPORT ENABLE_XILINX_SUPPORT
-ENABLE_ANLOGIC_CABLE ENABLE_CH347 ENABLE_CMSISDAP ENABLE_CMSISDAP_V1 ENABLE_CMSISDAP_V2
-ENABLE_DFU ENABLE_DIGILENT_ADEPT ENABLE_DIRTYJTAG ENABLE_ESP_USB ENABLE_GOWIN_GWU2X ENABLE_JLINK
-ENABLE_LIBGPIOD ENABLE_REMOTEBITBANG ENABLE_SVF_JTAG ENABLE_USB_BLASTERI ENABLE_USB_BLASTERII
-ENABLE_USB_SCAN ENABLE_XILINX_PLATFORM_CABLE_USB ENABLE_XVC_CLIENT ENABLE_XVC_SERVER
-USE_LIBFTDI USE_UDEV HAS_ZLIB
-""".split())
-for command in commands:
-    defines={s[2:].split("=",1)[0] for s in shlex.split(command["command"]) if s.startswith("-D")}
-    assert required <= defines, (command["file"],sorted(required-defines))
-print("OFL_NATIVE_SOURCE_CLOSURE=PASS",len(commands),"translation units;",len(required),"feature definitions")
-PY
+check_build "$src" "$build"
 verify_source
 sha256sum "$bin"
 echo "OFL_NATIVE_BUILD=PASS (software only; no hardware operation or installation)"

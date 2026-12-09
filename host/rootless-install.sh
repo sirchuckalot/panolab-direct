@@ -537,14 +537,14 @@ for n in "$prefix-setup-1" "$prefix-docker-broker-1" "$prefix-repo-git-1" "$pref
   if new_exists "$n"; then new_valid "$n" || fail "Foreign rootless container: $n"; fi
 done
 if new_exists "$dev"; then dev_valid "$rootless" || fail "Foreign rootless dev container."; fi
-modern_recipe="modern-unified-dev-20261207-stock"
+modern_recipe="modern-unified-dev-20261209-native-ofl"
 installed_recipe="$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' panolab-direct-modern:local 2>/dev/null || true)"
 if [[ "$installed_recipe" != "$modern_recipe" ]]; then
   r buildx version >/dev/null || fail "Buildx CLI missing; run bash ./panolab-install.sh --finalize-maintenance first."
   say "Building pinned LiteX/BIOS modern tools using BuildKit in rootless Docker."
   # Rebuild the IMAGE only. Never implicitly destroy a running development
   # container or its private workspace when the image recipe changes.
-  r buildx build --builder default --load --platform linux/amd64 -t panolab-direct-modern:local "$root/docker/modern"
+  bash "$root/host/build-modern-image.sh" "$root" "$sock" || fail "Modern image build failed; existing dev untouched."
 fi
 r run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   --env PYTHONDONTWRITEBYTECODE=1 \
@@ -552,6 +552,7 @@ r run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privi
   'command -v yosys; command -v iverilog; command -v verilator;
    command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja;
    test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0";
+   /usr/local/libexec/panolab/verify-openfpgaloader;
    test -x /usr/local/bin/codex; test -x /usr/local/bin/codex-code-mode-host;
    test -s /opt/panolab/litex/env.sh;
    python3 /opt/panolab/recipes/litex-bootstrap.py \
