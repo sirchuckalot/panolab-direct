@@ -254,7 +254,7 @@ def ofl_mutable_path(path):
 
 def authorize_source_mutation(path, branch):
     if any(path == p or path.startswith(p + "/") for p in PROTECTED_SOURCE_ROOTS):
-        if branch != OFL_BRANCH or not ofl_mutable_path(path):
+        if branch not in (OFL_BRANCH, "platform") or not ofl_mutable_path(path):
             raise ValueError("PROTECTED_OR_GENERATED_PATH")
 
 def verify_ofl_commit(paths):

@@ -61,7 +61,7 @@ def command(args,timeout=120,*,ise_log_page=False):
         if ise_log_page:
             if (len(args) != 10 or args[:8] != ["docker","exec","--user","0:0",
                     ise_proxy.WORKER,"python","-c",ise_proxy.RPC_CLIENT] or
-                    not ise_proxy.is_log_page(args[8], json.loads(args[9]))):
+                    not ise_proxy.is_large_page(args[8], json.loads(args[9]))):
                 return dict(ok=False, error="ISE_LOG_CAPTURE_REQUEST_INVALID")
             return capture_ise_log_page(args, timeout)
         p=subprocess.run(args,text=True,capture_output=True,timeout=timeout)
@@ -70,6 +70,91 @@ def command(args,timeout=120,*,ise_log_page=False):
         return dict(ok=False,error="timeout")
     except Exception as e:
         return dict(ok=False,error=type(e).__name__)
+
+# Fixed receiver, executed only by the existing broker after verified MCP
+# retrieval. No caller-supplied paths, shell, or new mount.
+BITSTREAM_RECEIVER = r"""
+import hashlib, os, re, stat, sys, secrets
+job, digest, size_text = sys.argv[1:]
+if not re.fullmatch(r"[0-9]{10,25}", job) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+    raise ValueError("invalid artifact identity")
+size = int(size_text)
+if not 0 < size <= 8 * 1024 * 1024:
+    raise ValueError("invalid artifact size")
+data = sys.stdin.buffer.read(size+1)
+if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+    raise ValueError("artifact integrity failed")
+directory = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+root = os.open("/repo", directory)
+try:
+    build = os.open("build", directory, dir_fd=root)
+    try:
+        try:
+            os.mkdir("ise-artifacts", 0o700, dir_fd=build)
+        except FileExistsError:
+            pass
+        dest = os.open("ise-artifacts", directory, dir_fd=build)
+        try:
+            name = job + ".bit"
+            try:
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dest)
+            except FileNotFoundError:
+                fd = None
+            if fd is not None:
+                with os.fdopen(fd, "rb") as f:
+                    info = os.fstat(f.fileno())
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                            info.st_size != size or info.st_mode & 0o077 or
+                            hashlib.sha256(f.read(size+1)).hexdigest() != digest):
+                        raise ValueError("existing artifact differs")
+                print("ALREADY_PRESENT")
+            else:
+                tmp = ".export-" + secrets.token_hex(12)
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             os.O_NOFOLLOW, 0o600, dir_fd=dest)
+                try:
+                    with os.fdopen(fd, "wb") as f:
+                        f.write(data)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    # Atomic publication without replacing an existing file.
+                    os.link(tmp, name, src_dir_fd=dest, dst_dir_fd=dest,
+                            follow_symlinks=False)
+                finally:
+                    os.unlink(tmp, dir_fd=dest)
+                os.fsync(dest)
+                print("EXPORTED")
+        finally:
+            os.close(dest)
+    finally:
+        os.close(build)
+finally:
+    os.close(root)
+"""
+
+
+def publish_bitstream(job, artifact, data, deadline):
+    if not SINGLE_TREE or not ROOTLESS_MODE or not verify_dev_sources(DEV):
+        return ise_proxy.fail("ISE_EXPORT_DEVELOPMENT_NOT_ADMITTED")
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return ise_proxy.fail("ISE_RPC_DEADLINE")
+    try:
+        result = subprocess.run(
+            ["docker", "exec", "-i", "--user", CONTAINER_DEV_USER, DEV,
+             "python3", "-B", "-c", BITSTREAM_RECEIVER, job,
+             artifact["sha256"], str(artifact["bytes"])],
+            input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=min(30, remaining))
+    except (OSError, subprocess.TimeoutExpired):
+        return ise_proxy.fail("ISE_EXPORT_DESTINATION_UNAVAILABLE")
+    if result.returncode or result.stdout.strip() not in (b"EXPORTED", b"ALREADY_PRESENT"):
+        return ise_proxy.fail("ISE_EXPORT_DESTINATION_REJECTED")
+    return {"ok":True, "tool":"build_result", "job_id":job, "state":"succeeded",
+            "exit_code":0, "artifact":artifact,
+            "path":"build/ise-artifacts/"+job+".bit",
+            "already_present":result.stdout.strip()==b"ALREADY_PRESENT"}
+
 
 def checked(name):
     if name not in NAMES:
@@ -200,6 +285,10 @@ def single_tree_admission(r):
         return engineering_idle()
     if a=="ise_stage" or (a=="ise_rpc" and r.get("tool")=="build_start"):
         return engineering_idle()
+    if a=="ise_rpc" and r.get("tool")=="build_result":
+        args=r.get("arguments")
+        if isinstance(args,dict) and args.get("Artifact",args.get("artifact"))=="design.bit:export":
+            return engineering_idle()
     if a=="exec":
         argv=r.get("argv")
         if not isinstance(argv,list) or not argv:
@@ -255,7 +344,7 @@ def dispatch(r):
             raise ValueError("invalid setup inspection request")
         return ise_setup.call_setup({"operation":argv[1]},command)
     if a=="ise_rpc":
-        return ise_proxy.call_worker(r,command)
+        return ise_proxy.call_worker(r,command,export=publish_bitstream if SINGLE_TREE else None)
     if a=="ise_stage":
         return ise_staging.stage_project(r.get("project"),command,W,os.environ["PANOLAB_DATA_DIR"])
     if a=="exec" and isinstance(r.get("argv"),list) and r["argv"][:1]==["@maintenance"]:

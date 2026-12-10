@@ -86,6 +86,39 @@ owner-approved `@ise14` compatibility route and temporary maintenance
 bridge provide remote control; see
 [temporary maintenance controls](ARCHITECTURE.md#temporary-maintenance-and-retirement).
 
+### Ordinary implementation bitstream export
+
+The existing Manager adapter accepts `ise_build_result` with the exact
+successful implementation job ID and `Artifact: "design.bit:export"`.
+The broker uses the existing authenticated worker MCP `build_result`
+operation for metadata and bounded 49,152-byte binary pages. It verifies
+the job, admitted implementation profile, page identity/order/length/EOF,
+and the complete artifact size and SHA-256 before publishing into the
+canonical development build directory. Maximum bitstream size is 8 MiB.
+The existing serialized engineering-idle admission and worker/dev
+mount validation apply. The receiver accepts no caller path; it creates
+`/repo/build/ise-artifacts/<job-id>.bit` with no-follow directory and
+file access, private permissions and atomic no-overwrite publication.
+An already present identical artifact is accepted; a differing existing
+file is rejected. The remote result contains only artifact identity and
+relative path, not binary pages or private vendor storage details.
+
+This adds no vendor MCP tool, worker mount, network access or host
+service. It does not program hardware or confer timing/physical acceptance.
+Compare the returned SHA-256 with the independent routed identity and
+recheck the development file before any separately authorized load.
+Activation requires the owner-local broker refresh and live normal-path
+verification; source changes alone do not establish deployed capability.
+
+Platform verification, 2026-12-10: the 87-test control regression passed
+on the canonical laptop dev container. The live normal-path
+`design.bit:export` request for completed implementation job
+1796875213070887942 returned the existing matching 4,222,793-byte artifact
+at the fixed destination. Independent file rehash matched
+`39348bd5141ff973ec19aa353b5545bd0f98c537b87e3ae0587d82917bc5083c`;
+mode 0600 verified. This checks the deployed retrieval and existing-file
+verification path, not physical programming.
+
 ### Bounded SPI bridge build and artifact export
 
 The fixed `ise14-implementation-spi-bridge` profile extends the existing

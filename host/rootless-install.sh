@@ -7,8 +7,8 @@ umask 077
 export PYTHONDONTWRITEBYTECODE=1
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 mode="${1:---install}"
-usage() { echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-dev-usb|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help]"; }
-case "$mode" in --install|--check|--status|--fresh-host-check|--upgrade-dev|--activate-dev-usb|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--finalize-maintenance|--enable-github-push|--help) ;; *) usage >&2; exit 2;; esac
+usage() { echo "Usage: bash ./panolab-install.sh [--fresh-host-check|--check|--status|--upgrade-dev|--activate-dev-usb|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--refresh-ise-export|--refresh-repo-gateway|--finalize-maintenance|--enable-github-push|--help]"; }
+case "$mode" in --install|--check|--status|--fresh-host-check|--upgrade-dev|--activate-dev-usb|--activate-single-tree|--activate-native-ise|--refresh-native-ise|--refresh-ise-export|--refresh-repo-gateway|--finalize-maintenance|--enable-github-push|--help) ;; *) usage >&2; exit 2;; esac
 if [[ "$mode" == --fresh-host-check ]]; then
   # Read-only prerequisite inventory, BEFORE requiring Docker or private inputs.
   if ! command -v python3 >/dev/null 2>&1; then
@@ -221,6 +221,132 @@ fi
 if [[ "$mode" == --upgrade-dev ]]; then
   bash "$root/host/upgrade-dev-image.sh" "$root" "$sock" "$PANOLAB_WORKSPACE_HOST" "$PANOLAB_CODEX_AUTH_HOST"
   exit $?
+fi
+# Owner-local broker-only refresh for ordinary ISE artifact retrieval.
+# Reuse the existing isolated worker, Manager, dev and rootless Compose.
+# Owner-local activation of the existing repository gateway only.
+if [[ "$mode" == --refresh-repo-gateway ]]; then
+  [[ "$#" == 1 ]] || fail "Unexpected refresh arguments."
+  gateway="$prefix-repo-git-1"
+  gateway_tag=panolab-direct-repo-git:local
+  new_valid "$gateway" && running_new "$gateway" || fail "Existing repository gateway unavailable."
+  [[ "$(git -C "$root" branch --show-current)" == platform ]] || fail "Expected platform branch."
+  old_gateway="$(r inspect -f '{{.Image}}' "$gateway")"
+  [[ "$old_gateway" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Previous image identity unavailable."
+  auth_mount="$(r inspect -f '{{range .Mounts}}{{if eq .Destination "/run/panolab-git-auth"}}{{.Source}}|{{.RW}}{{end}}{{end}}' "$gateway")"
+  case "$auth_mount" in
+    "") ;;
+    "$private/github-git-auth|false") compose+=(-f "$root/docker/compose.git-push.yaml") ;;
+    *) fail "Unexpected gateway credential mount." ;;
+  esac
+  (cd "$root/docker/control"; python3 -B -m unittest test_repo_gateway -q)
+  DOCKER_BUILDKIT=1 "${compose[@]}" build repo-git || fail "Gateway build failed; existing service unchanged."
+  new_gateway="$(r image inspect -f '{{.Id}}' "$gateway_tag")"
+  recreate_gateway() {
+    "${compose[@]}" up -d --no-build --no-deps --force-recreate repo-git &&
+      new_valid "$gateway" && running_new "$gateway" &&
+      [[ "$(r inspect -f '{{.Image}}' "$gateway")" == "$1" ]] &&
+      [[ "$(r inspect -f '{{range .Mounts}}{{if eq .Destination "/run/panolab-git-auth"}}{{.Source}}|{{.RW}}{{end}}{{end}}' "$gateway")" == "$auth_mount" ]]
+  }
+  if recreate_gateway "$new_gateway" && r exec "$gateway" python3 -c '
+import runpy
+m=runpy.run_path("/usr/local/bin/panolab-repo-gateway.py")
+path=m["OFL_SNAPSHOT"]+"/src/src/xilinx.hpp"
+m["authorize_source_mutation"](path,"platform")
+for p in ("third_party/registry.toml","projects/rescue/README.md"):
+    try: m["authorize_source_mutation"](p,"platform")
+    except ValueError: pass
+    else: raise AssertionError("unexpected source permission")
+assert m["status"]()["branch"]=="platform"
+print("PLATFORM_OFL_SOURCE_ACCESS=PASS")
+'; then
+    say "Repository gateway refresh passed. Prior image: $old_gateway"
+    exit 0
+  fi
+  if r image tag "$old_gateway" "$gateway_tag" && recreate_gateway "$old_gateway"; then
+    fail "Gateway activation failed; prior gateway restored."
+  fi
+  fail "Gateway activation and rollback failed; recover recorded prior image $old_gateway locally."
+fi
+if [[ "$mode" == --refresh-ise-export ]]; then
+  [[ "$#" == 3 && "$2" =~ ^[0-9]{10,25}$ && "$3" =~ ^[a-f0-9]{64}$ ]] ||
+    fail "Provide the exact completed ISE job ID and independently verified bitstream SHA-256."
+  export_job="$2"; export_digest="$3"
+  broker="$prefix-docker-broker-1"
+  broker_tag=panolab-direct-broker:local
+  rollback_tag=panolab-direct-broker:ise-export-rollback
+  new_valid "$broker" && running_new "$broker" || fail "Existing managed broker unavailable."
+  dev_valid "$rootless" && running_new "$dev" || fail "Existing managed dev unavailable."
+  new_exists "$ise_worker" && running_new "$ise_worker" || fail "Existing ISE worker unavailable."
+  broker_rpc() {
+    r exec "$broker" python3 -c '
+import json,socket,sys,time
+request=json.loads(sys.argv[1])
+for attempt in range(10):
+    with socket.socket(socket.AF_UNIX) as c:
+        c.settimeout(180)
+        try:
+            c.connect("/rpc/panolab.sock")
+        except (FileNotFoundError,ConnectionRefusedError):
+            time.sleep(0.3)
+            continue
+        c.sendall(json.dumps(request).encode()+b"\n")
+        with c.makefile("rb") as f:
+            data=json.loads(f.readline(65536))
+        if not data.get("ok"):
+            print(data.get("error","BROKER_RPC_REJECTED"))
+            sys.exit(1)
+        if request["action"]=="ise_rpc":
+            expected=sys.argv[2]
+            job=request["arguments"]["ID"]
+            assert data["job_id"]==job and data["state"]=="succeeded"
+            assert data["artifact"]["name"]=="design.bit"
+            assert data["artifact"]["sha256"]==expected
+            assert data["path"]=="build/ise-artifacts/"+job+".bit"
+            print("ISE_ARTIFACT_EXPORT=PASS",data["path"],expected)
+        break
+else:
+    raise SystemExit("Broker RPC unavailable")
+' "$1" "${2:-}"
+  }
+  broker_rpc '{"action":"engineering_idle"}' || fail "Engineering is not idle."
+  old_broker="$(r inspect -f '{{.Image}}' "$broker")"
+  [[ "$old_broker" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Invalid previous broker image."
+  if r image inspect "$rollback_tag" >/dev/null 2>&1; then
+    [[ "$(r image inspect -f '{{.Id}}' "$rollback_tag")" == "$old_broker" ]] ||
+      fail "Prior export rollback tag requires explicit reconciliation."
+  else
+    r image tag "$old_broker" "$rollback_tag"
+  fi
+  DOCKER_BUILDKIT=1 "${compose[@]}" build docker-broker
+  new_broker="$(r image inspect -f '{{.Id}}' "$broker_tag")"
+  [[ "$new_broker" =~ ^sha256:[a-f0-9]{64}$ && "$new_broker" != "$old_broker" ]] ||
+    fail "Expected a changed, tested broker candidate image."
+  broker_rpc '{"action":"engineering_idle"}' || fail "Engineering became busy during image build; no service replaced."
+  recreate_export_broker() {
+    "${compose[@]}" up -d --no-build --no-deps --force-recreate docker-broker &&
+      new_valid "$broker" && running_new "$broker" &&
+      [[ "$(r inspect -f '{{.Image}}' "$broker")" == "$1" ]] &&
+      broker_rpc '{"action":"status"}'
+  }
+  export_request="$(printf '{"action":"ise_rpc","tool":"build_result","arguments":{"ID":"%s","Artifact":"design.bit:export"}}' "$export_job")"
+  if recreate_export_broker "$new_broker" &&
+     broker_rpc "$export_request" "$export_digest" &&
+     r exec "$dev" python3 -c '
+import hashlib,pathlib,sys
+p=pathlib.Path("/repo/build/ise-artifacts")/(sys.argv[1]+".bit")
+assert p.is_file() and not p.is_symlink()
+assert hashlib.sha256(p.read_bytes()).hexdigest()==sys.argv[2]
+print("DEVELOPMENT_ARTIFACT_INTEGRITY=PASS")
+' "$export_job" "$export_digest"; then
+    say "ISE artifact export broker refresh passed. Image: $new_broker."
+    say "Prior broker rollback image: $old_broker. Preserve until live authenticated MCP acceptance."
+    exit 0
+  fi
+  if r image tag "$old_broker" "$broker_tag" && recreate_export_broker "$old_broker"; then
+    fail "Artifact export activation failed; previous broker restored."
+  fi
+  fail "Artifact export activation and rollback failed; recover the recorded prior broker locally."
 fi
 if [[ "$mode" == --activate-dev-usb ]]; then
   broker="$prefix-docker-broker-1"

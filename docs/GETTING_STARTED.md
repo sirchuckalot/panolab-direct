@@ -265,6 +265,19 @@ engineering-idle admission remain unchanged. Do not use an ad hoc
 network attachment, remote maintenance operation or unverified image
 replacement as a substitute for coordinated owner-local activation.
 
+For ordinary implementation bitstream export, the reviewed broker-only
+refresh is `bash ./panolab-install.sh --refresh-ise-export JOB SHA256`.
+Supply the exact successful job and independently verified bitstream
+digest. The command preserves the ISE worker, Manager, development
+container, networks and existing mounts; builds the tested broker image,
+replaces only that service, verifies retrieval and the development file,
+and attempts rollback to the previous broker on failure. Complete
+authenticated Manager MCP verification before acceptance. The result
+selector is `design.bit:export`; the output is under
+`/repo/build/ise-artifacts/`. No manual Docker artifact copy is required
+once qualified. The refresh does not program an FPGA or publish Git
+changes.
+
 For a subsequent native interface correction, use the existing
 rootless Engine, installed ISE license/network and guarded rebind.
 The native Manager and worker can be refreshed together, or the

@@ -198,6 +198,18 @@ class BranchWorkflow(unittest.TestCase):
         self.assertEqual(gateway.write_file(source, "Pano board\n")["written"], source)
         self.assertEqual(gateway.read_file(source)["content"], "Pano board\n")
 
+    def test_platform_inherits_ofl_source_authority(self):
+        source, manifest, meta, _, other = self.ofl_fixture()
+        self.remote["platform"] = self.remote[gateway.OFL_BRANCH]
+        gateway.switch_branch("platform")
+        self.assertEqual(gateway.write_file(source, "platform correction\n")["written"], source)
+        for name in (other, "third_party/registry.toml", gateway.OFL_SNAPSHOT+"/LICENSE",
+                     "projects/rescue/README.md", "research/example.txt"):
+            with self.assertRaises(ValueError):
+                gateway.write_file(name, "forbidden")
+        with self.assertRaisesRegex(ValueError, "pristine import"):
+            gateway.commit([source], "missing metadata")
+
     def test_ofl_source_commit_requires_complete_verified_manifest(self):
         source, manifest, meta, pristine, _ = self.ofl_fixture()
         gateway.switch_branch(gateway.OFL_BRANCH)
