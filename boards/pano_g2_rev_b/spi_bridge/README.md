@@ -1,6 +1,6 @@
 # Pano G2 Rev B native openFPGALoader board support
 
-Status: **Gates A–G preliminarily accepted; Gate H source and toolchain integration in progress.** The exact native bridge, readback, bounded single-sector erase/program/verify and original flash restoration were physically demonstrated on the authorized Rev B unit at 750 kHz. The mutation campaign is complete; no further physical operation is inferred. Installed openFPGALoader remains stock. Independent Codex audit remains required.
+Status: **Gates A–G preliminarily accepted; Gate H source and toolchain integration in progress.** The exact native bridge, readback, bounded single-sector erase/program/verify and original flash restoration were physically demonstrated on the authorized Rev B unit at 750 kHz. The mutation campaign is complete; no further physical operation is inferred. The platform image has since integrated the reconciled native loader (see the [engineering ledger](../../../docs/EVIDENCE.md)); the expanded-range correction below is a source milestone, not a verified replacement installed binary. Independent Codex audit remains required.
 
 
 ## Current operating baseline and capability matrix
@@ -8,8 +8,9 @@ Status: **Gates A–G preliminarily accepted; Gate H source and toolchain integr
 The current qualified **development** executable is built from the tracked
 openFPGALoader snapshot (pinned upstream ea44bb1beab9057da40815ef34df3e5b05938e76,
 with reviewed local changes). Gate G acceptance: 29c2ca5ab77956ea642e1a2e3c404bbe7ea8568f.
-The installed modern image still contains the stock upstream utility; do
-not mistake its v1.2.0 version string for this board-support build.
+The platform modern image integrates the earlier reconciled native loader;
+the expanded-range source correction is not yet verified as an installed
+binary. Do not identify the executable by its v1.2.0 version string alone.
 All entries below remain preliminary pending independent Codex audit.
 
 | Capability / revision | Source, software or licensed vendor evidence | Actual physical evidence and limits |
@@ -83,13 +84,20 @@ status; JTAG-only recovery is not qualified.
 
 Historical F qualification used the native --write-flash --offset
 --verify --skip-reset raw .bin path, with the preloaded verified bridge
-and the exact authorized sector. The currently tracked engineering guard
-admits only raw verified binary writes within that one sector and rejects
-bulk erase, MCS, protection mutation, arbitrary bridge selection and other
-unqualified modes. The F campaign is complete. This document grants no
-new write authorization. Do not treat the guard as a general security
-boundary. Future broader normal operational policy must be reviewed
-before installation or upstream submission.
+and the exact authorized sector. The platform source correction
+[`9562e8d0`](https://github.com/sirchuckalot/panolab-direct/commit/9562e8d0ce09cc38d6dc755367d89d9862ebb906)
+removes the campaign-specific fixed-sector limit: the programmer now
+admits the full physical 16 MiB address space, including identity-region
+addresses, subject to valid nonempty extent, physical sector/page geometry
+and the erase extent of the explicitly requested contiguous write. It
+retains verification, target/bridge checks and rejection of unsupported
+mutation modes. The offline range/opcode predicate tests passed for this
+revision; native integration and physical qualification of the expanded
+range remain open. The earlier single-sector physical results do not
+qualify arbitrary-address writes. The caller is responsible for approving
+and preserving every affected erase unit, including neighboring data and
+factory identity. Programmer capability is not authorization to modify a
+specific region. No new write is authorized by this documentation.
 
 For authorized temporary XVC, start the same executable with common cable
 arguments, --xvc --ip 127.0.0.1 --port <temporary-port>. Keep stdin open;
@@ -826,7 +834,7 @@ full acquisition and normal configuration restoration. Persistent
 restoration remains to be demonstrated.
 
 The owner explicitly approved this single-sector physical campaign.
-The temporary CLI guard checks raw .bin file extent and mandatory
+At the time of that campaign, the temporary CLI guard checks raw .bin file extent and mandatory
 --verify/--skip-reset, with 750 kHz and prior target/bridge/JEDEC
 checks. The actual parsed binary length is rechecked in program_spi.
 Only while that contiguous write executes, the transport permits

@@ -221,6 +221,35 @@ class TimingResultContracts(unittest.TestCase):
         return ise_proxy.call_worker({"tool": "build_result",
                                      "arguments": {"ID": JOB, "Artifact": artifact}}, self.command)
 
+    def test_application_export_verified_pages_and_fixed_destination(self):
+        bit = (bytes(range(256))*16493)[:4221965]
+        self.implementation_reports["design.bit"] = bit
+        self.metadata["artifacts"].append({"name":"design.bit","bytes":len(bit),
+                                           "sha256":hashlib.sha256(bit).hexdigest()})
+        request = {"tool":"build_result","arguments":{"ID":JOB,"Artifact":"design.bit:export"}}
+        exported = []
+        def publish(job, artifact, content, deadline):
+            exported.append((job,artifact,content))
+            return {"ok":True,"job_id":job,"path":"build/ise-artifacts/"+job+".bit"}
+        self.assertEqual(ise_proxy.call_worker(request,self.command)["error"],"ISE_EXPORT_NOT_ADMITTED")
+        answer = ise_proxy.call_worker(request,self.command,export=publish)
+        self.assertTrue(answer["ok"],answer)
+        self.assertEqual(exported[0][0],JOB)
+        self.assertEqual(exported[0][2],bit)
+        self.assertEqual([q["offset"] for q in self.requests if "offset" in q],list(range(0,len(bit),49152)))
+        exported.clear()
+        for change in ({"state":"running","exit_code":-1},{"state":"failed","exit_code":1},
+                       {"profile":"ise14-reference-timing"}):
+            with mock.patch.dict(self.metadata,change):
+                self.assertFalse(ise_proxy.call_worker(request,self.command,export=publish)["ok"])
+        self.page = lambda p: dict(p,chunk_base64="!" + p["chunk_base64"][1:])
+        self.assertFalse(ise_proxy.call_worker(request,self.command,export=publish)["ok"])
+        self.assertFalse(exported)
+        self.page = lambda p:p
+        self.metadata["artifacts"][-1]["sha256"]="0"*64
+        self.assertFalse(ise_proxy.call_worker(request,self.command,export=publish)["ok"])
+        self.assertFalse(exported)
+
     def test_verified_failing_path_projection(self):
         detail = b"""Slack (setup path): -0.375ns (requirement - (data path - clock skew + uncertainty))
 Source: soc/cpu/execute_reg (FF)
@@ -303,7 +332,7 @@ Destination: soc/secret_token
             source = Path("/usr/local/bin/panolab-broker.py")
         function = next(node for node in ast.parse(source.read_text()).body
                         if isinstance(node, ast.FunctionDef) and node.name == "dispatch")
-        env = {"TRUSTED_MAINTENANCE": False, "ise_proxy": ise_proxy, "command": self.command}
+        env = {"TRUSTED_MAINTENANCE": False, "SINGLE_TREE":False, "ise_proxy": ise_proxy, "command": self.command}
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), "exec"), env)
         report = b"WARNING:Xst:1293 - /private/SUPER_SECRET\n" + b" " * 49152 + b"\n"
         self.implementation_reports["xst.log"] = report
@@ -870,12 +899,14 @@ class PrivateCaptureContracts(unittest.TestCase):
             args = prefix + [json.dumps(request)]
             self.assertTrue(command(args, 3, ise_log_page=True)["ok"])
             env["capture_ise_log_page"].assert_called_once_with(args, 3)
-            for bad in (dict(request, artifact="design.bit"), dict(request, artifact="design.twr"),
+            binary = prefix + [json.dumps(dict(request, artifact="design.bit"))]
+            self.assertTrue(command(binary, 3, ise_log_page=True)["ok"])
+            for bad in (dict(request, artifact="design.bit",offset=ise_proxy.MAX_BITSTREAM), dict(request, artifact="design.twr"),
                         dict(request, offset=True), dict(request, offset=1), dict(request, page_bytes=8192),
                         dict(request, job_id="../unsafe")):
                 self.assertEqual(command(prefix + [json.dumps(bad)], 3, ise_log_page=True)["error"],
                                  "ISE_LOG_CAPTURE_REQUEST_INVALID")
-            env["capture_ise_log_page"].assert_called_once()
+            self.assertEqual(env["capture_ise_log_page"].call_count,2)
         script = "import os,sys; os.write(1, b'A'*int(sys.argv[1])); os.write(2, b'private')"
         argv = [sys.executable, "-c", script, "66000"]
         self.assertEqual(len(capture(argv, 3)["stdout"]), 66000)

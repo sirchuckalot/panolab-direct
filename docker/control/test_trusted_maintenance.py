@@ -72,5 +72,41 @@ class SingleTreeAdmissionTests(unittest.TestCase):
             ["python3","-B","/repo/agent/launcher.py","status","a"*32]}))
         self.assertIsNone(ns["single_tree_admission"]({"action":"ise_rpc","tool":"build_status"}))
 
+class BitstreamReceiverTests(unittest.TestCase):
+    def test_fixed_destination_and_no_overwrite(self):
+        import hashlib, subprocess, sys, tempfile
+        tree=ast.parse(SOURCE.read_text())
+        assignment=next(n for n in tree.body if isinstance(n,ast.Assign)
+                        and any(isinstance(t,ast.Name) and t.id=="BITSTREAM_RECEIVER" for t in n.targets))
+        code=ast.literal_eval(assignment.value)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"build").mkdir()
+            code=code.replace('os.open("/repo", directory)', 'os.open('+repr(tmp)+', directory)')
+            data=b"verified bitstream"*1000
+            digest=hashlib.sha256(data).hexdigest()
+            job="1795652101955866441"
+            def invoke(payload=data, j=job, d=digest):
+                return subprocess.run([sys.executable,"-B","-c",code,j,d,str(len(data))],
+                                      input=payload,capture_output=True)
+            self.assertNotEqual(invoke(b"corrupt").returncode,0)
+            self.assertNotEqual(invoke(j="../escape").returncode,0)
+            self.assertEqual(invoke().stdout,b"EXPORTED\n")
+            target=root/"build/ise-artifacts"/(job+".bit")
+            self.assertEqual(target.read_bytes(),data)
+            self.assertEqual(invoke().stdout,b"ALREADY_PRESENT\n")
+            target.write_bytes(b"changed")
+            self.assertNotEqual(invoke().returncode,0)
+            self.assertEqual(target.read_bytes(),b"changed")
+            target.unlink()
+            target.symlink_to(root/"outside")
+            self.assertNotEqual(invoke().returncode,0)
+            self.assertFalse((root/"outside").exists())
+            target.unlink()
+            target.parent.rmdir()
+            target.parent.symlink_to(root)
+            self.assertNotEqual(invoke().returncode,0)
+            self.assertFalse((root/(job+".bit")).exists())
+
 if __name__=="__main__":
     unittest.main()

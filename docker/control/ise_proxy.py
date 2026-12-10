@@ -27,6 +27,8 @@ IMPLEMENTATION_PROFILES = (
     "ise14-implementation-litex-t4",
 )
 TIMING_ARTIFACT = "design.twr"
+EXPORT_SELECTOR = "design.bit:export"
+MAX_BITSTREAM = 8 * 1024 * 1024
 PATH_SELECTOR = re.compile(r"design\.twr:paths:(0|[1-9][0-9]{0,3})")
 PATH_PAGE_SIZE = 16
 CHUNK_BYTES = 8192
@@ -57,6 +59,18 @@ def is_log_page(name, args):
             isinstance(args["artifact"], str) and args["artifact"] in LOG_ARTIFACTS and
             type(args["offset"]) == int and 0 <= args["offset"] < MAX_REPORT and
             args["offset"] % LOG_PAGE_BYTES == 0)
+
+
+def is_binary_page(name, args):
+    return (name == "build_result" and isinstance(args, dict) and
+            set(args) == {"job_id", "artifact", "offset"} and
+            isinstance(args["job_id"], str) and JOB.fullmatch(args["job_id"]) is not None and
+            args["artifact"] == "design.bit" and type(args["offset"]) == int and
+            0 <= args["offset"] < MAX_BITSTREAM and args["offset"] % LOG_PAGE_BYTES == 0)
+
+
+def is_large_page(name, args):
+    return is_log_page(name, args) or is_binary_page(name, args)
 
 
 # Python 2.6-compatible: the worker container uses the CentOS 6 runtime.
@@ -93,7 +107,7 @@ try:
  name=sys.argv[1]
  arguments=json.loads(sys.argv[2])
  log_page=(name=="build_result" and set(arguments)==set(("job_id","artifact","offset"))
-           and arguments["artifact"] in ''' + repr(tuple(sorted(LOG_ARTIFACTS))) + r''')
+           and arguments["artifact"] in ''' + repr(tuple(sorted(LOG_ARTIFACTS | {"design.bit"}))) + r''')
  # MCP can carry both structuredContent and a text copy of the same page.
  wire_limit=147456 if log_page else 524288
  output_limit=''' + repr(MAX_LOG_RPC_OUTPUT) + r''' if log_page else ''' + repr(MAX_RPC_OUTPUT) + r'''
@@ -223,7 +237,7 @@ def validate_tool(request):
         if {"ID","job_id"} <= args.keys() or {"Artifact","artifact"} <= args.keys():
             raise ValueError("UNEXPECTED_RESULT_ARGS")
         artifact=args.get("Artifact",args.get("artifact",""))
-        if not isinstance(artifact, str) or (artifact not in ("", TIMING_ARTIFACT) and not PATH_SELECTOR.fullmatch(artifact)):
+        if not isinstance(artifact, str) or (artifact not in ("", TIMING_ARTIFACT, EXPORT_SELECTOR) and not PATH_SELECTOR.fullmatch(artifact)):
             raise ValueError("INVALID_RESULT_ARGUMENTS")
         return name,{"job_id":jobid,"artifact":artifact}
     raise ValueError("UNKNOWN_TOOL")
@@ -594,6 +608,24 @@ def verified_report(artifact, metadata, identity, command, deadline):
     if len(content) != size or hashlib.sha256(content).hexdigest() != artifact["sha256"]:
         return fail("ISE_TIMING_ARTIFACT_INTEGRITY_FAILED")
     return content
+
+
+def export_bitstream(metadata, identity, command, deadline, publish):
+    """Use the same authenticated worker MCP paging as report retrieval."""
+    if (metadata["state"] != "succeeded" or metadata["exit_code"] != 0 or
+            identity.get("profile") not in IMPLEMENTATION_PROFILES or
+            not isinstance(identity.get("project"), str) or
+            not NAME.fullmatch(identity["project"])):
+        return fail("ISE_EXPORT_JOB_NOT_ADMITTED")
+    artifact = next((a for a in metadata["artifacts"] if a["name"] == "design.bit"), None)
+    if artifact is None or not 0 < artifact["bytes"] <= MAX_BITSTREAM:
+        return fail("ISE_EXPORT_ARTIFACT_SIZE_INVALID")
+    content = verified_report(artifact, metadata, identity, command, deadline)
+    if isinstance(content, dict):
+        return content
+    if time.monotonic() >= deadline:
+        return fail("ISE_RPC_DEADLINE")
+    return publish(metadata["job_id"], artifact, bytes(content), deadline)
 
 
 RESOURCE_NAMES = {
@@ -1096,7 +1128,7 @@ def worker_rpc(name, args, command, deadline):
         return fail("ISE_RPC_DEADLINE")
     docker = ["docker","exec","--user","0:0",WORKER,"python","-c",
               RPC_CLIENT,name,json.dumps(args,sort_keys=True)]
-    log_page = is_log_page(name, args)
+    log_page = is_large_page(name, args)
     timeout = min(45, remaining)
     run = command(docker, timeout, ise_log_page=True) if log_page else command(docker, timeout)
     if time.monotonic() >= deadline:
@@ -1124,7 +1156,7 @@ def worker_rpc(name, args, command, deadline):
     return reply
 
 
-def call_worker(request,command):
+def call_worker(request,command,export=None):
     try:
         name,args=validate_tool(request)
         deadline = time.monotonic() + REQUEST_SECONDS
@@ -1149,6 +1181,8 @@ def call_worker(request,command):
                 return fail("ISE_WORKER_DIAGNOSTIC_INVALID")
             return dict({"ok":True,"tool":"diagnose"},**signals)
         selector = args.pop("artifact") if name == "build_result" else ""
+        if selector == EXPORT_SELECTOR and export is None:
+            return fail("ISE_EXPORT_NOT_ADMITTED")
         timing = selector == TIMING_ARTIFACT
         paths = PATH_SELECTOR.fullmatch(selector)
         reply = worker_rpc(name, args, bounded_command, deadline)
@@ -1159,6 +1193,8 @@ def call_worker(request,command):
         if name == "build_result" and result["ok"]:
             if result["job_id"] != args["job_id"]:
                 return fail("ISE_RESULT_JOB_MISMATCH")
+            if selector == EXPORT_SELECTOR:
+                return export_bitstream(result, data, bounded_command, deadline, export)
             if paths:
                 return timing_paths_result(result, data, bounded_command, deadline, int(paths[1]))
             if timing:
