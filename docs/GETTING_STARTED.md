@@ -671,6 +671,52 @@ The image build fetches pinned public dependencies. Runtime verification uses
 the installed pins. Advance corresponding source locks, the image marker and
 verification evidence together when changing versions.
 
+### Optional LiteScope hardware diagnostics
+
+LiteScope is an owner-approved reusable development dependency, not a
+production PMC/PRP component. The central source registry selects the
+[BSD-2-Clause upstream snapshot](../third_party/litescope/b28dccce/upstream.toml)
+from [Enjoy-Digital LiteScope](https://github.com/enjoy-digital/litescope/tree/b28dcccea1009fa983684cabd55e61e4082d53a1).
+The pinned import includes the synthesizable analyzer, host drivers and
+waveform export utilities. No separate container, global package
+installation, permanent debug transport or automatic instrumentation is
+required.
+
+For a new diagnostic task, choose the signals, capture clock domain,
+depth, trigger and host-access transport appropriate to that design.
+Explicitly select LiteScope alongside the project's pinned compatible
+Migen/LiteX dependencies in the diagnostic source configuration; use
+`shared.source_registry.resolve` to validate the selected sources before
+adding them to that diagnostic process's Python path. Keep normal PMC and
+PRP manifests unchanged; their exact dependency sets intentionally
+exclude LiteScope. A future dedicated diagnostic project/profile must
+declare its own entry point and source closure rather than relax those
+production checks. The source registry's verification API can also be
+used for a non-hardware smoke check with an in-memory dependency selection.
+
+The upstream `LiteScopeAnalyzer` accepts a design-specific signal list;
+the host `LiteScopeAnalyzerDriver` uses the exported analyzer layout and
+an explicitly chosen compatible CSR access transport. Export digital
+traces in VCD/CSV or other supported formats for inspection. Keep capture
+data and generated debug bitstreams under the ignored build root.
+Diagnostic builds have separate artifact identity and qualification;
+instrumentation can affect routing, timing and resource use. No analyzer
+or transport is automatically embedded in a production image. Remove
+task-specific instrumentation after diagnosis, preserving only the
+validated production correction and useful evidence. Physical loads and
+debug access still require the existing operation-specific approval.
+
+The [GMII clock correction](../boards/pano_g2_rev_b/README.md#production-gmii-forwarded-clock-phase-correction-2026-12-10)
+is the original successful hardware troubleshooting example, not a
+required diagnostic implementation. On 2026-12-10 the optional snapshot's
+source and license hashes passed the registry verification; a generic
+8-bit, 32-sample analyzer was constructed and its host driver imported
+from the selected source in the normal dev container. Production PMC
+and PRP dependency resolution separately passed with four and nine
+components, respectively, and neither selected LiteScope. This smoke
+check does not qualify an arbitrary future instrumented design or
+transport.
+
 ### Buildx and the guarded rollback cleanup
 
 The [owner-local installer](../host/install-rootless-buildx.sh) pins Buildx
