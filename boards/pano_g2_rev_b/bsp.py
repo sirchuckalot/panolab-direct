@@ -344,6 +344,16 @@ def attach_g2_management(top, platform, *, freq, management_mac, board_id,
     top.rx_capture = PanoG2ReceiveCapture(eth_pads)
     top.phy = LiteEthPHY(clocks, top.rx_capture.pads, clk_freq=freq,
                          with_hw_init_reset=False)
+    # Rev B physical GMII correction: forward GTX half a cycle from the
+    # native data launch edge. In MII both DDR inputs remain high; internal
+    # PHY clocks, native MAC logic and the pinned upstream source are unchanged.
+    # See the BSP README for physical A/B evidence and qualification limits.
+    from litex.build.io import DDROutput
+    ddr = [x for x in top.phy.crg._fragment.specials
+           if isinstance(x, DDROutput) and x.o is clocks.gtx]
+    if len(ddr) != 1:
+        raise ValueError("expected exactly one native forwarded GTX output")
+    ddr[0].i1, ddr[0].i2 = ddr[0].i2, ddr[0].i1
     top.phy_receive = PanoG2ReceiveError(top.phy, top.rx_capture.pads)
     # Physical input clocks; routed reference analysis is documented in README.
     platform.add_period_constraint(clocks.rx, 8.0)

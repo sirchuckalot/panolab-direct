@@ -47,6 +47,26 @@ Ten tests passed on the laptop before publication, covering normal allocation, c
 
 This owner-directed revision recovery checkpoint is authoritative for the offline helper only, not PRP-2 gate acceptance. Device identity reconciliation (R1), actual factory address and isolated LAN verification (R2), JTAG/recovery, flash geometry and backup (R3–R5) remain open. No device-specific data or programming authority is included. The product build manifest and native integration are PRP-3/R1 deliverables; no FPGA build is represented by this checkpoint. Independent Codex review remains required. Later private candidates are not authoritative until reconciled and published.
 
+## Platform production-source consolidation (2026-12-10)
+
+All three combined PMC-bearing reference images inherit the Rev B
+[forwarded GMII clock correction](../../boards/pano_g2_rev_b/README.md#production-gmii-forwarded-clock-phase-correction-2026-12-10)
+through the common BSP attachment. The normal project manifest and build
+entry points contain no exploratory JTAG/LiteScope gateware or diagnostic
+build modes. The standalone regression suite remains a host-side
+verification asset.
+
+For source generation using an actual board identity, `--device-config`
+accepts the existing privately prepared, permission-restricted device
+configuration under the ignored build root. It validates the target,
+identity and MAC allocation, and must not be combined with the synthetic
+ICAP fixture. Slot 0 and 1 use the normal `build --slot 0/1` entry point;
+Slot 2 uses the normal `soc-management-build` or `soc-terminal-build`
+entry point with its verified BIOS inputs. Actual-device output is still
+an unqualified volatile candidate; ICAP is inhibited. Do not publish the
+device configuration or generated artifacts containing private identity.
+New routed-image timing checks and deployment admission remain separate.
+
 ## PRP-3/R1–R4 — recovered common integration and offline Slot 0
 
 The canonical source tree owns the common management attachment in `boards/pano_g2_rev_b/bsp.py` and the PRP fixture generator and manifest here. Shared PMC production and all four inherited upstream snapshots remain unchanged. The rejected exact RX placement and later Slot 1/2 application modifications are excluded. The recovered BSP SHA-256 is `e1d95773d5c012ab04e9ad1946d3825f436ce011a073d73b9c0c1191a3e109cd`, identical to the historical common-integration record.

@@ -92,6 +92,52 @@ material change or actual failure. Maintain a compact repeatable verification
 procedure and retain full reports privately. A source-identical design is
 not necessarily a bit-identical or physically equivalent implementation.
 
+### Production GMII forwarded-clock phase correction (2026-12-10)
+
+The physical Rev B bring-up exposed a failure not covered by the digital
+PMC regression: the native PHY forwarded GTX clock phase did not give
+reliable external GMII transmit sampling. The FPGA could receive network
+traffic, but Ethernet did not work end to end. Internal packet simulation
+does not model the PHY input setup/hold relationship, PCB propagation, or
+the phase of the forwarded pin clock.
+
+The board attachment now swaps the two inputs of the native LiteEth
+forwarded GTX `DDROutput` before Spartan-6 ODDR2 lowering. In GMII the
+native 1/0 pattern becomes 0/1, moving the forwarded rising edge half of
+the 8 ns clock period (nominally 4 ns) relative to transmit-data launch.
+In MII both inputs are high and the inactive GTX behavior is unchanged.
+The native PHY, internal clocks, reset, packet logic, and pinned upstream
+sources are unchanged. The adapter requires exactly one matching GTX DDR
+output and fails elaboration otherwise. All projects using
+`attach_g2_management` inherit the fix automatically.
+
+Diagnosis used temporary JTAG-accessible LiteScope observations at the
+PHY/MAC boundary, PHY status/loopback and host ARP/Etherbone tests. The
+successful SRAM-only diagnostic image (ISE job 1796875213070887942,
+SHA-256 `39348bd5141ff973ec19aa353b5545bd0f98c537b87e3ae0587d82917bc5083c`)
+used the native PHY with the GTX phase swap. Normal PHY configuration
+was restored before end-to-end testing. DHCP acquired a valid address;
+owner and agent observed actual ARP and Etherbone responses. Native
+LiteX host access verified 200 transactions, repeated raw host accesses
+150 transactions, and seeded randomized reads 1,000 transactions
+(2,486 words, no retries). A further 100 randomized transactions
+(248 words) passed, as did unmapped/partial access rejection, malformed
+and oversized record rejection, and subsequent management recovery.
+The existing 52-test simulation run also passed before diagnostic
+consolidation. These are distinct physical and simulated observations,
+not a claim that every simulation case ran on hardware.
+
+The owner accepted this as the working PMC functional baseline. Remove
+all exploratory LiteScope/JTAG gateware, alternative PHY experiments
+and diagnostic build flags from production; keep the above correction
+and standard regression coverage. The experiment established working
+end-to-end management for the observed image/link, not electrical
+margin, other speeds/transitions, ICAP operation, or timing closure
+of newly routed clean images. New images still require applicable
+routed timing checks. The original trace and packet evidence remain
+private under the ignored build root; no device identifiers or private
+flash contents are published.
+
 ## Physical access and recovery qualification
 
 The reference board is accessed through the existing modern container's
