@@ -42,7 +42,34 @@ def audit_imports(paths, cfg, allow_cpu=False, firmware_overlay=None):
             if not any(p.is_relative_to(x) for x in allowed):
                 raise ValueError(f"undeclared PanoLab source: {name}: {p}")
 
-def build(cfg, paths, out, *, icap_fixture=False, slot=0):
+def volatile_device_identity(path):
+    """Read a private owner-identified device input; never admit ICAP or flash writes."""
+    import re
+    from projects.prp.device_config import allocate_macs
+    path = build_output(path)
+    if not path.is_file() or path.stat().st_mode & 0o077:
+        raise ValueError("device configuration must be a private build input")
+    device = json.loads(path.read_text())
+    if device.get("schema") != 1 or device.get("target") != "pano_g2_rev_b":
+        raise ValueError("incorrect device configuration target")
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", device["serial"]):
+        raise ValueError("invalid physical label serial")
+    def mac(name):
+        value = device[name]
+        if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", value):
+            raise ValueError("invalid MAC encoding")
+        return int(value.replace(":", ""), 16)
+    allocated = allocate_macs(mac("factory_mac"))
+    if allocated != tuple(mac(n) for n in ("management_mac", "application_a_mac", "application_b_mac")):
+        raise ValueError("incorrect device MAC allocation")
+    if device["label_derived_stock_register_fields"]["board_id_from_rev_b_mapping"] != "0x08010000":
+        raise ValueError("incorrect Rev B board identifier")
+    if device["physical_observation"]["fpga_normalized_idcode"] != "0x0401d093":
+        raise ValueError("incorrect target FPGA")
+    return {"management_mac": allocated[0], "board_id": 0x08010000}
+
+
+def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None):
     application_fixture = False
     from litex.gen import LiteXModule
     from litex_boards.platforms.pano_logic_g2 import Platform
@@ -58,6 +85,12 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0):
     fixture = dict(cfg["fixture"])
     if fixture["management_mac"] != 0x020000000001 or fixture["board_id"] != 0 or fixture["image_id"] != 0:
         raise ValueError("offline candidate only: fixed synthetic identity required")
+    if device_config is not None:
+        if icap_fixture:
+            raise ValueError("never combine real identity with synthetic ICAP addresses")
+        fixture.update(volatile_device_identity(device_config))
+        fixture.pop("icap_slot_addresses", None)
+        fixture.pop("icap_spi_read_opcode", None)
     fixture["image_slot"] = fixture["image_id"] = slot
     freq = fixture["sys_clk_freq"]
     platform = Platform(revision="b")
@@ -144,7 +177,8 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0):
                 raise ValueError(f"unexpected source symlink: {f}")
             if f.is_file() and "__pycache__" not in f.parts:
                 inputs[f.relative_to(ROOT).as_posix()] = digest(f)
-    evidence = {"status":"source-only-unqualified-never-deploy", "project":cfg["name"],
+    evidence = {"status":("device-specific-volatile-source-only-unqualified" if device_config else
+                          "source-only-unqualified-never-deploy"), "project":cfg["name"],
         "fpga":platform.device, "fixture":fixture, "icap_fixture":icap_fixture,
         "application_fixture":application_fixture, "video_fixture":slot == 1,
         "python":sys.version.split()[0], "inputs":inputs,
@@ -491,7 +525,7 @@ def build_soc_reference(cfg, paths, out, *, bios=False):
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print("PRP_NATIVE_SOC_REFERENCE=PASS",regions)
 
-def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False):
+def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False,device_config=None):
     """Independent offline Slot 2 CPU+PMC+UART, optional native terminal."""
     from litex.gen import LiteXModule
     from litex.soc.integration import export
@@ -508,7 +542,9 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
     top=LiteXModule()
     top.soc=soc=create_native_soc(platform,125_000_000,integrated_rom_init=words)
     window=attach_uart_window(soc)
-    fixture=cfg["fixture"]
+    fixture=dict(cfg["fixture"])
+    if device_config is not None:
+        fixture.update(volatile_device_identity(device_config))
     attach_g2_management(top,platform,freq=125_000_000,
         management_mac=fixture["management_mac"],board_id=fixture["board_id"],
         image_id=2,image_slot=2,qualified_slots=tuple(fixture["qualified_slots"]),
@@ -546,8 +582,10 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
     for p in out.rglob("*"):
         if p.is_file():
             artifacts[p.relative_to(out).as_posix()]={"bytes":p.stat().st_size,"sha256":digest(p)}
-    evidence={"status":"independent-combined-source-only-never-deploy",
-        "slot":2,"synthetic_management_mac":fixture["management_mac"],
+    evidence={"status":("device-specific-volatile-source-only-unqualified" if device_config else
+                        "independent-combined-source-only-never-deploy"),
+        "slot":2,"management_mac":fixture["management_mac"],"board_id":fixture["board_id"],
+        "device_specific":device_config is not None,
         "bios_sha256":firmware["sha256"],"terminal":terminal,"app_base":APP_BASE,"app_size":APP_SIZE,
         "host_registers":window.remote_map,"native_registers":window.native_map,
         "source_sha256":{name:digest(ROOT/name) for name in (
@@ -557,7 +595,7 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
         "terminal_source":digest(ROOT/"projects/prp/video_terminal.py") if terminal else None,
         "font_manifest_sha256":digest(paths["terminus-font"].parent/"files.sha256") if terminal else None,
         "limitations":["Native terminal with provisional transmitter address; no application Ethernet" if terminal else "No video terminal or application Ethernet",
-                       "ICAP inhibited, synthetic identity, never deploy",
+                       ("ICAP inhibited, device-specific volatile candidate only" if device_config else "ICAP inhibited, synthetic identity, never deploy"),
                        "No combined routed timing or physical acceptance"]}
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print("PRP_SLOT2_TERMINAL_SOURCE=PASS" if terminal else "PRP_SLOT2_HEADLESS_SOURCE=PASS",window.remote_map)
@@ -571,7 +609,10 @@ def main(manifest=MANIFEST):
     p.add_argument("--bios-evidence",type=Path,help="retained BIOS build directory for simulation")
     p.add_argument("--slot",type=int,choices=(0,1),default=0,help="synthetic offline image only")
     p.add_argument("--icap-fixture",action="store_true",help="non-deployable synthetic ICAP slot map")
+    p.add_argument("--device-config", type=Path, help="private real-device volatile qualification input; ICAP inhibited")
     args=p.parse_args()
+    if args.device_config is not None and (args.mode not in ("build","soc-management-build","soc-terminal-build") or args.icap_fixture):
+        p.error("device configuration is allowed only for volatile candidate generation without synthetic ICAP")
     if os.environ.get("PANOLAB_SOURCE_VERIFIED")!="1":
         p.error("invoke via shared/source_registry.py")
     cfg=load_project(manifest)
@@ -580,7 +621,7 @@ def main(manifest=MANIFEST):
         if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
             p.error("soc-management-build requires output, BIOS evidence and hashes")
         firmware=verify_bios_artifacts(paths,args.bios_evidence,json.loads(args.expected_hashes))
-        build_soc_management_reference(cfg,paths,args.output,args.bios_evidence,firmware,terminal=args.mode=="soc-terminal-build")
+        build_soc_management_reference(cfg,paths,args.output,args.bios_evidence,firmware,terminal=args.mode=="soc-terminal-build",device_config=args.device_config)
         return 0
     if args.mode in ("bios-sim","bios-csr-sim"):
         if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
@@ -611,7 +652,7 @@ def main(manifest=MANIFEST):
     if args.mode=="build":
         if args.output is None:
             p.error("build requires --output")
-        build(cfg,paths,args.output,icap_fixture=args.icap_fixture,slot=args.slot)
+        build(cfg,paths,args.output,icap_fixture=args.icap_fixture,slot=args.slot,device_config=args.device_config)
         return 0
     if args.output is not None or args.icap_fixture or args.slot!=0:
         p.error("test does not use build options")

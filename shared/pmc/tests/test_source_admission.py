@@ -77,6 +77,121 @@ class SourceAdmissionTest(unittest.TestCase):
                 run_simulation(top,{"eth_rx":[proc(),passive(watch)()]},
                     clocks={"sys":10,"eth_rx":10})
 
+    def test_gmii_pins_dhcp_end_to_end(self):
+        """Exercise real native GMII digital pin interfaces, not abstract MAC streams."""
+        from migen import Record, Constant, ClockDomainsRenamer
+        from litex.gen.sim import run_simulation, passive
+        from liteeth.phy.parallel.gmii_mii import (LiteEthPHYGMIIMIIRX,
+            LiteEthPHYGMIIMIITX, rx_pads_layout, tx_pads_layout)
+        from boards.pano_g2_rev_b.bsp import PanoG2ReceiveError, PanoG2ReceiveCapture
+        from types import SimpleNamespace
+        import struct, zlib
+        # RFC 7042 documentation address, deliberately nonzero in all low lanes.
+        mac = bytes.fromhex("00005e005301")
+        peer = bytes.fromhex("00005e005302")
+        ip, server = 0xc0a80164, 0xc0a80101
+        top = LiteXModule()
+        rxpads, txpads = Record(rx_pads_layout), Record(tx_pads_layout)
+        top.capture = PanoG2ReceiveCapture(rxpads)
+        top.rx = ClockDomainsRenamer("eth_rx")(LiteEthPHYGMIIMIIRX(top.capture.pads,Constant(0)))
+        top.tx = ClockDomainsRenamer("eth_tx")(LiteEthPHYGMIIMIITX(txpads,Constant(0)))
+        phy = SimpleNamespace(dw=8,source=top.rx.source,sink=top.tx.sink,
+                              tx_clk_freq=125e6,rx_clk_freq=125e6)
+        top.adapter = PanoG2ReceiveError(phy,top.capture.pads)
+        top.pmc = PanoLabManagementCore(top.adapter,8192,int.from_bytes(mac,"big"),1,1,0,(0,))
+        frames = []
+        replies = []
+        def checksum(data):
+            n=sum(int.from_bytes(data[i:i+2],"big") for i in range(0,len(data),2))
+            while n>>16:n=(n&65535)+(n>>16)
+            return (~n)&65535
+        def decode(wire, kind):
+            self.assertEqual(wire[:8],b"\x55"*7+b"\xd5")
+            self.assertEqual(wire[-4:],zlib.crc32(wire[8:-4]).to_bytes(4,"little"))
+            f=wire[8:-4]
+            self.assertEqual(f[:14],b"\xff"*6+mac+b"\x08\x00")
+            self.assertEqual(f[14],0x45)
+            self.assertEqual(checksum(f[14:34]),0)
+            self.assertEqual(f[26:34],bytes(4)+b"\xff"*4)
+            total=int.from_bytes(f[16:18],"big")
+            sport,dport,ulen,udp_checksum=struct.unpack("!4H",f[34:42])
+            self.assertEqual((sport,dport,ulen),(68,67,total-20))
+            self.assertEqual(len(f),14+total)
+            p=f[42:42+ulen-8]
+            self.assertEqual(p[:4],bytes([1,1,6,0]))
+            self.assertEqual(p[28:34],mac)
+            self.assertEqual(p[236:240],bytes.fromhex("63825363"))
+            opts={}
+            i=240
+            while i<len(p):
+                k=p[i];i+=1
+                if k==255:break
+                if not k:continue
+                self.assertLess(i,len(p));n=p[i];i+=1
+                self.assertLessEqual(i+n,len(p));opts[k]=p[i:i+n];i+=n
+            else:self.fail("missing DHCP END")
+            self.assertEqual(opts[53],bytes([kind]))
+            self.assertEqual(opts[55],bytes([1,3]))
+            # Characterize the existing native encoder without implying
+            # that a server must reject this opaque identifier.
+            self.assertIn(opts[61],(mac,b"\x01"+mac))
+            print("GMII_DHCP_PACKET",kind,"payload_bytes",len(p),
+                  "client_id",opts[61].hex(),"FCS_and_IP_checksum=PASS")
+            return p[4:8],opts
+        def reply(xid,kind):
+            p=bytearray(236);p[:4]=bytes([2,1,6,0]);p[4:8]=xid
+            p[16:20]=ip.to_bytes(4,"big");p[28:34]=mac
+            # Realistic option order, unknown options, standard minimum
+            # BOOTP-sized padding and a nonzero UDP checksum.
+            p+=bytes.fromhex("63825363")+bytes([53,1,kind,1,4,255,255,255,0,3,4])+server.to_bytes(4,"big")
+            p+=bytes([54,4])+server.to_bytes(4,"big")+bytes([51,4])+struct.pack("!I",120)
+            p+=bytes([6,4])+server.to_bytes(4,"big")+bytes([255])
+            p=p.ljust(300,b"\x00")
+            udp=bytearray(struct.pack("!4H",67,68,len(p)+8,0)+p)
+            pseudo=struct.pack("!IIBBH",server,0xffffffff,0,17,len(udp))
+            udp[6:8]=struct.pack("!H",checksum(pseudo+udp) or 65535)
+            h=bytearray(struct.pack("!BBHHHBBHII",0x45,0,len(udp)+20,0,0,64,17,0,server,0xffffffff))
+            h[10:12]=struct.pack("!H",checksum(h))
+            f=b"\xff"*6+peer+b"\x08\x00"+h+udp
+            return b"\x55"*7+b"\xd5"+f+zlib.crc32(f).to_bytes(4,"little")
+        @passive
+        def monitor():
+            buf=bytearray()
+            while True:
+                if (yield txpads.tx_en):buf.append((yield txpads.tx_data))
+                elif buf:frames.append(bytes(buf));buf.clear()
+                yield
+        @passive
+        def receive():
+            while True:
+                if replies:
+                    for b in replies.pop(0):
+                        yield rxpads.rx_dv.eq(1);yield rxpads.rx_data.eq(b);yield
+                    yield rxpads.rx_dv.eq(0)
+                    for _ in range(12):yield
+                else:yield
+        def wait():
+            for _ in range(6000):
+                if frames:return frames.pop(0)
+                yield
+            self.fail("no DHCP frame at physical TX pins")
+        def exercise():
+            xid,_=decode((yield from wait()),1)
+            replies.append(reply(xid,2))
+            request,opts=decode((yield from wait()),3)
+            self.assertEqual(request,xid)
+            self.assertEqual(opts[50],ip.to_bytes(4,"big"))
+            self.assertEqual(opts[54],server.to_bytes(4,"big"))
+            replies.append(reply(xid,5))
+            for _ in range(3000):
+                if (yield top.pmc.address_valid):break
+                yield
+            else:self.fail("valid padded DHCP ACK did not establish lease")
+            self.assertEqual((yield top.pmc.ip_address),ip)
+            print("GMII_PIN_DHCP_DORA=PASS")
+        run_simulation(top,{"sys":exercise(),"eth_tx":monitor(),"eth_rx":receive()},
+            clocks={"sys":10,"pmc_net":10,"eth_tx":10,"pmc_tx":10,"eth_rx":10,"pmc_rx":10})
+
     def test_physical_rx_error_complete_mac(self):
         from migen import Record, Constant, ClockDomainsRenamer
         from litex.gen.sim import run_simulation, passive
