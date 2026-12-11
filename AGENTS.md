@@ -14,6 +14,8 @@ The owner directs the project and may revise any previous owner-defined decision
 
 ChatGPT gives Codex a bounded objective, relevant source and requirements, permitted changes, constraints, acceptance tests and deliverables. Supply only context needed for that task. Codex may inspect additional relevant canonical sources; neither agent must reconstruct project history to perform routine work.
 
+Maintain one active Codex engineering session and sequential source modification by default. Do not delegate to AI subagents or initiate parallel engineering sessions without demonstrated justification and applicable owner authorization. Native build and simulation parallelism remains permitted. ChatGPT consolidates review findings before requesting corrective work.
+
 Review actual changes and test evidence together, correct deficiencies and repeat as necessary. ChatGPT brings genuine architectural decisions to the owner, then directs implementation of the agreed decision without reopening the discussion. When explicitly authorized, ChatGPT may perform bounded implementation during Codex unavailability; record the outstanding independent review.
 
 ## One authoritative source
@@ -36,7 +38,7 @@ Use the existing laboratory and approved interfaces. Maintain one modern develop
 
 ## Execution and evidence
 
-Read the canonical policy at session entry and only the requirements applicable to the assignment. Check actual prerequisites, current source, tool availability and active job state as needed. Avoid repeated admission checks without a change or demonstrated need. Verify native Codex instruction discovery before eliminating redundant policy injection. Retain the launcher admission, job identity and result safeguards in `agent/README.md`; do not duplicate standing policy in task prompts. Measure actual execution and usage before attributing failures to policy size. Do not launch jobs simply to consume or probe unavailable capacity.
+Read the canonical policy at session entry and only the requirements applicable to the assignment. Verify necessary prerequisites and active job state. Reuse native agent capabilities; avoid duplicated instructions and unnecessary checks. Respect provider capacity limits. Base engineering decisions on evidence rather than assumptions.
 
 Use the normal laptop tools for implementation, simulation, licensed builds and physical tests. Diagnose ordinary engineering failures and continue the corrective loop. Do not invent evidence, hide failures, relax requirements silently or claim acceptance from a process exit alone.
 
