@@ -203,6 +203,53 @@ before accepting the experiment. If the restricted deployment fails, recover
 using the owner-local prior Git revision and its existing deployment recipe,
 never by creating a private source clone.
 
+### Managed Codex execution
+
+Codex runs from `/repo` in the existing development container and discovers
+the canonical `AGENTS.md` natively. The launcher passes only the assignment;
+the startup recipe does not copy a global project-policy shim. Existing
+authentication and required configuration are unchanged. Use the local
+`codex debug prompt-input` diagnostic to investigate instruction discovery
+without a model assignment; inspect only necessary facts, not private context.
+
+Place a task-specific UTF-8 prompt under `/repo/build`. Through the normal
+authenticated development interface:
+
+```bash
+python3 -B /repo/agent/launcher.py start --workdir /repo \
+  --prompt-file /repo/build/task.txt
+python3 -B /repo/agent/launcher.py status JOB_ID
+python3 -B /repo/agent/launcher.py result JOB_ID
+python3 -B /repo/agent/launcher.py tail JOB_ID --bytes 8192
+```
+
+Supply `--prerequisites /repo/build/inputs.json` only when additional inputs
+or tools need explicit admission. The optional JSON object contains `files`
+(objects with `path` and optional `sha256`), `directories` and `executables`
+(string arrays); paths must be approved absolute paths in `/repo`.
+Use `--resume SESSION_UUID` with a new prompt for related work when the
+native session is available.
+
+The launcher retains a detached supervisor because remote requests may end
+before the process. The existing broker admits sequential engineering.
+Private job records under `/repo/build/codex-jobs/JOB_ID` retain the task
+prompt, native `events.jsonl`, `final-message.txt`, diagnostic `codex.log`
+and atomic `status.json`. Result fields expose the native session identifier,
+turn state and reported usage where present. `tail` returns bounded existing
+log text without creating a copy. Older terminal records remain readable.
+Process exit and native completion are not engineering acceptance; review
+the final message, actual source changes and tests. Native error events
+retain the evidence needed to distinguish provider limits from other failures.
+
+`CODEX_HOME` currently uses temporary container storage; session retention
+between executions still needs live qualification and must not be assumed
+across container replacement/restart. Do not alter the private credential
+mount. The previous startup command can copy the old mounted shim until
+the corrected recipe is deployed or the exact obsolete shim is removed
+through owner-local configuration maintenance.
+
+Deterministic regression: `python3 -B /repo/agent/test_launcher.py`.
+
 ### Historical temporary management recovery
 
 The restricted deployment retires the remote maintenance route and stops

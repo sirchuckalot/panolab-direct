@@ -15,7 +15,6 @@ DOCS = (
     "docs/GETTING_STARTED.md",
     "docs/TOOLCHAIN_MCP_CONTRACT.md",
     "specs/PANOLAB_DIRECT_v1_0.txt",
-    "agent/README.md",
     "boards/pano_g2_rev_b/README.md",
     "projects/rescue/README.md",
     "projects/rescue/ARTIFACTS.md",
@@ -155,7 +154,10 @@ class SnapshotIntegrity(unittest.TestCase):
         agents = (ROOT / "AGENTS.md").read_text()
         operations = (ROOT / "docs/GETTING_STARTED.md").read_text()
         architecture = (ROOT / "docs/ARCHITECTURE.md").read_text()
-        self.assertIn("one coherent reviewed commit", " ".join(agents.split()))
+        self.assertIn("Commit and push coherent milestones", " ".join(agents.split()))
+        self.assertNotIn("agent/README.md", agents)
+        self.assertFalse((ROOT / "agent/startup-AGENTS.md").exists())
+        self.assertFalse((ROOT / "agent/README.md").exists())
         self.assertIn("GitHub Actions is legitimate CI", operations)
         self.assertIn("do not commit and push each trial", operations.lower())
         self.assertIn("current decision baseline", architecture.lower())

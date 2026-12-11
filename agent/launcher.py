@@ -177,10 +177,11 @@ def admit(workdir, prompt_path, manifest, expected=None):
         last = f"verified {label}"
         return value
 
-    policy = verify("policy_sha256", POLICY, lambda: read_text_input(POLICY))
-    manifest_data = verify("declaration_sha256", manifest, lambda: read_text_input(manifest, 65536))
-    # Parse the exact bytes verified above.
-    values = verify("declaration", manifest, lambda: declaration(manifest_data))
+    verify("policy_sha256", POLICY, lambda: read_text_input(POLICY))
+    values = {"files": [], "directories": [], "executables": []}
+    if manifest is not None:
+        manifest_data = verify("declaration_sha256", manifest, lambda: read_text_input(manifest, 65536))
+        values = verify("declaration", manifest, lambda: declaration(manifest_data))
     prompt = verify("prompt_sha256", prompt_path, lambda: read_text_input(prompt_path))
     verify("workdir", workdir, lambda: directory(workdir))
     for item in values["files"]:
@@ -197,7 +198,7 @@ def admit(workdir, prompt_path, manifest, expected=None):
         verify(f"directory {entry}", entry, lambda: directory(Path(entry)))
     for name in dict.fromkeys(["codex", *values["executables"]]):
         verify(f"executable {name}", name, lambda: executable(name))
-    return checks, policy, prompt
+    return checks, prompt
 
 
 def sync_directory(path):
@@ -249,48 +250,46 @@ def job_directory(job_id):
     return job
 
 
-VERDICT_INSTRUCTIONS = b"""
-End your final response with a single JSON object on its own last line.
-Use {"outcome":"COMPLETED"} or {"outcome":"ENGINEERING_BLOCKED"} for engineering
-outcomes, or {"outcome":"INFRASTRUCTURE_BLOCKED","resource":"...","error":"...",
-"last_step":"...","stopped_work":"..."} on one line for an infrastructure blocker.
-Use {"outcome":"PASS"} only for an explicitly assigned gate whose acceptance
-criteria were verified. Include evidence in the preceding text. Redact secrets.
-"""
+def native_result(path):
+    """Summarize native execution events, without inferring engineering acceptance."""
+    result = dict(native_session_id=None, native_turn_state=None,
+                  usage=None, event_parse_errors=0)
+    if not path.exists():
+        return result
+    with path.open("rb") as events:
+        for line in events:
+            try:
+                event = json.loads(line)
+                if not isinstance(event, dict):
+                    raise ValueError("expected event object")
+            except (ValueError, UnicodeError, RecursionError):
+                result["event_parse_errors"] += 1
+                continue
+            kind = event.get("type")
+            if kind == "thread.started" and isinstance(event.get("thread_id"), str):
+                result["native_session_id"] = event["thread_id"]
+            elif kind in ("turn.completed", "turn.failed"):
+                result["native_turn_state"] = kind.removeprefix("turn.")
+                usage = event.get("usage")
+                if isinstance(usage, dict):
+                    result["usage"] = {k: v for k, v in usage.items()
+                                       if type(v) is int and v >= 0}
+    return result
 
 
-def instructions(policy, prompt):
-    return policy + b"\n\n" + VERDICT_INSTRUCTIONS + b"\nJob instructions\n" + prompt
-
-
-def verdict(path):
-    data = file_read(path, MAX_INPUT).decode("utf-8")
-    lines = data.rstrip().splitlines()
-    if not lines:
-        raise ValueError("missing final verdict")
-    result = json.loads(lines[-1], object_pairs_hook=unique_object)
-    if not isinstance(result, dict):
-        raise ValueError("final verdict must be a JSON object")
-    outcome = result.get("outcome")
-    if outcome == "INFRASTRUCTURE_BLOCKED":
-        fields = {"resource", "error", "last_step", "stopped_work"}
-        if set(result) != fields | {"outcome"} or any(
-            not isinstance(result[key], str) or not result[key].strip() for key in fields
-        ):
-            raise ValueError("infrastructure verdict requires blocker details")
-        return None, {key: result[key] for key in sorted(fields)}
-    if set(result) != {"outcome"} or outcome not in ("COMPLETED", "ENGINEERING_BLOCKED", "PASS"):
-        raise ValueError("invalid engineering outcome")
-    return outcome, None
-
-
-def start(workdir, prompt_file, manifest):
+def start(workdir, prompt_file, manifest=None, resume_session=None):
     if workdir != REPO:
         raise Blocked(workdir, "workdir must be the canonical checkout", "managed job admission")
+    if resume_session is not None:
+        try:
+            if str(uuid.UUID(resume_session)) != resume_session:
+                raise ValueError("expected canonical session UUID")
+        except ValueError as error:
+            raise Blocked("resume session", error, "managed job admission") from error
     for path in (prompt_file, manifest):
-        if not path.is_relative_to(BUILD_ROOT):
+        if path is not None and not path.is_relative_to(BUILD_ROOT):
             raise Blocked(path, "job inputs must be under the canonical build root", "managed job admission")
-    checks, policy, prompt = admit(workdir, prompt_file, manifest)
+    checks, prompt = admit(workdir, prompt_file, manifest)
     JOB_ROOT.mkdir(mode=0o700, exist_ok=True)
     if scoped(JOB_ROOT) != JOB_ROOT:
         raise ValueError("invalid job store")
@@ -302,7 +301,7 @@ def start(workdir, prompt_file, manifest):
     sync_directory(JOB_ROOT)
     fd = os.open(job / "prompt.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
     with os.fdopen(fd, "wb") as stream:
-        stream.write(instructions(policy, prompt))
+        stream.write(prompt)
         stream.flush()
         os.fsync(stream.fileno())
 
@@ -314,7 +313,9 @@ def start(workdir, prompt_file, manifest):
                       exit_code=None, reason=None, engineering_outcome=None,
                       infrastructure_verdict=None, infrastructure_blocker=None,
                       policy_sha256=checks["policy_sha256"], admission=checks,
-                      prompt_source=str(prompt_file), prerequisite_manifest=str(manifest))
+                      prompt_source=str(prompt_file),
+                      prerequisite_manifest=str(manifest) if manifest is not None else None,
+                      resume_session=resume_session)
         fd = os.open(job / "codex.log", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as log:
             save_status(job, status)
@@ -352,8 +353,9 @@ def supervise(job_id, lock):
             if not isinstance(status["admission"], dict):
                 raise ValueError("missing or malformed admission record")
             workdir = Path(status["workdir"])
-            checks, policy, prompt = admit(
-                workdir, Path(status["prompt_source"]), Path(status["prerequisite_manifest"]),
+            manifest = status["prerequisite_manifest"]
+            checks, prompt = admit(
+                workdir, Path(status["prompt_source"]), Path(manifest) if manifest else None,
                 expected=status["admission"],
             )
             resource = job / "prompt.txt"
@@ -361,16 +363,21 @@ def supervise(job_id, lock):
                            "rb") as snapshot:
                 if not stat.S_ISREG(os.fstat(snapshot.fileno()).st_mode):
                     raise ValueError("stored instructions must be a regular file")
-                assembled = instructions(policy, prompt)
-                if snapshot.read(len(assembled) + 1) != assembled:
+                if snapshot.read(len(prompt) + 1) != prompt:
                     raise ValueError("stored instructions differ from verified inputs")
                 snapshot.seek(0)
                 resource = checks["executable codex"][0]
                 last = "reverified admission and stored instructions"
                 status["started_at"] = utc_now()
                 save_status(job, status)
-                command = [resource, *CODEX[1:-1], "--output-last-message", str(report), "-"]
-                process = subprocess.Popen(command, stdin=snapshot, cwd=workdir)
+                resume = status.get("resume_session")
+                command = [resource, "exec", *(["resume"] if resume else []),
+                           *CODEX[2:-1], "--json", "--output-last-message", str(report)]
+                if resume:
+                    command.append(resume)
+                with (job / "events.jsonl").open("xb") as events:
+                    process = subprocess.Popen(command + ["-"], stdin=snapshot,
+                                               stdout=events, cwd=workdir)
         except (OSError, ValueError, KeyError, TypeError) as error:
             blocker = error if isinstance(error, Blocked) else Blocked(resource, error, last)
             terminal(job, blocked_status(status, blocker.details), "interrupted",
@@ -378,23 +385,24 @@ def supervise(job_id, lock):
             return
         exit_code = process.wait()
         state = "succeeded" if exit_code == 0 else "failed"
-        reason = None
+        reason = "codex_exit_nonzero" if exit_code else None
         try:
             os.fsync(sys.stdout.fileno())
+            with (job / "events.jsonl").open("rb") as events:
+                os.fsync(events.fileno())
+            status.update(native_result(job / "events.jsonl"))
         except OSError as error:
             status = blocked_status(status, Blocked(job / "codex.log", error,
                                                     "collected Codex exit code").details)
             terminal(job, status, state, exit_code, "log_sync_failed")
             return
-        try:
-            outcome, blocker = verdict(report)
-            status["engineering_outcome"] = outcome
-            if blocker:
-                status = blocked_status(status, blocker)
-                reason = "worker_infrastructure_blocked"
-        except (OSError, ValueError, RecursionError) as error:
-            status = blocked_status(status, Blocked(report, error, "synced worker log").details)
-            reason = "invalid_or_missing_worker_verdict"
+        if exit_code == 0 and (not report.is_file() or report.stat().st_size == 0):
+            status = blocked_status(status, Blocked(
+                report, "native final message missing", "collected execution result").details)
+            reason = "missing_final_message"
+        elif exit_code == 0 and (status["native_turn_state"] != "completed"
+                                  or status["event_parse_errors"]):
+            reason = "native_completion_unverified"
         terminal(job, status, state, exit_code, reason)
     finally:
         os.close(lock)
@@ -416,6 +424,7 @@ def status_for(job):
         status = read_status(job)
         if status["state"] == "running":
             lost = dict(status, state="lost", reason="supervisor_exited_without_result")
+            lost.update(native_result(job / "events.jsonl"))
             return blocked_status(lost, Blocked(
                 job / "supervisor.lock", "supervisor exited without recording a result",
                 "read last stored job status",
@@ -428,14 +437,15 @@ def status_for(job):
 def tail(job, byte_count):
     if not 1 <= byte_count <= MAX_TAIL_BYTES:
         raise ValueError("tail size must be between 1 and 1048576 bytes")
-    with (job / "codex.log").open("rb") as log:
+    source = job / "events.jsonl"
+    if not source.is_file():
+        source = job / "codex.log"
+    with source.open("rb") as log:
         end = log.seek(0, os.SEEK_END)
         log.seek(max(0, end - byte_count))
         data = log.read(min(end, byte_count))
-    with tempfile.NamedTemporaryFile(dir=job, prefix="tail-", suffix=".log",
-                                     delete=False) as snapshot:
-        snapshot.write(data)
-    return {"tail_file": snapshot.name, "bytes": len(data)}
+    return {"source": source.name, "tail": data.decode("utf-8", errors="replace"),
+            "bytes": len(data)}
 
 
 def main():
@@ -459,6 +469,7 @@ def main():
     launch.add_argument("--workdir", type=Path)
     launch.add_argument("--prompt-file", type=Path)
     launch.add_argument("--prerequisites", type=Path)
+    launch.add_argument("--resume", metavar="SESSION_UUID")
     for name in ("status", "result", "tail"):
         command = commands.add_parser(name)
         command.add_argument("job_id")
@@ -469,11 +480,10 @@ def main():
     last = "parsed launcher request"
     try:
         if args.command == "start":
-            for name, value in (("--workdir", args.workdir), ("--prompt-file", args.prompt_file),
-                                ("--prerequisites", args.prerequisites)):
+            for name, value in (("--workdir", args.workdir), ("--prompt-file", args.prompt_file)):
                 if value is None:
                     raise Blocked(name, "required start argument is missing", last)
-            print(start(args.workdir, args.prompt_file, args.prerequisites))
+            print(start(args.workdir, args.prompt_file, args.prerequisites, args.resume))
         else:
             resource = JOB_ROOT / args.job_id
             job = job_directory(args.job_id)
@@ -487,6 +497,10 @@ def main():
                     result.pop(key, None)
                 if args.command == "result":
                     result["log_file"] = "codex.log"
+                    for key, name in (("events_file", "events.jsonl"),
+                                      ("final_message_file", "final-message.txt")):
+                        if (job / name).is_file():
+                            result[key] = name
             if result.get("infrastructure_verdict") == "INFRASTRUCTURE_BLOCKED":
                 print("INFRASTRUCTURE_BLOCKED " + json.dumps(
                     dict(result["infrastructure_blocker"], job_id=args.job_id)

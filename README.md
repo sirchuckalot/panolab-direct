@@ -27,7 +27,7 @@ review and unified-image installation; the currently installed loader remains st
 | [Architecture](docs/ARCHITECTURE.md) | Operating baseline, ownership, trust boundaries and open qualifications |
 | [Installation and operations](docs/GETTING_STARTED.md) | Installation, development, verification, maintenance and recovery |
 | [Engineering sessions](AGENTS.md) | Binding session, repository ownership and commit rules for ChatGPT and Codex |
-| [Managed launcher](agent/README.md) | Job admission, result records and activation |
+| [Managed Codex execution](docs/GETTING_STARTED.md#managed-codex-execution) | Native instructions, execution and result retrieval |
 | [Vendor API](docs/TOOLCHAIN_MCP_CONTRACT.md) | Five persistent worker operations and control-plane adapters |
 | [Engineering milestone ledger](docs/EVIDENCE.md) | Chronological significant changes, exact commits, verified results and limits |
 | [Source and project standard](specs/PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md) | Ownership, dependencies, source closure, provenance and licensing |

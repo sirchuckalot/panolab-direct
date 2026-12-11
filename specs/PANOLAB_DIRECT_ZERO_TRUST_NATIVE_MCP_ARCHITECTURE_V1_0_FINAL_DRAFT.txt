@@ -1735,7 +1735,6 @@ DOCUMENTATION
     docs/ARCHITECTURE.md
     docs/GETTING_STARTED.md
     docs/TOOLCHAIN_MCP_CONTRACT.md
-    agent/README.md
     docs/EVIDENCE.md
 
         Reconcile the existing canonical documentation.

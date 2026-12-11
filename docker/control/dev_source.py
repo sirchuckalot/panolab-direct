@@ -163,7 +163,7 @@ def single_tree_layout(mounts, tmpfs, root, auth, *, legacy_alias=False,
 # One owner-controlled mount recipe for both install and guarded migration.
 SINGLE_TREE_START = """umask 077
 mkdir -p "$CODEX_HOME"
-for name in auth.json config.toml AGENTS.md installation_id; do
+for name in auth.json config.toml installation_id; do
     if [ -f "/codex-auth/$name" ] && [ ! -L "/codex-auth/$name" ]; then
         cp "/codex-auth/$name" "$CODEX_HOME/$name"
     fi

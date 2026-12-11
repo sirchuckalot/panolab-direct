@@ -16,20 +16,25 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 FAKE_CODEX = r"""
+import json
 import os
 from pathlib import Path
 import signal
 import sys
 import time
 
-assert sys.argv[1:5] == [
-    "exec", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox",
-    "--output-last-message",
-]
-assert sys.argv[6:] == ["-"]
+session = os.getenv("FAKE_RESUME", "12345678-1234-4234-8234-123456789abc")
+resume = os.getenv("FAKE_RESUME")
+expected = ["exec", *(["resume"] if resume else []),
+            "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox",
+            "--json", "--output-last-message"]
+assert sys.argv[1:1+len(expected)] == expected
+report = Path(sys.argv[1+len(expected)])
+assert sys.argv[2+len(expected):] == ([resume, "-"] if resume else ["-"])
 Path("received").write_bytes(sys.stdin.buffer.read())
-print("combined stdout", flush=True)
-print("combined stderr", file=sys.stderr, flush=True)
+print(json.dumps({"type":"thread.started","thread_id":session}), flush=True)
+print(json.dumps({"type":"turn.started"}), flush=True)
+print("native stderr", file=sys.stderr, flush=True)
 Path("ready.tmp").write_text(str(os.getppid()))
 Path("ready.tmp").rename("ready")
 deadline = time.monotonic() + 15
@@ -37,8 +42,13 @@ while not Path("release").exists():
     if time.monotonic() >= deadline:
         sys.exit(99)
     time.sleep(0.01)
-if os.environ["FAKE_VERDICT"]:
-    Path(sys.argv[5]).write_text(os.environ["FAKE_VERDICT"] + "\n")
+if os.environ["FAKE_MESSAGE"]:
+    report.write_text(os.environ["FAKE_MESSAGE"] + "\n")
+if os.environ["FAKE_EXIT"] == "0":
+    print(json.dumps({"type":"turn.completed","usage":{"input_tokens":42,
+                     "cached_input_tokens":12,"output_tokens":9}}), flush=True)
+else:
+    print(json.dumps({"type":"turn.failed","error":{"message":"synthetic failure"}}), flush=True)
 Path("done").touch()
 if os.environ["FAKE_EXIT"] == "signal":
     os.kill(os.getpid(), signal.SIGTERM)
@@ -83,7 +93,7 @@ class LauncherTest(unittest.TestCase):
         self.env = dict(os.environ, PATH=str(self.root))
         self.assertTrue(os.access(fake, os.X_OK), 'synthetic executable is not runnable')
         self.assertEqual(__import__('shutil').which('codex', path=self.env['PATH']), str(fake))
-        self.env["FAKE_VERDICT"] = '{"outcome":"COMPLETED"}'
+        self.env["FAKE_MESSAGE"] = "Implementation findings, subject to independent review."
         self.job_id = None
         self.addCleanup(self.release_job)
 
@@ -150,27 +160,34 @@ class LauncherTest(unittest.TestCase):
         self.assertIsNone(running["finished_at"])
         self.prompt.write_text("edited prompt")
         received = (self.workdir / "received").read_bytes()
-        self.assertTrue(received.startswith(self.policy.read_bytes() + b"\n\n"))
-        self.assertTrue(received.endswith(b"original prompt\n"))
+        self.assertEqual(received, b"original prompt\n")
+        self.assertNotIn(self.policy.read_bytes(), received)
         self.assertEqual((self.job / "prompt.txt").read_bytes(), received)
         self.assertEqual(running["policy_sha256"], hashlib.sha256(self.policy.read_bytes()).hexdigest())
         self.assertEqual((self.job / "prompt.txt").stat().st_mode & 0o777, 0o400)
         self.assertEqual(json.loads((self.job / "status.json").read_text())["workdir"],
                          str(self.workdir))
 
-        response = self.cli("tail", self.job_id, "--bytes", 16)
+        response = self.cli("tail", self.job_id, "--bytes", 256)
         self.assertEqual(response.returncode, 0, response.stderr)
-        self.assertNotIn("combined", response.stdout)
-        snapshot = json.loads(response.stdout)
-        self.assertEqual(snapshot["bytes"], 16)
-        self.assertEqual(Path(snapshot["tail_file"]).read_bytes(), b"combined stderr\n")
+        tail = json.loads(response.stdout)
+        self.assertEqual(tail["source"], "events.jsonl")
+        self.assertIn("thread.started", tail["tail"])
+        self.assertFalse(list(self.job.glob("tail-*.log")))
 
         result = self.finish()
         self.assertEqual((result["state"], result["exit_code"]), ("succeeded", 0))
-        self.assertEqual(result["engineering_outcome"], "COMPLETED")
+        self.assertIsNone(result["engineering_outcome"])
         self.assertIsNone(result["infrastructure_verdict"])
-        self.assertEqual((self.job / result["log_file"]).read_bytes(),
-                         b"combined stdout\ncombined stderr\n")
+        self.assertEqual(result["native_turn_state"], "completed")
+        self.assertEqual(result["native_session_id"], "12345678-1234-4234-8234-123456789abc")
+        self.assertEqual(result["usage"], dict(input_tokens=42, cached_input_tokens=12,
+                                               output_tokens=9))
+        self.assertEqual(result["event_parse_errors"], 0)
+        self.assertEqual((self.job / result["log_file"]).read_bytes(), b"native stderr\n")
+        self.assertEqual((self.job / result["final_message_file"]).read_text(),
+                         self.env["FAKE_MESSAGE"] + "\n")
+        self.assertEqual(result["events_file"], "events.jsonl")
         self.assertLessEqual(result["created_at"], result["started_at"])
         self.assertLessEqual(result["started_at"], result["finished_at"])
         self.assertTrue(result["finished_at"].endswith("+00:00"))
@@ -251,9 +268,32 @@ class LauncherTest(unittest.TestCase):
         self.manifest.unlink()
         self.assert_admission_block(self.manifest)
 
-    def test_missing_declaration_argument(self):
+    def test_manifest_is_optional(self):
+        self.env["FAKE_EXIT"] = "0"
         result = self.cli("start", "--workdir", self.workdir, "--prompt-file", self.prompt)
-        self.assert_admission_block("--prerequisites", result)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.job_id = result.stdout.strip()
+        self.job = self.build / "codex-jobs" / self.job_id
+        self.wait_for(lambda: (self.workdir / "ready").exists())
+        self.assertEqual(self.finish()["native_turn_state"], "completed")
+
+    def test_native_resume_command(self):
+        self.env["FAKE_EXIT"] = "0"
+        self.env["FAKE_RESUME"] = "87654321-4321-4321-8321-cba987654321"
+        result = self.cli("start", "--workdir", self.workdir, "--prompt-file", self.prompt,
+                          "--resume", self.env["FAKE_RESUME"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.job_id = result.stdout.strip()
+        self.job = self.build / "codex-jobs" / self.job_id
+        self.wait_for(lambda: (self.workdir / "ready").exists())
+        terminal = self.finish()
+        self.assertEqual(terminal["native_session_id"], self.env["FAKE_RESUME"])
+        self.assertEqual(terminal["resume_session"], self.env["FAKE_RESUME"])
+
+    def test_invalid_resume_id(self):
+        result = self.cli("start", "--workdir", self.workdir, "--prompt-file", self.prompt,
+                          "--resume", "not-a-session")
+        self.assert_admission_block("resume session", result)
 
     def test_absent_prompt(self):
         self.prompt.unlink()
@@ -263,22 +303,22 @@ class LauncherTest(unittest.TestCase):
         self.policy.unlink()
         self.assert_admission_block(self.policy)
 
-    def test_worker_infrastructure_verdict(self):
-        expected = dict(resource="/repo/spec", error="absent", last_step="read policy",
-                        stopped_work="verification")
-        self.env["FAKE_VERDICT"] = json.dumps(dict(expected, outcome="INFRASTRUCTURE_BLOCKED"))
-        self.launch(0)
+    def test_native_failure_retains_event_evidence(self):
+        self.launch(37)
         result = self.finish()
-        self.assertEqual(result["state"], "succeeded")
-        self.assertEqual(result["infrastructure_blocker"], expected)
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["native_turn_state"], "failed")
+        self.assertEqual(result["reason"], "codex_exit_nonzero")
+        self.assertIn("synthetic failure", (self.job / result["events_file"]).read_text())
         self.assertIsNone(result["engineering_outcome"])
 
-    def test_missing_worker_verdict(self):
-        self.env["FAKE_VERDICT"] = ""
+    def test_missing_native_final_message(self):
+        self.env["FAKE_MESSAGE"] = ""
         self.launch(0)
         result = self.finish()
         self.assertEqual(result["state"], "succeeded")
-        self.assertEqual(result["reason"], "invalid_or_missing_worker_verdict")
+        self.assertEqual(result["reason"], "missing_final_message")
+        self.assertEqual(result["infrastructure_verdict"], "INFRASTRUCTURE_BLOCKED")
         self.assertIsNone(result["engineering_outcome"])
 
     def test_historical_terminal_status_is_preserved(self):

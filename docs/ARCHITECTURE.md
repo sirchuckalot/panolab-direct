@@ -7,6 +7,15 @@ governs repository ownership. Anchor is the active product. The
 [Rescue project](../projects/rescue/README.md) is frozen engineering history.
 The [evidence index](EVIDENCE.md) identifies the scope of earlier results.
 
+## Agent execution
+
+The agent reset uses one canonical `AGENTS.md`, native Codex instruction
+discovery and one bounded assignment. The existing detached launcher adapts
+remote request lifetime to native execution, event and final-message output;
+engineering acceptance remains independent of process exit. The existing
+broker and Git gateway remain in place pending laboratory consolidation.
+See [managed Codex execution](GETTING_STARTED.md#managed-codex-execution).
+
 ## Implemented and observed on the laptop
 
 ```text
