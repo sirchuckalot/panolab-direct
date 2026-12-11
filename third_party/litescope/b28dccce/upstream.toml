@@ -1,0 +1,10 @@
+name = "litescope"
+origin = "https://github.com/enjoy-digital/litescope.git"
+revision = "b28dcccea1009fa983684cabd55e61e4082d53a1"
+snapshot = "b28dccce"
+license = "BSD-2-Clause"
+license_file = "LICENSE"
+file_count = 14
+file_manifest_sha256 = "6f10b6098db7fc7c1d92b09df6bf173c81cb272e6604093f7fd7e09e4b41bbf7"
+paths = ["litescope"]
+license_sha256 = "51a82bce68c7ebc63cc2bbd4458fe0dac8258dd1fa6d1bf8a58eb83756b6f804"
