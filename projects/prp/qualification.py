@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""PRP Slot 0/1 offline qualification candidate; NEVER deploy these fixtures.
+"""PRP offline and real-device source qualification; never deploy fixtures.
 
 Integration derived from projects/pmc/qualification.py at inherited PMC
 c1216032cc4bbb9a7807cdfcb8cb871548cd61d6; uses the unchanged shared PMC
@@ -69,7 +69,51 @@ def volatile_device_identity(path):
     return {"management_mac": allocated[0], "board_id": 0x08010000}
 
 
-def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None):
+def device_icap_layout(path, device_config):
+    """Explicit real-device layout candidate, not flash programming admission."""
+    path = build_output(path)
+    if not path.is_file() or path.stat().st_mode & 0o077:
+        raise ValueError("ICAP layout must be a private build input")
+    identity = volatile_device_identity(device_config)
+    device = json.loads(build_output(device_config).read_text())
+    layout = json.loads(path.read_text())
+    if (layout.get("schema"), layout.get("target"), layout.get("status")) != (
+            1, "pano_g2_rev_b", "offline-layout-candidate-not-programming-admission"):
+        raise ValueError("expected explicit real-device layout candidate")
+    if (layout.get("flash_bytes"), layout.get("erase_bytes"), layout.get("page_bytes"),
+            layout.get("jedec"), layout.get("primary_slot")) != (0x1000000, 0x40000, 256, "202018", 0):
+        raise ValueError("incorrect Rev B flash geometry or primary slot")
+    if layout.get("original_backup_sha256") != device.get("flash_backup_sha256"):
+        raise ValueError("layout is not bound to this device backup")
+    protected = layout["protected_identity"]
+    if (protected["start"], protected["end_exclusive"]) != (0x8c0000, 0x900000):
+        raise ValueError("incorrect protected identity region")
+    if layout.get("boot_evidence", {}).get("previous_slot0_readback_verified") is not True:
+        raise ValueError("missing prior same-unit primary programming evidence")
+    if not isinstance(layout.get("slots"), list) or len(layout["slots"]) != 3:
+        raise ValueError("exactly three slots required")
+    slots = {}
+    extents = []
+    for region in layout["slots"]:
+        slot, start, end = (region[k] for k in ("slot", "start", "end_exclusive"))
+        if (any(type(x) is not int for x in (slot, start, end)) or slot not in (0, 1, 2)
+                or slot in slots or not 0 <= start < end <= 0x1000000
+                or start % 0x40000 or end % 0x40000
+                or (start < 0x900000 and end > 0x8c0000)
+                or any(start < b and end > a for a,b in extents)
+                or any(start < b and end > a for a,b in layout["untouched_extents"])
+                or end-start < layout["intermediate_payload_bytes"][slot]):
+            raise ValueError("invalid or overlapping ICAP image extent")
+        slots[slot] = start
+        extents.append((start,end))
+    if slots[0] != layout["boot_evidence"]["previous_slot0_start"]:
+        raise ValueError("primary location differs from same-unit boot evidence")
+    # M25P128 24-bit FAST_READ; the BSP emits GENERAL1/2 destination and
+    # GENERAL3/4 primary fallback. No startup command is added.
+    return slots, 0x0b, digest(path)
+
+
+def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None, icap_layout=None):
     application_fixture = False
     from litex.gen import LiteXModule
     from litex_boards.platforms.pano_logic_g2 import Platform
@@ -99,12 +143,18 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None):
     top = LiteXModule()
     slots = ({int(k):v for k,v in fixture["icap_slot_addresses"].items()}
              if icap_fixture else None)
+    opcode = fixture["icap_spi_read_opcode"] if icap_fixture else None
+    layout_hash = None
+    if icap_layout is not None:
+        if device_config is None or icap_fixture:
+            raise ValueError("real-device ICAP requires private identity and no synthetic fixture")
+        slots, opcode, layout_hash = device_icap_layout(icap_layout, device_config)
     attach_g2_management(top, platform, freq=freq,
         management_mac=fixture["management_mac"], board_id=fixture["board_id"],
         image_id=fixture["image_id"], image_slot=fixture["image_slot"],
         qualified_slots=tuple(fixture["qualified_slots"]),
         application_mac=None, slots=slots,
-        spi_read_opcode=fixture["icap_spi_read_opcode"] if icap_fixture else None)
+        spi_read_opcode=opcode)
     if slot == 1:
         attach_colorbars(top, platform, freq)
     (out/"csr.csv").write_text(top.pmc.csr_csv())
@@ -135,26 +185,7 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None):
     rtl = (out/"gateware/pmc.v").read_text()
     if not re.search(r'\breg\s+' + re.escape(rx_targets[0]) + r'\b', rtl) or not re.search(r'\b' + re.escape(rx_targets[0]) + r'\s*<=\s*eth_rx_er\s*;', rtl):
         raise ValueError("RX_ER placement does not target the capture register")
-    if icap_fixture:
-        if "ICAP_SPARTAN6" not in rtl or "ICAPE2" in rtl or "ICAPE3" in rtl:
-            raise ValueError("incorrect Spartan-6 ICAP primitive")
-        if 'PERIOD "PRDspartan6icap_pmc_icap_clk" 128.0 ns' not in ucf:
-            raise ValueError("missing ICAP clock period")
-        for i in range(16):
-            if f'NET "spartan6icap_word({i})" MAXDELAY = 2 ns;' not in ucf:
-                raise ValueError("missing ICAP data route constraint")
-        if 'NET "spartan6icap_ce" MAXDELAY = 2 ns;' not in ucf:
-            raise ValueError("missing ICAP CE route constraint")
-        for constraint in (
-                'INST "spartan6icap_word*" AREA_GROUP = "pmc_icap_launch";',
-                'INST "spartan6icap_ce*" AREA_GROUP = "pmc_icap_launch";',
-                'AREA_GROUP "pmc_icap_launch" RANGE = SLICE_X120Y2:SLICE_X127Y15;'):
-            if constraint not in ucf:
-                raise ValueError("missing ICAP launch placement constraint")
-
-
-    elif "ICAP_SPARTAN6" in rtl:
-        raise ValueError("ICAP must be absent from ordinary source fixture")
+    check_icap_source(ucf, rtl, slots is not None)
     if slot == 1:
         check_video_source(ucf, rtl)
     # Only local source generation; never invoke ISE or a programmer here.
@@ -177,10 +208,13 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None):
                 raise ValueError(f"unexpected source symlink: {f}")
             if f.is_file() and "__pycache__" not in f.parts:
                 inputs[f.relative_to(ROOT).as_posix()] = digest(f)
-    evidence = {"status":("device-specific-volatile-source-only-unqualified" if device_config else
+    evidence = {"status":("device-specific-icap-source-only-unqualified" if icap_layout else
+                          "device-specific-volatile-source-only-unqualified" if device_config else
                           "source-only-unqualified-never-deploy"), "project":cfg["name"],
         "fpga":platform.device, "fixture":fixture, "icap_fixture":icap_fixture,
         "application_fixture":application_fixture, "video_fixture":slot == 1,
+        "icap_enabled":slots is not None, "icap_layout_sha256":layout_hash,
+        "icap_slot_addresses":slots, "icap_spi_read_opcode":opcode,
         "python":sys.version.split()[0], "inputs":inputs,
         "snapshots":{name:{"revision":tomllib.loads((p.parent/"upstream.toml").read_text())["revision"],
                           "manifest_sha256":digest(p.parent/"files.sha256")}
@@ -188,6 +222,29 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None):
         "artifacts":artifacts}
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print(f"PRP_SLOT{slot}_OFFLINE_SOURCE_BUILD=PASS", out)
+
+def check_icap_source(ucf, rtl, enabled):
+    if enabled:
+        if "ICAP_SPARTAN6" not in rtl or "ICAPE2" in rtl or "ICAPE3" in rtl:
+            raise ValueError("incorrect Spartan-6 ICAP primitive")
+        if 'PERIOD "PRDspartan6icap_pmc_icap_clk" 128.0 ns' not in ucf:
+            raise ValueError("missing ICAP clock period")
+        for i in range(16):
+            if f'NET "spartan6icap_word({i})" MAXDELAY = 2 ns;' not in ucf:
+                raise ValueError("missing ICAP data route constraint")
+        if 'NET "spartan6icap_ce" MAXDELAY = 2 ns;' not in ucf:
+            raise ValueError("missing ICAP CE route constraint")
+        for constraint in (
+                'INST "spartan6icap_word*" AREA_GROUP = "pmc_icap_launch";',
+                'INST "spartan6icap_ce*" AREA_GROUP = "pmc_icap_launch";',
+                'AREA_GROUP "pmc_icap_launch" RANGE = SLICE_X120Y2:SLICE_X127Y15;'):
+            if constraint not in ucf:
+                raise ValueError("missing ICAP launch placement constraint")
+
+
+    elif "ICAP_SPARTAN6" in rtl:
+        raise ValueError("ICAP must be absent from ordinary source fixture")
+
 
 def attach_colorbars(top, platform, freq):
     """Identical native colorbar/board integration for isolated and combined fixtures."""
@@ -525,7 +582,7 @@ def build_soc_reference(cfg, paths, out, *, bios=False):
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print("PRP_NATIVE_SOC_REFERENCE=PASS",regions)
 
-def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False,device_config=None):
+def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False,device_config=None,icap_layout=None):
     """Independent offline Slot 2 CPU+PMC+UART, optional native terminal."""
     from litex.gen import LiteXModule
     from litex.soc.integration import export
@@ -545,10 +602,16 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
     fixture=dict(cfg["fixture"])
     if device_config is not None:
         fixture.update(volatile_device_identity(device_config))
+    slots, opcode, layout_hash = (None, None, None)
+    if icap_layout is not None:
+        if device_config is None:
+            raise ValueError("real-device ICAP requires private identity")
+        slots, opcode, layout_hash = device_icap_layout(icap_layout, device_config)
     attach_g2_management(top,platform,freq=125_000_000,
         management_mac=fixture["management_mac"],board_id=fixture["board_id"],
         image_id=2,image_slot=2,qualified_slots=tuple(fixture["qualified_slots"]),
-        app_bus=window.bus,app_base=APP_BASE,app_size=APP_SIZE)
+        app_bus=window.bus,app_base=APP_BASE,app_size=APP_SIZE,
+        slots=slots,spi_read_opcode=opcode)
     if terminal:
         from boards.pano_g2_rev_b.video import G2DVI
         from projects.prp.video_terminal import NativeTerminalMirror,load_terminal_font
@@ -574,6 +637,8 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
     (out/"application-remote.csv").write_text(window.remote_csv)
     (out/"pmc.csv").write_text(top.pmc.csr_csv())
     platform.build(top,build_dir=str(out/"gateware"),build_name="slot2_reference",run=False)
+    check_icap_source((out/"gateware/slot2_reference.ucf").read_text(),
+                      (out/"gateware/slot2_reference.v").read_text(), slots is not None)
     if terminal:
         check_video_source((out/"gateware/slot2_reference.ucf").read_text(),
                            (out/"gateware/slot2_reference.v").read_text())
@@ -582,10 +647,13 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
     for p in out.rglob("*"):
         if p.is_file():
             artifacts[p.relative_to(out).as_posix()]={"bytes":p.stat().st_size,"sha256":digest(p)}
-    evidence={"status":("device-specific-volatile-source-only-unqualified" if device_config else
+    evidence={"status":("device-specific-icap-source-only-unqualified" if icap_layout else
+                        "device-specific-volatile-source-only-unqualified" if device_config else
                         "independent-combined-source-only-never-deploy"),
         "slot":2,"management_mac":fixture["management_mac"],"board_id":fixture["board_id"],
         "device_specific":device_config is not None,
+        "icap_enabled":slots is not None,"icap_layout_sha256":layout_hash,
+        "icap_slot_addresses":slots,"icap_spi_read_opcode":opcode,
         "bios_sha256":firmware["sha256"],"terminal":terminal,"app_base":APP_BASE,"app_size":APP_SIZE,
         "host_registers":window.remote_map,"native_registers":window.native_map,
         "source_sha256":{name:digest(ROOT/name) for name in (
@@ -595,7 +663,8 @@ def build_soc_management_reference(cfg,paths,out,build,firmware,*,terminal=False
         "terminal_source":digest(ROOT/"projects/prp/video_terminal.py") if terminal else None,
         "font_manifest_sha256":digest(paths["terminus-font"].parent/"files.sha256") if terminal else None,
         "limitations":["Native terminal with provisional transmitter address; no application Ethernet" if terminal else "No video terminal or application Ethernet",
-                       ("ICAP inhibited, device-specific volatile candidate only" if device_config else "ICAP inhibited, synthetic identity, never deploy"),
+                       ("ICAP enabled, explicit layout candidate; not programming admission" if icap_layout else
+                        "ICAP inhibited, device-specific volatile candidate only" if device_config else "ICAP inhibited, synthetic identity, never deploy"),
                        "No combined routed timing or physical acceptance"]}
     (out/"source-evidence.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
     print("PRP_SLOT2_TERMINAL_SOURCE=PASS" if terminal else "PRP_SLOT2_HEADLESS_SOURCE=PASS",window.remote_map)
@@ -609,10 +678,13 @@ def main(manifest=MANIFEST):
     p.add_argument("--bios-evidence",type=Path,help="retained BIOS build directory for simulation")
     p.add_argument("--slot",type=int,choices=(0,1),default=0,help="synthetic offline image only")
     p.add_argument("--icap-fixture",action="store_true",help="non-deployable synthetic ICAP slot map")
-    p.add_argument("--device-config", type=Path, help="private real-device volatile qualification input; ICAP inhibited")
+    p.add_argument("--device-config", type=Path, help="private real-device qualification input")
+    p.add_argument("--icap-layout", type=Path, help="private explicit real-device ICAP layout candidate; no flash admission")
     args=p.parse_args()
+    if args.icap_layout is not None and (args.device_config is None or args.icap_fixture or args.mode not in ("build","soc-terminal-build")):
+        p.error("ICAP layout requires real device identity and Slot 0/1 or terminal build")
     if args.device_config is not None and (args.mode not in ("build","soc-management-build","soc-terminal-build") or args.icap_fixture):
-        p.error("device configuration is allowed only for volatile candidate generation without synthetic ICAP")
+        p.error("device configuration is allowed only for real-device candidate generation without synthetic ICAP")
     if os.environ.get("PANOLAB_SOURCE_VERIFIED")!="1":
         p.error("invoke via shared/source_registry.py")
     cfg=load_project(manifest)
@@ -621,7 +693,7 @@ def main(manifest=MANIFEST):
         if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
             p.error("soc-management-build requires output, BIOS evidence and hashes")
         firmware=verify_bios_artifacts(paths,args.bios_evidence,json.loads(args.expected_hashes))
-        build_soc_management_reference(cfg,paths,args.output,args.bios_evidence,firmware,terminal=args.mode=="soc-terminal-build",device_config=args.device_config)
+        build_soc_management_reference(cfg,paths,args.output,args.bios_evidence,firmware,terminal=args.mode=="soc-terminal-build",device_config=args.device_config,icap_layout=args.icap_layout)
         return 0
     if args.mode in ("bios-sim","bios-csr-sim"):
         if args.output is None or args.bios_evidence is None or not args.expected_hashes or args.slot!=0 or args.icap_fixture:
@@ -652,7 +724,7 @@ def main(manifest=MANIFEST):
     if args.mode=="build":
         if args.output is None:
             p.error("build requires --output")
-        build(cfg,paths,args.output,icap_fixture=args.icap_fixture,slot=args.slot,device_config=args.device_config)
+        build(cfg,paths,args.output,icap_fixture=args.icap_fixture,slot=args.slot,device_config=args.device_config,icap_layout=args.icap_layout)
         return 0
     if args.output is not None or args.icap_fixture or args.slot!=0:
         p.error("test does not use build options")

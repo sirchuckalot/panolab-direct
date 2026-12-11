@@ -210,9 +210,10 @@ class Spartan6ICAP(LiteXModule):
         self.slot = Signal(32)
         self.ready = Signal()
         self.done = Signal()
-        self.clock = Signal(name="pmc_icap_clk")
-        self.ce = Signal(reset=1)
-        self.word = Signal(16, reset=0xffff)
+        # Stable board-level names are part of the routed timing checker contract.
+        self.clock = Signal(name_override="spartan6icap_pmc_icap_clk")
+        self.ce = Signal(reset=1, name_override="spartan6icap_ce")
+        self.word = Signal(16, reset=0xffff, name_override="spartan6icap_word")
         self.wire_data = Signal(16)
         self.comb += self.wire_data.eq(Cat(*[self.word[8*i:8*(i+1)][::-1]
                                              for i in range(2)]))
