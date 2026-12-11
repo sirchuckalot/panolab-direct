@@ -23,8 +23,8 @@ import signal
 import sys
 import time
 
-session = os.getenv("FAKE_RESUME", "12345678-1234-4234-8234-123456789abc")
 resume = os.getenv("FAKE_RESUME")
+session = os.getenv("FAKE_SESSION", resume or "12345678-1234-4234-8234-123456789abc")
 expected = ["exec", *(["resume"] if resume else []),
             "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox",
             "--json", "--output-last-message"]
@@ -32,7 +32,8 @@ assert sys.argv[1:1+len(expected)] == expected
 report = Path(sys.argv[1+len(expected)])
 assert sys.argv[2+len(expected):] == ([resume, "-"] if resume else ["-"])
 Path("received").write_bytes(sys.stdin.buffer.read())
-print(json.dumps({"type":"thread.started","thread_id":session}), flush=True)
+if session:
+    print(json.dumps({"type":"thread.started","thread_id":session}), flush=True)
 print(json.dumps({"type":"turn.started"}), flush=True)
 print("native stderr", file=sys.stderr, flush=True)
 Path("ready.tmp").write_text(str(os.getppid()))
@@ -44,10 +45,13 @@ while not Path("release").exists():
     time.sleep(0.01)
 if os.environ["FAKE_MESSAGE"]:
     report.write_text(os.environ["FAKE_MESSAGE"] + "\n")
-if os.environ["FAKE_EXIT"] == "0":
+completion = os.getenv("FAKE_COMPLETION", "completed" if os.environ["FAKE_EXIT"] == "0" else "failed")
+if completion == "malformed":
+    print('{"type":"turn.completed"', flush=True)
+if completion in ("completed", "malformed"):
     print(json.dumps({"type":"turn.completed","usage":{"input_tokens":42,
                      "cached_input_tokens":12,"output_tokens":9}}), flush=True)
-else:
+elif completion == "failed":
     print(json.dumps({"type":"turn.failed","error":{"message":"synthetic failure"}}), flush=True)
 Path("done").touch()
 if os.environ["FAKE_EXIT"] == "signal":
@@ -120,13 +124,14 @@ class LauncherTest(unittest.TestCase):
     def write_manifest(self):
         self.manifest.write_text(json.dumps(self.declaration))
 
-    def start_job(self, workdir=None, prompt=None):
+    def start_job(self, workdir=None, prompt=None, resume=None):
         return self.cli("start", "--workdir", workdir or self.workdir,
-                        "--prompt-file", prompt or self.prompt, "--prerequisites", self.manifest)
+                        "--prompt-file", prompt or self.prompt, "--prerequisites", self.manifest,
+                        *(["--resume", resume] if resume else []))
 
-    def launch(self, exit_code):
+    def launch(self, exit_code, resume=None):
         self.env["FAKE_EXIT"] = str(exit_code)
-        result = self.start_job()
+        result = self.start_job(resume=resume)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         self.job_id = result.stdout.strip()
@@ -320,6 +325,55 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(result["reason"], "missing_final_message")
         self.assertEqual(result["infrastructure_verdict"], "INFRASTRUCTURE_BLOCKED")
         self.assertIsNone(result["engineering_outcome"])
+
+    def assert_unverified_result(self, reason, diagnostic):
+        result = self.finish()
+        self.assertEqual((result["state"], result["exit_code"]), ("succeeded", 0))
+        self.assertIsNone(result["engineering_outcome"])
+        self.assertEqual(result["reason"], reason)
+        self.assertEqual(result["infrastructure_verdict"], "INFRASTRUCTURE_BLOCKED")
+        self.assertEqual(result["infrastructure_blocker"]["error"], diagnostic)
+        self.assertEqual(self.status()["reason"], reason)
+        return result
+
+    def test_malformed_native_completion(self):
+        self.env["FAKE_COMPLETION"] = "malformed"
+        self.launch(0)
+        result = self.assert_unverified_result("native_completion_unverified", "malformed native events")
+        self.assertEqual(result["native_turn_state"], "completed")
+        self.assertEqual(result["event_parse_errors"], 1)
+
+    def test_missing_native_completion(self):
+        self.env["FAKE_COMPLETION"] = "missing"
+        self.launch(0)
+        result = self.assert_unverified_result("native_completion_unverified", "completed native turn missing")
+        self.assertIsNone(result["native_turn_state"])
+
+    def test_failed_native_completion_with_zero_exit(self):
+        self.env["FAKE_COMPLETION"] = "failed"
+        self.launch(0)
+        result = self.assert_unverified_result("native_completion_unverified", "completed native turn missing")
+        self.assertEqual(result["native_turn_state"], "failed")
+
+    def test_missing_native_session(self):
+        self.env["FAKE_SESSION"] = ""
+        self.launch(0)
+        self.assert_unverified_result("native_session_unverified", "valid native session ID missing")
+
+    def test_invalid_native_session(self):
+        self.env["FAKE_SESSION"] = "invalid-session"
+        self.launch(0)
+        self.assert_unverified_result("native_session_unverified", "valid native session ID missing")
+
+    def test_mismatched_native_resume_session(self):
+        resume = "87654321-4321-4321-8321-cba987654321"
+        self.env["FAKE_RESUME"] = resume
+        self.env["FAKE_SESSION"] = "12345678-1234-4234-8234-123456789abc"
+        self.launch(0, resume=resume)
+        result = self.assert_unverified_result("native_session_unverified",
+                                               "native session ID differs from requested resume ID")
+        self.assertEqual(result["native_session_id"], self.env["FAKE_SESSION"])
+        self.assertEqual(result["resume_session"], resume)
 
     def test_historical_terminal_status_is_preserved(self):
         self.job_id = "a" * 32

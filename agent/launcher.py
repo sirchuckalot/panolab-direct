@@ -250,6 +250,13 @@ def job_directory(job_id):
     return job
 
 
+def valid_session_id(value):
+    try:
+        return isinstance(value, str) and str(uuid.UUID(value)) == value
+    except ValueError:
+        return False
+
+
 def native_result(path):
     """Summarize native execution events, without inferring engineering acceptance."""
     result = dict(native_session_id=None, native_turn_state=None,
@@ -266,8 +273,9 @@ def native_result(path):
                 result["event_parse_errors"] += 1
                 continue
             kind = event.get("type")
-            if kind == "thread.started" and isinstance(event.get("thread_id"), str):
-                result["native_session_id"] = event["thread_id"]
+            if kind == "thread.started":
+                session = event.get("thread_id")
+                result["native_session_id"] = session if valid_session_id(session) else None
             elif kind in ("turn.completed", "turn.failed"):
                 result["native_turn_state"] = kind.removeprefix("turn.")
                 usage = event.get("usage")
@@ -280,12 +288,8 @@ def native_result(path):
 def start(workdir, prompt_file, manifest=None, resume_session=None):
     if workdir != REPO:
         raise Blocked(workdir, "workdir must be the canonical checkout", "managed job admission")
-    if resume_session is not None:
-        try:
-            if str(uuid.UUID(resume_session)) != resume_session:
-                raise ValueError("expected canonical session UUID")
-        except ValueError as error:
-            raise Blocked("resume session", error, "managed job admission") from error
+    if resume_session is not None and not valid_session_id(resume_session):
+        raise Blocked("resume session", "expected canonical session UUID", "managed job admission")
     for path in (prompt_file, manifest):
         if path is not None and not path.is_relative_to(BUILD_ROOT):
             raise Blocked(path, "job inputs must be under the canonical build root", "managed job admission")
@@ -400,9 +404,19 @@ def supervise(job_id, lock):
             status = blocked_status(status, Blocked(
                 report, "native final message missing", "collected execution result").details)
             reason = "missing_final_message"
-        elif exit_code == 0 and (status["native_turn_state"] != "completed"
-                                  or status["event_parse_errors"]):
-            reason = "native_completion_unverified"
+        elif exit_code == 0:
+            error = None
+            if status["event_parse_errors"]:
+                reason, error = "native_completion_unverified", "malformed native events"
+            elif status["native_turn_state"] != "completed":
+                reason, error = "native_completion_unverified", "completed native turn missing"
+            elif status["native_session_id"] is None:
+                reason, error = "native_session_unverified", "valid native session ID missing"
+            elif resume and status["native_session_id"] != resume:
+                reason, error = "native_session_unverified", "native session ID differs from requested resume ID"
+            if error:
+                status = blocked_status(status, Blocked(
+                    job / "events.jsonl", error, "collected execution result").details)
         terminal(job, status, state, exit_code, reason)
     finally:
         os.close(lock)
