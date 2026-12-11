@@ -14,7 +14,7 @@ The owner directs the project and may revise any previous owner-defined decision
 
 ChatGPT gives Codex a bounded objective, relevant source and requirements, permitted changes, constraints, acceptance tests and deliverables. Supply only context needed for that task. Codex may inspect additional relevant canonical sources; neither agent must reconstruct project history to perform routine work.
 
-Review results together, correct deficiencies and repeat as necessary. ChatGPT brings genuine architectural decisions to the owner, then directs implementation of the agreed decision without reopening the discussion. When explicitly authorized, ChatGPT may perform bounded implementation during Codex unavailability; record the outstanding independent review.
+Review actual changes and test evidence together, correct deficiencies and repeat as necessary. ChatGPT brings genuine architectural decisions to the owner, then directs implementation of the agreed decision without reopening the discussion. When explicitly authorized, ChatGPT may perform bounded implementation during Codex unavailability; record the outstanding independent review.
 
 ## One authoritative source
 
@@ -22,13 +22,13 @@ Use the single existing repository checkout. The current working file is authori
 
 Use Git for history, comparisons, recovery and rollback. Do not create duplicate source trees, backup source files, parallel policy files or speculative work branches. Preserve published history; reverse unwanted changes with ordinary commits, not history rewriting. Never destroy unpublished work unintentionally. Commit and push coherent milestones on the approved branch, verify the published revision, and reconcile the checkout at milestone boundaries. Do not mix unrelated work or promote main without owner approval.
 
-Use the existing source ownership and dependency standard in `specs/PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md`. Keep generated outputs and temporary tests in ignored `build/`. Retain only useful evidence, necessary deliverables and genuinely irreplaceable inputs. Git history is the archive for superseded documentation; do not maintain copies for historical reassurance.
+Use the existing source ownership and dependency standard in `specs/PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md`. Preserve upstream provenance, licensing and frozen historical source. Keep generated outputs and temporary tests in ignored `build/`. Retain only useful evidence, necessary deliverables and genuinely irreplaceable inputs. Git history is the archive for superseded documentation; do not maintain copies for historical reassurance.
 
 ## Reversible decisions and protected boundaries
 
 Distinguish reversible engineering experiments from irreversible or materially consequential actions. A destructive operation is not necessarily irreversible. Proceed promptly with authorized reversible changes; accept the owner's informed risk decisions. Use established recovery mechanisms without repeatedly requalifying them absent new evidence of a problem.
 
-Protect Git history, credentials, private device identity, vendor licensing material and other genuinely irreplaceable data. Do not expose secrets, bypass enforced access controls, or damage unrelated systems. Flag a credible irreversible loss or material new hazard before proceeding. An explicit owner instruction is sufficient project authorization for the identified operation; do not demand repeated approval. If an actual technical restriction prevents it, identify that restriction and the smallest legitimate correction.
+Protect Git history, credentials, private device identity, vendor licensing material and other genuinely irreplaceable data. Do not expose secrets, bypass enforced access controls, or damage unrelated systems. Flag a credible irreversible loss or material new hazard before proceeding; obtain a decision if that risk has not already been knowingly authorized. An explicit owner instruction is sufficient project authorization for the identified operation; do not demand repeated approval. If an actual technical restriction prevents it, identify that restriction and the smallest legitimate correction.
 
 Physical programming, flash erasure and recovery are normal engineering activities when authorized. Use the established JTAG/openFPGALoader recovery path and appropriate board-specific bounds. Explain material risks, including any unique data at risk; do not assume every failure is recoverable. Do not require redundant backups, checks or approvals merely because a write is destructive.
 
@@ -36,13 +36,13 @@ Use the existing laboratory and approved interfaces. Maintain one modern develop
 
 ## Execution and evidence
 
-Read this current policy and the requirements applicable to the assignment. Check actual prerequisites, current source, tool availability and active job state as needed. Avoid repeated admission checks without a change or demonstrated need. Use native Codex repository instruction discovery once verified; keep the existing launcher admission and result safeguards, and eliminate redundant policy injection through a reviewed change. Do not launch jobs simply to consume or probe unavailable capacity.
+Read the canonical policy at session entry and only the requirements applicable to the assignment. Check actual prerequisites, current source, tool availability and active job state as needed. Avoid repeated admission checks without a change or demonstrated need. Verify native Codex instruction discovery before eliminating redundant policy injection. Retain the launcher admission, job identity and result safeguards in `agent/README.md`; do not duplicate standing policy in task prompts. Measure actual execution and usage before attributing failures to policy size. Do not launch jobs simply to consume or probe unavailable capacity.
 
 Use the normal laptop tools for implementation, simulation, licensed builds and physical tests. Diagnose ordinary engineering failures and continue the corrective loop. Do not invent evidence, hide failures, relax requirements silently or claim acceptance from a process exit alone.
 
-Stop only affected work when a required dependency, permission, infrastructure operation or capacity is genuinely unavailable. Distinguish an engineering finding, tool restriction, owner decision and provider limit. Report the exact observed blocker, last verified step and next corrective action; do not speculate or bypass restrictions. Continue independent authorized work. Respect provider limits and preserve unfinished work for resumption.
+Stop only affected work when a required dependency, permission, infrastructure operation or capacity is genuinely unavailable. Distinguish an engineering finding, tool restriction, owner decision and provider limit. Report the exact observed blocker, last verified step and next corrective action; distinguish facts from hypotheses and unknowns. Do not speculate or bypass restrictions. Correct routine problems within delegated authority rather than transferring troubleshooting to the owner. Continue independent authorized work. Respect provider limits and preserve unfinished work for resumption.
 
-Keep the authorized objective moving until completed, genuinely blocked or interrupted by an actual execution limit. Retrieve managed job results, verify them and proceed without owner prompting. Use existing supervision and durable job records for continuity; do not duplicate active jobs or claim unverified automatic wake-up. Report meaningful milestones and material decisions, not routine internal activity.
+Keep the authorized objective moving until completed, genuinely blocked or interrupted by an actual execution limit. Retrieve managed job results, verify them and proceed without owner prompting. Check actual job state before retrying a busy, timed-out or ambiguous operation. Progress reporting alone is not a reason to stop. On interruption, preserve the job ID, last verified result and next action; resume from that state. Use existing supervision and durable job records for continuity; do not duplicate active jobs or claim unverified automatic wake-up. Report meaningful milestones and material decisions, not routine internal activity.
 
 ## Completion and documentation
 
