@@ -1778,6 +1778,86 @@ The engineering agents retain ordinary engineering
 and approved Git publication responsibilities.
 
 
+APPROVED MILESTONE B REVISION SEQUENCE — 2026-12-11
+
+Owner approved the joint ChatGPT/Codex plan following Milestone A
+acceptance at d61f7e7cbbb5fb6f59575db66f571ef4a2071b1e.
+The following subdivisions implement, not replace, the gates below.
+
+B-A: Architecture and baseline
+    R1  Reconcile canonical, installed image/container/process identities,
+        credential dependencies, routes and recovery/evidence references.
+    R2  Reconcile flow policy, proof cases, dependencies and recovery.
+        Publish approved baseline and sequence.
+
+B-B: Host security and authentication
+    R1  Establish supported host-only tunnel and Codex authentication
+        feasibility using the actual pinned clients; qualify supported
+        mechanisms before dependent migration.
+    R2  Qualify host-enforced pinholes, internal caller isolation,
+        credential invisibility and protected filesystem boundaries.
+    R3  Qualify standard Git and scoped host-side SSH authentication
+        candidate, actual repository/ref authority and GitHub protections.
+    R4  Qualify the exact licensed ISE entitlement boundary and preserve
+        installation, MAC identity, retained artifacts and job records.
+    R5  Complete integrated positive/negative proofs and demonstrate
+        real authenticated standard Git publication with the genuine
+        approved Gate B deliverable. Do not create dummy commits.
+        All required proofs must pass before dependent migration.
+
+B-C: Combined MCP Access
+    R1  Package existing tunnel and Manager with local communication,
+        fixed destinations and minimal lifecycle handling.
+    R2  Qualify real external/internal MCP and recovery, reject arbitrary
+        routing and administration, recheck host security boundaries.
+
+B-D: Native modern development and Git
+    R1  Qualify native development MCP, canonical source access, managed
+        Codex, ordinary source generation, simulations, firmware and tests.
+    R2  Demonstrate autonomous standard Git commitment/publication of
+        genuine approved engineering work with no broker or Git gateway.
+
+B-E: Direct native licensed vendor
+    R1  Establish direct native five-tool contract, exact input admission,
+        native staging and historical evidence retrieval.
+    R2  Demonstrate genuine licensed implementation and lifecycle,
+        timing/artifact evidence, cancellation and restart recovery.
+
+B-F: Complete system integration
+    R1  Exercise a genuine assignment through implementation, testing,
+        native ISE handoff, evidence-driven correction and review.
+    R2  Demonstrate sequential admission, interruption recovery,
+        independent acceptance and autonomous publication.
+
+B-G: Cutover and zero-trust qualification
+    R1  Owner-controlled cutover with legacy services stopped; verify
+        actual positive engineering operations in three containers.
+    R2  Independently verify host-side negative security tests, restart
+        and recovery; obtain owner approval for permanent retirement.
+
+B-H: Permanent retirement
+    R1  Remove only verified obsolete resources, RPC, credential mounts,
+        socket/maintenance interfaces and execution definitions.
+    R2  Reconcile existing documentation and recipes, publish final
+        milestone and verify deployed/published identities and three
+        permanent containers.
+
+Publication: default to one coherent gate-end commit or small coherent
+series and one push, after review and acceptance. A genuinely useful
+intermediate checkpoint may be committed locally; publish partial
+milestones only when warranted, explicitly marking incomplete proofs.
+Do not publish individual experiments, failed tests or job reports.
+Evidence-only gates need no artificial commit. Record gate evidence in
+docs/EVIDENCE.md; the commit containing that entry identifies the checkpoint.
+Review exact outgoing range, selected paths, approved parent and branch;
+verify clean checkout and exact remote revision after publication.
+Use normal corrective/revert commits, never history rewriting. Runtime
+recovery requires the recorded owner-controlled deployment procedure,
+not merely a Git checkout. No additional source trees, orchestration
+frameworks, permanent rollback containers or routine owner Git work.
+Keep physical FPGA state untouched; separately authorized physical
+operations and owner-controlled security changes remain reserved.
+
 ======================================================================
 GATE A — ARCHITECTURE AND BASELINE
 ======================================================================
@@ -1827,7 +1907,9 @@ CURRENT DISPOSITION
 
     Existing credential dependencies identified.
 
-    Exact deployed identity reconciliation remains open.
+    Deployed container/image identities and source-defined communication
+    dependencies reconciled; absent image revision labels recorded without
+    inferring exact source provenance. See Gate B-A in docs/EVIDENCE.md.
 
     Host-only authentication feasibility remains open.
 
