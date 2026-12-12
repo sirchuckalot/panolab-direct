@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import platform
 import pwd
+import re
 import shutil
 import socket
 import stat
@@ -164,12 +165,29 @@ def scan(root: Path, home: Path | None = None) -> dict[str, bool]:
     return result
 
 
+def native_tunnel_checks(root: Path) -> dict[str, bool]:
+    systemd = output("systemctl", "show", "--property=Version", "--value")
+    # LoadCredential was introduced in systemd 247. Query the running
+    # system manager rather than inferring support from the CLI package.
+    version = re.match(r"^([0-9]+)\b", systemd)
+    return {
+        "native_tunnel_systemd_credentials": bool(version and int(version[1]) >= 247),
+        "native_tunnel_curl": shutil.which("curl") is not None,
+        "native_tunnel_sha256sum": shutil.which("sha256sum") is not None,
+        "native_tunnel_unzip": shutil.which("unzip") is not None,
+        "native_tunnel_unit_template": private_regular(root / "host/panolab-tunnel.service"),
+    }
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("Usage: fresh-host-audit.py <checkout-directory>", file=sys.stderr)
+    if len(argv) not in (2, 3) or (len(argv) == 3 and argv[2] != "--native-tunnel"):
+        print("Usage: fresh-host-audit.py <checkout-directory> [--native-tunnel]", file=sys.stderr)
         return 2
-    result = scan(Path(argv[1]))
-    for name in CHECK_NAMES:
+    root = Path(argv[1])
+    result = scan(root)
+    if len(argv) == 3:
+        result.update(native_tunnel_checks(root))
+    for name in result:
         print(("PASS" if result[name] else "MISSING") + " " + name)
     missing = sum(not value for value in result.values())
     if missing:

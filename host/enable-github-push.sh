@@ -46,41 +46,4 @@ else
   [[ -s "$secret" && "$(stat -c %a "$secret")" == 600 ]] || fail "Token file creation failed."
   echo "PanoLab GitHub: Saved token in owner-private directory (0600)."
 fi
-# Activate the opt-in Compose overlay for ONLY the existing repo-git service.
-export PANOLAB_ROOTLESS_SOCKET="$sock"
-compose=(docker -H "unix://$sock" compose --project-name panolab-direct-external
-  --env-file "$PANOLAB_CONFIG_DIR/.env"
-  -f "$root/docker/compose.setup.yaml"
-  -f "$root/docker/compose.manage.yaml"
-  -f "$root/host/compose.rootless-laptop.yaml"
-  -f "$root/docker/compose.git-push.yaml")
-"${compose[@]}" config --format json | python3 -c '
-import json,sys
-services=json.load(sys.stdin)["services"]
-for name,svc in services.items():
-    mounts=[m.get("target") for m in svc.get("volumes",[]) if isinstance(m,dict)]
-    if name=="repo-git":
-        assert mounts.count("/run/panolab-git-auth")==1, "missing scoped auth mount"
-    else:
-        assert "/run/panolab-git-auth" not in mounts, "auth visible to another service"
-print("GITHUB_SECRET_MOUNT_SCOPE=PASS")
-'
-echo "PanoLab GitHub: Building existing repo-git image only."
-DOCKER_BUILDKIT=1 "${compose[@]}" build repo-git || fail "Repo-git build failed; existing service preserved."
-echo "PanoLab GitHub: Recreating only existing repo-git container."
-"${compose[@]}" up -d --no-deps --no-build --force-recreate repo-git || fail "Gateway service recreate failed."
-gateway=panolab-direct-connect-repo-git-1
-[[ "$(r inspect -f '{{.State.Running}}' "$gateway")" == true ]] || fail "Repo-git not running."
-r exec "$gateway" python3 -c '
-from pathlib import Path
-import stat
-p=Path("/run/panolab-git-auth/github-push-token")
-v=p.lstat()
-assert stat.S_ISREG(v.st_mode) and v.st_mode & 0o077 == 0 and v.st_size > 0
-assert Path("/usr/local/bin/panolab-git-askpass").is_file()
-print("GITHUB_SECRET_AND_ASKPASS=PASS")
-'
-echo "PanoLab GitHub: Verifying authenticated push without making a remote change."
-r exec -e GIT_TERMINAL_PROMPT=0 -e GIT_CONFIG_GLOBAL=/dev/null -e GIT_CONFIG_NOSYSTEM=1 -e GIT_ASKPASS=/usr/local/bin/panolab-git-askpass "$gateway" git -C /repo -c credential.helper= -c core.hooksPath=/dev/null -c protocol.file.allow=never push --dry-run origin HEAD:refs/heads/development || fail "Push dry-run failed: check fine-grained token repository and Contents write permission."
-echo "PanoLab GitHub: GITHUB_PUSH_AUTH=PASS (dry-run only)."
-echo "PanoLab GitHub: Only repo-git was replaced; no development, ISE or FPGA changes."
+echo "Credential provisioning complete. The consolidated access recipe mounts this directory read-only."

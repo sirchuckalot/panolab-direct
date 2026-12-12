@@ -12,7 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from storage_paths import provisioned_roots
+from storage_paths import check_path, provisioned_roots
 import re
 import secrets
 import shutil
@@ -327,12 +327,20 @@ def build_worker_image():
       str(ROOT/"docker/ise14"),timeout=1800)
     print("WORKER_IMAGE=BUILT",flush=True)
 
-def verified_node_locked_interface(license_path:Path)->str:
+def verified_node_locked_interface(license_path:Path, *, verified_bytes: bytes | None = None)->str:
     # Keep this MAC private; it is the authorized container's stable virtual
     # interface identity, not a host-NIC change or license file edit.
-    text=license_path.read_text(errors="replace")
-    ids=set(v.lower() for v in re.findall(r"\bHOSTID\s*=\s*([0-9A-Fa-f]{12})",text,re.I))
-    if len(ids)!=1:
+    if verified_bytes is None:
+        text = license_path.read_text(errors="replace")
+        pattern = r"\bHOSTID\s*=\s*([0-9A-Fa-f]{12})"
+    else:
+        text = "\n".join(line for line in verified_bytes.decode(errors="replace").splitlines()
+                         if not line.lstrip().startswith("#"))
+        if re.search(r"^\s*(?:SERVER|USE_SERVER)\b", text, re.I | re.M):
+            raise RuntimeError("Expected a serverless node-locked license")
+        pattern = r"\bHOSTID\s*=\s*([^\s\\]+)"
+    ids = {value.lower() for value in re.findall(pattern, text, re.I)}
+    if len(ids) != 1 or not re.fullmatch(r"[0-9a-f]{12}", next(iter(ids))):
         raise RuntimeError("Expected one stable Ethernet node-locked host ID")
     uid=next(iter(ids))
     return ":".join(uid[i:i+2] for i in range(0,12,2))
@@ -466,14 +474,84 @@ def smoke_build():
     print(f"ISE_ARTIFACTS=private ISE worker results, job {job}",flush=True)
     print("NO_FPGA_PROGRAMMING=CONFIRMED",flush=True)
 
+def verify_existing_worker_license():
+    stage = "owner rootless Docker endpoint"
+    try:
+        socket = DOCKER_SOCK.lstat()
+        if (os.getuid() == 0 or os.getuid() != os.geteuid() or
+                not DOCKER_SOCK.is_absolute() or DOCKER_SOCK.resolve() != DOCKER_SOCK or
+                not stat.S_ISSOCK(socket.st_mode) or socket.st_uid != os.getuid()):
+            raise ValueError()
+        security = json.loads(d("info", "--format", "{{json .SecurityOptions}}"))
+        if not isinstance(security, list) or "name=rootless" not in security:
+            raise ValueError()
+
+        stage = "protected license storage"
+        private, data = provisioned_roots(ROOT)
+        work = data / "ise-work"
+        worker = work / "worker"
+        for folder in (work, worker, worker / "license"):
+            check_path(folder, 0o700, directory=True)
+        original = private / "Xilinx.lic"
+        staged = worker / "license/Xilinx.lic"
+        check_path(original, 0o600)
+        check_path(staged, 0o644)
+
+        stage = "local license equality"
+        license_bytes = original.read_bytes()
+        if not license_bytes or staged.read_bytes() != license_bytes:
+            raise ValueError()
+
+        stage = "node-locked Ethernet HOSTID"
+        mac = verified_node_locked_interface(original, verified_bytes=license_bytes)
+
+        stage = "managed running worker"
+        fields = (".Name", ".State.Status", ".State.Running",
+                  '(index .Config.Labels "panolab.managed")',
+                  ".Mounts", ".NetworkSettings.Networks")
+        template = "\n".join("{{json " + field + "}}" for field in fields)
+        name, status, running, managed, mounts, networks = map(json.loads, d(
+            "container", "inspect", "--format", template, WORKER).splitlines())
+        if (name, status, running, managed) != ("/" + WORKER, "running", True, "true"):
+            raise ValueError()
+
+        stage = "read-only staged license bind"
+        mount, = (item for item in mounts if item["Destination"] == "/licenses/Xilinx.lic")
+        if (mount["Type"] != "bind" or mount["Source"] != str(staged) or
+                mount["RW"] is not False):
+            raise ValueError()
+
+        stage = "managed internal network and Ethernet MAC"
+        if set(networks) != {ISE_LICENSE_NETWORK}:
+            raise ValueError()
+        endpoint = networks[ISE_LICENSE_NETWORK]
+        network_id = endpoint["NetworkID"]
+        if (not re.fullmatch(r"[0-9a-f]{64}", network_id) or
+                endpoint["MacAddress"].lower() != mac):
+            raise ValueError()
+        if d("network", "inspect", "--format",
+             '{{.Name}}|{{.Internal}}|{{index .Labels "panolab.managed"}}', network_id
+             ) != f"{ISE_LICENSE_NETWORK}|true|true":
+            raise ValueError()
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError,
+            subprocess.SubprocessError):
+        print(f"ISE_WORKER_LICENSE_VERIFY=FAIL ({stage})", file=sys.stderr, flush=True)
+        raise SystemExit(9) from None
+    print("ISE_WORKER_LICENSE_VERIFY=PASS", flush=True)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode",nargs="?",choices=["inspect","install-smoke","smoke-only","rebind-worker"],default="install-smoke")
+    parser.add_argument("mode",nargs="?",choices=["inspect","install-smoke","smoke-only","rebind-worker",
+                                                "verify-existing-worker-license"],default="install-smoke")
     parser.add_argument("--expected-worker-image")
     parser.add_argument("--worker-restart", default="unless-stopped")
     args=parser.parse_args()
     global DOCKER_SOCK
     DOCKER_SOCK=Path(os.environ.get("XDG_RUNTIME_DIR",f"/run/user/{os.getuid()}"))/"docker.sock"
+    if args.mode == "verify-existing-worker-license":
+        verify_existing_worker_license()
+        return
     if not DOCKER_SOCK.is_socket():
         raise RuntimeError("Expected the owner-user rootless Docker socket")
     if args.mode == "rebind-worker":

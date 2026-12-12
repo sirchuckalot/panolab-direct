@@ -8,6 +8,10 @@ if ! { (( $# == 4 )) || { (( $# == 5 )) && [[ "$5" == --preflight ]]; }; }; then
   echo "Usage (internal): upgrade-dev-image.sh ROOT SOCKET WORKSPACE CODEX_AUTH [--preflight]" >&2
   exit 2
 fi
+if [[ "${5:-}" != --preflight ]]; then
+  echo "Legacy development replacement is retired. See host/compose.consolidated-development.yaml." >&2
+  exit 9
+fi
 root="$(realpath -e "$1")"; socket="$2"
 workspace="$(realpath -e "$3")"; auth="$(realpath -e "$4")"
 dev=panolab-direct-dev-1
@@ -85,120 +89,4 @@ fi
 mapfile -d '' -t dev_args < <(python3 -B "$root/docker/control/dev_source.py" --single-run-args "$root" "$auth" "$profile" "$config")
 [[ ${#dev_args[@]} -gt 0 ]] || die "Single-tree mount recipe unavailable."
 dev_start="$(python3 -B "$root/docker/control/dev_source.py" --single-start)"
-if [[ "${5:-}" == --preflight ]]; then
-  say "Current dev layout and selected profile preflight passed."
-  exit 0
-fi
-if [[ "$profile" != disabled ]]; then
-  broker=panolab-direct-connect-docker-broker-1
-  [[ "$(r inspect -f '{{.State.Running}}' "$broker")" == true &&
-    "$(r inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$broker" |
-      sed -n 's/^PANOLAB_DEV_USB_PROFILE=//p')" == "$profile" ]] ||
-    die "Refresh and verify the broker with the selected dev USB profile first."
-fi
-label="$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' "$image" 2>/dev/null || true)"
-if [[ "$label" != "$recipe" || "${PANOLAB_REBUILD_DEV:-0}" == 1 ]]; then
-  say "Building the SAME modern development image with the unified toolchain."
-  r buildx version >/dev/null || die "Buildx CLI missing; run --finalize-maintenance first."
-  r buildx inspect default | grep -Eq '^Driver:[[:space:]]+docker$' ||
-    die "Default embedded Docker builder required."
-  bash "$root/host/build-modern-image.sh" "$root" "$socket" || die "Build failed; old dev untouched."
-fi
-new_id="$(r image inspect -f '{{.Id}}' "$image")"
-[[ "$(r image inspect -f '{{index .Config.Labels "org.panolab.litex.recipe"}}' "$image")" == "$recipe" ]] ||
-  die "Missing unified image label."
-say "Offline, read-only toolchain verification."
-r run --rm --network none --read-only --cap-drop ALL \
-  --security-opt no-new-privileges:true --env PYTHONDONTWRITEBYTECODE=1 \
-  --entrypoint /bin/sh "$image" -ec '
-command -v python3; command -v yosys; command -v verilator; command -v iverilog
-command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja; command -v codex
-test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
-/usr/local/libexec/panolab/verify-openfpgaloader
-test -s /opt/panolab/litex/env.sh
-python3 /opt/panolab/recipes/litex-bootstrap.py \
-  --prefix /opt/panolab/litex --lock /opt/panolab/recipes/litex-upstream.lock.json \
-  --requirements /opt/panolab/recipes/litex-requirements.txt --verify-only' ||
-  die "Toolchain verification failed; old dev untouched."
-if (( old_present )); then
-  if [[ "$(r inspect -f '{{.Image}}' "$dev")" == "$new_id" ]]; then
-    if [[ "$old_layout" == "single-tree:$profile" ]] &&
-       [[ "$(r inspect -f '{{.HostConfig.Memory}}:{{.HostConfig.NanoCpus}}:{{.HostConfig.MemorySwap}}' "$dev")" == "0:0:0" ]] &&
-       [[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]] &&
-       [[ "$(r inspect -f '{{json .Config.Env}}' "$dev" | python3 -c 'import json,sys; print("yes" if {"HOME=/tmp","XDG_CACHE_HOME=/tmp/.cache","PYTHONDONTWRITEBYTECODE=1"} <= set(json.load(sys.stdin)) else "no")')" == yes ]]; then
-      r exec "$dev" /bin/sh -ec "$source_probe"
-      say "DEV_IMAGE_AND_SOURCE_MOUNTS_ALREADY_CURRENT=1; no container replacement."
-      exit 0
-    fi
-    say "Current image needs a controlled dev configuration replacement."
-  fi
-fi
-while IFS= read -r prior; do
-  [[ -z "$prior" ]] && continue
-  [[ "$(r inspect -f '{{.State.Status}}|{{index .Config.Labels "panolab.managed"}}' "$prior")" == 'exited|true' ]] ||
-    die "Existing rollback is not a stopped managed dev container."
-done <<< "$(r ps -a --format '{{.Names}}' --filter "name=^/?$dev-rollback-")"
-backup="$dev-rollback-$(date -u +%Y%m%dT%H%M%SZ)-$(python3 -B -c 'import uuid;print(uuid.uuid4().hex)')"
-r container inspect "$backup" >/dev/null 2>&1 && die "Backup container name already occupied."
-renamed=0
-rollback() {
-  local rc=$?
-  trap - ERR INT TERM
-  set +e
-  echo "DEV_UPGRADE_FAILED=$rc; restoring the previous dev if possible" >&2
-  if (( renamed )); then
-    if r container inspect "$dev" >/dev/null 2>&1; then
-      r stop -t 10 "$dev" >/dev/null 2>&1
-      r rm "$dev" >/dev/null 2>&1
-    fi
-    r rename "$backup" "$dev" || echo "RESTORE_MANUAL: rename $backup to $dev" >&2
-    if [[ "$old_running" == true ]]; then r start "$dev" >/dev/null || :; fi
-  elif (( ! old_present )); then
-    if r container inspect "$dev" >/dev/null 2>&1; then
-      r stop -t 10 "$dev" >/dev/null 2>&1
-      r rm "$dev" >/dev/null 2>&1
-    fi
-  elif [[ "$old_running" == true ]]; then
-    r start "$dev" >/dev/null 2>&1
-  fi
-  exit "$rc"
-}
-trap rollback ERR
-trap 'false' INT TERM
-if (( old_present )); then
-  say "Stopping only old dev; preserving all workspace and private data."
-  if [[ "$old_running" == true ]]; then r stop -t 20 "$dev" >/dev/null; fi
-  r rename "$dev" "$backup"
-  renamed=1
-fi
-say "Starting replacement dev with the canonical writable checkout and ignored build root."
-r run -d --name "$dev" --restart unless-stopped --label panolab.managed=true \
-  "${dev_args[@]}" "$new_id" /bin/sh -ec "$dev_start" >/dev/null
-[[ "$(r inspect -f '{{.State.Running}}' "$dev")" == true ]]
-[[ "$(r inspect -f '{{.Image}}' "$dev")" == "$new_id" ]]
-[[ "$(r inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$dev")" == true ]]
-r exec "$dev" /bin/sh -ec 'test "$HOME" = /tmp && test -w "$HOME" && test -w /repo/build && ! test -w /codex-auth && ! test -w /usr/local/bin'
-
-r inspect "$dev" |
-  python3 -B "$root/docker/control/dev_source.py" --single-inspect "$root" "$auth" "$profile" "$config"
-r exec "$dev" /bin/sh -ec "$source_probe"
-say "Verifying new dev tools, canonical source mounts and Codex credentials."
-r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec '
-command -v yosys; command -v iverilog; command -v verilator
-command -v riscv64-unknown-elf-gcc; command -v meson; command -v ninja
-test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
-/usr/local/libexec/panolab/verify-openfpgaloader
-test -x /usr/local/bin/codex; test -s /opt/panolab/litex/env.sh'
-r exec "$dev" /usr/local/bin/codex login status >/dev/null
-for pair in 'cpu.max:max 100000' 'memory.max:max' 'pids.max:256'; do
-  key="${pair%%:*}"; expect="${pair#*:}"
-  [[ "$(r exec "$dev" cat "/sys/fs/cgroup/$key" | tr -d '\r')" == "$expect" ]]
-done
-# Infrastructure activation never builds a project or creates build output.
-trap - ERR INT TERM
-say "DEV_UPGRADE_RESULT=PASS; unified tools image accepted."
-say "IMAGE_ID=$new_id"
-if (( old_present )); then
-  say "ROLLBACK_CONTAINER=$backup (stopped; preserved temporarily, not another service)."
-fi
-say "ISE, manager, broker, tunnel and FPGA untouched."
+say "Current dev layout and selected profile preflight passed."

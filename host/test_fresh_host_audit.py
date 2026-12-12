@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
@@ -16,6 +17,26 @@ SPEC.loader.exec_module(mod)
 
 
 class FreshHostAdmission(unittest.TestCase):
+    def test_native_tunnel_checks_are_opt_in_and_metadata_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            unit = root / "host/panolab-tunnel.service"
+            unit.parent.mkdir()
+            unit.write_text("test unit")
+            with patch.object(mod, "scan", return_value={"base": True}), \
+                 patch.object(mod, "output", return_value="252 (252.38-1~deb12u1)"), \
+                 patch.object(mod.shutil, "which", side_effect=lambda tool: "/bin/" + tool):
+                for extra in ([], ["--native-tunnel"]):
+                    captured = io.StringIO()
+                    with contextlib.redirect_stdout(captured), patch.object(
+                        Path, "read_text", side_effect=AssertionError("unexpected content read")
+                    ):
+                        rc = mod.main(["fresh-host-audit.py", str(root), *extra])
+                    self.assertEqual(rc, 0)
+                    self.assertEqual("PASS native_tunnel_unit_template" in captured.getvalue(), bool(extra))
+            with patch.object(mod, "output", return_value="246"):
+                self.assertFalse(mod.native_tunnel_checks(root)["native_tunnel_systemd_credentials"])
+
     def test_empty_checkout_is_not_mistaken_for_installed_host(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -99,13 +120,13 @@ class FreshHostAdmission(unittest.TestCase):
             self.assertFalse((root/"docker").exists())
             self.assertFalse((root/"empty-home").exists())
 
-    def test_normal_installer_keeps_setup_optional(self):
-        script = Path(__file__).with_name("rootless-install.sh").read_text()
-        self.assertIn('--fresh-host-check',script)
-        self.assertIn('--profile ise-setup config',script)
-        self.assertIn('--profile ise-setup build setup',script)
-        self.assertIn('up -d --no-build --no-recreate docker-broker repo-git manager',script)
-        self.assertNotIn('up -d --no-build --no-recreate setup docker-broker',script)
+    def test_setup_recipe_is_independent_of_runtime(self):
+        root = Path(__file__).resolve().parents[1]
+        setup = (root / "docker/compose.setup.yaml").read_text()
+        self.assertIn('profiles: ["ise-setup"]', setup)
+        self.assertNotIn("  tunnel:", setup)
+        for recipe in (root / "host").glob("compose.consolidated-*.yaml"):
+            self.assertNotIn("  setup:", recipe.read_text())
 
     def test_audit_does_not_mutate_host(self):
         code = Path(__file__).with_name("fresh-host-audit.py").read_text()

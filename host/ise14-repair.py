@@ -138,12 +138,10 @@ def reconfigure_service(b,archive):
     base=["docker","-H",f"unix://{b.DOCKER_SOCK}","compose",
         "--project-name","panolab-direct-connect",
         "--env-file",str(ROOT/"docker/.env"),
-        "-f",str(ROOT/"docker/compose.setup.yaml"),
-        "-f",str(ROOT/"docker/compose.manage.yaml"),
-        "-f",str(ROOT/"host/compose.rootless-laptop.yaml")]
+        "-f",str(ROOT/"docker/compose.setup.yaml")]
     cfg=subprocess.run(base+["config","--quiet"],env=env,text=True,capture_output=True)
     if cfg.returncode:
-        fail("Merged Compose config failed validation; existing service not changed")
+        fail("Setup Compose config failed validation; existing service not changed")
     command=base+["up","-d","--no-deps","--no-build","--force-recreate","setup"]
     result=subprocess.run(command,env=env,text=True,capture_output=True,timeout=180)
     if result.returncode:

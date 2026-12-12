@@ -64,10 +64,4 @@ else
     fi
     say "ROLLBACK_CONTAINER_REMOVED=PASS ($backup only)"
 fi
-for c in panolab-direct-dev-1 panolab-direct-connect-tunnel-1 \
-  panolab-direct-connect-manager-1 panolab-direct-connect-repo-git-1 \
-  panolab-direct-connect-docker-broker-1 panolab-direct-connect-setup-1; do
-    [[ "$(r inspect -f '{{.State.Running}}' "$c")" == true ]] ||
-        die "Expected service not running: $c"
-done
-say "SIX_SERVICE_HEALTH=PASS; no new service, no global prune, no FPGA operation."
+say "Named development rollback cleanup complete."
