@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Scoped ISE worker MCP calls and a read-only diagnostic through the broker.
-
-No host shell, caller-supplied host paths, vendor license disclosure, Docker
-network mutation or arbitrary Docker action. The worker bearer is read only
-inside its own container. The worker's vendor-license Ethernet identity is
-provided by a pre-existing, verified Docker-internal network.
-"""
+"""Bounded ISE worker requests, evidence projection and bitstream receipt."""
 import base64
 from decimal import Decimal
 import hashlib
@@ -13,8 +7,6 @@ import json
 import re
 import time
 
-WORKER="panolab-direct-ise14-worker-1"
-LICENSE_NETWORK="panolab-direct-ise14-license-internal"
 TOOLS={"toolchain_info", "build_start", "build_status", "build_result", "build_cancel", "diagnose"}
 NAME=re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 JOB=re.compile(r"^[0-9]{10,25}$")
@@ -73,63 +65,7 @@ def is_large_page(name, args):
     return is_log_page(name, args) or is_binary_page(name, args)
 
 
-# Python 2.6-compatible: the worker container uses the CentOS 6 runtime.
-# Never print bearer, worker environment, raw user input, or raw errors.
-RPC_CLIENT=r'''
-import json,re,sys,urllib2
-def unique(pairs):
- data={}
- for key,value in pairs:
-  if key in data: raise ValueError("duplicate response field")
-  data[key]=value
- return data
-def strict_loads(raw):
- try:
-  return json.loads(raw,object_pairs_hook=unique)
- except TypeError:
-  # The stock Python 2.6 decoder lacks object_pairs_hook. Validate the
-  # document first, then check decoded keys in each object.
-  if isinstance(raw,bytes): raw=raw.decode("utf-8")
-  data=json.loads(raw)
-  containers=[]
-  for match in re.finditer(r'"[^"\\]*(?:\\.[^"\\]*)*"|[{}\[\]]',raw):
-   token=match.group()
-   if token=="{": containers.append(set())
-   elif token=="[": containers.append(None)
-   elif token in ("}","]"): containers.pop()
-   elif key_colon.match(raw,match.end()):
-    key=json.loads(token)
-    if key in containers[-1]: raise ValueError("duplicate response field")
-    containers[-1].add(key)
-  return data
-key_colon=re.compile(r'\s*:')
-try:
- name=sys.argv[1]
- arguments=json.loads(sys.argv[2])
- log_page=(name=="build_result" and set(arguments)==set(("job_id","artifact","offset"))
-           and arguments["artifact"] in ''' + repr(tuple(sorted(LOG_ARTIFACTS | {"design.bit"}))) + r''')
- # MCP can carry both structuredContent and a text copy of the same page.
- wire_limit=147456 if log_page else 524288
- output_limit=''' + repr(MAX_LOG_RPC_OUTPUT) + r''' if log_page else ''' + repr(MAX_RPC_OUTPUT) + r'''
- token=open("/run/secrets/ise-worker-token","rb").read().strip()
- if not token.startswith(b"Bearer "): token=b"Bearer "+token
- if not isinstance(token,str): token=token.decode("ascii")
- payload=json.dumps({"jsonrpc":"2.0","id":1,"method":"tools/call",
-                     "params":{"name":name,"arguments":arguments}})
- req=urllib2.Request("http://127.0.0.1:8765/mcp",data=payload,
-    headers={"Authorization":token,"Content-Type":"application/json",
-             "Accept":"application/json, text/event-stream",
-             "MCP-Protocol-Version":"2025-06-18"})
- raw=urllib2.urlopen(req,timeout=20).read(wire_limit+1)
- if len(raw)>wire_limit:
-  print(json.dumps({"ok":False,"category":"ISE_RPC_RESPONSE_TOO_LARGE"}));sys.exit(4)
- try:
-  res=strict_loads(raw)
- except ValueError:
-  print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
- if not isinstance(res,dict) or res.get("jsonrpc")!="2.0" or type(res.get("id"))!=int or res["id"]!=1:
-  print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
- if res.get("error") or res.get("result",{}).get("isError"):
+def rejection_category(res):
   details=[]
   error=res.get("error",{})
   if isinstance(error,dict): details.append(str(error.get("message","")))
@@ -152,57 +88,67 @@ try:
   category="WORKER_REJECTED"
   for marker,code in categories:
    if marker in msg: category=code;break
-  print(json.dumps({"ok":False,"category":category}))
-  sys.exit(4)
- result=res.get("result",{})
- data=result.get("structuredContent")
- if data is None:
-  text=result.get("content",[])
-  if len(text)!=1 or text[0].get("type")!="text":
-   print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
-  data=strict_loads(text[0]["text"])
- if not isinstance(data,dict):
-  print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
- if name=="build_result":
-  tail=data.pop("log_tail","")
-  if not isinstance(tail,basestring) or (log_page and tail):
-   print(json.dumps({"ok":False,"category":"MALFORMED_RESPONSE"}));sys.exit(4)
-  lower=tail.lower()
-  data["log_categories"]=[category for word,category in ''' + repr(LOG_MARKERS) + r''' if word in lower]
- output=json.dumps({"ok":True,"data":data},sort_keys=True)
- if len(output)+1>=output_limit:
-  print(json.dumps({"ok":False,"category":"ISE_RPC_RESPONSE_TOO_LARGE"}));sys.exit(4)
- print(output)
-except urllib2.HTTPError as e:
- print(json.dumps({"ok":False,"category":"HTTP_"+str(e.code)}))
- sys.exit(4)
-except Exception as e:
- print(json.dumps({"ok":False,"category":type(e).__name__.upper()}))
- sys.exit(4)
-'''
+  return category
 
-# Read-only health signals for troubleshooting a rejected build_start. No
-# license contents, tokens, path strings or vendor logs are returned.
-WORKER_PROBE=r'''
-import os,json,stat
-def regular(p):
- try: return stat.S_ISREG(os.stat(p).st_mode)
- except OSError: return False
-def directory(p):
- try: return stat.S_ISDIR(os.stat(p).st_mode)
- except OSError: return False
-fields={
- "project_directory":directory("/projects/panolab_ise_smoke"),
- "project_manifest_readable":os.access("/projects/panolab_ise_smoke/build.json",os.R_OK) and regular("/projects/panolab_ise_smoke/build.json"),
- "project_verilog_readable":os.access("/projects/panolab_ise_smoke/design.v",os.R_OK) and regular("/projects/panolab_ise_smoke/design.v"),
- "project_constraints_readable":os.access("/projects/panolab_ise_smoke/design.ucf",os.R_OK) and regular("/projects/panolab_ise_smoke/design.ucf"),
- "results_directory":directory("/results/jobs"),
- "results_writable":os.access("/results/jobs",os.W_OK),
- "ise_settings_readable":os.access("/opt/Xilinx/14.7/ISE_DS/settings64.sh",os.R_OK),
- "license_file_readable":os.access("/licenses/Xilinx.lic",os.R_OK)
-}
-print(json.dumps(fields,sort_keys=True))
-'''
+BITSTREAM_RECEIVER = r"""
+import hashlib, os, re, stat, sys, secrets
+job, digest, size_text = sys.argv[1:]
+if not re.fullmatch(r"[0-9]{10,25}", job) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+    raise ValueError("invalid artifact identity")
+size = int(size_text)
+if not 0 < size <= 8 * 1024 * 1024:
+    raise ValueError("invalid artifact size")
+data = sys.stdin.buffer.read(size+1)
+if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+    raise ValueError("artifact integrity failed")
+directory = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+root = os.open("/repo", directory)
+try:
+    build = os.open("build", directory, dir_fd=root)
+    try:
+        try:
+            os.mkdir("ise-artifacts", 0o700, dir_fd=build)
+        except FileExistsError:
+            pass
+        dest = os.open("ise-artifacts", directory, dir_fd=build)
+        try:
+            name = job + ".bit"
+            try:
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dest)
+            except FileNotFoundError:
+                fd = None
+            if fd is not None:
+                with os.fdopen(fd, "rb") as f:
+                    info = os.fstat(f.fileno())
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                            info.st_size != size or info.st_mode & 0o077 or
+                            hashlib.sha256(f.read(size+1)).hexdigest() != digest):
+                        raise ValueError("existing artifact differs")
+                print("ALREADY_PRESENT")
+            else:
+                tmp = ".export-" + secrets.token_hex(12)
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             os.O_NOFOLLOW, 0o600, dir_fd=dest)
+                try:
+                    with os.fdopen(fd, "wb") as f:
+                        f.write(data)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    # Atomic publication without replacing an existing file.
+                    os.link(tmp, name, src_dir_fd=dest, dst_dir_fd=dest,
+                            follow_symlinks=False)
+                finally:
+                    os.unlink(tmp, dir_fd=dest)
+                os.fsync(dest)
+                print("EXPORTED")
+        finally:
+            os.close(dest)
+    finally:
+        os.close(build)
+finally:
+    os.close(root)
+"""
+
 
 def fail(category):
     return {"ok":False,"error":str(category)[:80]}
@@ -241,71 +187,6 @@ def validate_tool(request):
             raise ValueError("INVALID_RESULT_ARGUMENTS")
         return name,{"job_id":jobid,"artifact":artifact}
     raise ValueError("UNKNOWN_TOOL")
-
-def validate_worker(command):
-    show=command(["docker","inspect","--format",
-                  '{{.Name}}|{{.State.Running}}|{{index .Config.Labels "panolab.managed"}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{.HostConfig.ReadonlyRootfs}}|{{.Config.User}}',WORKER],15)
-    if not show.get("ok"):
-        raise ValueError("ISE_WORKER_UNAVAILABLE")
-    fields=show.get("stdout","").strip().split("|")
-    if (len(fields)!=7 or fields[0]!="/"+WORKER or
-            fields[1:3]!=["true","true"] or
-            fields[4:]!=["false","true","0:0"] or
-            fields[3] not in ("none",LICENSE_NETWORK)):
-        raise ValueError("ISE_WORKER_SECURITY_CONTRACT_FAILED")
-    if fields[3]==LICENSE_NETWORK:
-        # The licensed vendor tool requires an Ethernet hostid; use a
-        # named Docker-INTERNAL network, never host/LAN/Internet access.
-        net=command(["docker","network","inspect","--format",
-                     '{{.Internal}}|{{index .Labels "panolab.managed"}}',
-                     LICENSE_NETWORK],15)
-        if not net.get("ok") or net.get("stdout","").strip()!="true|true":
-            raise ValueError("ISE_LICENSE_NETWORK_NOT_INTERNAL")
-        attached=command(["docker","inspect","--format",
-                          "{{json .NetworkSettings.Networks}}",WORKER],15)
-        if not attached.get("ok"):
-            raise ValueError("ISE_WORKER_NETWORK_INSPECT_FAILED")
-        try:
-            active=json.loads(attached["stdout"])
-        except (ValueError,TypeError):
-            raise ValueError("ISE_WORKER_NETWORK_INSPECT_INVALID")
-        nic=active.get(LICENSE_NETWORK) if isinstance(active,dict) else None
-        if (not isinstance(active,dict) or set(active)!={LICENSE_NETWORK} or
-                not isinstance(nic,dict) or
-                not isinstance(nic.get("MacAddress"),str) or
-                len(nic["MacAddress"].split(":"))!=6):
-            raise ValueError("ISE_WORKER_NETWORK_IDENTITY_FAILED")
-    mounts=command(["docker","inspect","--format","{{json .Mounts}}",WORKER],15)
-    if not mounts.get("ok"):
-        raise ValueError("ISE_WORKER_MOUNTS_UNAVAILABLE")
-    try:
-        allmounts=json.loads(mounts["stdout"])
-    except (ValueError,TypeError,KeyError):
-        raise ValueError("ISE_WORKER_MOUNTS_INVALID")
-    binds={m.get("Destination"):(m.get("RW"),m.get("Type"))
-           for m in allmounts if m.get("Type")=="bind"}
-    needed={"/opt/Xilinx":(False,"bind"),"/licenses/Xilinx.lic":(False,"bind"),
-            "/projects":(False,"bind"),"/results":(True,"bind"),
-            "/run/secrets/ise-worker-token":(False,"bind")}
-    extras={(m.get("Type"),m.get("Destination")) for m in allmounts
-            if m.get("Type")!="bind"}
-    if binds!=needed or not extras<={("tmpfs","/tmp"),("tmpfs","/home/ise")}:
-        raise ValueError("ISE_WORKER_MOUNT_POLICY_FAILED")
-    security=command(["docker","inspect","--format",
-                      "{{json .HostConfig.CapDrop}}|{{json .HostConfig.SecurityOpt}}",WORKER],15)
-    if not security.get("ok"):
-        raise ValueError("ISE_WORKER_SECURITY_OPTIONS_MISSING")
-    try:
-        cap,options=security["stdout"].strip().split("|",1)
-        cap=json.loads(cap)
-        options=json.loads(options)
-    except (ValueError,TypeError,KeyError):
-        raise ValueError("ISE_WORKER_SECURITY_OPTIONS_INVALID")
-    if (not isinstance(cap,list) or
-            "all" not in [str(x).lower() for x in cap] or
-            not isinstance(options,list) or
-            not any(x in ("no-new-privileges:true","no-new-privileges") for x in options)):
-        raise ValueError("ISE_WORKER_SECURITY_OPTIONS_FAILED")
 
 def filtered_result(name,data):
     if not isinstance(data,dict):
@@ -376,7 +257,7 @@ def report_page_size(artifact):
     return CHUNK_BYTES if artifact == TIMING_ARTIFACT else LOG_PAGE_BYTES
 
 
-def timing_result(metadata, identity, command, deadline):
+def timing_result(metadata, identity, rpc, deadline):
     if (not isinstance(identity.get("project"), str) or not NAME.fullmatch(identity["project"]) or
             identity.get("profile") not in IMPLEMENTATION_PROFILES):
         return fail("ISE_RESULT_INVALID")
@@ -394,7 +275,7 @@ def timing_result(metadata, identity, command, deadline):
             sum((report["bytes"] + report_page_size(report["name"]) - 1) //
                 report_page_size(report["name"]) for report in reports) > MAX_REPORT_PAGES):
         return fail("ISE_REPORT_BUDGET_EXCEEDED")
-    content = verified_report(artifact, metadata, identity, command, deadline)
+    content = verified_report(artifact, metadata, identity, rpc, deadline)
     if isinstance(content, dict):
         return content
     try:
@@ -408,7 +289,7 @@ def timing_result(metadata, identity, command, deadline):
         report = artifacts.get(stage + ".log")
         if report is None:
             continue
-        content = verified_report(report, metadata, identity, command, deadline)
+        content = verified_report(report, metadata, identity, rpc, deadline)
         if isinstance(content, dict):
             return content
         try:
@@ -528,7 +409,7 @@ def parse_failing_paths(content):
     return summary, records, incomplete
 
 
-def timing_paths_result(metadata, identity, command, deadline, page):
+def timing_paths_result(metadata, identity, rpc, deadline, page):
     if (not isinstance(identity.get("project"), str) or not NAME.fullmatch(identity["project"]) or
             identity.get("profile") not in IMPLEMENTATION_PROFILES):
         return fail("ISE_RESULT_INVALID")
@@ -539,7 +420,7 @@ def timing_paths_result(metadata, identity, command, deadline, page):
         return fail("ISE_TIMING_ARTIFACT_MISSING")
     if not 0 < artifact["bytes"] <= MAX_REPORT:
         return fail("ISE_TIMING_ARTIFACT_SIZE_INVALID")
-    content = verified_report(artifact, metadata, identity, command, deadline)
+    content = verified_report(artifact, metadata, identity, rpc, deadline)
     if isinstance(content, dict):
         return content
     try:
@@ -570,13 +451,13 @@ PAGE_FIELDS = {
 }
 
 
-def verified_report(artifact, metadata, identity, command, deadline):
+def verified_report(artifact, metadata, identity, rpc, deadline):
     size = artifact["bytes"]
     content = bytearray()
     args = {"job_id": metadata["job_id"], "artifact": artifact["name"]}
     page_size = report_page_size(artifact["name"])
     for offset in range(0, size, page_size):
-        reply = worker_rpc("build_result", dict(args, offset=offset), command, deadline)
+        reply = rpc("build_result", dict(args, offset=offset), deadline)
         if not reply["ok"]:
             return reply
         page = reply["data"]
@@ -610,7 +491,7 @@ def verified_report(artifact, metadata, identity, command, deadline):
     return content
 
 
-def export_bitstream(metadata, identity, command, deadline, publish):
+def export_bitstream(metadata, identity, rpc, deadline, publish):
     """Use the same authenticated worker MCP paging as report retrieval."""
     if (metadata["state"] != "succeeded" or metadata["exit_code"] != 0 or
             identity.get("profile") not in IMPLEMENTATION_PROFILES or
@@ -620,7 +501,7 @@ def export_bitstream(metadata, identity, command, deadline, publish):
     artifact = next((a for a in metadata["artifacts"] if a["name"] == "design.bit"), None)
     if artifact is None or not 0 < artifact["bytes"] <= MAX_BITSTREAM:
         return fail("ISE_EXPORT_ARTIFACT_SIZE_INVALID")
-    content = verified_report(artifact, metadata, identity, command, deadline)
+    content = verified_report(artifact, metadata, identity, rpc, deadline)
     if isinstance(content, dict):
         return content
     if time.monotonic() >= deadline:
@@ -1122,85 +1003,33 @@ def unique_keys(pairs):
     return result
 
 
-def worker_rpc(name, args, command, deadline):
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        return fail("ISE_RPC_DEADLINE")
-    docker = ["docker","exec","--user","0:0",WORKER,"python","-c",
-              RPC_CLIENT,name,json.dumps(args,sort_keys=True)]
-    log_page = is_large_page(name, args)
-    timeout = min(45, remaining)
-    run = command(docker, timeout, ise_log_page=True) if log_page else command(docker, timeout)
-    if time.monotonic() >= deadline:
-        return fail("ISE_RPC_DEADLINE")
-    if run.get("error") == "timeout":
-        return fail("ISE_RPC_TIMEOUT")
-    if run.get("error") == "ISE_RPC_RESPONSE_TOO_LARGE":
-        return fail("ISE_RPC_RESPONSE_TOO_LARGE")
-    raw = run.get("stdout") or ""
-    if len(raw.encode("utf-8")) >= (MAX_LOG_RPC_OUTPUT if log_page else MAX_RPC_OUTPUT):
-        return fail("ISE_RPC_RESPONSE_TOO_LARGE")
-    try:
-        reply = json.loads(raw, object_pairs_hook=unique_keys)
-    except (ValueError, TypeError):
-        return fail("ISE_RPC_UNREADABLE")
-    if not isinstance(reply, dict):
-        return fail("ISE_RPC_UNREADABLE")
-    if reply.get("ok") is False:
-        category = reply.get("category")
-        if isinstance(category, str) and re.fullmatch(r"[A-Z][A-Z_0-9]{0,63}", category):
-            return fail(category)
-        return fail("ISE_RPC_ERROR")
-    if reply.get("ok") is not True or not run.get("ok") or not isinstance(reply.get("data"), dict):
-        return fail("ISE_RPC_ERROR")
-    return reply
+def project_result(name, args, rpc, deadline, export=None):
+    selector = args.pop("artifact") if name == "build_result" else ""
+    if selector == EXPORT_SELECTOR and export is None:
+        return fail("ISE_EXPORT_NOT_ADMITTED")
+    timing = selector == TIMING_ARTIFACT
+    paths = PATH_SELECTOR.fullmatch(selector)
+    reply = rpc(name, args, deadline)
+    if not reply["ok"]:
+        return reply
+    data = reply["data"]
+    result = filtered_result(name, data)
+    if name == "build_result" and result["ok"]:
+        if result["job_id"] != args["job_id"]:
+            return fail("ISE_RESULT_JOB_MISMATCH")
+        if selector == EXPORT_SELECTOR:
+            return export_bitstream(result, data, rpc, deadline, export)
+        if paths:
+            return timing_paths_result(result, data, rpc, deadline, int(paths[1]))
+        if timing:
+            return timing_result(result, data, rpc, deadline)
+    return result
 
 
-def call_worker(request,command,export=None):
-    try:
-        name,args=validate_tool(request)
-        deadline = time.monotonic() + REQUEST_SECONDS
-
-        def bounded_command(argv, timeout, **options):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise ValueError("ISE_RPC_DEADLINE")
-            return command(argv, min(timeout, remaining), **options)
-
-        validate_worker(bounded_command)
-        if name=="diagnose":
-            check=bounded_command(["docker","exec","--user","0:0",WORKER,"python","-c",WORKER_PROBE],20)
-            try:
-                signals=json.loads((check.get("stdout") or "").strip())
-            except (ValueError,TypeError):
-                return fail("ISE_WORKER_DIAGNOSTIC_UNAVAILABLE")
-            approved={"project_directory","project_manifest_readable","project_verilog_readable",
-                      "project_constraints_readable","results_directory","results_writable",
-                      "ise_settings_readable","license_file_readable"}
-            if set(signals)!=approved or any(type(x)!=bool for x in signals.values()):
-                return fail("ISE_WORKER_DIAGNOSTIC_INVALID")
-            return dict({"ok":True,"tool":"diagnose"},**signals)
-        selector = args.pop("artifact") if name == "build_result" else ""
-        if selector == EXPORT_SELECTOR and export is None:
-            return fail("ISE_EXPORT_NOT_ADMITTED")
-        timing = selector == TIMING_ARTIFACT
-        paths = PATH_SELECTOR.fullmatch(selector)
-        reply = worker_rpc(name, args, bounded_command, deadline)
-        if not reply["ok"]:
-            return reply
-        data = reply["data"]
-        result = filtered_result(name, data)
-        if name == "build_result" and result["ok"]:
-            if result["job_id"] != args["job_id"]:
-                return fail("ISE_RESULT_JOB_MISMATCH")
-            if selector == EXPORT_SELECTOR:
-                return export_bitstream(result, data, bounded_command, deadline, export)
-            if paths:
-                return timing_paths_result(result, data, bounded_command, deadline, int(paths[1]))
-            if timing:
-                return timing_result(result, data, bounded_command, deadline)
-        return result
-    except ValueError as exc:
-        return fail(str(exc))
-    except Exception:
-        return fail("ISE_PROXY_INTERNAL_ERROR")
+def diagnostic_result(signals):
+    approved={"project_directory","project_manifest_readable","project_verilog_readable",
+              "project_constraints_readable","results_directory","results_writable",
+              "ise_settings_readable","license_file_readable"}
+    if not isinstance(signals, dict) or set(signals)!=approved or any(type(x)!=bool for x in signals.values()):
+        return fail("ISE_WORKER_DIAGNOSTIC_INVALID")
+    return dict({"ok":True,"tool":"diagnose"},**signals)

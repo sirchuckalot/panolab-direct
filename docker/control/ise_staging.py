@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""Bounded content-addressed ISE staging using existing broker mounts.
+"""Bounded content-addressed ISE staging using fixed native mounts.
 
-The broker reads only the staging directory and publishes to the worker
+The access service reads only the staging directory and publishes to the worker
 project store. The worker's own project mount remains read-only. No Docker
 helper or caller-controlled executable is used.
 """
-import ise_proxy
-BROKER = "panolab-direct-connect-docker-broker-1"
-
 import hashlib,json,os,re,stat,shutil
 NAME=re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 FILE=re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
@@ -158,28 +155,3 @@ def publish(source,target,project):
         os.fsync(root)
         return {"ok":True,"project":name,"sha256":digest,"already_staged":False}
     finally:os.close(root)
-
-def stage_project(project, command, workspace_host, data_host):
-    if not isinstance(project,str) or not PROJECT.fullmatch(project):
-        return ise_proxy.fail("INVALID_PROJECT_ID")
-    try:
-        ise_proxy.validate_worker(command)
-        expected=data_host+"/ise-work/worker/projects"
-        def mount_matches(container, target, source, writable):
-            result=command(["docker","inspect","--format","{{json .Mounts}}",container],15)
-            if not result.get("ok"):
-                return False
-            entries=[m for m in json.loads(result["stdout"]) if m.get("Destination")==target]
-            return (len(entries)==1 and entries[0].get("Type")=="bind" and
-                    entries[0].get("Source")==source and entries[0].get("RW") is writable)
-        if not mount_matches(ise_proxy.WORKER,"/projects",expected,False):
-            return ise_proxy.fail("ISE_PROJECT_MOUNT_CHANGED")
-        if (not mount_matches(BROKER,"/repo/build/ise-staging",workspace_host+"/ise-staging",False)
-                or not mount_matches(BROKER,"/ise-projects",expected,True)):
-            return ise_proxy.fail("ISE_BROKER_STAGING_MOUNT_CHANGED")
-        return publish("/repo/build","/ise-projects",project)
-    except (OSError,ValueError,TypeError,KeyError) as exc:
-        category=str(exc) if isinstance(exc,ValueError) and re.fullmatch("[A-Z_]+",str(exc)) else type(exc).__name__.upper()
-        return ise_proxy.fail(category[:64])
-    except Exception:
-        return ise_proxy.fail("ISE_STAGE_INTERNAL_ERROR")

@@ -45,26 +45,6 @@ class StagingContract(unittest.TestCase):
         self.manifest["part"]="xc6slx100-fgg484-2"
         (self.project/"build.json").write_text(json.dumps(self.manifest))
         with self.assertRaisesRegex(ValueError,"INVALID_FPGA_TARGET"):self.stage()
-    def test_broker_orchestrator_mount_allowlist(self):
-        import ise_proxy
-        from unittest.mock import patch
-        calls=[]
-        def fake_command(argv,timeout):
-            calls.append(argv)
-            assert argv[:4]==["docker","inspect","--format","{{json .Mounts}}"]
-            expected="/external-data/ise-work/worker/projects"
-            if argv[-1]==ise_proxy.WORKER:
-                mounts=[{"Type":"bind","Destination":"/projects","Source":expected,"RW":False}]
-            else:
-                mounts=[{"Type":"bind","Destination":"/ise-projects","Source":expected,"RW":True},
-                        {"Type":"bind","Destination":"/repo/build/ise-staging","Source":"/agent-workspace/ise-staging","RW":False}]
-            return {"ok":True,"stdout":json.dumps(mounts)}
-        with patch.object(ise_proxy,"validate_worker",return_value=None), patch.object(ise_staging,"publish",side_effect=lambda s,t,p:publish(str(self.src),str(self.dst),p)) as staged:
-            result=ise_staging.stage_project("smoke",fake_command,"/agent-workspace","/external-data")
-        self.assertTrue(result["ok"],result)
-        staged.assert_called_once_with("/repo/build","/ise-projects","smoke")
-        self.assertTrue(all(cmd[1]=="inspect" for cmd in calls))
-
     def test_reject_hardlink_and_fifo(self):
         import os
         file=self.project/"design.v"
@@ -74,35 +54,6 @@ class StagingContract(unittest.TestCase):
         extra.unlink(); file.unlink()
         os.mkfifo(file)
         with self.assertRaisesRegex(ValueError,"INVALID_PROJECT_FILE"):self.stage()
-
-    def test_broker_rejects_staging_into_changed_worker_mount(self):
-        import ise_proxy
-        from unittest.mock import patch
-        def fake(argv,timeout):
-            if argv[:3]==["docker","inspect","--format"]:
-                return {"ok":True,"stdout":json.dumps([{
-                    "Type":"bind", "Destination":"/projects","Source":"/other","RW":False}])}
-            raise AssertionError("unsafe operation attempted")
-        with patch.object(ise_proxy,"validate_worker",return_value=None):
-            result=ise_staging.stage_project("smoke",fake,"/agent-workspace","/external-data")
-        self.assertEqual(result,{"ok":False,"error":"ISE_PROJECT_MOUNT_CHANGED"})
-
-    def test_broker_rejects_wrong_staging_mount_modes(self):
-        import ise_proxy
-        from unittest.mock import patch
-        expected="/external-data/ise-work/worker/projects"
-        for source_rw,output_rw in ((True,True),(False,False)):
-            def fake(argv,timeout):
-                mounts=([{"Type":"bind","Destination":"/projects","Source":expected,"RW":False}]
-                        if argv[-1]==ise_proxy.WORKER else
-                        [{"Type":"bind","Destination":"/ise-projects","Source":expected,"RW":output_rw},
-                         {"Type":"bind","Destination":"/repo/build/ise-staging","Source":"/agent-workspace/ise-staging","RW":source_rw}])
-                return {"ok":True,"stdout":json.dumps(mounts)}
-            with self.subTest(source_rw=source_rw,output_rw=output_rw):
-                with patch.object(ise_proxy,"validate_worker"),patch.object(ise_staging,"publish") as staged:
-                    result=ise_staging.stage_project("smoke",fake,"/agent-workspace","/external-data")
-                    self.assertEqual(result,{"ok":False,"error":"ISE_BROKER_STAGING_MOUNT_CHANGED"})
-                    staged.assert_not_called()
 
     def test_staging_requested_project_id_is_bounded(self):
         for invalid in ("../private","bad path","x"*48):

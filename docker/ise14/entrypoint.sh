@@ -25,7 +25,7 @@ mkdir -p /results/jobs
 chmod 0700 /results/jobs
 
 transport="${PANOLAB_MCP_TRANSPORT:-http}"
-case "$transport" in stdio|http) ;; *) echo "Invalid MCP transport" >&2; exit 2;; esac
+case "$transport" in stdio|http|unix) ;; *) echo "Invalid MCP transport" >&2; exit 2;; esac
 
 case "${1:-mcp}" in
   mcp)

@@ -172,7 +172,7 @@ func TestVendorExecutableUsesPinnedAbsoluteISEBinaryOnly(t *testing.T){
  }
 }
 
-func TestTimingReportPagesFitBrokerAndRestoreExactBytes(t *testing.T) {
+func TestTimingReportPagesFitProjectionAndRestoreExactBytes(t *testing.T) {
  oldRoot := root
  root = t.TempDir()
  t.Cleanup(func() { root = oldRoot })

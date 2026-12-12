@@ -48,6 +48,8 @@ type Info struct {
  LicenseValidationStatus string `json:"license_validation_status"`
  LicenseValidationJob string `json:"license_validation_job_id,omitempty"`
  Programming bool `json:"programming_supported"`
+ EngineeringBusy *bool `json:"engineering_busy,omitempty"`
+ WorkerDiagnostics map[string]bool `json:"worker_diagnostics,omitempty"`
 }
 type StartInput struct { Profile string `json:"profile"`; Project string `json:"project"` }
 type StartOutput struct { ID string `json:"job_id"`; State string `json:"state"` }
@@ -230,15 +232,48 @@ func toolchain(ctx context.Context,r *mcp.CallToolRequest,in Empty)(*mcp.CallToo
  jobs.Lock()
  available := observeLicenseLocked()
  proof := jobs.licenseJob
+ busy := false
+ for _, job := range jobs.items {
+  if job.state == "running" {
+   busy = true
+   break
+  }
+ }
  jobs.Unlock()
+ diagnostics := workerDiagnostics()
  validation := "not_yet_validated"
  if !available {
   validation = "unavailable"
  } else if proof != "" {
   validation = "validated"
  }
- return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile,bridgeImplementationProfile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",BridgeArtifactVersion:"b1",BridgeDiagnosticVersion:"d1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false},nil
+ return nil,Info{Name:"panolab-ise14",InterfaceVersion:"1.0",InstanceID:instanceID,Vendor:"Xilinx",ToolchainVersion:"ISE 14.7",Profiles:[]string{implementationProfile,litexImplementationProfile,litexT2Profile,litexT3Profile,litexT4Profile,bridgeImplementationProfile,referenceProfile,diagnosticProfile},TimingQueryVersion:"q1",BridgeArtifactVersion:"b1",BridgeDiagnosticVersion:"d1",ISE:ise==nil,License:available,LicenseValidated:proof!="",LicenseValidationStatus:validation,LicenseValidationJob:proof,Programming:false,EngineeringBusy:&busy,WorkerDiagnostics:diagnostics},nil
 }
+
+func workerDiagnostics() map[string]bool {
+ const smoke = "/projects/panolab_ise_smoke"
+ const readable = 4
+ const writable = 2
+ directory := func(path string) bool {
+  info, err := os.Stat(path)
+  return err == nil && info.IsDir()
+ }
+ regularReadable := func(path string) bool {
+  info, err := os.Stat(path)
+  return err == nil && info.Mode().IsRegular() && syscall.Access(path, readable) == nil
+ }
+ return map[string]bool{
+  "project_directory": directory(smoke),
+  "project_manifest_readable": regularReadable(smoke + "/build.json"),
+  "project_verilog_readable": regularReadable(smoke + "/design.v"),
+  "project_constraints_readable": regularReadable(smoke + "/design.ucf"),
+  "results_directory": directory(root),
+  "results_writable": syscall.Access(root, writable) == nil,
+  "ise_settings_readable": syscall.Access("/opt/Xilinx/14.7/ISE_DS/settings64.sh", readable) == nil,
+  "license_file_readable": syscall.Access("/licenses/Xilinx.lic", readable) == nil,
+ }
+}
+
 func loadProject(name string)(projectSpec,string,error){
  if !safeName.MatchString(name){return projectSpec{},"",errors.New("invalid project ID")}
  base:=filepath.Join(projectsRoot,name)
@@ -279,6 +314,23 @@ func vendorExecutable(stage string)(string,error){
  if !vendorStages[stage] {return "",errors.New("unsupported vendor stage")}
  return filepath.Join("/opt/Xilinx/14.7/ISE_DS/ISE/bin/lin64",stage),nil
 }
+
+func vendorCommand(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "/bin/bash", args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return os.ErrProcessDone
+		}
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
+	return cmd
+}
+
 func runStage(ctx context.Context,dir,stage string,args ...string)error{
  // Only the six pinned, known ISE executable paths may be launched.
  // Source the 14.7 environment locally within the SAME container.
@@ -286,7 +338,7 @@ func runStage(ctx context.Context,dir,stage string,args ...string)error{
  if err!=nil{return err}
  code:=`. /opt/Xilinx/14.7/ISE_DS/settings64.sh && exec "$@"`
  argv:=append([]string{"-c",code,"panolab-stage",executable},args...)
- cmd:=exec.CommandContext(ctx,"/bin/bash",argv...);cmd.Dir=dir
+ cmd:=vendorCommand(ctx,argv...);cmd.Dir=dir
  f,err:=os.OpenFile(filepath.Join(dir,stage+".log"),os.O_CREATE|os.O_TRUNC|os.O_WRONLY,0600)
  if err!=nil{return err};defer f.Close()
  cmd.Stdout=f;cmd.Stderr=f
@@ -472,7 +524,7 @@ func result(ctx context.Context,r *mcp.CallToolRequest,in JobInput)(*mcp.CallToo
   if in.Offset>info.Size(){return nil,BuildResult{},errors.New("invalid artifact offset")}
   chunkLimit := 49152 // Preserve paging for direct clients of other artifacts.
   if in.Artifact == "design.twr" {
-   chunkLimit = 8192 // 10,924 base64 bytes plus framing fit the broker cap.
+   chunkLimit = 8192 // 10,924 base64 bytes plus framing fit the report projection cap.
   }
   b:=make([]byte,chunkLimit)
   n,err:=f.ReadAt(b,in.Offset)
@@ -733,13 +785,21 @@ func main(){
  mcp.AddTool(s,&mcp.Tool{Name:"build_status",Description:"Read job state"},status)
  mcp.AddTool(s,&mcp.Tool{Name:"build_result",Description:"Read implementation metadata, routed identities or bounded native timing job evidence"},result)
  mcp.AddTool(s,&mcp.Tool{Name:"build_cancel",Description:"Cancel an active build"},cancel)
- if os.Getenv("PANOLAB_MCP_TRANSPORT")=="stdio"{
+ transport:=os.Getenv("PANOLAB_MCP_TRANSPORT")
+ if transport=="stdio"{
   if err:=s.Run(context.Background(),&mcp.StdioTransport{});err!=nil{log.Fatal(err)}
   return
  }
+ m:=mcp.NewStreamableHTTPHandler(func(r *http.Request)*mcp.Server{return s},&mcp.StreamableHTTPOptions{Stateless:true,JSONResponse:true})
+ if transport=="unix"{
+  listener,err:=listenISEUnix(iseSocketDirectory)
+  if err!=nil{log.Fatal(err)}
+  srv:=&http.Server{Handler:iseUnixHandler(m),ReadHeaderTimeout:5*time.Second}
+  log.Fatal(srv.Serve(listener))
+ }
+ if transport!=""&&transport!="http"{log.Fatal("invalid PANOLAB_MCP_TRANSPORT: expected stdio, unix or http")}
  token:=os.Getenv("PANOLAB_MCP_TOKEN")
  if len(token)<32{log.Fatal("PANOLAB_MCP_TOKEN must contain at least 32 characters for HTTP mode")}
- m:=mcp.NewStreamableHTTPHandler(func(r *http.Request)*mcp.Server{return s},&mcp.StreamableHTTPOptions{Stateless:true,JSONResponse:true})
  mux:=http.NewServeMux()
  mux.HandleFunc("/mcp",func(w http.ResponseWriter,r *http.Request){
   got:=strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer ")

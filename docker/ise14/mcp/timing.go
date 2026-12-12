@@ -240,15 +240,8 @@ func runTimingJob(ctx context.Context, dir string, j *job, r timingRequest) erro
   "/usr/bin/python", "-B", timingProgram,mode,r.original,j.id,r.flags}
  for _,n:=range timingOriginalNames{args=append(args,r.hashes[n])}
  if r.query!=""{args=append(args,r.query)}
- cmd:=exec.CommandContext(ctx,"/bin/bash",args...)
+ cmd:=vendorCommand(ctx,args...)
  cmd.Dir=dir
- cmd.SysProcAttr=&syscall.SysProcAttr{Setpgid:true}
- cmd.Cancel=func() error {
-  if cmd.Process==nil{return os.ErrProcessDone}
-  err:=syscall.Kill(-cmd.Process.Pid,syscall.SIGKILL)
-  if errors.Is(err,syscall.ESRCH){return os.ErrProcessDone}
-  return err
- }
  // Child stdout/stderr cannot reach the agent; fixed evidence is written
  // separately by the installed analysis implementation.
  cmd.Stdout=io.Discard

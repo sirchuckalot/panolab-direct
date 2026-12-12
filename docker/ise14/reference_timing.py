@@ -3,7 +3,7 @@
 
 The embedded MCP worker must own admission, the job record, the process
 group, its deadline and result publication. This program is an installed
-worker input, never a caller-provided script or a broker execution path.
+worker input, never a caller-provided script or a Manager execution path.
 It is not itself a remote interface. The board checker remains the
 authority for reference timing; diagnostic reports are not acceptance.
 """

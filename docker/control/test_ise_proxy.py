@@ -1,21 +1,13 @@
 #!/usr/bin/env python3
-"""No-Docker regression tests for the scoped ISE worker broker."""
-import ast
+"""Synthetic native MCP and ISE evidence regression tests."""
 import base64
-from contextlib import redirect_stdout
 import hashlib
-import io
 import json
-import os
-import select
-import subprocess
 import time
-from pathlib import Path
-import sys
-import types
 from unittest import mock
 import unittest
 import ise_proxy
+import ise_direct
 
 JOB = "1795652101955866441"
 
@@ -45,110 +37,6 @@ Design statistics:
 """
 REPORT = REPORT_HEAD + b" " * (71041 - len(REPORT_HEAD) - len(REPORT_TAIL)) + b"\n" + REPORT_TAIL
 
-class ISEProxyContracts(unittest.TestCase):
-    def command(self,argv,timeout):
-        if argv[:3] == ["docker","inspect","--format"]:
-            template=argv[3]
-            if ".HostConfig.CapDrop" in template:
-                return {"ok":True,"stdout":json.dumps(["ALL"])+"|"+json.dumps(["no-new-privileges:true"])}
-            if ".Mounts" in template:
-                mounts=[
-                    {"Destination":dest,"Type":"bind","RW":write}
-                    for dest,write in (("/opt/Xilinx",False),("/licenses/Xilinx.lic",False),
-                                       ("/projects",False),("/results",True),
-                                       ("/run/secrets/ise-worker-token",False))
-                ]
-                return {"ok":True,"stdout":json.dumps(mounts)}
-            return {"ok":True,"stdout":"/panolab-direct-ise14-worker-1|true|true|none|false|true|0:0"}
-        if argv[:3] == ["docker","exec","--user"]:
-            if "project_manifest_readable" in argv[-1] and "WORKER_PROBE" not in argv[-1]:
-                return {"ok":True,"stdout":json.dumps({
-                    "project_directory":True,"project_manifest_readable":True,
-                    "project_verilog_readable":True,"project_constraints_readable":True,
-                    "results_directory":True,"results_writable":True,
-                    "ise_settings_readable":True,"license_file_readable":True
-                })}
-            if argv[-2] == "toolchain_info":
-                return {"ok":True,"stdout":json.dumps({"ok":True,"data":{
-                    "ise_available":True,"license_available":True,"vendor":"Xilinx"}})}
-            return {"ok":True,"stdout":json.dumps({"ok":False,"category":"MISSING_FILE"})}
-        raise AssertionError("unexpected invocation")
-
-    def test_toolchain(self):
-        result=ise_proxy.call_worker({"tool":"toolchain_info"},self.command)
-        self.assertTrue(result["ok"])
-        self.assertTrue(result["ise_available"])
-
-    def test_read_only_worker_diagnostics(self):
-        result=ise_proxy.call_worker({"tool":"diagnose"},self.command)
-        self.assertTrue(result["ok"],result)
-        self.assertTrue(result["results_writable"],result)
-        self.assertTrue(result["project_manifest_readable"],result)
-
-    def test_build_rejection_carries_only_category(self):
-        result=ise_proxy.call_worker({"tool":"build_start","arguments":{
-            "Profile":"ise14-implementation","Project":"panolab_ise_smoke"}},self.command)
-        self.assertEqual(result,{"ok":False,"error":"MISSING_FILE"})
-
-    def test_reject_unscoped_docker_operation_and_bad_identifiers(self):
-        for request in (
-            {"tool":"shell"},
-            {"tool":"build_start","arguments":{"Profile":"ise14-implementation","Project":"../../private"}},
-            {"tool":"build_result","arguments":{"ID":"../../etc"}},
-            {"tool":"build_result","arguments":{"ID":"1234567890123456789","Artifact":"Xilinx.lic"}},
-        ):
-            with self.subTest(request=request):
-                self.assertFalse(ise_proxy.call_worker(request,self.command)["ok"])
-
-    def test_isolated_license_network_is_allowed(self):
-        def isolated(argv,timeout):
-            if argv[:3]==["docker","network","inspect"]:
-                return {"ok":True,"stdout":"true|true"}
-            if argv[:3]==["docker","inspect","--format"]:
-                if ".NetworkSettings.Networks" in argv[3]:
-                    return {"ok":True,"stdout":json.dumps({
-                        ise_proxy.LICENSE_NETWORK:{"MacAddress":"02:42:11:22:33:44"}})}
-                result=self.command(argv,timeout)
-                if ".HostConfig.NetworkMode" in argv[3]:
-                    result["stdout"]=result["stdout"].replace(
-                        "|none|","|"+ise_proxy.LICENSE_NETWORK+"|")
-                return result
-            return self.command(argv,timeout)
-        answer=ise_proxy.call_worker({"tool":"toolchain_info"},isolated)
-        self.assertTrue(answer["ok"],answer)
-
-    def test_external_license_network_rejected(self):
-        def not_internal(argv,timeout):
-            if argv[:3]==["docker","network","inspect"]:
-                return {"ok":True,"stdout":"false|true"}
-            if argv[:3]==["docker","inspect","--format"] and ".HostConfig.NetworkMode" in argv[3]:
-                result=self.command(argv,timeout)
-                result["stdout"]=result["stdout"].replace(
-                    "|none|","|"+ise_proxy.LICENSE_NETWORK+"|")
-                return result
-            return self.command(argv,timeout)
-        answer=ise_proxy.call_worker({"tool":"toolchain_info"},not_internal)
-        self.assertEqual(answer["error"],"ISE_LICENSE_NETWORK_NOT_INTERNAL")
-
-    def test_networked_worker_is_rejected(self):
-        def bad(argv,timeout):
-            result=self.command(argv,timeout)
-            if argv[:3]==["docker","inspect","--format"] and ".Name" in argv[3]:
-                result["stdout"]=result["stdout"].replace("|none|","|bridge|")
-            return result
-        self.assertEqual(ise_proxy.call_worker({"tool":"toolchain_info"},bad)["error"],
-                         "ISE_WORKER_SECURITY_CONTRACT_FAILED")
-
-    def test_raw_vendor_logs_are_never_returned(self):
-        result=ise_proxy.filtered_result("build_result",{
-            "job_id":"1234567890123456789","state":"failed","exit_code":1,
-            "log_tail":"ERROR: could not read /private/customer/license token=SECRET-123",
-            "artifacts":[{"name":"xst.log","bytes":100,"sha256":"a"*64}]})
-        self.assertTrue(result["ok"])
-        self.assertNotIn("log_tail",result)
-        self.assertNotIn("SECRET-123",json.dumps(result))
-        self.assertIn("ERROR",result["log_categories"])
-
 class TimingResultContracts(unittest.TestCase):
     def setUp(self):
         self.report = REPORT
@@ -161,19 +49,22 @@ class TimingResultContracts(unittest.TestCase):
         self.implementation_reports = {}
         self.requests = []
         self.page = lambda page: page
-        self.corrupt_stdout = lambda stdout: stdout
         self.corrupt_http = lambda body: body
 
-    def command(self, argv, timeout, *, ise_log_page=False):
-        if argv[1] != "exec":
-            return ISEProxyContracts.command(self, argv, timeout)
-        self.assertEqual(argv[:7], ["docker", "exec", "--user", "0:0",
-                                   ise_proxy.WORKER, "python", "-c"])
-        self.assertEqual(argv[-2], "build_result")
-        args = json.loads(argv[-1])
+    def rpc(self, tool, args, deadline):
+        connection = mock.Mock()
+        reply = connection.getresponse.return_value
+        reply.status = 200
+        reply.headers.get_content_type.return_value = "application/json"
+        reply.read.side_effect = lambda limit: self.response(tool, args)[:limit]
+        with mock.patch.object(ise_direct, "UnixHTTP", return_value=connection):
+            return ise_direct.worker_rpc("unix", "", tool, args, deadline)
+
+    def response(self, tool, args):
+        self.assertEqual(tool, "build_result")
         self.requests.append(args)
         offset = args.get("offset")
-        self.assertEqual(ise_log_page, offset is not None and args["artifact"] != "design.twr")
+        ise_log_page = ise_proxy.is_large_page(tool, args)
         if offset is None:
             data = self.metadata
         else:
@@ -186,40 +77,26 @@ class TimingResultContracts(unittest.TestCase):
             end = offset + len(fragment)
             data = dict(self.identity, artifacts=[], next_offset=end,
                         chunk_base64=base64.b64encode(fragment).decode())
-            if offset:
-                data["chunk_offset"] = offset
-            if end == len(report):
-                data["chunk_eof"] = True
+            data["chunk_offset"] = offset
+            data["chunk_eof"] = end == len(report)
             data = self.page(data)
         text = json.dumps(data)
         result = {"content": [{"type": "text", "text": text}]}
         if not offset or ise_log_page:
             result["structuredContent"] = data
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "result": result}).encode()
-        def urlopen(request, timeout):
-            _, fields = request
-            message = json.loads(fields["data"])
-            self.assertEqual(message["params"], {"name": "build_result", "arguments": args})
-            return io.BytesIO(self.corrupt_http(body))
-        urllib2 = types.SimpleNamespace(Request=lambda *a, **kw: (a, kw),
-                                       urlopen=urlopen, HTTPError=type("HTTPError", (Exception,), {}))
-        out = io.StringIO()
-        with mock.patch.dict(sys.modules, {"urllib2": urllib2}), mock.patch.object(
-                sys, "argv", ["-c", *argv[-2:]]), redirect_stdout(out):
-            try:
-                exec(argv[-3], {"basestring": str, "open": lambda *_: io.BytesIO(b"test bearer")})
-            except SystemExit as exc:
-                self.assertEqual(exc.code, 4)
-        stdout = self.corrupt_stdout(out.getvalue())
-        if ise_log_page:
-            if len(stdout) >= 73728:
-                return {"ok": False, "error": "ISE_RPC_RESPONSE_TOO_LARGE"}
-            return {"ok": True, "stdout": stdout}
-        return {"ok": True, "stdout": stdout[-24000:]}
+        return self.corrupt_http(body)
+
+    def project(self, request, export=None):
+        try:
+            name, args = ise_proxy.validate_tool(request)
+        except ValueError as exc:
+            return ise_proxy.fail(str(exc))
+        return ise_proxy.project_result(name, args, self.rpc,
+                                        time.monotonic() + ise_proxy.REQUEST_SECONDS, export)
 
     def result(self, artifact="design.twr"):
-        return ise_proxy.call_worker({"tool": "build_result",
-                                     "arguments": {"ID": JOB, "Artifact": artifact}}, self.command)
+        return self.project({"tool": "build_result", "arguments": {"ID": JOB, "Artifact": artifact}})
 
     def test_application_export_verified_pages_and_fixed_destination(self):
         bit = (bytes(range(256))*16493)[:4221965]
@@ -231,8 +108,8 @@ class TimingResultContracts(unittest.TestCase):
         def publish(job, artifact, content, deadline):
             exported.append((job,artifact,content))
             return {"ok":True,"job_id":job,"path":"build/ise-artifacts/"+job+".bit"}
-        self.assertEqual(ise_proxy.call_worker(request,self.command)["error"],"ISE_EXPORT_NOT_ADMITTED")
-        answer = ise_proxy.call_worker(request,self.command,export=publish)
+        self.assertEqual(self.project(request)["error"],"ISE_EXPORT_NOT_ADMITTED")
+        answer = self.project(request,export=publish)
         self.assertTrue(answer["ok"],answer)
         self.assertEqual(exported[0][0],JOB)
         self.assertEqual(exported[0][2],bit)
@@ -241,13 +118,13 @@ class TimingResultContracts(unittest.TestCase):
         for change in ({"state":"running","exit_code":-1},{"state":"failed","exit_code":1},
                        {"profile":"ise14-reference-timing"}):
             with mock.patch.dict(self.metadata,change):
-                self.assertFalse(ise_proxy.call_worker(request,self.command,export=publish)["ok"])
+                self.assertFalse(self.project(request,export=publish)["ok"])
         self.page = lambda p: dict(p,chunk_base64="!" + p["chunk_base64"][1:])
-        self.assertFalse(ise_proxy.call_worker(request,self.command,export=publish)["ok"])
+        self.assertFalse(self.project(request,export=publish)["ok"])
         self.assertFalse(exported)
         self.page = lambda p:p
         self.metadata["artifacts"][-1]["sha256"]="0"*64
-        self.assertFalse(ise_proxy.call_worker(request,self.command,export=publish)["ok"])
+        self.assertFalse(self.project(request,export=publish)["ok"])
         self.assertFalse(exported)
 
     def test_verified_failing_path_projection(self):
@@ -326,49 +203,34 @@ Destination: soc/secret_token
                                    "logs_truncated": False, "log_categories": ["ERROR", "LICENSE_MENTION"]})
         self.assertEqual(self.requests, [{"job_id": JOB}])
 
-    def test_both_broker_routes_verify_complete_report(self):
-        source = Path(__file__).with_name("broker.py")
-        if not source.is_file():
-            source = Path("/usr/local/bin/panolab-broker.py")
-        function = next(node for node in ast.parse(source.read_text()).body
-                        if isinstance(node, ast.FunctionDef) and node.name == "dispatch")
-        env = {"TRUSTED_MAINTENANCE": False, "SINGLE_TREE":False, "ise_proxy": ise_proxy, "command": self.command}
-        exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), "exec"), env)
+    def test_native_route_verifies_complete_report(self):
         report = b"WARNING:Xst:1293 - /private/SUPER_SECRET\n" + b" " * 49152 + b"\n"
         self.implementation_reports["xst.log"] = report
         self.metadata["artifacts"].append({"name": "xst.log", "bytes": len(report),
                                            "sha256": hashlib.sha256(report).hexdigest()})
-        for request in ({"action": "ise_rpc", "tool": "build_result",
-                         "arguments": {"ID": JOB, "Artifact": "design.twr"}},
-                        {"action": "exec", "argv": ["@ise14", "build_result", JOB, "design.twr"]}):
-            with self.subTest(route=request["action"]):
-                self.requests.clear()
-                denied = (dict(request, arguments={"ID": JOB, "Artifact": "xst.log"})
-                          if request["action"] == "ise_rpc" else
-                          dict(request, argv=[*request["argv"][:-1], "xst.log"]))
-                self.assertEqual(env["dispatch"](denied)["error"], "INVALID_RESULT_ARGUMENTS")
-                self.assertEqual(self.requests, [])
-                response = env["dispatch"](request)
-                self.assertTrue(response["ok"], response)
-                self.assertEqual([r.get("offset") for r in self.requests],
-                                 [None, *range(0, 71042, 8192), 0, 49152])
-                self.assertEqual(response["implementation_stages"]["xst"]["observed_counts"]["warning"], 1)
-                timing = response["timing"]
-                self.assertEqual(timing["artifact"], self.artifact)
-                self.assertEqual(timing["constraint_status"], "constrained")
-                self.assertEqual(timing["overall"]["setup_errors"], 3)
-                self.assertEqual(timing["overall"]["hold_errors"], 1)
-                self.assertEqual(timing["overall"]["covered_paths"], 188)
-                self.assertFalse(timing["overall"]["all_constraints_met"])
-                clock, offset = timing["constraints"]
-                self.assertEqual(clock["requested_period_ns"], "10")
-                self.assertEqual(clock["worst_reported_setup_slack_ns"], "-0.375")
-                self.assertEqual(clock["worst_reported_hold_slack_ns"], "-0.025")
-                self.assertEqual(offset["requested_offset_ns"], "8")
-                serialized = json.dumps(response)
-                for secret in ("SUPER_SECRET", "/private", "private_clk", "chunk_base64", "log_tail"):
-                    self.assertNotIn(secret, serialized)
-                self.assertLess(len(serialized), 65536)
+        self.assertEqual(self.result("xst.log")["error"], "INVALID_RESULT_ARGUMENTS")
+        self.assertEqual(self.requests, [])
+        response = self.result()
+        self.assertTrue(response["ok"], response)
+        self.assertEqual([r.get("offset") for r in self.requests],
+                         [None, *range(0, 71042, 8192), 0, 49152])
+        self.assertEqual(response["implementation_stages"]["xst"]["observed_counts"]["warning"], 1)
+        timing = response["timing"]
+        self.assertEqual(timing["artifact"], self.artifact)
+        self.assertEqual(timing["constraint_status"], "constrained")
+        self.assertEqual(timing["overall"]["setup_errors"], 3)
+        self.assertEqual(timing["overall"]["hold_errors"], 1)
+        self.assertEqual(timing["overall"]["covered_paths"], 188)
+        self.assertFalse(timing["overall"]["all_constraints_met"])
+        clock, offset = timing["constraints"]
+        self.assertEqual(clock["requested_period_ns"], "10")
+        self.assertEqual(clock["worst_reported_setup_slack_ns"], "-0.375")
+        self.assertEqual(clock["worst_reported_hold_slack_ns"], "-0.025")
+        self.assertEqual(offset["requested_offset_ns"], "8")
+        serialized = json.dumps(response)
+        for secret in ("SUPER_SECRET", "/private", "private_clk", "chunk_base64", "log_tail"):
+            self.assertNotIn(secret, serialized)
+        self.assertLess(len(serialized), 65536)
 
     def test_verified_implementation_reports_disclose_only_bounded_fields(self):
         report = (
@@ -481,18 +343,6 @@ Destination: soc/secret_token
         with mock.patch.object(ise_proxy, "REQUEST_SECONDS", 0):
             self.assertEqual(self.result(), {"ok": False, "error": "ISE_RPC_DEADLINE"})
 
-    def test_legacy_worker_json_decoder_still_rejects_duplicate_keys(self):
-        prefix = ise_proxy.RPC_CLIENT.split("try:\n name=sys.argv[1]", 1)[0]
-        env = {}
-        with mock.patch.dict(sys.modules, {"urllib2": types.SimpleNamespace()}):
-            exec(prefix, env)
-        old_json = types.SimpleNamespace(loads=lambda raw: json.loads(raw))
-        env["json"] = old_json
-        self.assertEqual(env["strict_loads"](b'{"a": [{"a": 1}, {"a": 2}]}'),
-                         {"a": [{"a": 1}, {"a": 2}]})
-        with self.assertRaises(ValueError):
-            env["strict_loads"](br'{"a": 1, "\u0061": 2}')
-
     def test_named_derived_and_path_tig_constraints(self):
         report = REPORT.replace(
             b'TS_clk = PERIOD TIMEGRP "private_clk" 10 ns HIGH 50%;',
@@ -553,15 +403,15 @@ Destination: soc/secret_token
 
     def test_reject_truncated_oversized_or_duplicate_rpc_frames(self):
         for transform, error in (
-            (lambda wire: wire[:-5], "ISE_RPC_UNREADABLE"),
-            (lambda wire: "x"*24000 + wire, "ISE_RPC_RESPONSE_TOO_LARGE"),
-            (lambda wire: '{"ok":true,' + wire[1:], "ISE_RPC_UNREADABLE"),
+            (lambda wire: wire[:-5], "MALFORMED_RESPONSE"),
+            (lambda wire: b"x"*524288 + wire, "ISE_RPC_RESPONSE_TOO_LARGE"),
+            (lambda wire: b'{"id":1,' + wire[1:], "MALFORMED_RESPONSE"),
         ):
             with self.subTest(error=error):
-                self.corrupt_stdout = transform
+                self.corrupt_http = transform
                 self.assertEqual(self.result(), {"ok":False, "error":error})
 
-    def test_legacy_log_transfer_fails_closed(self):
+    def test_native_log_transfer_fails_closed(self):
         content = b"WARNING:Xst:1293 - /private\n" + b" " * 49152 + b"\n"
         self.implementation_reports["xst.log"] = content
         self.metadata["artifacts"].append({"name": "xst.log", "bytes": len(content),
@@ -878,43 +728,6 @@ Destination: soc/secret_token
             self.assertFalse(result["license_validated"])
             self.assertEqual(result["license_validation_status"], status)
             self.assertNotIn("license_validation_job_id", result)
-
-
-class PrivateCaptureContracts(unittest.TestCase):
-    def test_only_exact_log_rpc_can_use_bounded_capture(self):
-        source = Path(__file__).with_name("broker.py")
-        if not source.is_file():
-            source = Path("/usr/local/bin/panolab-broker.py")
-        tree = ast.parse(source.read_text())
-        names = {"command", "capture_ise_log_page"}
-        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
-        env = dict(ise_proxy=ise_proxy, json=json, os=os, select=select, subprocess=subprocess, time=time)
-        exec(compile(ast.Module(body=functions, type_ignores=[]), str(source), "exec"), env)
-        command = env["command"]
-        capture = env["capture_ise_log_page"]
-        prefix = ["docker", "exec", "--user", "0:0", ise_proxy.WORKER, "python", "-c",
-                  ise_proxy.RPC_CLIENT, "build_result"]
-        request = {"job_id": JOB, "artifact": "map.log", "offset": 0}
-        with mock.patch.dict(env, {"capture_ise_log_page": mock.Mock(return_value={"ok": True})}):
-            args = prefix + [json.dumps(request)]
-            self.assertTrue(command(args, 3, ise_log_page=True)["ok"])
-            env["capture_ise_log_page"].assert_called_once_with(args, 3)
-            binary = prefix + [json.dumps(dict(request, artifact="design.bit"))]
-            self.assertTrue(command(binary, 3, ise_log_page=True)["ok"])
-            for bad in (dict(request, artifact="design.bit",offset=ise_proxy.MAX_BITSTREAM), dict(request, artifact="design.twr"),
-                        dict(request, offset=True), dict(request, offset=1), dict(request, page_bytes=8192),
-                        dict(request, job_id="../unsafe")):
-                self.assertEqual(command(prefix + [json.dumps(bad)], 3, ise_log_page=True)["error"],
-                                 "ISE_LOG_CAPTURE_REQUEST_INVALID")
-            self.assertEqual(env["capture_ise_log_page"].call_count,2)
-        script = "import os,sys; os.write(1, b'A'*int(sys.argv[1])); os.write(2, b'private')"
-        argv = [sys.executable, "-c", script, "66000"]
-        self.assertEqual(len(capture(argv, 3)["stdout"]), 66000)
-        self.assertEqual(len(command(argv, 3)["stdout"]), 24000)
-        self.assertEqual(capture([*argv[:-1], "73729"], 3),
-                         {"ok": False, "error": "ISE_RPC_RESPONSE_TOO_LARGE"})
-        self.assertEqual(capture([sys.executable, "-c", "import time; time.sleep(10)"], 0.1),
-                         {"ok": False, "error": "timeout"})
 
 
 if __name__=="__main__":
