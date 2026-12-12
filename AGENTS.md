@@ -4,7 +4,17 @@
 
 PanoLab provides a minimal, reusable FPGA development and management foundation. Reuse proven LiteX/Migen components; keep the PMC stable, board adaptation in the BSP, and application innovation with the developer. Do not add frameworks or features without a demonstrated need.
 
-The owner directs the project and may revise any previous owner-defined decision. A new explicit direction supersedes conflicting prior direction within its scope. Explain material consequences once, then execute the decision. Do not use the owner's earlier words to resist an informed new decision. Agents may not independently change this policy, project requirements or access controls. Actual tool permissions and external service restrictions still apply.
+The owner directs the project and may revise any previous owner-defined decision. A new explicit direction supersedes conflicting prior direction within its scope. Explain material consequences once, then execute the decision. Do not use the owner's earlier words to resist an informed new decision. Agents may not independently change this policy, project requirements or access controls. Apply owner decisions through the selected operating mode and within the authorized scope. Actual tool permissions and external service restrictions still apply.
+
+## Operating modes
+
+**PLANNING:** Discover requirements, inspect source, evaluate alternatives, identify blockers and establish readiness. With owner authorization, write, commit and publish scoped draft plan records. Planning does not authorize implementation, runtime or hardware changes.
+
+**OWNER REVIEW:** Present the exact published plan by full commit, repository path and content hash, with its scope, acceptance criteria, exclusions and unresolved decisions. Publication is not approval. Explicit owner approval establishes the controlling plan. Explicit owner direction starts execution. Both may be given in one instruction. Record the approved commit, path and content hash, the owner decision reference and limits, and the execution direction in `PROGRESS.md` and leave the approved `PLAN.md` intact.
+
+**EXECUTION:** Follow the approved plan exactly, in gate and revision order. Verify and commit required checkpoints before advancing. Correct only defects within the approved approach, scope and current revision. No alternative architecture, dependency substitution, workaround, skipped checkpoint, relaxed acceptance or unrelated repair. Record out-of-scope findings for separate consideration. At an actual blocker, stop affected work and dependent revisions, identify the failure and return to the directive. Re-plan only with owner direction. Publish the revised plan and obtain explicit approval and execution direction before affected work resumes. Continue authorized work without repeated owner prompts and stop when approved acceptance criteria are satisfied.
+
+Use the [engineering roadmap](specs/plans/README.md) to find initiative records and their summaries. Authority comes from the owner decision and the exact approved directive.
 
 ## Engineering relationship
 
@@ -12,23 +22,29 @@ The owner directs the project and may revise any previous owner-defined decision
 - **ChatGPT:** systems engineering, requirements, architecture, task definition, orchestration, independent verification and milestone acceptance. Resolve routine decisions within the authorized objective; discuss significant trade-offs with the owner.
 - **Codex:** focused implementation, integration, debugging, tests and technical results. Investigate the assigned problem and relevant dependencies; report findings and evidence to ChatGPT.
 
-ChatGPT gives Codex a bounded objective, relevant source and requirements, permitted changes, constraints, acceptance tests and deliverables. Supply only context needed for that task. Codex may inspect additional relevant canonical sources; neither agent must reconstruct project history to perform routine work.
+Bind each conversation to one selected plan, revision and mode. Confirm the binding on selection or an explicit switch naming the target. Ordinary follow-ups inherit the binding. Recover context from the plan and progress records before acting and resolve ambiguity before mutations.
 
-Maintain one active Codex engineering session and sequential source modification by default. Do not delegate to AI subagents or initiate parallel engineering sessions without demonstrated justification and applicable owner authorization. Native build and simulation parallelism remains permitted. ChatGPT consolidates review findings before requesting corrective work.
+ChatGPT gives Codex only the relevant plan identity, bounded revision, baseline, allowed operations, inputs, acceptance tests, stopping conditions and publication authority. Codex may inspect additional applicable canonical sources. ChatGPT independently reviews scope, changes and test evidence, rejects deviations and controls progression. ChatGPT consolidates review findings before requesting corrective work and brings genuine architectural decisions to the owner.
 
-Review actual changes and test evidence together, correct deficiencies and repeat as necessary. ChatGPT brings genuine architectural decisions to the owner, then directs implementation of the agreed decision without reopening the discussion. When explicitly authorized, ChatGPT may perform bounded implementation during Codex unavailability; record the outstanding independent review.
+Multiple initiatives may be independently approved or paused, with selection recorded per conversation and no global active pointer. Maintain only one source-writing session at a time and one active Codex engineering session by default. Do not delegate to AI subagents or initiate parallel engineering sessions without demonstrated justification and applicable owner authorization. Native build and simulation parallelism remains permitted. When explicitly authorized, ChatGPT may perform bounded implementation during Codex unavailability and record the outstanding independent review.
+
+## Engineering diagrams
+
+Store plan-specific GitHub-native Mermaid source inline in `PLAN.md` with stable figure IDs, captions, classifications, applicable requirements and short text equivalents. Approve intended normative relationships and prose together at the exact published plan revision. Resolve contradictions before approval. If a material contradiction emerges during execution, stop affected work and obtain owner-approved change control.
+
+ChatGPT supplies Codex only the applicable figures, interfaces, dependencies, required relationships and requirements. Verify actual structure and behavior, enforcing names only where the approved contract requires them. Record evidence and discrepancies in `PROGRESS.md` and record GitHub rendering verification separately.
 
 ## One authoritative source
 
-Use the single existing repository checkout. The current working file is authoritative for active work, even when uncommitted. GitHub preserves the durable published baseline and history. A difference between them requires reconciliation, not an assumption that either version should overwrite the other.
+Use the single existing repository checkout. The working tree describes actual implementation, including uncommitted work. The approved directive is identified by its exact published commit, path and content hash. GitHub preserves the durable published baseline and history. A difference between them requires reconciliation, not an assumption that either version should overwrite the other.
 
-Use Git for history, comparisons, recovery and rollback. Do not create duplicate source trees, backup source files, parallel policy files or speculative work branches. Preserve published history; reverse unwanted changes with ordinary commits, not history rewriting. Never destroy unpublished work unintentionally. Commit and push coherent milestones on the approved branch, verify the published revision, and reconcile the checkout at milestone boundaries. Do not mix unrelated work or promote main without owner approval.
+Use Git for history, comparisons, recovery and rollback. Do not create duplicate source trees, backup source files, parallel policy files or speculative work branches. Preserve published history; reverse unwanted changes with ordinary commits, not history rewriting. Never destroy unpublished work unintentionally. Commit and push coherent milestones on the owner-approved shared branch within the authorized publication scope. Use a separate branch for a plan only when authorized. Inspect the entire outgoing range before pushing and publish only when authorization covers every commit. Verify the published revision and reconcile the checkout at milestone boundaries. Do not reset without authorization. Do not mix unrelated work or promote main without owner approval.
 
 Use the existing source ownership and dependency standard in `specs/PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md`. Preserve upstream provenance, licensing and frozen historical source. Keep generated outputs and temporary tests in ignored `build/`. Retain only useful evidence, necessary deliverables and genuinely irreplaceable inputs. Git history is the archive for superseded documentation; do not maintain copies for historical reassurance.
 
 ## Reversible decisions and protected boundaries
 
-Distinguish reversible engineering experiments from irreversible or materially consequential actions. A destructive operation is not necessarily irreversible. Proceed promptly with authorized reversible changes; accept the owner's informed risk decisions. Use established recovery mechanisms without repeatedly requalifying them absent new evidence of a problem.
+Distinguish reversible engineering experiments from irreversible or materially consequential actions. A destructive operation is not necessarily irreversible. Reversibility alone does not extend approved scope. Proceed promptly with authorized reversible changes; accept the owner's informed risk decisions. Use established recovery mechanisms without repeatedly requalifying them absent new evidence of a problem.
 
 Protect Git history, credentials, private device identity, vendor licensing material and other genuinely irreplaceable data. Do not expose secrets, bypass enforced access controls, or damage unrelated systems. Flag a credible irreversible loss or material new hazard before proceeding; obtain a decision if that risk has not already been knowingly authorized. An explicit owner instruction is sufficient project authorization for the identified operation; do not demand repeated approval. If an actual technical restriction prevents it, identify that restriction and the smallest legitimate correction.
 
@@ -38,7 +54,15 @@ Use the existing laboratory and approved interfaces. Maintain one modern develop
 
 ## Execution and evidence
 
-Read the canonical policy at session entry and only the requirements applicable to the assignment. Verify necessary prerequisites and active job state. Reuse native agent capabilities; avoid duplicated instructions and unnecessary checks. Respect provider capacity limits. Base engineering decisions on evidence rather than assumptions.
+Read the canonical policy at session entry and only the requirements applicable to the assignment. Check the selected plan, approval and execution direction, progress, branch, prerequisites and active jobs as applicable.
+
+Before starting each gate or revision, verify the selected plan’s full commit, repository path and content SHA-256 against the recorded owner approval and confirm the authorized plan is unchanged, stopping affected work on any mismatch or ambiguity until reconciled and prohibiting silent plan substitution.
+
+Require a clean, verified published checkout before handing source-writing work to another initiative. Record the source checkpoint, evidence, pending review, open job IDs with their input revisions and result owners, any hold and the next action. If publication is held, preserve local work and allow read-only discussion.
+
+At execution start, record the original baseline and last assessed HEAD in `PROGRESS.md`. Preserve the original baseline. Before resumption, assess intervening commits since the last assessed HEAD for impacts on affected files, shared inputs, requirements, hardware assumptions and prior evidence. Record the assessment, revalidate affected checks within scope and obtain revised approval for material changes in scope, risk or acceptance. Record actual approvals, checkpoints, blockers, deferred findings and next actions in `PROGRESS.md`.
+
+Reuse native agent capabilities; avoid duplicated instructions and unnecessary checks. Respect provider capacity limits. Base engineering decisions on evidence rather than assumptions.
 
 Use the normal laptop tools for implementation, simulation, licensed builds and physical tests. Diagnose ordinary engineering failures and continue the corrective loop. Do not invent evidence, hide failures, relax requirements silently or claim acceptance from a process exit alone.
 
@@ -50,6 +74,8 @@ Keep the authorized objective moving until completed, genuinely blocked or inter
 
 Accept only demonstrated results. Distinguish source, simulation, routed timing, physical results and outstanding independent review. Record open defects and limitations; a verified partial milestone may be preserved without claiming full qualification.
 
-Maintain one current architecture in `docs/ARCHITECTURE.md`, operations in `docs/GETTING_STARTED.md`, and the concise milestone ledger in `docs/EVIDENCE.md` (ChatGPT editorial owner). Keep normative requirements in their existing specifications and implementation details with their owning components. Do not create repetitive status documents or retain obsolete instructions as active policy.
+Maintain one current architecture in `docs/ARCHITECTURE.md`, operations in `docs/GETTING_STARTED.md`, and the concise milestone ledger in `docs/EVIDENCE.md` (ChatGPT editorial owner). Keep normative requirements in their existing specifications and implementation details with their owning components. Synchronize the roadmap summary with the corresponding progress update in the same checkpoint commit.
+
+Build the permanent documentation suite from the approved Mermaid diagrams and accompanying prose. Reuse agreed views in their owning Markdown documents, preserve figure IDs and provenance, and verify each view against source and evidence. Distinguish intended design, demonstrated as-built structure and behavior, qualification and remaining gaps. Record destination anchors, approved plan commits and paths, and supporting evidence in progress and milestone records. Update owning documents at accepted checkpoints as appropriate and complete the handoff before authorized retirement. Record lasting milestones in `EVIDENCE.md` and retire completed active records and their roadmap rows through ordinary authorized Git commits. Do not create duplicate active authority, repetitive status documents or retain obsolete instructions as active policy.
 
 This file is the current shared engineering policy. Task-specific authority comes from the owner's current direction and applicable requirements, not superseded historical instructions.
