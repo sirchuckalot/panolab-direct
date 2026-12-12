@@ -4,7 +4,7 @@
 
 | Initiative | Objective | Phase / status | Current checkpoint or next step |
 | --- | --- | --- | --- |
-| [Documentation cleanup](documentation-cleanup/PLAN.md) · [Progress](documentation-cleanup/PROGRESS.md) | Consolidate the existing documentation into a clear, current, visual and traceable engineering suite. | Planning / Draft | Turn the completed audit and consolidation proposal into a reviewable gated plan. |
+| [Documentation cleanup](documentation-cleanup/PLAN.md) · [Progress](documentation-cleanup/PROGRESS.md) | Consolidate the existing documentation into a clear, current, visual and traceable engineering suite. | Planning / Draft R2 | Review published Draft R2 in planning mode. Resolve clause mapping, owner decisions, Git admission and figure checks before cleanup. |
 | [Slot 0 flash](slot0-flash/PLAN.md) · [Progress](slot0-flash/PROGRESS.md) | Develop and qualify the intended Slot 0 flash programming functionality; approach and bounds remain to be decided. | Planning / Draft | Specify the programming scope, protected regions, recovery and qualification checks for review. |
 
 Update the affected row in the same checkpoint commit as its `PROGRESS.md` summary change. Follow `PROGRESS.md` for current status and approvals. Add a dependency only when an initiative has a documented prerequisite.
