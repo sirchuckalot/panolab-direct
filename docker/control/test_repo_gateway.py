@@ -88,6 +88,106 @@ class BranchWorkflow(unittest.TestCase):
                 f()
         self.assertEqual(gateway.switch_branch("development")["branch"], "development")
 
+    def test_source_lifecycle_and_nonforce_publication(self):
+        self.run_git("switch", "-c", "platform")
+        legacy = ["docker/compose.git-push.yaml", "docker/compose.manage.yaml"]
+        removed = legacy + ["OLD-NOTES.md", "docker/compose.obsolete.yaml"]
+        for name in removed:
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("old source\n")
+        recipe = "docker/compose.setup.yaml"
+        (self.root / recipe).write_text("previous setup recipe\n")
+        self.run_git("add", "--", *removed, recipe)
+        self.run_git("commit", "-m", "previous recipes")
+        remote = pathlib.Path(self.tmp.name) / "remote.git"
+        self.run_git("init", "--bare", str(remote))
+        self.run_git("push", str(remote), "HEAD:refs/heads/platform")
+        for name in legacy:
+            with self.assertRaises(ValueError):
+                gateway.commit([name], "legacy recipe still present")
+        for name in removed:
+            (self.root / name).unlink()
+        additions = ["BUILDING.md", "check-source.sh", "docker/compose.development.yml"]
+        modified = ["README.md", recipe]
+        for name in additions + modified:
+            gateway.write_file(name, "current source\n")
+        for name in legacy:
+            with self.assertRaises(ValueError):
+                gateway.write_file(name, "restore legacy recipe")
+        listed = {entry["name"] for entry in gateway.list_files(".")["entries"]}
+        self.assertTrue(set(additions + modified) <= listed)
+        self.assertTrue(listed.isdisjoint(removed))
+        with self.assertRaisesRegex(ValueError, "clean"):
+            gateway.push()
+        result = gateway.commit(removed + additions + modified, "refresh source and recipes")
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(gateway.status()["clean"])
+        changed = self.run_git("diff", "--name-status", "--no-renames", "HEAD^", "HEAD")
+        self.assertEqual(set(changed.splitlines()), {
+            *("D\t" + name for name in removed),
+            *("A\t" + name for name in additions),
+            *("M\t" + name for name in modified),
+        })
+
+        def local_push(*args, **kwargs):
+            if args[0] != "push":
+                return self.original_git(*args, **kwargs)
+            self.assertEqual(args, ("push", "origin", "HEAD:refs/heads/platform"))
+            self.assertTrue(kwargs["push_auth"])
+            # Substitute only the destination and permit the fixture's local
+            # transport. The production branch, refspec and push stay intact.
+            return self.original_git("-c", "protocol.file.allow=always",
+                                     "push", str(remote), args[-1], timeout=kwargs["timeout"])
+
+        with patch.object(gateway, "git", side_effect=local_push):
+            self.assertTrue(gateway.push()["ok"])
+            self.assertEqual(self.run_git("ls-remote", str(remote)),
+                             result["head"] + "\trefs/heads/platform")
+            self.run_git("reset", "--hard", "HEAD^")
+            gateway.write_file("README.md", "divergent source\n")
+            self.assertTrue(gateway.commit(["README.md"], "divergent revision")["ok"])
+            self.assertFalse(gateway.push()["ok"])
+            self.assertEqual(self.run_git("ls-remote", str(remote)),
+                             result["head"] + "\trefs/heads/platform")
+            self.run_git("remote", "set-url", "origin", "https://example.invalid/repo")
+            with self.assertRaisesRegex(ValueError, "unexpected Git origin"):
+                gateway.push()
+
+    def test_unsafe_selection_never_stages(self):
+        (self.root / ".gitignore").write_text("build/\n*.bit\n")
+        tracked = ["docs/generated.bit", "docker/ise14/installed/secret.txt",
+                   "docs/auth.json", "projects/rescue/old.txt", "third_party/pinned.txt",
+                   "docs/.hidden", "docs/link"]
+        for name in tracked:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if name == "docs/link":
+                path.symlink_to(self.root / "README.md")
+            else:
+                path.write_text("fixture\n")
+        self.run_git("add", "-f", "--", ".gitignore", *tracked)
+        self.run_git("commit", "-m", "legacy tracked fixtures")
+        for name in tracked:
+            (self.root / name).unlink()
+        (self.root / "docs/outside").symlink_to(self.root.parent, target_is_directory=True)
+        gateway.write_file("docs/keep.md", "unselected file\n")
+        gateway.write_file("README.md", "working change\n")
+        for name in tracked + [
+            ".git/config", "../outside.md", "/etc/passwd", "docs/outside/new.txt",
+            "docker/private/compose.yaml", "private.yaml", "docs/new.key",
+            "docs/*.md", "docs", "docker/compose.git-push.yaml", "build/output.txt",
+        ]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                gateway.commit(["README.md", name], "unsafe selection")
+        self.assertEqual(self.run_git("diff", "--cached", "--name-only"), "")
+        with self.assertRaisesRegex(ValueError, "1 and 20"):
+            gateway.commit(["README.md"] * 21, "too many paths")
+        self.run_git("add", "--", "README.md")
+        with self.assertRaisesRegex(ValueError, "existing staged changes"):
+            gateway.commit(["README.md"], "preserve staging")
+        self.assertEqual(self.run_git("diff", "--cached", "--name-only"), "README.md")
+
     def test_unapproved_ref_rejected(self):
         for name in ("../main", "--detach", "refs/heads/pmc", "unapproved", None):
             with self.assertRaises(ValueError):

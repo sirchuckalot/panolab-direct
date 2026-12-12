@@ -21,12 +21,13 @@ ROOT = pathlib.Path("/repo")
 SOCKET = "/repo-rpc/panolab-git.sock"
 ALLOWED = ("agent", "boards", "docker/control", "docker/ise14", "docker/modern",
            "docs", "host", "specs", "tests", "projects", "shared", "third_party", "research", "LICENSES")
-# These names are reviewed source roots; private Docker source remains denied.
-ROOT_FILES = ("AGENTS.md", "README.md", "panolab-install.sh", "LICENSE")
-# Explicit top-level Docker recipes are readable/editable without opening the
-# entire docker/ directory. Keep denying legacy private paths during migration.
-CONFIG_FILES = ("docker/compose.setup.yaml", "docker/compose.manage.yaml",
-                "docker/compose.git-push.yaml")
+ROOT_FILES = ("AGENTS.md", "README.md", "panolab-install.sh", "LICENSE", "Makefile")
+CONFIG_FILES = ("host/compose.consolidated-access.yaml",
+                "host/compose.consolidated-development.yaml", "host/compose.consolidated-ise.yaml")
+LEGACY_DELETE_ONLY = ("docker/compose.git-push.yaml", "docker/compose.manage.yaml")
+ROOT_SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:md|rst|txt|sh)")
+DOCKER_RECIPE = re.compile(r"docker/(?:compose(?:\.[A-Za-z0-9_-]+)*\.ya?ml|Dockerfile(?:\.[A-Za-z0-9_-]+)*)")
+PRIVATE_ROOTS = ("docker/private", "docker/ise14/installed")
 SENSITIVE_SUFFIXES = (".key", ".pem", ".p12", ".pfx", ".lic")
 MAX_FILE = 1024 * 1024
 MAX_MESSAGE = 160
@@ -182,17 +183,22 @@ def switch_branch(branch):
     require_clean()
     return {"ok": True, "branch": branch, "head": remote}
 
-def safe_path(raw, directory=False):
+def safe_path(raw, directory=False, allow_legacy_deletion=False):
     if not isinstance(raw, str) or not raw or len(raw) > 240:
         raise ValueError("invalid path")
-    if chr(0) in raw or "\\" in raw or raw.startswith("/"):
+    if any(ord(c) < 32 or ord(c) == 127 for c in raw) or "\\" in raw or raw.startswith("/"):
         raise ValueError("unsafe path")
     parts = raw.split("/")
     if any(p in ("", ".", "..") or p.startswith(".") for p in parts):
         raise ValueError("hidden/traversal path refused")
-    permitted = raw in ROOT_FILES or raw in CONFIG_FILES or any(
-        raw == p or raw.startswith(p + "/") for p in ALLOWED)
-    if not permitted or raw.startswith("docker/private/"):
+    if any(raw == p or raw.startswith(p + "/") for p in PRIVATE_ROOTS):
+        raise ValueError("private path refused")
+    legacy = raw in LEGACY_DELETE_ONLY
+    permitted = (allow_legacy_deletion if legacy else
+                 raw in ROOT_FILES or raw in CONFIG_FILES or ROOT_SOURCE.fullmatch(raw)
+                 or DOCKER_RECIPE.fullmatch(raw)
+                 or any(raw == p or raw.startswith(p + "/") for p in ALLOWED))
+    if not permitted:
         raise ValueError("path not in approved source tree")
     if raw.lower().endswith(SENSITIVE_SUFFIXES) or pathlib.PurePosixPath(raw).name in ("auth.json", ".env"):
         raise ValueError("secret-looking source path refused")
@@ -205,14 +211,31 @@ def safe_path(raw, directory=False):
             continue
         if stat.S_ISLNK(info.st_mode):
             raise ValueError("symlinks are not accepted")
+    if legacy and path.exists():
+        raise ValueError("legacy path is eligible only as a tracked deletion")
     if not directory and raw in ALLOWED:
         raise ValueError("expected file rather than directory")
     return path
 
 def list_files(path):
     if path in ("", "."):
-        return {"entries": [{"name": n, "directory": n in ALLOWED}
-                            for n in ROOT_FILES + CONFIG_FILES + ALLOWED]}
+        candidates = set(ROOT_FILES + CONFIG_FILES + ALLOWED)
+        candidates.update(p.name for p in ROOT.iterdir() if ROOT_SOURCE.fullmatch(p.name))
+        docker = ROOT / "docker"
+        if not docker.is_symlink() and docker.is_dir():
+            candidates.update("docker/" + p.name for p in docker.iterdir()
+                              if DOCKER_RECIPE.fullmatch("docker/" + p.name))
+        entries = []
+        for name in sorted(candidates):
+            try:
+                candidate = safe_path(name, directory=True)
+            except ValueError:
+                continue
+            directory = name in ALLOWED
+            exists = candidate.is_dir() if directory else candidate.is_file()
+            if exists:
+                entries.append({"name": name, "directory": directory})
+        return {"entries": entries}
     p = safe_path(path, directory=True)
     if not p.is_dir():
         raise ValueError("not an approved directory")
@@ -256,6 +279,11 @@ def authorize_source_mutation(path, branch):
     if any(path == p or path.startswith(p + "/") for p in PROTECTED_SOURCE_ROOTS):
         if branch not in (OFL_BRANCH, "platform") or not ofl_mutable_path(path):
             raise ValueError("PROTECTED_OR_GENERATED_PATH")
+    ignored = git("check-ignore", "--no-index", "--quiet", "--", path)
+    if ignored["exit_code"] == 0:
+        raise ValueError("PROTECTED_OR_GENERATED_PATH")
+    if ignored["exit_code"] != 1:
+        raise ValueError("cannot verify Git ignore rules")
 
 def verify_ofl_commit(paths):
     """Fail before staging an incomplete or misrepresented source revision.
@@ -376,11 +404,16 @@ def commit(paths, message):
     branch = work_branch()
     if not isinstance(paths, list) or not 1 <= len(paths) <= 20:
         raise ValueError("choose between 1 and 20 approved paths")
-    checked = [str(safe_path(p)) for p in paths]
-    for path in paths:
+    checked = [safe_path(p, allow_legacy_deletion=True) for p in paths]
+    for path, candidate in zip(paths, checked):
         authorize_source_mutation(path, branch)
-    if any(pathlib.Path(p).is_dir() for p in checked):
-        raise ValueError("commit requires explicit files, not whole directories")
+        if candidate.exists():
+            if not stat.S_ISREG(candidate.lstat().st_mode):
+                raise ValueError("commit requires explicit regular files")
+        else:
+            entry = checked_git("--literal-pathspecs", "ls-tree", "HEAD", "--", path)
+            if not entry.startswith(("100644 blob ", "100755 blob ")):
+                raise ValueError("missing path must be a tracked regular file")
     if len(set(checked)) != len(checked):
         raise ValueError("duplicate path")
     if not isinstance(message, str) or not 3 <= len(message) <= MAX_MESSAGE or "\n" in message:
@@ -390,14 +423,14 @@ def commit(paths, message):
         raise ValueError("existing staged changes; refusing to mix unrelated work")
     if any(ofl_mutable_path(path) for path in paths):
         verify_ofl_commit(paths)
-    added = git("add", "--", *paths)
+    added = git("--literal-pathspecs", "add", "--", *paths)
     if not added["ok"]:
         return {"ok": False, "reason": "git add failed", "details": added["stderr"]}
-    changed = git("diff", "--cached", "--name-only")
+    changed = git("diff", "--cached", "--name-only", "--no-renames", "-z")
     if not changed["ok"] or not changed["stdout"]:
         return {"ok": False, "reason": "no changes to commit"}
     selected = set(paths)
-    if not all(p in selected for p in changed["stdout"].splitlines()):
+    if len(changed["stdout"]) >= 20000 or not set(changed["stdout"].split("\0")[:-1]) <= selected:
         raise ValueError("unexpected staged paths; refusing commit")
     result = git("-c", "user.name=PanoLab Direct", "-c",
                  "user.email=panolab-direct@users.noreply.github.com",

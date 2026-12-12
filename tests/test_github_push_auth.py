@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 GATEWAY = ROOT / "docker/control/repo_gateway.py"
 ASKPASS = ROOT / "docker/control/github_askpass.py"
-COMPOSE = ROOT / "docker/compose.git-push.yaml"
+COMPOSE = ROOT / "host/compose.consolidated-access.yaml"
 
 class PushGatewayTests(unittest.TestCase):
     @classmethod
@@ -110,11 +110,12 @@ class AskpassTests(unittest.TestCase):
         self.assertNotEqual(self.call("Password for 'https://github.com':")[0],0)
 
 class ComposeAndHostContracts(unittest.TestCase):
-    def test_opt_in_mount_only_repo_git(self):
+    def test_git_auth_mount_only_in_access(self):
         import yaml
         config=yaml.safe_load(COMPOSE.read_text())
-        self.assertEqual(set(config["services"]),{"repo-git"})
-        v=config["services"]["repo-git"]["volumes"][0]
+        self.assertEqual(set(config["services"]), {"manager-consolidated"})
+        v = next(m for m in config["services"]["manager-consolidated"]["volumes"]
+                 if m["target"] == "/run/panolab-git-auth")
         self.assertEqual(v["target"],"/run/panolab-git-auth")
         self.assertTrue(v["read_only"])
         self.assertEqual(v["bind"]["create_host_path"],False)
@@ -128,8 +129,8 @@ class ComposeAndHostContracts(unittest.TestCase):
         s=(ROOT/"host/enable-github-push.sh").read_text()
         self.assertIn("read -r -s -p",s)
         self.assertIn('chmod 0600 "$tmp"',s)
-        self.assertIn("up -d --no-deps --no-build --force-recreate repo-git",s)
-        self.assertIn("--dry-run origin HEAD:refs/heads/development",s)
+        self.assertNotIn("force-recreate",s)
+        self.assertNotIn("git push",s)
         self.assertNotIn("docker system prune",s)
         self.assertNotIn("docker compose down",s)
         launcher=(ROOT/"host/rootless-install.sh").read_text()
