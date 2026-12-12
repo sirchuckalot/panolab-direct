@@ -1,0 +1,28 @@
+[Unit]
+Description=PanoLab OpenAI tunnel
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=panolab-tunnel
+Group=panolab-tunnel
+EnvironmentFile=/etc/panolab-tunnel/identity.env
+LoadCredential=tunnel-api-key:/etc/panolab-tunnel/tunnel-api-key
+RuntimeDirectory=panolab-tunnel
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/libexec/panolab/tunnel-client-runtime-v0.0.21 run --control-plane.residency=global --control-plane.base-url=https://api.openai.com --control-plane.api-key=file:%d/tunnel-api-key --mcp.server-url=channel=main,url=http://localhost/mcp,unix-socket=/var/lib/panolab-mcp/ingress/manager.sock --mcp.oauth-discovery=disabled --health.unix-socket=/run/panolab-tunnel/health.sock --log.level=info --log.format=json
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+InaccessiblePaths=-/run/user -/run/docker.sock
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -151,6 +151,10 @@ def single_tree_layout(mounts, tmpfs, root, auth, *, legacy_alias=False,
         if any(m.get("Propagation") != "rprivate" for m in mounts
                if m["Type"] == "bind"):
             return False
+    return exact_single_tree_mounts(mounts, tmpfs, expected)
+
+
+def exact_single_tree_mounts(mounts, tmpfs, expected):
     local = {"/tmp", "/home", "/repo/.git"}
     binds = [m for m in mounts if m["Type"] == "bind"]
     actual = {m["Destination"]: (m["Source"], m["RW"]) for m in binds}
@@ -158,6 +162,28 @@ def single_tree_layout(mounts, tmpfs, root, auth, *, legacy_alias=False,
             all(m["Type"] == "bind" or
                 (m["Type"] == "tmpfs" and m["Destination"] in local) for m in mounts) and
             set(tmpfs) == local and tmpfs["/repo/.git"] == MASK)
+
+
+# Gate B filesystem candidate. Only the offline inspect command uses this
+# allowlist. Keep product parents and all other repository paths read-only.
+FILESYSTEM_CANDIDATE_WRITABLE = (
+    "build", "projects/anchor", "projects/pmc", "projects/pmc_loopback", "projects/prp",
+    "shared/pmc", "boards/pano_g2_rev_b",
+)
+
+
+def filesystem_candidate_layout(mounts, tmpfs, root, auth, *, profile, config):
+    expected = {"/repo": (root, False), "/codex-auth": (auth, False)}
+    expected.update({"/repo/" + p: (root + "/" + p, True)
+                     for p in FILESYSTEM_CANDIDATE_WRITABLE})
+    expected.update(usb_binds(profile, config))
+    if any(m.get("Propagation") != "rprivate" or type(m.get("RW")) is not bool
+           for m in mounts if m["Type"] == "bind"):
+        return False
+    if any(m["Destination"] == "/repo/.git" and m.get("RW") is not False
+           for m in mounts if m["Type"] == "tmpfs"):
+        return False
+    return exact_single_tree_mounts(mounts, tmpfs, expected)
 
 
 # One owner-controlled mount recipe for both install and guarded migration.
@@ -205,6 +231,14 @@ if __name__ == "__main__":
             print(SINGLE_TREE_PROBE)
         elif sys.argv[1] == "--usb-preflight":
             usb_preflight(*sys.argv[2:])
+        elif sys.argv[1] == "--filesystem-candidate-inspect":
+            root, auth, profile, config = sys.argv[2:]
+            container, = json.load(sys.stdin)
+            if not filesystem_candidate_layout(
+                container["Mounts"], container["HostConfig"].get("Tmpfs") or {},
+                root, auth, profile=profile, config=config,
+            ):
+                raise ValueError("Unexpected filesystem candidate layout")
         elif sys.argv[1] == "--single-inspect":
             root, auth, profile, config = sys.argv[2:]
             container, = json.load(sys.stdin)

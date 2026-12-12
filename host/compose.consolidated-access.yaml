@@ -1,0 +1,92 @@
+# Use host/ as the Compose project directory for the relative build contexts.
+services:
+  manager-consolidated:
+    container_name: panolab-direct-mcp-access
+    image: panolab-direct-manager:native-candidate
+    pull_policy: never
+    build:
+      context: ../docker
+      dockerfile: control/Native.Dockerfile
+      target: access
+      args:
+        GIT_IMAGE: ${PANOLAB_CONSOLIDATION_GIT_IMAGE:?Set the approved local Git gateway base image reference}
+    platform: linux/amd64
+    user: "0:0"
+    init: true
+    environment:
+      PANOLAB_SINGLE_TREE: "1"
+      PANOLAB_MANAGER_INGRESS: unix
+      PANOLAB_ISE_NATIVE_TRANSPORT: http
+    volumes:
+      - type: bind
+        source: /var/lib/panolab-mcp/ingress
+        target: /run/panolab-mcp
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:-/nonexistent/panolab-repo}
+        target: /repo
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_CONFIG_DIR:-/nonexistent/panolab-config}/github-git-auth
+        target: /run/panolab-git-auth
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:-/nonexistent/panolab-repo}/build
+        target: /repo/build
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_DATA_DIR:-/nonexistent/panolab-data}/ise-work/worker/worker-token
+        target: /run/secrets/ise-worker-token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_DEV_MCP_HOST:?Set the owner-provisioned 0700 native development socket directory}
+        target: /run/panolab-dev-mcp
+        read_only: true
+        bind:
+          create_host_path: false
+      # Historical @ise-e2e status and result records.
+      - type: volume
+        source: management-rpc
+        target: /rpc/ise-e2e
+        read_only: true
+        volume:
+          nocopy: true
+          subpath: ise-e2e
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/build/ise-staging
+        target: /repo/build/ise-staging
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_DATA_DIR:?Required external data directory}/ise-work/worker/projects
+        target: /ise-projects
+        bind:
+          create_host_path: false
+    networks: [ise-native, git-egress]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=32m
+      - /repo-rpc:rw,nosuid,nodev,noexec,mode=0700,size=1m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+networks:
+  ise-native:
+    external: true
+    name: panolab-direct-ise14-license-internal
+  git-egress:
+    external: true
+    name: ${PANOLAB_GIT_EGRESS_NETWORK:-panolab-direct-external_lab-backend}
+volumes:
+  management-rpc:
+    external: true
+    name: panolab-direct-connect_management-rpc

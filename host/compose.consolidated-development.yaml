@@ -1,0 +1,100 @@
+# Current xilinx USB profile from dev_source.py single_tree_run_args.
+# This fragment is fixed to xilinx. Selecting another profile requires
+# changing the bind set to match dev_source.py.
+# Its checkout and USB preflight checks are outside this Compose fragment.
+services:
+  development:
+    container_name: panolab-direct-dev-1
+    image: panolab-direct-modern:native-candidate
+    build:
+      context: ../docker
+      dockerfile: control/Native.Dockerfile
+      target: development
+      args:
+        MODERN_BASE_IMAGE: ${PANOLAB_MODERN_BASE_IMAGE:?Set the immutable local modern base image reference}
+    platform: linux/amd64
+    init: true
+    pull_policy: never
+    user: "0:0"
+    working_dir: /repo
+    network_mode: bridge
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    restart: unless-stopped
+    labels:
+      panolab.managed: "true"
+    environment:
+      CODEX_HOME: /tmp/panolab-codex
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/.cache
+      PYTHONDONTWRITEBYTECODE: "1"
+      PANOLAB_SINGLE_TREE: "1"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m
+      - /home:rw,nosuid,nodev,size=64m
+      - /repo/.git:ro,nosuid,nodev,noexec,size=64k
+    volumes:
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}
+        target: /repo
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_CODEX_AUTH_HOST:?Missing protected Codex auth path}
+        target: /codex-auth
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/third_party
+        target: /repo/third_party
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/projects/rescue
+        target: /repo/projects/rescue
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:?Missing owner Git clone path}/research
+        target: /repo/research
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /dev/bus/usb
+        target: /dev/bus/usb
+        read_only: true
+        bind:
+          create_host_path: false
+          propagation: rprivate
+      - type: bind
+        source: ${PANOLAB_CONFIG_DIR:?Required external config directory}/xusb_emb.hex
+        target: /run/panolab-usb/xusb_emb.hex
+        read_only: true
+        bind:
+          create_host_path: false
+          propagation: rprivate
+      # serve-development uses the fixed /run/panolab-dev-mcp/dev.sock path.
+      - type: bind
+        source: ${PANOLAB_DEV_MCP_HOST:?Set the owner-provisioned 0700 native development socket directory}
+        target: /run/panolab-dev-mcp
+        read_only: false
+        bind:
+          create_host_path: false
+    entrypoint: ["/bin/sh"]
+    command:
+      - -ec
+      - |
+        umask 077
+        mkdir -p "$$CODEX_HOME"
+        for name in auth.json config.toml installation_id; do
+            if [ -f "/codex-auth/$$name" ] && [ ! -L "/codex-auth/$$name" ]; then
+                cp "/codex-auth/$$name" "$$CODEX_HOME/$$name"
+            fi
+        done
+        exec /usr/local/bin/panolab-manager serve-development

@@ -1,0 +1,75 @@
+# Provisioned worker from ise14-bringup.py ensure_worker.
+# PANOLAB_ISE_WORKER_MAC is the existing owner-verified, node-locked MAC.
+# Compose uses the external network by name. The bringup script verifies its
+# internal/managed attributes and checks the installed tree and licensed MAC.
+services:
+  ise:
+    container_name: panolab-direct-ise14-worker-1
+    image: panolab-direct-ise14-worker:native-candidate
+    build:
+      context: ../docker
+      dockerfile: control/Native.Dockerfile
+      target: ise
+      additional_contexts:
+        board: ../boards/pano_g2_rev_b
+      args:
+        ISE_BASE_IMAGE: ${PANOLAB_ISE_BASE_IMAGE:?Set the immutable local ISE worker base image reference}
+    platform: linux/amd64
+    pull_policy: never
+    user: "0:0"
+    init: true
+    restart: unless-stopped
+    labels:
+      panolab.managed: "true"
+    networks:
+      ise-native:
+        mac_address: ${PANOLAB_ISE_WORKER_MAC:?Set the verified worker network MAC}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 8g
+    cpus: 4
+    pids_limit: 512
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1024m
+      - /home/ise:rw,nosuid,nodev,size=64m
+    volumes:
+      - type: bind
+        source: ${PANOLAB_DATA_DIR:?Required external data directory}/Xilinx
+        target: /opt/Xilinx
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_DATA_DIR:?Required external data directory}/ise-work/worker/license/Xilinx.lic
+        target: /licenses/Xilinx.lic
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_DATA_DIR:?Required external data directory}/ise-work/worker/projects
+        target: /projects
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_DATA_DIR:?Required external data directory}/ise-work/worker/results
+        target: /results
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PANOLAB_DATA_DIR:?Required external data directory}/ise-work/worker/worker-token
+        target: /run/secrets/ise-worker-token
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      PANOLAB_MCP_TRANSPORT: http
+    entrypoint: ["/bin/bash"]
+    command:
+      - -c
+      - 'export PANOLAB_MCP_TOKEN="$$(cat /run/secrets/ise-worker-token)"; exec /usr/local/bin/panolab-ise-entrypoint mcp'
+networks:
+  ise-native:
+    external: true
+    name: panolab-direct-ise14-license-internal
