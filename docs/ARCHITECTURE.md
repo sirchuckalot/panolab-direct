@@ -12,11 +12,34 @@ The [evidence index](EVIDENCE.md) identifies the scope of earlier results.
 The agent reset uses one canonical `AGENTS.md`, native Codex instruction
 discovery and one bounded assignment. The existing detached launcher adapts
 remote request lifetime to native execution, event and final-message output;
-engineering acceptance remains independent of process exit. The existing
-broker and Git gateway remain in place pending laboratory consolidation.
+engineering acceptance remains independent of process exit. The Git gateway
+runs beside the Manager in the consolidated access service.
 See [managed Codex execution](GETTING_STARTED.md#managed-codex-execution).
 
-## Implemented and observed on the laptop
+## Consolidated native source baseline
+
+The three Compose fragments in [host/](../host/README.md) describe the
+future runtime. They have not been deployed. The existing five live services
+and their rollback objects are separate from this source change.
+
+```text
+ChatGPT → host tunnel → /var/lib/panolab-mcp/ingress/manager.sock
+  panolab-direct-mcp-access
+    ├─ Manager → development MCP → /run/panolab-dev-mcp/dev.sock
+    ├─ Manager → authenticated ISE MCP on the internal licensing network
+    └─ Manager → /repo-rpc/panolab-git.sock → Git gateway in the access service
+```
+
+The access, development and ISE containers use the packaged binaries in
+`docker/control/Native.Dockerfile`. The development service runs commands
+locally inside its container. The ISE service advertises engineering-busy
+and diagnostic state through its existing MCP endpoint. Manager admission
+serializes engineering calls and checks both services before admitting
+mutations that require an idle lab. The consolidated services have no
+Docker socket mount. The host tunnel continues to use its existing systemd
+unit and fixed Manager socket.
+
+## Historical laptop baselines
 
 ```text
 ChatGPT
@@ -39,10 +62,11 @@ A subsequent [on-demand setup stress test](EVIDENCE.md#on-demand-ise-setup)
 proved that setup can stay offline while normal development and licensed
 ISE compilation continue. Setup is now stopped with `restart: no`;
 Compose gives it an opt-in `ise-setup` profile, and manager/tunnel
-no longer have setup startup dependencies. **Seven containers are now
-active:** the proposed six steady-state services plus temporary maintenance.
-The final **six-service** topology (tunnel, manager, docker-broker, repo-git,
-modern dev and ISE worker) is a target, not a reboot-accepted deployment.
+no longer have setup startup dependencies. **Seven containers were active at that checkpoint:** the proposed six steady-state services plus temporary maintenance.
+The **six-service** topology (tunnel, manager, docker-broker, repo-git,
+modern dev and ISE worker) was the legacy steady-state target. The
+[canonical three-container spec](../specs/PANOLAB_DIRECT_ZERO_TRUST_NATIVE_MCP_ARCHITECTURE_V1_0_FINAL_DRAFT.txt)
+governs the final architecture.
 Provisioning the persistent setup service from complete absence, and
 fresh-machine installation, are not yet proven. The independent **disposable**
 ISE installation/build/cleanup path has passed twice through normal MCP
@@ -68,10 +92,10 @@ were **accepted on the actual laptop** following a rootless image rebuild,
 LiteX BIOS simulation. See the [acceptance evidence](EVIDENCE.md#unified-development-image). A stopped rollback container is
 retained temporarily during acceptance, not promoted to another service.
 
-The deployment merges `docker/compose.setup.yaml`,
+That deployment merged `docker/compose.setup.yaml`,
 `docker/compose.manage.yaml` and `host/compose.rootless-laptop.yaml`.
-`panolab-install.sh` delegates to `host/rootless-install.sh`; the
-modern development container is created by the owner-local installer
+`panolab-install.sh` delegated to `host/rootless-install.sh`; the
+modern development container was created by the owner-local installer
 rather than as a Compose service.
 
 The software-lab baseline was accepted on the owner's **already
@@ -89,9 +113,9 @@ real six-stage Spartan-6 builds and distinct bitstream hashes on
 the original [LM1 record](../specs/LAB_MILESTONE_1.md) remains historical
 and correctly excludes these later achievements.
 
-## Current PRP native ISE timing transport
+## Historical PRP native ISE timing transport
 
-The 2026-12-05/06 PRP infrastructure refinement uses the six steady-state
+The 2026-12-05/06 PRP infrastructure refinement used the six steady-state
 services, with a temporary stopped original ISE rollback container.
 The owner-local activation replaced the Manager and licensed worker;
 the broker, repo-git, dev and tunnel were unchanged. It is an incremental
@@ -130,14 +154,18 @@ the board checker retains its independent acceptance responsibility.
 The generalized candidate has passed both updated image builds,
 coordinated native refresh and live q1 queries on separate failing and
 passing routes, including bounded pagination. Independent Codex
-revalidation remains pending; no product gate acceptance is implied. The older deployment descriptions below
-are historical where superseded by this section.
+revalidation remains pending; no product gate acceptance is implied. 
 
-## Accepted external storage and source mounts
+## External storage and source mounts
 
-The laptop uses separate protected configuration and data roots. The canonical
-checkout is mounted read-only at `/repo`, with a read-only tmpfs masking
-`/repo/.git`. Workspace and Codex authentication have separate writable binds.
+The laptop uses separate protected configuration and data roots. The
+canonical checkout is exposed at `/repo` with Git metadata masked in
+development. The current single-tree development layout provides writable
+repository source with existing protected mounts. The owner controls
+installed infrastructure, private host configuration, credentials and
+privileges. Agents maintain ordinary repository source, including
+infrastructure and policy files, through the approved source and Git
+interfaces. Source edits confer no installed privileges or authorization.
 See [operations](GETTING_STARTED.md) for paths.
 
 At development commit `31534ed99072af490360a7882103031de8609594`,
@@ -169,9 +197,9 @@ artifact redistribution require separate review.
 | Purpose | Canonical source |
 | --- | --- |
 | Ordinary-user entrypoint | `panolab-install.sh` → `host/rootless-install.sh`; read-only prerequisite inspection `host/fresh-host-audit.py` |
-| Rootless Compose configuration | `docker/compose.setup.yaml`, `docker/compose.manage.yaml`, `host/compose.rootless-laptop.yaml`, and optional scoped Git-push overlay `docker/compose.git-push.yaml` |
+| Rootless Compose configuration | `host/compose.consolidated-{access,development,ise}.yaml`; separate owner-local setup in `docker/compose.setup.yaml` |
 | Modern HDL/LiteX tools | `docker/modern/Dockerfile`, `litex-bootstrap.py`, `litex-requirements.txt`, `litex-upstream.lock.json` |
-| Normal MCP control plane | `docker/control/mcp/`, `docker/control/broker.py`, `ise_proxy.py`, `ise_setup.py`, `ise_staging.py`, `ise_acceptance.py`, `repo_gateway.py` and their Dockerfiles |
+| Normal MCP control plane | `docker/control/Native.Dockerfile`, `mcp/`, `ise_direct.py`, `ise_proxy.py`, `ise_staging.py`, `ise_history.py`, `repo_gateway.py` |
 | Legacy vendor setup/worker | `docker/ise14/Dockerfile`, `entrypoint.sh`, `ise-system-edition.batch`, `mcp/main.go`, `mcp/setup/main.go` and tests |
 | Authorized disposable acceptance | `docker/ise14/acceptance-policy.json`, `acceptance_build.json`, `acceptance_design.v`; the policy applies **only** to the exactly identified ISE 14.7 archive and known terms |
 | Physical board BSP | `boards/pano_g2_rev_b/` |
@@ -191,41 +219,20 @@ of a new host is **not** covered by a Git push.
 
 ## Remote staging and control-plane updates
 
-The broker stages approved regular Verilog, UCF, manifest and explicitly
-declared memory initialization data as bounded, atomic content-addressed
-revisions. The worker independently validates the declared input set, reads
-from its read-only project mount, copies the exact memory initialization bytes
-into its isolated job directory and retains private per-job outputs. See the
-[declared input contract](TOOLCHAIN_MCP_CONTRACT.md#declared-ise-project-input-closure). Project iteration needs no vendor worker rebuild or restart.
-Nonprivileged diagnostics run within the bounded development workspace.
+The access service stages declared Verilog, UCF, manifest and memory
+initialization files from its fixed read-only staging bind into the worker
+project store. Publication is atomic and content-addressed. The worker
+validates the declared input set independently and reads it through its
+read-only `/projects` mount. Results remain in the isolated worker store.
+Manager verifies paged report and bitstream identities before returning
+evidence or delivering a bitstream through the development MCP socket.
+Historical `@ise-e2e status/result` reads use the fixed read-only
+`/rpc/ise-e2e` mount. See the [toolchain contract](TOOLCHAIN_MCP_CONTRACT.md).
 
-The installed broker code is read-only and is not reloaded from the editable
-checkout. The owner deploys reviewed broker changes locally. Ordinary image
-build, pull, development creation/replacement and disposable ISE provisioning
-RPCs return OWNER_LOCAL_INFRASTRUCTURE_REQUIRED. The trusted maintenance
-exception remains available as explicitly described below.
-
-The manager's ISE staging adapter (also @ise14 stage) reads bounded inputs
-from the existing /workspace/ise-staging directory through a read-only
-broker bind and publishes directly into the existing worker project store.
-The ISE worker retains its read-only /projects mount. No helper container is
-created. The normal licensed compilation and result paths are unchanged.
-
-## Temporary maintenance and retirement
-
-The owner explicitly retains the unrestricted remote @maintenance route and
-the existing trusted-maintenance sidecar. This is a deliberate temporary risk
-acceptance, not a least-privilege security guarantee. Routine agent calls
-cannot create, build, pull or replace infrastructure; unrestricted maintenance
-still has that technical ability. Neither agent may use it for such work
-without specific owner authorization identifying the affected resources.
-Owner-local deployment is the default. Keep the existing maintenance tools
-(docker/control/Maintenance.Dockerfile and host/trusted-maintenance.sh)
-available for diagnosis, authorized cleanup and recovery.
-
-The owner alone decides when to retire the maintenance capability.
-See the [host script index](../host/README.md) and
-[retirement gate](#approved-future-retirement-gate).
+Infrastructure actions and disposable acceptance launches are owner-local.
+The former remote maintenance deployment is retired in current source.
+The [host script index](../host/README.md) lists supported operations
+and historical entry points.
 
 ## Docker image lifecycle
 
@@ -240,52 +247,43 @@ verification evidence. See the [retirement procedure](GETTING_STARTED.md#retire-
 No global prune, force removal or change to existing operation-specific
 approval boundaries is implied.
 
-## Approved future retirement gate
-
-Retirement of the temporary trusted maintenance capability remains a
-separate owner decision. Demonstrate normal authenticated development, ISE
-staging/build/result retrieval and scoped Git operations before removing that
-capability. Do not add a replacement remote updater or extra service without
-owner approval. This gate is not a reason to retain obsolete Docker images
-after a successful replacement.
+Consolidated deployment, live acceptance and resource retirement require
+separate owner authorization. This source cleanup leaves the live and
+rollback resources in place.
 
 ## Security and trust boundaries
 
 Use approved source and private mounts, the owner-user rootless Engine and
-the authenticated, restricted MCP broker. Default prohibitions include sudo,
+the authenticated, restricted native MCP routes. Default prohibitions include sudo,
 host package installation, rootful Docker, privileged containers, broad home
 mounts, host networking, a Docker socket in dev, unchecked outbound services,
 public Etherbone or vendor listeners, and automatic FPGA programming.
 
 ### Laptop trust map
 
-- `manager` and `repo-git` communicate using private RPC paths.
-- Under the normal/target model, only `docker-broker` sees the **user
-  rootless Docker socket**, bound as `/var/run/docker.sock` inside the
-  broker. Its typed operation allowlist is a security boundary.
-  **Temporary 2026-11-24 engineering exception:** the explicitly enabled
-  `panolab-direct-trusted-maintenance` sidecar also mounts that
-  ordinary-user rootless Docker socket. The authenticated `@maintenance`
-  compatibility route is intentionally broad and can affect other
-  user-owned containers/files through rootless Docker. It is not
-  production-hardened, even though it has no network namespace access
-  and drops capabilities. See [the retirement plan](#temporary-maintenance-and-retirement).
+- The Manager and Git gateway share the private `/repo-rpc/panolab-git.sock`
+  socket inside the access container. Development and host ingress use
+  separate fixed Unix sockets. ISE uses its fixed authenticated private MCP
+  endpoint.
+
 - Rootless container UID 0 maps to the ordinary laptop owner's
   host UID, **not host root**. It can still read/write that owner's
   accessible files if a mount is granted.
 - `dev` has unrestricted CPU and memory allocation, a 256-PID limit and approved source/workspace
   mounts; its auth mount belongs to the owner's private directory.
 - `tunnel` connects out to the platform and uses private on-disk
-  credentials. The internal MCP endpoint is bearer-protected; a
-  request without a bearer must be rejected.
+  credentials. The internal MCP endpoint is bearer-protected; the host socket directory restricts local access.
 - The external config and data roots keep credentials, media and operational
   state outside the canonical checkout. Source admission rejects legacy
   private files, unsafe links and unapproved entries before creating new dev
   mounts. The whole checkout is read-only at `/repo`, with an empty read-only
-  tmpfs masking `/repo/.git`. The agent workspace and Codex credentials have
-  separate writable mounts.
+  tmpfs masking `/repo/.git`. The agent workspace and Codex credentials had
+  separate writable mounts in that earlier layout. The single-tree startup
+  uses a read-only Codex login source and a writable ephemeral copy. Both
+  are readable by dev under the sole exception in section 10 of the
+  canonical three-container spec.
 - The Git gateway retains the checkout and its Git metadata to perform its
-  permitted source operations. Its RPC directory lives in the data root. The optional Git push Compose overlay mounts
+  permitted source operations. The access recipe uses a private tmpfs for its RPC directory and mounts
   only `PANOLAB_CONFIG_DIR/github-git-auth` in the gateway, read-only at
   `/run/panolab-git-auth`. Clean, non-force approved-work-branch pushes invoke the
   existing scoped `GIT_ASKPASS` helper. [GitHub publishing](GETTING_STARTED.md#scoped-github-push)
@@ -323,8 +321,8 @@ published. This preserves node-locked vendor behavior, but does not
 make the legacy environment or temporary maintenance control
 production-safe. [Real build evidence](EVIDENCE.md#licensed-ise-bring-up).
 
-**Owner-authorized unattended vendor installation is narrowly scoped.**
-The disposable ISE acceptance route uses the normal authenticated
+**Historical disposable acceptance.**
+The disposable ISE acceptance route used the normal authenticated
 manager/rootless broker, **not** `@maintenance`. It requires the exact
 approved System Edition 14.7 archive SHA-256 and size from the reviewed
 [acceptance policy](../docker/ise14/acceptance-policy.json) before sending
@@ -335,11 +333,9 @@ vendor media/license mounts. It deletes **only** test-tagged resources
 after verifying real six-stage bitstream artifacts. Results preserve
 hashes, not license keys or host MAC identities. This does not authorize
 other EULAs, new license entitlements, host changes or FPGA programming.
-A temporary maintenance sidecar can still inspect/correct the framework,
-but **its participation as a test executor invalidates acceptance**.
+The approved test excluded the temporary maintenance sidecar as an executor.
 See [independent installation evidence](EVIDENCE.md#disposable-ise-installation).
-The regular broker's Docker-socket authority still requires long-term
-hardening independently of the temporary maintenance retirement.
+Current native access serves the retained results.
 
 ### Transparent development USB forwarding
 
@@ -354,9 +350,8 @@ USB I/O. No host packages, driver services, privileged container or extra
 hardware container are required.
 
 The owner directs both agents to use the normal authenticated, serialized
-development interface while USB is enabled; the prior owner-local-only
-broker denial is removed in source. Exact mount admission, the existing
-owner-local activation/revocation path, job exclusivity, and all other
+development interface while USB is enabled; the previously recorded owner-local-only
+denial was removed in source. Exact mount admission, owner-local recipe selection, job exclusivity, and all other
 infrastructure controls remain. Raw USB access is not detect-only, and
 target operations require specific owner approval and recovery evidence.
 The deployed stock image builds unmodified pinned openFPGALoader and

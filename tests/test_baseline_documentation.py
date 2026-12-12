@@ -17,15 +17,12 @@ class BaselineDocumentation(unittest.TestCase):
         self.assertIn("docs/EVIDENCE.md", readme)
         self.assertIn("../host/README.md", architecture)
 
-    def test_broker_and_temporary_maintenance_remain_intentionally_supported(self):
-        compose = (ROOT / "docker/compose.manage.yaml").read_text()
-        broker = (ROOT / "docker/control/broker.py").read_text()
+    def test_consolidated_architecture_and_retirement_are_documented(self):
         architecture = (ROOT / "docs/ARCHITECTURE.md").read_text()
         host_index = (ROOT / "host/README.md").read_text()
-        self.assertIn("trusted-maintenance", compose)
-        self.assertIn("@maintenance", broker)
-        self.assertIn("docker/control/Maintenance.Dockerfile", architecture)
-        self.assertIn("host/trusted-maintenance.sh", architecture)
+        self.assertIn("panolab-direct-mcp-access", architecture)
+        self.assertIn("docker/control/Native.Dockerfile", architecture)
+        self.assertIn("host/panolab-tunnel.service", host_index)
         self.assertIn("DO NOT RERUN", host_index)
 
     def test_historical_one_time_scripts_have_explicit_do_not_rerun_marker(self):
@@ -61,7 +58,7 @@ class BaselineDocumentation(unittest.TestCase):
                      "docker/ise14/Dockerfile","docker/ise14/ise-system-edition.batch",
                      "docker/ise14/acceptance-policy.json","docker/ise14/acceptance_design.v",
                      "docker/ise14/mcp/setup/main.go",
-                     "docker/control/ise_acceptance.py","docker/control/mcp/ise_proxy.go",
+                     "docker/control/ise_history.py","docker/control/mcp/ise_proxy.go",
                      "host/rootless-install.sh","host/fresh-host-audit.py",
                      "projects/rescue/project.toml","boards/pano_g2_rev_b/bsp.py"):
             with self.subTest(path=path):self.assertTrue((ROOT/path).is_file())
@@ -77,7 +74,7 @@ class BaselineDocumentation(unittest.TestCase):
                 text = (ROOT / path).read_text()
                 self.assertIn(f'"--platform","linux/amd64","--target","{target}"', text)
         operations = (ROOT / "docs/GETTING_STARTED.md").read_text()
-        self.assertIn("--platform linux/amd64 --target mcp-builder", operations)
+        self.assertIn("compose.consolidated-ise.yaml", operations)
         import yaml
         setup = yaml.safe_load((ROOT / "docker/compose.setup.yaml").read_text())["services"]["setup"]
         self.assertEqual(setup["build"]["context"], "./ise14")

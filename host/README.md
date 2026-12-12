@@ -1,45 +1,34 @@
-# Host scripts: supported, guarded and historical
+# Owner-local tools and native runtime recipes
 
-The supported ordinary-user entrypoint is
-[`../panolab-install.sh`](../panolab-install.sh), which delegates to
-[`rootless-install.sh`](rootless-install.sh). Do not run migration or
-recovery scripts solely because they remain in this directory.
+The consolidated runtime consists of [access](compose.consolidated-access.yaml),
+[development](compose.consolidated-development.yaml) and
+[ISE](compose.consolidated-ise.yaml). The systemd tunnel is defined in
+`host/panolab-tunnel.service`. See the [architecture](../docs/ARCHITECTURE.md)
+and [operating guide](../docs/GETTING_STARTED.md) for deployment status and
+private prerequisites.
 
-See [architecture](../docs/ARCHITECTURE.md) for current operation and
-[temporary maintenance retirement](../docs/ARCHITECTURE.md#temporary-maintenance-and-retirement).
+| File | Supported use |
+| --- | --- |
+| `rootless-install.sh` via `panolab-install.sh` | Host checks, rootless Engine startup, native tunnel archive staging, Git credential provisioning and scoped historical maintenance |
+| `fresh-host-audit.py` | Read-only prerequisite inventory |
+| `build-modern-image.sh` | Guarded modern base image build with the exact canonical OFL source and private qualified bridge |
+| `upgrade-dev-image.sh --preflight` | Read-only admission of the existing development layout and owner-selected USB profile |
+| `enable-github-push.sh` | Owner-local provisioning of the existing scoped credential for the integrated gateway |
+| `install-rootless-buildx.sh` | Install the pinned CLI plugin when needed |
+| `finalize-dev-maintenance.sh` | Guarded cleanup of the named previously approved dev rollback |
+| `ise14-bringup.py` / `ise14-diagnose.py` | Specialized owner-local vendor provisioning and diagnostic tools |
+| `jtag-detect.py` | Owner-local cable qualification |
+| `migrate-external-storage.py` | Journaled data migration helper for [owner-local recovery](../docs/GETTING_STARTED.md#owner-local-storage-recovery) |
 
-## Supported entrypoint and explicit operations
+## Historical entry points. DO NOT RERUN
 
-| File | Status | Expected use |
-| --- | --- | --- |
-| `migrate-external-storage.py` | Historical owner-local storage transaction | See the [cutover and rollback procedure](../docs/GETTING_STARTED.md#owner-local-storage-recovery) |
-| `rootless-install.sh` | Current supported host launcher | Ordinary-user, rootless Docker, already provisioned private inputs; default setup remains on demand |
-| `fresh-host-audit.py` | Current read-only diagnostic | `panolab-install.sh --fresh-host-check`; **never** treats prerequisite readiness as a successful fresh-host install |
-| `jtag-detect.py` | Owner-local qualification source | [Enrolled XPCU cold-start and detect-only JTAG](../docs/GETTING_STARTED.md#owner-local-jtag-cable-qualification) |
-| `compose.rootless-laptop.yaml` | Current host-specific Compose overlay | Rootless owner mapping, safe private mounts and resource policy |
-| `test_fresh_host_audit.py` | Regression tests | Clean-home/credential-exclusion/source validation |
-| `build-modern-image.sh` | Guarded owner-local build | Shared unified image recipe, exact canonical OFL source and private qualified bridge; no container replacement or hardware access |
-| `upgrade-dev-image.sh` | Guarded explicit maintenance | Modern tool image upgrade only after version and rollback checks |
-| `enable-github-push.sh` | Guarded opt-in credential setup | Fine-grained, owner-scoped push credential for `development`; never general agent credentials |
-| `install-rootless-buildx.sh` | Guarded one-time dependency helper | Only if Buildx is actually missing; preserve unrelated Docker installations |
-| `finalize-dev-maintenance.sh` | Guarded one-time cleanup tool | Named previously approved dev rollback only, no global prune |
-| `ise14-bringup.py` / `ise14-diagnose.py` | Guarded specialized vendor tools | Historical/diagnostic commissioning; normal remote builds use `@ise14`, disposable installation uses `@ise-e2e` |
-| `trusted-maintenance.sh` | **Active temporary** | Only to inspect, correct or recover normal remote infrastructure |
+The legacy stack installer, development replacement and activation modes,
+standalone gateway refresh, proof-only Manager deployment, source migration
+cutover, external storage service cutover, and temporary remote maintenance
+are retired in current source. Recovery for a previously recorded cutover
+uses the original reviewed revision and existing journal.
 
-## Historical — DO NOT RERUN on current branch
-
-The following revision-locked operations are preserved for provenance and
-recovery research but are **not routine commands**:
-
-- `reconcile-and-upgrade.sh` — a specific old Git-history reconciliation
-- `apply-source-migration.sh` — old source-migration candidate cutover
-- `activate-ise-bridge.sh` — old ISE manager/broker bootstrap
-- `ise14-repair.py` — old GNU tar ownership repair
-
-They have hard-coded past revision assumptions; **do not silently edit
-those pins to force them to run**. Use the current control plane or a
-reviewed new migration procedure instead.
-
-No host script in this directory authorizes FPGA programming, physical
-flash erase, rootful Docker cleanup, moving private credentials to Git,
-or treating generic vendor bitstreams as Pano G2 board-accepted.
+`reconcile-and-upgrade.sh` and `ise14-repair.py` retain their historical
+revision pins. Normal remote builds use the native `@ise14` route.
+Historical `@ise-e2e` status and result records remain available through
+native access.

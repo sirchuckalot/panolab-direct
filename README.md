@@ -2,7 +2,7 @@
 
 A rootless Docker FPGA development laboratory on the owner's Linux laptop.
 It provides a modern HDL and firmware environment, authenticated MCP, scoped
-source and container operations, and an isolated licensed Xilinx ISE 14.7
+source and development operations, and an isolated licensed Xilinx ISE 14.7
 worker. The reference target is the Pano Logic G2 Rev B (XC6SLX150-2-FGG484).
 
 ## Working laboratory

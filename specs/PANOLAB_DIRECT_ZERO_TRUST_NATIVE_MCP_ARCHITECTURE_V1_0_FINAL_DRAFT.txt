@@ -27,10 +27,17 @@ REVIEW STATUS
         FIXED.
 
     Three-container architectural objective:
-        ESTABLISHED.
+        ESTABLISHED; owner authorized native host tunnel 2026-12-11.
+        Security and deployment qualification remains outstanding.
 
-    Host-only authentication implementation qualification:
-        OUTSTANDING.
+    Authentication qualification:
+        Native host tunnel authenticated with isolated Manager; rollback
+        demonstrated. Existing native Codex CLI provider operation
+        demonstrated inside Modern Development. Owner decision of
+        2026-12-12 accepts existing Codex provider credential exposure
+        as the sole exception to host-only authentication (sections 8,
+        10 and 12). Lifecycle, enforcement and Gate B acceptance remain
+        outstanding.
 
     Live system qualification:
         OUTSTANDING.
@@ -183,20 +190,19 @@ No Docker-in-Docker architecture SHALL be introduced.
     HOST SECURITY AND AUTHENTICATION BOUNDARY
 
         Network permissions.
-        Private credentials.
+        Private credentials (sole Codex exception in section 10).
         Filesystem permissions.
         Infrastructure configuration.
         Docker lifecycle.
         Owner administration.
 
+    Native OpenAI tunnel service (host; private credentials)
+                       |
+             Fixed host-to-container MCP pinhole
+                       |
     +----------------------------------------------------------+
     | CONTAINER 1                                              |
     | PANOLAB MCP ACCESS                                       |
-    |                                                          |
-    |     OpenAI Tunnel Client                                 |
-    |              |                                           |
-    |         Localhost MCP                                    |
-    |              |                                           |
     |         MCP Manager                                      |
     +--------------------------+-------------------------------+
                                |
@@ -264,7 +270,8 @@ The host SHALL establish and retain authority over:
     Container configuration.
     Container networking.
     Container filesystem mounts.
-    Private credentials.
+    Credential authorization and host credential storage
+        (sole in-container exception in section 10).
     Infrastructure configuration.
     Deployment.
     Security policy.
@@ -290,10 +297,8 @@ the containers begin operation.
 The host security configuration SHALL NOT be modifiable
 through ordinary engineering MCP operations.
 
-Agents MAY prepare proposed infrastructure changes.
-
-They SHALL NOT independently apply those changes to
-the trusted host environment.
+Agents MAY maintain ordinary infrastructure repository source under
+section 14.1. The owner controls applying it to the trusted host.
 
 
 ======================================================================
@@ -364,7 +369,21 @@ Explicitly accommodate:
     Standard Git communication with the approved
     GitHub repository.
 
-These are required engineering communication paths.
+    Modern Development communication with owner-authorized
+    local FPGA boards and other engineering devices, including
+    discovery of dynamically assigned device addresses.
+
+These are required engineering communication paths. Preserve
+existing native LiteX Etherbone probing, PMC identity reads,
+and subsequent authorized device communication within the
+owner-authorized LAN ranges, as defined by the existing host
+interface specification. Do not require a fixed device address,
+introduce a new discovery service, or substitute a host-side
+engineering process. Preserve the working development network
+until any proposed change demonstrates equivalent discovery and
+communication from inside the development container. This does
+not authorize general access to unrelated networks, host
+administration, or any unapproved physical state change.
 
 They SHALL NOT justify unrestricted Internet access.
 
@@ -402,18 +421,15 @@ merely because its intended network diagram appears correct.
 7. CONTAINER 1 — PANOLAB MCP ACCESS
 ======================================================================
 
-Combine the existing OpenAI tunnel client and PanoLab
-MCP Manager into one functional container.
+The owner authorized relocating the existing OpenAI tunnel client
+onto the trusted Linux host on 2026-12-11 to preserve host-only
+private authentication. This supersedes the earlier co-location
+requirement only; the three-container objective and all security
+requirements for the tunnel remain unchanged.
 
-Retain their distinct software responsibilities.
-
-The combined access container SHALL contain:
-
-    Existing OpenAI tunnel-client application.
-
-    Existing PanoLab Go-based MCP Manager.
-
-    Minimum required process lifecycle management.
+The MCP Access container SHALL contain the existing Go-based
+MCP Manager and fixed native MCP routing. The tunnel SHALL run
+as a separate restricted native host service, not another container.
 
 
 ----------------------------------------------------------------------
@@ -424,12 +440,18 @@ The combined access container SHALL contain:
 The tunnel SHALL provide the authorized external
 communication connection.
 
-It SHALL forward the applicable MCP requests to the
-Manager inside the same container.
-
-Use local communication between the two processes.
-
-Prefer the existing supported localhost MCP interface.
+It SHALL forward applicable MCP requests to the fixed Manager
+endpoint through a host-enforced local pinhole. Prefer the pinned
+client's supported Unix-domain socket transport if actual rootless
+UID/GID mapping, peer isolation and restart tests pass. No additional
+public listener, arbitrary destination or reusable ingress bearer in
+Docker. For a filesystem socket pinhole, mount only the writable
+socket directory, not its trusted host-controlled access parent.
+The host-controlled parent SHALL prevent unauthorized host peer
+access even if the container changes its own socket permissions.
+The host service SHALL use its own nonprivileged identity,
+protected credentials and fixed binary/configuration; no Docker
+administration, repository write authority or remote host execution.
 
 Do not introduce another tunnel protocol or another
 external access mechanism.
@@ -477,26 +499,44 @@ The Manager SHALL NOT:
 
 ----------------------------------------------------------------------
 
-7.3 COMBINED PROCESS LIFECYCLE
+7.3 NATIVE HOST SERVICE AND CONTAINER LIFECYCLE
 ----------------------------------------------------------------------
 
-The combined container SHALL use conventional process
-startup, termination, and health management.
-
-The tunnel and Manager SHALL have a coherent
-startup and shutdown lifecycle.
+Reuse the official pinned native Linux runtime, onboarding and
+supported configuration/health mechanisms. Use conventional systemd
+startup, restart and protected credential delivery on the host;
+use ordinary container lifecycle for Manager. Maintain coherent
+startup, shutdown and recovery without a custom supervisor.
 
 Verify:
 
     Startup ordering.
-    Localhost connectivity.
+    Fixed host-to-container MCP connectivity and denied other peers.
     Process failure detection.
     Clean shutdown.
     Restart recovery.
     Preservation of engineering operation state.
 
 Do not introduce a separate permanent process-management
-container.
+container or new authentication relay. Integrate prerequisites,
+input validation, reproducible installation and idempotent recovery
+into the existing panolab-install.sh entrypoint. Prefer supported
+upstream installers and native Linux facilities; require only genuine
+owner credential/licensing authorization and trusted host changes.
+Never automatically execute agent-writable source as host root.
+
+The owner's existing laptop SHALL converge on the same standard
+installation as a new supported host. Use common documented path
+conventions, service definitions, installer, container recipes,
+security controls, diagnostics and maintenance procedures. Existing
+credentials, registration, license and persistent data are migrated
+into the standard layout without unnecessary re-enrollment or
+reinstallation. Owner-local transitional operations SHALL NOT become
+permanent special cases. Retire superseded paths and consumers only
+after verification; qualify fresh installation and migrated installation
+against the same final contract. Individual host identity, credentials,
+legitimate hardware differences and supported platform settings do not
+constitute a separate installation architecture.
 
 
 ======================================================================
@@ -546,8 +586,27 @@ administration authority.
 Do not reproduce the retired broker's generic remote
 execution interface.
 
-Codex SHALL retain legitimate local engineering tool
-execution within the assigned container.
+The entire Codex application, existing native CLI, provider
+communication, authentication and all Codex engineering execution
+SHALL remain inside Modern Development. Licensed ISE execution
+continues through the separate vendor contract in section 9.
+
+Do not introduce a host-side Codex harness, remote executor split,
+host-side Codex execution, a new relay or an app-server migration.
+Reuse the existing CLI and login under the sole bounded exception
+in section 10. This correction requires no code or runtime change.
+
+Preserve the existing qualified USB/JTAG programming and recovery
+architecture, including the owner-selected USB profile, existing
+read-only USB device-node and licensed Xilinx firmware binds, host
+udev permissions, cold-to-warm FX2 initialization and reenumeration,
+qualified openFPGALoader implementation, cable and target checks,
+and existing bitstream programming workflow. Carry these mechanisms
+forward into the consolidated development container without redesign.
+Do not remove USB/JTAG access as part of general mount or network
+hardening. A simpler replacement may be considered only after
+separate owner approval and demonstrated equivalent functionality.
+No new physical operation is authorized by this preservation rule.
 
 The container and all of its processes remain untrusted
 from the host's perspective.
@@ -601,52 +660,42 @@ migration scope.
 
 
 ======================================================================
-10. HOST-ONLY PRIVATE AUTHENTICATION
+10. HOST-ONLY PRIVATE AUTHENTICATION AND SOLE CODEX EXCEPTION
 ======================================================================
 
-All private authentication credentials SHALL remain
-outside Docker.
+Private authentication credentials SHALL remain outside Docker.
+This applies to GitHub, the OpenAI tunnel, internal MCP and all
+other private authentication material except for the owner-approved
+existing Codex provider login in Modern Development.
 
-This requirement applies to the entire platform,
-not merely GitHub.
+The sole exception permits the existing read-only login source
+mount at /codex-auth and the existing startup copy in the writable
+ephemeral CODEX_HOME at /tmp/panolab-codex for native CLI operation.
+The startup recipe copies auth.json, config.toml and installation_id.
+Both locations are readable by dev. In each location auth.json and
+config.toml are mode 0600, UID 0, and installation_id is mode 0644,
+UID 0. The dev process runs as container UID 0. Read-only restricts
+writes to the source. Ephemeral storage limits persistence of the copy.
+Neither property gives credential confidentiality from dev. The existing
+login SHALL be treated as exposed to dev by design.
 
-Account for:
+A dev process that obtains the provider credential may replay the
+provider account/session to the extent the credential permits, including
+from elsewhere if copied out. Any usable renewal material may extend
+that access until provider expiry or revocation. Restart discards the
+ephemeral copy but can recopy the mounted login. Runtime renewal in
+the writable copy does not update the read-only source, so a restart
+can restore stale credentials and require owner reauthorization.
+Expiry, renewal and revocation depend on actual provider behavior.
+Container restart or removal does not invalidate an exported copy.
 
-    GitHub authentication.
-
-    OpenAI tunnel authentication.
-
-    Codex provider authentication.
-
-    Internal MCP authentication.
-
-    Other applicable private authentication material.
-
-Do not mount private credentials into a container.
-
-Do not copy credentials into ephemeral container storage.
-
-Do not provide credentials through:
-
-    Environment variables.
-
-    Command arguments.
-
-    Container images.
-
-    Engineering source files.
-
-    Agent prompts.
-
-    MCP results.
-
-    Engineering logs.
-
-A read-only credential mount is NOT an acceptable
-credential-confidentiality boundary.
-
-An ephemeral credential copy is NOT an acceptable
-host-only credential arrangement.
+The exception SHALL NOT add authority, broaden provider access,
+increase exposure relative to the existing baseline, or authorize
+disclosure through prompts, logs, MCP results or engineering files.
+It grants no host authority. No other credential exception is allowed.
+Outside this exception, do not mount or copy private credentials into
+Docker, or provide them via environment variables, command arguments,
+images, source files, prompts, MCP results or logs.
 
 The owner SHALL authorize the applicable authentication
 initially.
@@ -685,6 +734,10 @@ It SHALL NOT provide:
 
     Authority to expand its own permitted scope.
 
+These delegated-operation restrictions apply to host authentication
+interfaces. The in-container provider credential has the replay risk
+documented above. Host network restrictions remain mandatory.
+
 All host authentication interfaces SHALL be explicitly
 documented and approved.
 
@@ -696,26 +749,26 @@ No hidden credential relay SHALL be introduced.
 10.2 EXISTING AUTHENTICATION DEFICIENCIES
 ----------------------------------------------------------------------
 
-The currently deployed system does not satisfy the new
-host-only credential requirement.
+The existing legacy deployment has credential exposures to remove.
 
 The existing tunnel client consumes its runtime API key.
 
 The existing tunnel-to-Manager connection uses a shared
 MCP bearer credential.
 
-The existing development bootstrap copies Codex login
-credentials into the development container.
+The existing development bootstrap exposes the Codex provider login
+under the sole bounded exception above.
 
 The existing native vendor HTTP interface uses a
 worker authentication bearer.
 
-These are existing architectural deficiencies relative
-to the new owner requirements.
-
-They SHALL be resolved explicitly during migration.
-
-Do not retain them as undisclosed exceptions.
+The legacy container tunnel credential, shared ingress bearer and
+worker bearer SHALL be removed from Docker during migration. The
+separate legacy Git service credential mount SHALL also be removed
+with that container. The 2026-12-11 owner scope correction retains
+the existing scoped Git credential in MCP Access and the worker
+authentication used by the current ISE interface. The Codex login
+exception remains confined to Modern Development.
 
 
 ======================================================================
@@ -724,7 +777,10 @@ Do not retain them as undisclosed exceptions.
 
 Eliminate the dedicated Git container.
 
-Eliminate the custom Git gateway and its RPC interface.
+The 2026-12-11 owner scope correction retains the existing scoped Git
+gateway and authentication inside the access container. The SSH
+qualification candidate below is historical and is not a prerequisite
+for routine repository source publication.
 
 Standard Git SHALL remain the version-control application.
 
@@ -797,7 +853,7 @@ Therefore, qualify the actual publication identity against:
 
     Prohibited branch creation or deletion.
 
-    Protected infrastructure publication requirements.
+    Repository source scope, including section 14.1 protections.
 
 Use available GitHub-native repository protections.
 
@@ -941,17 +997,18 @@ publication response was lost.
 12. TUNNEL AND CODEX AUTHENTICATION QUALIFICATION
 ======================================================================
 
-The owner requirement for host-only credentials SHALL
-apply to both OpenAI communication paths.
+The pinned native tunnel client SHALL authenticate on the owner host
+with private credentials outside Docker and reach only the fixed
+Manager endpoint through the approved local pinhole. The isolated
+authenticated external MCP round trip and legacy rollback are recorded
+in docs/EVIDENCE.md. Production integration and lifecycle and isolation
+proofs remain open.
 
-The existing pinned tunnel client requires a runtime
-authentication key.
-
-The existing managed Codex execution requires provider
-authentication.
-
-The currently deployed credential-mount arrangements
-SHALL NOT be retained in the final architecture.
+The existing native Codex CLI SHALL authenticate directly to its
+approved provider inside Modern Development under section 10. The
+in-container B-B-R1 correction job demonstrates live operation with
+the existing login. Its operation provides no evidence of credential
+confidentiality, renewal, revocation or final Gate B acceptance.
 
 
 ----------------------------------------------------------------------
@@ -959,41 +1016,16 @@ SHALL NOT be retained in the final architecture.
 12.1 IMPLEMENTATION DIRECTION
 ----------------------------------------------------------------------
 
-Evaluate supported host-side authentication mechanisms
-using the actual pinned software versions.
+Reuse the pinned tunnel runtime and existing native Codex CLI. The
+host tunnel SHALL retain its private credentials outside Docker, use
+fixed approved endpoints, permit only required protocol operations,
+deny caller-selected destinations and arbitrary authenticated requests,
+prevent credential retrieval, and preserve normal operation and
+owner-controlled renewal and revocation.
 
-Where an officially supported authenticated host endpoint
-is available, it SHALL:
-
-    Retain its private credentials outside Docker.
-
-    Use a fixed approved upstream destination.
-
-    Permit only the required protocol operations.
-
-    Reject caller-selected destinations.
-
-    Reject arbitrary authenticated requests.
-
-    Prevent credential retrieval.
-
-    Preserve normal service operation.
-
-    Preserve applicable authentication renewal.
-
-    Preserve owner-controlled revocation.
-
-Use established host applications and supported
-configuration wherever possible.
-
-Do not introduce a generic authenticated proxy.
-
-Do not introduce TLS interception.
-
-Do not introduce undocumented authentication bypasses.
-
-Do not silently substitute a different Codex provider,
-subscription, account, or billing arrangement.
+Do not introduce a generic authenticated proxy, TLS interception,
+undocumented authentication bypass or new relay. Do not substitute a
+different Codex provider, subscription, account or billing arrangement.
 
 
 ----------------------------------------------------------------------
@@ -1001,40 +1033,19 @@ subscription, account, or billing arrangement.
 12.2 REQUIRED PROOF
 ----------------------------------------------------------------------
 
-Before accepting the authentication architecture,
-demonstrate that the actual supported clients operate
-without container-readable private credentials.
+Qualify the actual clients for initial and subsequent authenticated
+operation, streaming and asynchronous operation as applicable, restart
+recovery, applicable renewal, owner-controlled revocation, and denial
+of unauthorized uses. Demonstrate tunnel credential invisibility from
+containers. For Codex, verify confinement to the approved existing
+exposure and externally enforced network boundary. Assess renewal,
+restart and revocation against the actual in-container login lifecycle,
+including the limits in section 10. Do not claim the boundary prevents
+off-container replay of an exported provider credential.
 
-Verify:
-
-    Initial authenticated operation.
-
-    Normal subsequent operation.
-
-    Streaming and asynchronous job communication.
-
-    Restart recovery.
-
-    Authentication renewal where applicable.
-
-    Owner-controlled revocation.
-
-    Denial of unauthorized uses.
-
-If a required client does not support the necessary
-host-controlled authentication arrangement, identify
-the exact missing capability.
-
-Resolve it through a supported native implementation
-or supported authentication extension.
-
-Do not relax the owner requirement.
-
-Do not label an unverified authentication design as
-operational.
-
-Do not create another route simply to bypass the
-missing supported capability.
+Record missing proofs and supported capabilities precisely. Required
+unverified capabilities remain acceptance blockers. Do not add a route
+or expand credential exposure to bypass a missing capability.
 
 
 ======================================================================
@@ -1127,50 +1138,38 @@ source recovery.
 
 ----------------------------------------------------------------------
 
-14.1 HOST-CONTROLLED SOURCE PERMISSIONS
+14.1 REPOSITORY SOURCE AND HOST-CONTROLLED PERMISSIONS
 ----------------------------------------------------------------------
 
-The host SHALL protect the applicable:
+Owner correction — 2026-12-12: engineering agents MAY add, modify,
+delete, commit and publish ordinary repository source within its
+approved scope, including AGENTS.md, infrastructure source, deployment
+recipes, host installation procedures and security policy source.
+The existing approved-branch, protected main and non-force Git controls
+remain in effect. Use explicit source paths and keep generated outputs
+and private data out of publication.
 
-    AGENTS.md.
+The host SHALL protect installed runtime, installed security controls,
+private host configuration, trusted Git execution configuration,
+credentials, privileges and operational data. It SHALL also protect
+pinned upstream dependencies and frozen historical source, honoring
+only existing explicitly approved source exceptions and their provenance
+requirements. Protect these boundaries against replacement, rename and
+deletion through writable parent directories.
 
-    Infrastructure source.
-
-    Container deployment definitions.
-
-    Host installation procedures.
-
-    Host security configuration.
-
-    Trusted host runtime.
-
-    Git execution-related host configuration.
-
-    Pinned upstream dependencies.
-
-    Frozen historical source.
-
-    Private credentials.
-
-    Protected operational data.
-
-Grant ordinary engineering write access only where needed.
-
-Protect against replacement, rename, and deletion through
-writable parent directories.
-
-Do not classify repository contents as trusted merely
-because they were created by an engineering agent or
-published to GitHub.
-
+An agent edit or publication of policy or infrastructure source grants
+no runtime privileges, deployment approval or other authorization. The
+owner controls installation, enforcement and changes to those boundaries.
 
 ----------------------------------------------------------------------
 
 14.2 GIT METADATA AND HOST EXECUTION
 ----------------------------------------------------------------------
 
-Git metadata writable by an untrusted container SHALL
-also be considered untrusted.
+The development environment SHALL have no direct access to .git.
+The scoped access-service Git gateway owns Git operations against the
+canonical checkout. Git metadata writable by an untrusted container
+SHALL be considered untrusted.
 
 The trusted host environment SHALL NOT execute arbitrary
 Git hooks, filters, helpers, scripts, or other configuration
@@ -1594,20 +1593,15 @@ Remove:
 
     repo-git image.
 
-    Custom Git gateway.
-
-    Private Git RPC socket.
-
-    Custom Git credential-handling implementation.
-
-    Obsolete credential-container mounts.
+    Obsolete standalone credential-container mounts.
 
     Obsolete publication overlays.
 
     Obsolete Git gateway activation procedures.
 
-Do not recreate these components on the host or inside
-another container under different names.
+Retain the existing scoped Git gateway and its private RPC socket
+inside MCP Access under the owner scope correction in section 11.
+Do not recreate the standalone Git service.
 
 
 ----------------------------------------------------------------------
@@ -1615,8 +1609,8 @@ another container under different names.
 19.3 SEPARATE TUNNEL AND MANAGER CONTAINERS
 ----------------------------------------------------------------------
 
-Replace the separate runtime arrangement with the
-single MCP Access container.
+Replace the legacy separate tunnel container with the approved
+native host tunnel service and single MCP Access container.
 
 Preserve the required tunnel and Manager functionality.
 
@@ -1660,18 +1654,18 @@ MCP ACCESS
 
     docker/control/mcp/
 
-    docker/control/Manager.Dockerfile
+    docker/control/Native.Dockerfile
 
-    docker/compose.manage.yaml
+    host/compose.consolidated-access.yaml
 
     docker/compose.setup.yaml
 
-        Reconcile the existing tunnel and Manager into
-        the combined access container.
+        Reconcile the existing tunnel into its restricted native
+        host service and Manager into the MCP Access container.
 
         Establish direct native MCP routing.
 
-        Remove broker and Git RPC dependencies.
+        Remove the broker and retain the access-private Git RPC.
 
 
 MODERN DEVELOPMENT
@@ -1688,7 +1682,9 @@ MODERN DEVELOPMENT
 
         Reuse managed Codex execution.
 
-        Remove direct private credential exposure.
+        Preserve the existing in-container Codex CLI, provider
+        communication and authentication within section 10. Remove
+        all other direct private credential exposure from Docker.
 
         Establish standard Git functionality.
 
@@ -1722,7 +1718,8 @@ HOST INFRASTRUCTURE
 
         Establish approved communication pinholes.
 
-        Establish private authentication ownership.
+        Establish host-only private authentication with the sole
+        bounded Codex exception in section 10.
 
         Establish the three-container deployment.
 
@@ -1742,7 +1739,7 @@ DOCUMENTATION
         Preserve established engineering responsibilities.
 
         Remove superseded broker, Git gateway,
-        credential-mount, and maintenance provisions.
+        obsolete credential-mount, and maintenance provisions.
 
 Do not create another policy or evidence ledger.
 
@@ -1771,11 +1768,9 @@ requirements before legacy component retirement.
 A missing prerequisite SHALL be resolved before dependent
 implementation proceeds.
 
-The owner retains infrastructure approval and
-deployment authority.
-
-The engineering agents retain ordinary engineering
-and approved Git publication responsibilities.
+The owner retains authority over installed infrastructure and deployment.
+Engineering agents maintain ordinary repository source and publish it
+within the approved Git scope in section 14.1.
 
 
 APPROVED MILESTONE B REVISION SEQUENCE — 2026-12-11
@@ -1784,6 +1779,24 @@ Owner approved the joint ChatGPT/Codex plan following Milestone A
 acceptance at d61f7e7cbbb5fb6f59575db66f571ef4a2071b1e.
 The following subdivisions implement, not replace, the gates below.
 
+Owner scope correction — 2026-12-11 (local): the roadmap remains the
+sequence of consolidation gates, not authorization to redesign working
+components. Reuse the qualified native OpenAI tunnel and current
+authentication, development networking/LAN discovery, USB/JTAG,
+Git authentication and local branch/publication controls, and ISE
+installation/license/MAC/build engine. The proposed additional network
+filters, OpenSSH/deploy-key migration and GitHub rulesets are withdrawn;
+do not make remote administrative changes or create new credentials.
+Apply the remaining security requirements to the actual consolidated
+deployment without expanding existing credential or host administration
+authority. Retain existing working interfaces during the transition until
+their replacement is demonstrated. Resolve any concrete integration
+conflict at its assigned gate, not by speculative redesign. This
+correction supersedes conflicting candidate implementation directions
+in B-B R2/R3 and section 11. It does not certify unperformed tests or
+authorize a new credential exposure. No gate is accepted solely by
+this clarification.
+
 B-A: Architecture and baseline
     R1  Reconcile canonical, installed image/container/process identities,
         credential dependencies, routes and recovery/evidence references.
@@ -1791,23 +1804,41 @@ B-A: Architecture and baseline
         Publish approved baseline and sequence.
 
 B-B: Host security and authentication
-    R1  Establish supported host-only tunnel and Codex authentication
-        feasibility using the actual pinned clients; qualify supported
-        mechanisms before dependent migration.
-    R2  Qualify host-enforced pinholes, internal caller isolation,
-        credential invisibility and protected filesystem boundaries.
-    R3  Qualify standard Git and scoped host-side SSH authentication
-        candidate, actual repository/ref authority and GitHub protections.
-    R4  Qualify the exact licensed ISE entitlement boundary and preserve
-        installation, MAC identity, retained artifacts and job records.
+    R1  Qualify native host-only tunnel authentication and existing
+        native in-container Codex provider operation. Preserve the
+        owner-approved exposure under sections 8, 10 and 12. Carry
+        outstanding lifecycle and denial proofs to Gate B acceptance.
+    R2  Under the actual RootlessKit/slirp4netns topology, establish
+        host enforcement that distinguishes the required workload flows
+        despite shared host-side forwarding. Prove permitted tunnel
+        ingress, fixed Manager-to-dev/ISE MCP, and approved dev provider
+        and GitHub egress, plus denial of other peers, lateral traffic
+        and egress. Prove native caller isolation, protection against
+        protected-path replacement/rename/deletion, and invisibility of
+        private credentials outside the sole Codex exception. The native
+        tunnel round trip and loopback filter probe are prior evidence;
+        per-workload and destination enforcement remains unproven.
+    R3  Qualify the scoped host-side SSH candidate and actual GitHub
+        identity, repository and ref authority. The reported public
+        repository has no protections. Establish effective GitHub
+        controls for the approved branch and prohibited ref operations,
+        and satisfy the source scope requirements in sections 11.2 and
+        14.1 before enabling any alternative standard Git arrangement. SSH
+        destination restriction alone cannot enforce those controls.
+    R4  Use the existing validated ISE 14.7 entitlement evidence
+        (retained job 1796946891042424311). Owner verifies the exact
+        entitlement and bound MAC against the intended runtime and
+        establishes authorized license placement and access under
+        section 13.1. Preserve the installation, MAC, artifacts and
+        job records. License validation alone leaves this boundary open.
     R5  Complete integrated positive/negative proofs and demonstrate
         real authenticated standard Git publication with the genuine
         approved Gate B deliverable. Do not create dummy commits.
         All required proofs must pass before dependent migration.
 
-B-C: Combined MCP Access
-    R1  Package existing tunnel and Manager with local communication,
-        fixed destinations and minimal lifecycle handling.
+B-C: Native host tunnel and MCP Access
+    R1  Integrate the qualified native host tunnel and Manager socket
+        path, fixed destinations and conventional lifecycle handling.
     R2  Qualify real external/internal MCP and recovery, reject arbitrary
         routing and administration, recheck host security boundaries.
 
@@ -1815,7 +1846,8 @@ B-D: Native modern development and Git
     R1  Qualify native development MCP, canonical source access, managed
         Codex, ordinary source generation, simulations, firmware and tests.
     R2  Demonstrate autonomous standard Git commitment/publication of
-        genuine approved engineering work with no broker or Git gateway.
+        genuine approved engineering work through the existing scoped
+        access-service gateway, with no broker or dedicated Git service.
 
 B-E: Direct native licensed vendor
     R1  Establish direct native five-tool contract, exact input admission,
@@ -1911,7 +1943,8 @@ CURRENT DISPOSITION
     dependencies reconciled; absent image revision labels recorded without
     inferring exact source provenance. See Gate B-A in docs/EVIDENCE.md.
 
-    Host-only authentication feasibility remains open.
+    Authentication qualification remains open as stated in section 12
+    and Gate B.
 
 
 ======================================================================
@@ -1937,25 +1970,28 @@ OPERATIONS
 
     Qualify supported host-only tunnel authentication.
 
-    Qualify supported host-only Codex authentication.
+    Qualify existing native in-container Codex authentication under
+    sections 8, 10 and 12.
 
     Qualify internal native MCP caller isolation.
 
     Establish the applicable vendor licensing boundary.
 
-    Verify that required private credentials do not
-    become readable inside Docker.
+    Verify private credential invisibility inside Docker outside the
+    sole Codex exception and verify that its exposure has not expanded.
 
     Identify and reject unintended authentication
     capabilities.
 
 ACCEPTANCE
 
-    Required host-only authentication demonstrated.
+    Required host-only authentication demonstrated outside the sole
+    Codex exception. Section 12 lifecycle and denial proofs pass.
 
     Autonomous standard Git publication supported.
 
-    Required Codex provider operation supported.
+    Required Codex provider operation demonstrated with the existing
+    in-container CLI and bounded credential exposure.
 
     Required tunnel operation supported.
 
@@ -1974,19 +2010,19 @@ SHALL prevent acceptance of this gate.
 
 
 ======================================================================
-GATE C — COMBINED MCP ACCESS
+GATE C — NATIVE HOST TUNNEL AND MCP ACCESS
 ======================================================================
 
 OBJECTIVE
 
-    Establish the single combined access container.
+    Establish the native host tunnel and single access container.
 
 OPERATIONS
 
-    Package the existing tunnel client and Manager
-    into one access image.
+    Integrate the official native host tunnel service and Manager
+    image without a tunnel container.
 
-    Establish local communication between them.
+    Establish the fixed host-to-container MCP pinhole.
 
     Establish the approved external pinhole.
 
@@ -1999,13 +2035,14 @@ OPERATIONS
 
 ACCEPTANCE
 
-    One combined access container.
+    One MCP Access container and restricted native host tunnel.
 
     Existing external MCP access remains functional.
 
     Internal native MCP routing works.
 
-    Host-only authentication remains intact.
+    Host-only tunnel authentication remains intact. The sole Codex
+    exception remains confined to Modern Development.
 
     No administrative execution capability exists.
 
@@ -2017,7 +2054,7 @@ GATE D — NATIVE MODERN DEVELOPMENT AND GIT
 OBJECTIVE
 
     Establish complete native development execution
-    without broker or Git gateway participation.
+    without broker participation. Keep scoped Git operations in MCP Access.
 
 OPERATIONS
 
@@ -2031,7 +2068,8 @@ OPERATIONS
 
     Establish standard Git operations.
 
-    Establish approved host-side authentication.
+    Establish approved host-side Git authentication and retain native
+    in-container Codex provider authentication under sections 8 and 10.
 
     Verify autonomous milestone commitment and publication.
 
@@ -2051,7 +2089,8 @@ ACCEPTANCE
 
     No routine owner Git intervention is required.
 
-    No private credentials are exposed inside Docker.
+    No private credentials are exposed inside Docker beyond the sole
+    existing Codex provider credential exposure in section 10.
 
     No replacement broker or Git gateway exists.
 
@@ -2151,11 +2190,12 @@ POSITIVE QUALIFICATION
 
     External MCP communication works.
 
-    Combined access container works.
+    Native host tunnel and MCP Access container work.
 
     Native development MCP works.
 
-    Managed Codex works.
+    The complete native Codex CLI workflow works in Modern Development
+    under sections 8, 10 and 12.
 
     Standard Git commitment works.
 
@@ -2174,7 +2214,9 @@ POSITIVE QUALIFICATION
 
 NEGATIVE QUALIFICATION
 
-    No engineering access to private host credentials.
+    No engineering access to private host credentials outside the sole
+    Codex exception. No expansion of that exposure or host authority.
+    Recheck section 12 authentication lifecycle and denial proofs.
 
     No engineering access to the Docker socket.
 
@@ -2195,6 +2237,15 @@ NEGATIVE QUALIFICATION
     No unauthorized external network communication.
 
     No unauthorized internal network communication.
+
+    Existing authorized LAN discovery and FPGA device
+    communication remain functional from Modern Development.
+
+    Existing owner-authorized USB/JTAG access, cold/warm cable
+    initialization, target identification and bitstream programming
+    remain supported with the established USB profile. Preserve prior
+    physical qualification evidence; any new physical test requires
+    applicable separate authorization.
 
     No unauthorized protected-source modification.
 
@@ -2252,7 +2303,7 @@ OPERATIONS
 
     Remove verified obsolete Git service resources.
 
-    Remove superseded separate tunnel and Manager resources.
+    Remove superseded tunnel-container and Manager resources.
 
     Remove obsolete private RPC interfaces.
 
@@ -2287,7 +2338,8 @@ ACCEPTANCE
 
     No hidden administrative capability.
 
-    No private credentials inside Docker.
+    No private credentials inside Docker beyond the sole existing
+    Codex exception in section 10.
 
     Host-controlled pinhole networking.
 
@@ -2328,9 +2380,10 @@ The owner retains exclusive authority over:
 
     Reserved physical operations.
 
-Infrastructure implementation, commitment, publication,
-deployment, and retirement remain subject to their
-applicable explicit owner approvals.
+The 2026-12-12 owner correction in section 14.1 approves ordinary
+repository source maintenance and publication, including infrastructure
+source. Deployment, installed controls, credentials, privilege changes
+and retirement of host infrastructure remain owner-controlled.
 
 Neither agent SHALL authorize its own security
 boundary changes.
@@ -2358,6 +2411,9 @@ Use:
     Reproducible existing container recipes.
 
     Protected host configuration.
+
+    Existing native Codex login and startup recipe within section 10,
+    with owner-controlled exceptional renewal or revocation.
 
     Existing licensed vendor installation.
 
@@ -2406,7 +2462,11 @@ The completed platform SHALL be:
 
     GIT GATEWAY FREE.
 
-    PRIVATE CREDENTIALS OUTSIDE DOCKER.
+    PRIVATE CREDENTIALS OUTSIDE DOCKER EXCEPT THE SOLE
+    EXISTING CODEX PROVIDER EXPOSURE IN SECTION 10.
+
+    COMPLETE NATIVE CODEX APPLICATION AND EXECUTION IN
+    MODERN DEVELOPMENT AS REQUIRED BY SECTION 8.
 
     STANDARD GIT BASED.
 
@@ -2491,7 +2551,9 @@ It SHALL NOT justify:
 
     A relaxation of the zero-trust security model.
 
-The owner requirements SHALL remain fixed.
+The owner requirements, including the sole bounded Codex
+exception, SHALL govern implementation. Only the owner may
+change those requirements.
 
 ChatGPT and Codex SHALL work together to satisfy them.
 

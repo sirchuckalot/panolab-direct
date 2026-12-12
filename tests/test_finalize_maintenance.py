@@ -86,7 +86,7 @@ class FinalizeHostMaintenanceTests(unittest.TestCase):
         out=self.invoke()
         self.assertEqual(out.returncode,0,out.stderr+"\n"+out.stdout)
         self.assertEqual((self.path/"removed").read_text(),BACKUP)
-        self.assertIn("SIX_SERVICE_HEALTH=PASS",out.stdout)
+        self.assertIn("Named development rollback cleanup complete.",out.stdout)
         actions=(self.path/"docker-ops").read_text()
         self.assertNotIn("prune",actions)
         self.assertNotIn("builder create",actions)

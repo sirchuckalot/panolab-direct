@@ -49,12 +49,9 @@ The worker durably records the selected recipe. All five implementation
 profiles are eligible for `design.twr:identity` and subsequent native
 reference and diagnostic timing with the existing four-digest check.
 The Manager's identity response explicitly reports `profile` for the
-LiteX recipes. Legacy summary and failing-path readers accept all five
-profiles when built with the updated broker source. The guarded
-native Manager/worker refresh leaves the deployed broker image in
-place, so its legacy readers for newly created LiteX jobs require a
-separate broker deployment. Use the native identity and timing
-operations to qualify the new recipe through the guarded refresh.
+LiteX recipes. Native summary and failing-path projections accept all five
+profiles. The earlier staged native timing refresh left the separately
+deployed report readers at their previous revision.
 
 A successful `build_result` does **not** authorize programming any
 FPGA. Programming/JTAG/SPI/flash operations require an independent
@@ -82,21 +79,20 @@ The manager exposes additional *adapter* operations
 `ise_project_stage`, `ise_worker_diagnostics` and named wrappers for
 the five worker operations. Those adapter operations are not extra
 mandatory tools inside the vendor worker. During development, the
-owner-approved `@ise14` compatibility route and temporary maintenance
-bridge provide remote control; see
-[temporary maintenance controls](ARCHITECTURE.md#temporary-maintenance-and-retirement).
+owner-approved `@ise14` compatibility route uses the same fixed native
+worker endpoint as the named adapters.
 
 ### Ordinary implementation bitstream export
 
 The existing Manager adapter accepts `ise_build_result` with the exact
 successful implementation job ID and `Artifact: "design.bit:export"`.
-The broker uses the existing authenticated worker MCP `build_result`
+The Manager uses the native worker MCP `build_result`
 operation for metadata and bounded 49,152-byte binary pages. It verifies
 the job, admitted implementation profile, page identity/order/length/EOF,
 and the complete artifact size and SHA-256 before publishing into the
 canonical development build directory. Maximum bitstream size is 8 MiB.
-The existing serialized engineering-idle admission and worker/dev
-mount validation apply. The receiver accepts no caller path; it creates
+Serialized engineering-idle admission applies. The receiver uses the
+fixed native development endpoint and build mount. The receiver accepts no caller path; it creates
 `/repo/build/ise-artifacts/<job-id>.bit` with no-follow directory and
 file access, private permissions and atomic no-overwrite publication.
 An already present identical artifact is accepted; a differing existing
@@ -107,8 +103,8 @@ This adds no vendor MCP tool, worker mount, network access or host
 service. It does not program hardware or confer timing/physical acceptance.
 Compare the returned SHA-256 with the independent routed identity and
 recheck the development file before any separately authorized load.
-Activation requires the owner-local broker refresh and live normal-path
-verification; source changes alone do not establish deployed capability.
+The consolidated recipes have source-level verification. The result below
+records the previously deployed path.
 
 Platform verification, 2026-12-10: the 87-test control regression passed
 on the canonical laptop dev container. The live normal-path
@@ -181,8 +177,8 @@ reassemble in ignored development build storage, hash the complete
 bytes, and verify raw bitstream identity after decompression.
 No arbitrary files, stage logs, license material, host paths, ordinary
 job bitstreams, invalid offsets or nonterminal/failed jobs are admitted
-by these export selectors. The native Manager never receives a
-Docker socket; there is no broker-side vendor execution or fallback.
+by these export selectors. The Manager uses the fixed native worker
+endpoint and has no Docker socket.
 
 Failed bridge jobs retain stage logs. Capability
 `bridge_diagnostic_version: "d1"` permits the existing result operation
@@ -249,14 +245,14 @@ profile, not a general-purpose Verilog parser or sandbox.
 
 The manifest is limited to 8,192 bytes; each input file to 8 MiB and
 the complete declared input set (including the manifest) to 16 MiB.
-The broker includes all declared filenames and exact bytes in the
+The staging service includes all declared filenames and exact bytes in the
 existing content-addressed staging digest. The worker independently
 validates the manifest and input closure, then copies memory data
 unchanged into its isolated job working directory beside the Verilog.
 The generated XST project lists only HDL, not memory data. The five
 worker operations, six implementation stages, read-only project mount
 and physical-operation boundaries are unchanged. Ordinary project
-iteration does not require a broker or worker rebuild.
+iteration does not require an access or worker rebuild.
 
 The ISE worker reports the pinned installation version and license file
 availability separately from execution evidence. A readable regular license
@@ -278,7 +274,7 @@ and its bounded failing-path projection. Direct worker clients retain the chunk 
 `design.twr` the worker sends pages of at most 8,192 raw bytes. In this
 interface an omitted zero offset means zero and an omitted EOF means false.
 
-The broker accepts a terminal job, verifies consecutive pages against the
+The Manager accepts a terminal job, verifies consecutive pages against the
 report's exact metadata size and SHA-256, and bounds the report at 1 MiB
 and the operation at 110 seconds. It returns the verified artifact metadata
 and bounded TRACE facts, including coverage and reported constraint targets,
@@ -300,8 +296,8 @@ include a bounded ASCII TIMESPEC identifier and clock group. A direct
 derived period also reports its reference TIMESPEC and frequency ratio,
 with the target period calculated from a recognized absolute reference.
 Recognized PATH TIG constraints include their path group identifier.
-Raw timing path text, vendor logs and bitstream bytes stay within the
-worker and broker boundary. The owner-approved failing-path projection
+Raw timing path text and logs stay within the worker and Manager.
+Bitstream bytes travel through the dedicated export path to development. The owner-approved failing-path projection
 accepts `design.twr:paths:N` (zero-based page, N up to 9999). It verifies
 the terminal job and complete original report size and SHA-256 using the
 same page-transfer checks as the summary. It returns up to 16 recognized
@@ -434,41 +430,29 @@ route. The corrected RX parser was subsequently built and deployed by the
 owner-local worker refresh; retained job identities and prior evidence
 survived the restart.
 
-The permanent direct connection is implemented in
-`docker/control/mcp/ise_native.go` and the existing Manager registration.
-The owner-local `host/compose.ise-native.yaml` overlay attaches only
-the Manager to the existing internal ISE network, with a read-only mount
-of the existing ISE-specific owner-protected token. The rootless installer
-selects the overlay for a provisioned worker after checking token
-ownership/mode, network identity, permitted peers and the worker's exact
-credential mount. Unprovisioned initial installation retains the base
-management configuration. No public port, Docker socket, license or
-result-directory access is added to the Manager. The fixed native
-endpoint uses authenticated stateless MCP HTTP on port 8765; redirects
-are denied, requests and responses bounded, and no raw artifact or log
-chunks are forwarded by the native timing route.
+The consolidated access recipe joins the existing internal ISE network
+and mounts the owner-provisioned ISE-specific token read-only. The Manager
+uses authenticated stateless MCP HTTP on port 8765. Build admission, status,
+cancellation, toolchain information, routed identity and timing evidence
+use the fixed worker API. Diagnostics and report projections use the same
+native worker. The Manager checks shared engineering-idle state before
+admitting a build and uses the fixed staging mounts for approved inputs.
+Requests fail closed when the required native service is unavailable.
 
-With the connection configured, the Manager sends build admission,
-status, cancellation, toolchain information, and the new routed
-identity and timing-evidence selectors directly to the embedded ISE
-server. The existing shared lab-wide engineering-idle check remains
-required before build admission; it does not execute the new timing
-operation. Existing staging, worker diagnostics and legacy report
-projections remain on their existing interfaces until independently
-migrated. They are not a fallback for native timing operations.
-The new timing profiles and selectors fail closed if the direct
-connection is not configured or unavailable. No new broker capability
-or maintenance route is introduced.
+At the earlier deployment checkpoint, the installer selected a separate
+`host/compose.ise-native.yaml` overlay after checking the existing worker
+network, peers and credential mount. The activation evidence below applies
+to that historical revision.
 
 The owner-local Manager candidate image build completed all 15 steps,
 including its Go regression suite and binary compilation. Both candidate
-images are now build-verified. The existing rootless installer provides
+images are now build-verified. The installer at that revision provided
 a coordinated, owner-local `--activate-native-ise` operation for the
 exact tested image IDs, reusing the guarded ISE worker rebind recipe.
-It preserves all worker data binds and licensing identity, stops remote
-admission during cutover, retains the previous worker and image tags
-until acceptance, and checks the authenticated Manager capability
-probe. A failed local activation attempts rollback to the prior images.
+It preserved all worker data binds and licensing identity, stopped remote
+admission during cutover, retained the previous worker and image tags
+until acceptance, and checked the authenticated Manager capability
+probe. A failed local activation attempted rollback to the prior images.
 The coordinated activation completed successfully on the owner-user
 rootless Engine. The owner-local canary verified authenticated Manager
 access, anonymous Manager rejection, repository access and both native
@@ -604,10 +588,8 @@ Agent-facing operation guide (not an authority grant):
    DIAGNOSTIC_ONLY and REVIEW_REQUIRED are not reference acceptance;
    a successful job exit does not mean its route passed.
 4. The Manager forwards these fixed MCP operations to the native ISE
-   worker; the existing shared engineering-idle check and legacy
-   staging/summary interfaces remain separate. Never execute TRACE in
-   the broker, use a maintenance fallback, send arbitrary commands,
-   expose raw reports or change the original route. A missing
+   worker. Shared engineering-idle admission applies before job start.
+   TRACE runs inside the worker against retained artifact identities. A missing
    capability, report or required evidence remains a hard stop.
 
 #### Runtime timing query (live verified)
@@ -751,24 +733,23 @@ it is not PRP gate, physical or independent acceptance. Do not advance
 PRP-5/R5 on missing evidence.
 
 When the job advertises XST, NGDBuild, MAP, PAR, TRACE or BitGen
-logs, the broker reads those allowlisted artifacts under the same
+logs, the Manager reads those allowlisted artifacts under the same
 operation deadline. Each report is limited to 1 MiB, and the selected
 reports together are limited to 4 MiB and 192 pages. The byte budget
 counts decoded report data, with each page required to match its expected
-length. The broker verifies the terminal job identity, page sequence, EOF,
+length. The Manager verifies the terminal job identity, page sequence, EOF,
 size and SHA-256 for every retrieved report. An invalid page, limit
 violation, digest mismatch or oversized structured result fails the request
-without returning partial evidence. The broker caps the serialized
+without returning partial evidence. The Manager caps the serialized
 structured result at 24,000 bytes.
 
 The installed worker returns up to 49,152 raw bytes per log or bitstream
-page and up to 8,192 for `design.twr`. Only the internally selected stage
-log page calls use the private 73,728-byte broker capture limit. The
-worker-local client bounds their MCP response at 147,456 bytes to account
-for the two representations of a page. Generic command and RPC output
-keep the 24,000-byte limit. The broker selector accepts only the timing summary, its structured
-failing-path pages, the routed identity and reference selectors above, or
-an omitted selector for metadata.
+page and up to 8,192 for `design.twr`. The native report client bounds MCP responses for large pages at 147,456
+bytes and bounds projected page replies at 73,728 bytes. Ordinary
+projected replies remain subject to the 24,000-byte limit. Remote selectors
+include the timing summary, structured failing-path pages, the routed
+identity and timing selectors described above, and the separately
+documented bridge and ordinary bitstream export selectors.
 
 `implementation_resources` contains MAP and PAR artifact metadata and
 recognized utilization rows for logic, memory (including both Spartan-6
@@ -792,7 +773,7 @@ The only samples are numeric expression and target widths and PAR loadless
 signal counts. Each form keeps the first two distinct samples per stage and
 counts their repeat occurrences across the verified report.
 `sample_truncated_count` counts occurrences omitted by this limit or the
-24,000-byte response budget. The broker retains form counts when dropping
+24,000-byte response budget. The Manager retains form counts when dropping
 samples for the response budget. The context status is incomplete when a
 report is empty, forms or details are missing, samples are truncated, or an
 observed count differs from a reported total.
@@ -816,6 +797,6 @@ passed. Qualification still depends on the expected timing constraints,
 resource rows, routing and diagnostic evidence for the particular build.
 
 **Disposable installation acceptance is owner-local only.**
-Ordinary broker start/preflight requests return OWNER_LOCAL_INFRASTRUCTURE_REQUIRED.
+Native start/preflight requests return OWNER_LOCAL_INFRASTRUCTURE_REQUIRED.
 Historical status/result requests remain readable. Prior successful evidence
 does not authorize remote creation. See [operations](GETTING_STARTED.md#disposable-unattended-ise-147-acceptance).

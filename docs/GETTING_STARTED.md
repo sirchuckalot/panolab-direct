@@ -30,7 +30,189 @@ old-development-rollback cleanup, see the
 The installer now builds images with BuildKit and fails rather than
 falling back to Docker's deprecated legacy builder.
 
+### Stage the native tunnel candidate
+
+On Linux x86_64, run `bash ./panolab-install.sh --stage-native-tunnel`
+as the ordinary owner user. This only stages the official OpenAI v0.0.21
+runtime ZIP in `build/native-tunnel-v0.0.21/` using the release-pinned SHA256.
+It rechecks a staged ZIP on rerun. The normal installer and current ingress
+continue to use the existing deployment.
+
+The candidate unit sets `--control-plane.residency=global` alongside the
+fixed `https://api.openai.com` base URL. With ordinary TLS, v0.0.21 uses the
+same endpoint, rejects conflicting base URLs, and declines all control-plane
+HTTP redirects. With residency omitted and runtime API key authentication,
+polling already declines redirects, while other control-plane operations
+retain Go's default redirect handling. The selector keeps the existing
+registration and adds no geographic constraint. It restricts the native
+client's destination. Independent host-level hostname filtering is a
+separate control. Gate B remains open with its acceptance criteria intact.
+[OpenAI v0.0.21 endpoint selection](https://github.com/openai/tunnel-client/blob/v0.0.21/docs/configuration.md#residency-endpoint-selection)
+
+For the one-time privileged installation, the owner reviews
+[`host/panolab-tunnel.service`](../host/panolab-tunnel.service) and performs
+the following provisioning from a trusted administrative session. Leave the
+unit disabled and stopped.
+
+1. In an owner-controlled staging directory, obtain
+   [the official Linux runtime ZIP](https://github.com/openai/tunnel-client/releases/download/v0.0.21/tunnel-client-runtime-v0.0.21-linux-amd64.zip)
+   or copy in the staged ZIP, then verify it there against the independently
+   published [release checksums](https://github.com/openai/tunnel-client/releases/download/v0.0.21/SHA256SUMS.txt).
+   The pinned digest is
+   `fa53182b766aeaceb652d86aee291c48daf7b90b5d73586dba370f4c1801325e`.
+   Extract the `tunnel-client-runtime` member and install it root-owned at
+   `/usr/local/libexec/panolab/tunnel-client-runtime-v0.0.21` with mode 0755.
+2. Create the dedicated non-login system user and group `panolab-tunnel`,
+   with no Docker or repository group grants. Install the reviewed unit as
+   root-owned `/etc/systemd/system/panolab-tunnel.service` with mode 0644.
+   Use identical installed bytes on rerun and investigate any unexpected
+   difference before replacing an installed file. Run `systemctl daemon-reload`
+   after installing the unit. The privileged session does not execute any
+   installer code from the working checkout.
+3. Provision root-only `/etc/panolab-tunnel/` (0700). Use mode 0600 for
+   `identity.env`, containing only the existing `CONTROL_PLANE_TUNNEL_ID`
+   assignment, and `tunnel-api-key`, containing the existing API key.
+   The unit reads the API key through systemd `LoadCredential=` and the
+   pinned client's documented `file:` reference. This uses the [upstream
+   native systemd deployment pattern](https://github.com/openai/tunnel-client/blob/v0.0.21/docs/deployment/systemd-vm.md)
+   and [native file-reference authentication](https://github.com/openai/tunnel-client/blob/v0.0.21/docs/configuration.md#api-key-via-file),
+   not a custom secret store. The service's environment file contains
+   only the registration identity, never the API key. Use the existing
+   tunnel runtime key with only the required tunnel-use permissions;
+   do not substitute an administrative key. Keep the existing registration
+   and preserve the current credential source for rollback. No TPM or
+   additional encryption service is required. This baseline protects
+   against unprivileged access, not compromise of the trusted host; use
+   the host's normal disk and backup protections. Confirm that the actual
+   service can read its runtime credential while the other accounts and
+   containers cannot, without exposing credential contents.
+
+The candidate Manager mode uses `PANOLAB_MANAGER_INGRESS=unix` and a
+dedicated directory mounted at `/run/panolab-mcp` only in Manager. The
+owner-local proof must provision the matching host ingress directory with
+mode 2750, owned by Manager's mapped host UID and grouped to `panolab-tunnel`.
+Place it beneath a root-owned, non-container-writable parent that allows
+traversal only by the owner and tunnel service account (for example a host
+POSIX ACL). Bind only the inner directory into Manager. In the proposed
+permanent arrangement the host path is `/var/lib/panolab-mcp/ingress`, mounted
+at `/run/panolab-mcp` inside Manager. Manager binds `manager.sock` with
+mode 0660; the native service connects to the fixed host path
+`/var/lib/panolab-mcp/ingress/manager.sock`. The root-owned parent remains the
+host-side access boundary even if Manager changes its own socket/directory
+permissions. Provision the persistent root-owned parent and inner directory with host ACLs before actual deployment. The host socket path is outside RootlessKit's private `/run` mount: the owner-local December 11 proof passed under `/var/lib` after the `/run` bind source was not visible to the rootless Engine. Keep these permissions across reboot; the socket itself is recreated by Manager. The owner verified socket access under the tunnel service account in the isolated proof. An authenticated round trip through the installed systemd service remains to be demonstrated. Manager holds an exclusive lock on
+the directory while listening. On restart it recovers a Manager-owned
+socket that refuses connections. Live sockets, foreign ownership, symlinks
+and other file types block startup. This mode serves MCP over the local socket
+and uses the existing ISE worker credential on the internal licensing network.
+
+Use the historical isolated proof as prior evidence. At cutover verify MCP
+access under the actual tunnel account, denial under an unrelated account,
+and the absence of the ingress mount from development and ISE.
+
+### Historical isolated native Manager proof
+
+The following records the earlier isolated proof and rollback procedure.
+The proof-only installer options and Compose definition are retired in
+current source. The separate native
+Compose project uses the existing Manager Dockerfile and a candidate tag.
+It has no network and mounts only the fixed ingress directory. An empty
+read-only tmpfs at `/repo/build` supports local MCP checks without exposing
+the checkout or live job data.
+
+From the reviewed checkout on the laptop, as the ordinary owner:
+
+```bash
+bash ./panolab-install.sh --stage-native-tunnel --manager-build
+bash ./panolab-install.sh --stage-native-tunnel --manager-check
+```
+
+The build runs the Dockerfile's Go test step on a cache miss and prints
+the resulting image ID. Record the reviewed source revision and working
+diff alongside that ID. The existing Dockerfile uses moving Go and Debian
+base tags. Exact rebuilds require the same resolved base digests, source,
+Go module inputs, and build platform. The check is read-only and requires
+an installed, disabled, inactive native unit, an empty fixed ingress
+directory, and the running legacy tunnel and its local image. It prints
+the exact legacy container and image IDs and candidate image ID. Neither
+action reads private tunnel inputs or starts a service. The existing
+`--stage-native-tunnel` action without a suboption still stages the archive.
+
+### Historical owner-local native service proof and rollback plan
+
+Keep this as a plan until separately authorized. Gate B acceptance
+precedes dependent migration. An isolated round trip can provide evidence
+for host-only tunnel authentication. Production Manager integration and
+legacy retirement are later work.
+
+The installed native service can reuse the existing registration and key
+for a brief proof if the owner can guarantee exclusive polling and quiesce
+all other users and automation for that registration. OpenAI queues work
+by tunnel ID and hands it to whichever poller asks first. The isolated
+Manager and live Manager expose different capabilities and state. If any
+legacy or other poller can still poll, or if unrelated traffic can be
+queued during the test, do not reuse the registration for this proof.
+Use a separate approved registration or defer the test.
+[Upstream v0.0.21 tunnel queue behavior](https://github.com/openai/tunnel-client/blob/v0.0.21/docs/enterprise-customer-onboarding.md#operations--best-practices)
+
+1. Before scheduling the interruption, rerun the read-only check and
+   record its IDs. From the owner-local console, verify a fresh legacy MCP
+   call, the installed unit and runtime against the reviewed hashes, and
+   the matching registration with the existing private local procedure.
+   Confirm the persistent ACL limits parent traversal to the owner and
+   tunnel account, the inner directory has no extra ACL grants, and the
+   host enforces the approved network pinholes. The installer checks
+   ownership and modes and leaves those host enforcement tests to the
+   owner. Verify that local authority to stop the system service and
+   restart the exact legacy container will be available throughout.
+2. For a later authorized proof, stage the isolated Manager while the
+   legacy poller still runs. Use the commands below from the reviewed
+   checkout as the ordinary owner, with `candidate_image_id` set to the
+   ID from preflight. Inspect the created container and compare its
+   immutable image ID and mounts before starting it. Verify MCP over the
+   Unix socket under the tunnel account and verify unrelated identity
+   denial before interrupting legacy service.
+
+   ```bash
+   repo="$(pwd -P)"
+   rootless="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+   unset DOCKER_CONTEXT DOCKER_HOST
+   native=(docker -H "$rootless" compose --project-name panolab-native-tunnel-proof
+     --project-directory "$repo/docker" --env-file /dev/null
+     -f "$repo/host/compose.manager-native.yaml" --profile native-tunnel-proof)
+   "${native[@]}" create --no-recreate --no-build --pull never manager-native
+   proof_id="$("${native[@]}" ps -aq manager-native)"
+   docker -H "$rootless" container inspect -f '{{.Image}} {{json .Mounts}}' "$proof_id"
+   # Compare .Image to $candidate_image_id and confirm the single fixed bind.
+   "${native[@]}" start manager-native
+   ```
+
+3. Agree on a short deadline and keep an independent owner-local recovery
+   console ready to execute rollback even if the test session drops.
+   Pause callers and drain in-flight work. Stop only the recorded legacy
+   tunnel container by ID on the rootless Engine. Verify it is stopped
+   and confirm there are no other pollers or automated restarts for the
+   registration. Then the owner may start the installed
+   `panolab-tunnel.service` without enabling it. Use a fresh authenticated
+   external MCP session for initialization, tool listing and a read-only
+   workspace call. End the proof and roll back on success, failure,
+   unexpected traffic, or the deadline. Allow for an interruption and
+   fresh MCP sessions when returning to legacy.
+4. Roll back from the local console. Stop `panolab-tunnel.service` and
+   verify it is inactive, with `MainPID=0` and no pending restart or
+   surviving poller. If this cannot be established, defer restarting
+   legacy until the native poller is confirmed down. Start the recorded
+   legacy container by ID with `docker -H "$rootless" start "$legacy_id"`.
+   Verify that exact container and image are running and repeat a fresh
+   authenticated legacy MCP call. Stop and remove the proof container
+   by its recorded ID. Confirm the fixed ingress directory is empty and
+   the native unit is inactive and disabled. Preserve the legacy
+   container, service files, and both credential copies throughout.
+
 ### Clean-host prerequisite admission
+
+Add `--native-tunnel` to the fresh-host audit to also check the running
+systemd version, staging tools and the unit template's file metadata.
+The additional checks neither read credentials nor contact OpenAI.
 
 Use `bash ./panolab-install.sh --fresh-host-check` before attempting
 an installation on a new host. This **read-only** check reports missing
@@ -46,32 +228,10 @@ Read [the actual test and remaining gates](EVIDENCE.md#fresh-host-admission).
 
 ### Independent fresh-host qualification
 
-1. Launch an **independent disposable Linux x86_64 VM/host** with a
-   known OS image and confirmed owner approval for first-time OS setup;
-   it must not share the working laptop's Docker images, volumes,
-   Git checkout or secret directories.
-2. Record the clean baseline, rootless prerequisites, image/cache
-   state and absence of PanoLab services. Run
-   `bash panolab-install.sh --fresh-host-check` and record all blockers.
-3. Establish the host runtime explicitly and safely. If system packages,
-   uidmap or kernel changes are required, handle them through a reviewed
-   OS provisioning step, never through the temporary PanoLab sidecar.
-4. Provide private owner-approved credentials and media through
-   a separate encrypted input channel or already-authorized local
-   facility. Validate exact vendor SHA-256 and licensing scope; do not
-   send credentials/media to a public CI runner.
-5. Run the **normal one-command launcher** and make it build the manager,
-   broker, repo gateway, modern tools, optional setup and licensed
-   worker from reviewed source. Validate typed lifecycle, authenticated
-   remote MCP, resource limits and setup-off-by-default behavior.
-6. Run `@ise-e2e start` from the **normal MCP route**, wait for
-   `passed` + `disposed:true`, verify all six vendor stages, artifact
-   hashes and strict cleanup.
-7. Exercise a persistent installed worker, reboot the independent host
-   and confirm automatic return of the intended six services. Keep
-   temporary maintenance absent for the entire acceptance execution.
-8. Preserve the evidence/known-good versions and destroy **only the
-   independent clean-host test environment** after qualification.
+The existing read-only audit reports host prerequisite readiness. Independent
+clean-host provisioning and end-to-end acceptance of the consolidated runtime
+remain unverified. Earlier installation and reboot results apply to the
+specific configurations in the [evidence index](EVIDENCE.md).
 
 ## 2. Owner-private inputs
 
@@ -98,110 +258,187 @@ procedure and checkpoint-specific inputs.
 
 ## 3. Commands
 
-From the repository checkout on the laptop:
+From the laptop checkout, use the owner-local entry point for host work:
 
 ```bash
-bash ./panolab-install.sh --fresh-host-check  # read-only missing-prerequisite inventory, even before Docker
-bash ./panolab-install.sh --status   # read-only status
-bash ./panolab-install.sh --check    # local configuration preflight
-bash ./panolab-install.sh            # build missing/stale-labeled images; start/reuse services
-bash ./panolab-install.sh --upgrade-dev   # explicitly upgrade only the dev image/container
-bash ./panolab-install.sh --enable-github-push  # opt-in GitHub direct push for repo-git only
+bash ./panolab-install.sh --fresh-host-check
+bash ./panolab-install.sh --check
+bash ./panolab-install.sh --status
+bash ./panolab-install.sh --stage-native-tunnel
 ```
 
-The launcher verifies the user rootless Engine and private inputs,
-merges the three Compose recipes, builds missing images **on the
-laptop**, and brings up broker/repo/manager **without activating the
-optional `ise-setup` profile**. It creates the bounded development
-container if absent, checks available HDL tools, resource quotas
-and Codex login, probes authenticated MCP (including anonymous denial),
-then starts the outbound tunnel. The optional setup image can be built
-but its container is not started during ordinary deployment.
-This adjusted startup path has passed source/Compose tests, **not
-an independent fresh-host installation**. Nothing in this recipe
-touches the system/rootful Docker Engine, installs host packages,
-changes unrelated containers or programs an FPGA.
-
-GitHub publishes through the connected integration even without a laptop PAT.
-To enable direct `repo_push` through the existing container, use the
-[one-time fine-grained GitHub setup](#scoped-github-push), which puts
-only a narrowly scoped token in the external owner configuration directory.
-Never put that token in the ordinary development container or Git config.
-
-A first-time Codex account may need an interactive owner-approved
-login **inside the local development container** before installation
-can complete. The dedicated private authentication bind preserves the login.
-After a local tunnel start, verify remote `lab_status` and `repo_status`.
+The launcher retains rootless engine startup through
+`--start-rootless-engine`, private Git credential provisioning through
+`--enable-github-push`, and the named historical rollback cleanup through
+`--finalize-maintenance` under its original scope. Legacy automatic
+installation, image and gateway refreshes, and activation modes refuse
+before service operations.
 
 ## 4. Operate and inspect
 
-See [architecture](ARCHITECTURE.md) for current services and reboot evidence.
-The optional setup container must already exist for normal `lab_lifecycle start`.
+The consolidated recipes are the source baseline for future deployment.
+Use `host/` as the Compose project directory. With owner-provisioned
+environment values, render and review the complete model together.
 
-Inspect with authenticated PanoLab MCP `lab_status` / `repo_status`
-or the read-only `--status` command.
-The ordinary installer is **not yet** a clean-room reproducer of this
-expanded configuration; see [the ISE milestone review](EVIDENCE.md#remote-ise-milestone). The user Docker socket is
-`/run/user/$(id -u)/docker.sock`; never manage PanoLab through
-the default system/rootful Docker Engine.
-
-Use `dev_exec` for approved operations **inside** the already
-running development container at `/repo`, with output under `/repo/build`.
-The normal `dev_exec` operation runs inside the approved modern development
-container and is not host Docker access. The historical temporary `@maintenance` route is denied by the restricted
-broker; infrastructure changes are owner-local. The separate `@ise14` path
-stages immutable RTL revisions and calls the installed licensed worker.
-The owner-selected USB profile leaves normal dev execution enabled; use
-stock cable utilities inside dev for approved hardware work. Neither the
-USB mount nor the vendor build API grants blanket physical-write authority.
-Avoid restarting the authenticated tunnel or worker for ordinary source edits.
-
-The installer reuses existing services with `--no-recreate`. When the modern
-image recipe changes, it rebuilds and smoke-tests the image tag and reports
-that the running dev container still needs an explicit
-[dev-only upgrade](#controlled-development-image-upgrade).
-Before any service replacement,
-review effects on the remote tunnel, host resources, private mounts,
-licenses and persistent results. Do not globally prune Docker.
-Reboot recovery was accepted for the **earlier six-service LM1 configuration**
-on the owner's provisioned laptop, using `unless-stopped` for the
-standalone developer container. Clean reboot acceptance remains open for the current setup-on-demand
-deployment and the proposed six-service topology. The earlier
-test does not prove unattended headless startup before login or a
-fresh-host installation.
-
-### Restricted sequential engineering experiment
-
-The approved restricted configuration uses the canonical checkout as the
-only persistent writable development location. Git already ignores root
-`build/`; the development container uses `/repo` and `/repo/build` directly,
-with no `/workspace` compatibility mount.
-The Git gateway retains publication ownership and the developer container masks
-`.git`, protects upstream and frozen history, and uses a read-only private
-Codex credential mount with ephemeral runtime state. The manager does not
-advertise workspace writes, branch creation/switching, infrastructure
-changes or installation starts. The broker rejects remote maintenance in
-restricted mode. Existing ISE staging and job results remain in the isolated
-vendor store; no second active product source tree is authorized.
-
-The change requires an owner-authorized deployment of the manager and broker
-images plus the guarded modern-container mount migration (the existing modern
-toolchain image need not be rebuilt). From the existing checkout on the laptop, as its ordinary owner (not sudo), run:
-
-```bash
-bash ./panolab-install.sh --activate-single-tree
+```sh
+docker compose --project-directory host \
+  -f host/compose.consolidated-access.yaml \
+  -f host/compose.consolidated-development.yaml \
+  -f host/compose.consolidated-ise.yaml config
 ```
 
-This checks idle workers, builds the two management images, migrates the dev
-mounts with the existing rollback procedure, and replaces only the manager
-and broker. Remote maintenance is then disabled. Activation checks infrastructure, tool availability, credentials and mount
-restrictions only; it does not build an FPGA project or generate project
-artifacts. Ordinary project builds are separate engineering operations.
-This activation path is not yet live-verified. Verify the normal authenticated MCP path,
-mount and write denials, serial admission, Git operations and ordinary builds
-before accepting the experiment. If the restricted deployment fails, recover
-using the owner-local prior Git revision and its existing deployment recipe,
-never by creating a private source clone.
+The model contains `manager-consolidated` (container
+`panolab-direct-mcp-access`), `development`, and `ise`. The host systemd
+tunnel and optional owner-local ISE setup are separate. The provided recipes
+expect the pre-provisioned internal ISE network, existing Git egress network,
+owner-only socket directories, external storage, and pinned local base
+images. The ISE worker uses the existing licensed MAC. All three services
+use the rootless Engine's `unless-stopped` policy. Docker's init reaps
+orphaned subprocesses from detached Codex jobs and cancelled vendor builds.
+
+Use authenticated `lab_status` and `repo_status` for service and source
+status. `dev_exec` runs inside the development container at `/repo`.
+`@ise14` stages immutable revisions and calls the licensed worker. The
+Manager coordinates sequential engineering while the gateway retains Git
+operations on the single checkout. The development container masks `.git`,
+protects frozen source mounts, and copies owner-provisioned Codex login
+files to writable ephemeral storage. Source and Compose validation do
+not establish live deployment, reboot or fresh-host acceptance.
+
+Create or edit generated inputs in `/repo/build` through `dev_exec`. Read
+them through `workspace_list` and `workspace_read`. Use `repo_write` for
+approved source changes on the current work branch.
+
+### Owner-local consolidated cutover
+
+From the canonical checkout, export these owner-local values in the cutover
+shell before running the checks. The installer's `--check` validates its own
+inputs and cannot populate the calling shell.
+
+| Export | Owner-local value |
+|---|---|
+| `PANOLAB_REPO_HOST` | Absolute path to this canonical checkout |
+| `PANOLAB_CONFIG_DIR`, `PANOLAB_DATA_DIR` | Existing external config and data roots |
+| `PANOLAB_CODEX_AUTH_HOST` | Existing protected Codex auth directory |
+| `PANOLAB_DEV_MCP_HOST` | Provisioned owner-only development socket directory |
+| `PANOLAB_ISE_WORKER_MAC` | Verified existing worker network MAC |
+| `PANOLAB_GIT_EGRESS_NETWORK` | Existing Git egress network if it differs from the Compose default |
+| `PANOLAB_CONSOLIDATION_GIT_IMAGE`, `PANOLAB_MODERN_BASE_IMAGE`, `PANOLAB_ISE_BASE_IMAGE` | Three approved local named image references usable in Dockerfile `FROM` |
+| `PANOLAB_GIT_BASE_ID`, `PANOLAB_MODERN_BASE_ID`, `PANOLAB_ISE_BASE_ID` | Full `sha256:…` image IDs independently recorded for those approved bases |
+
+Use explicitly selected local tags or locally available repository digest
+references. A bare image ID is evidence for comparison. Use a named
+reference in the build arguments. Keep the selected tags fixed through
+the build.
+
+```bash
+engine() (
+  unset DOCKER_CONTEXT
+  docker -H "unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" "$@"
+)
+native() {
+  engine compose -p panolab-native --project-directory host \
+    -f host/compose.consolidated-access.yaml \
+    -f host/compose.consolidated-development.yaml \
+    -f host/compose.consolidated-ise.yaml "$@"
+}
+(
+  set -eu
+  bash ./panolab-install.sh --check
+  python3 -B host/ise14-bringup.py verify-existing-worker-license
+  python3 -B docker/control/dev_source.py --usb-preflight xilinx "$PANOLAB_CONFIG_DIR"
+  engine info --format '{{json .SecurityOptions}}' | grep -F '"name=rootless"' >/dev/null
+  builder=$(engine buildx inspect default)
+  printf '%s\n' "$builder"
+  printf '%s\n' "$builder" | awk '
+    $1 == "Driver:" && $2 == "docker" { local_driver = 1 }
+    $1 == "Endpoint:" {
+      endpoints++
+      if ($2 == "default" || $2 == socket) local_endpoint = 1
+    }
+    END { exit !(local_driver && local_endpoint && endpoints == 1) }
+  ' socket="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+  check_base() {
+    case "$1" in sha256:*|scratch) return 1 ;; esac
+    test "$(engine image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "$1")" = "$2 linux/amd64"
+    metadata=$(engine image inspect --format 'entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}} user={{json .Config.User}} workdir={{json .Config.WorkingDir}} healthcheck={{if .Config.Healthcheck}}present{{else}}none{{end}} onbuild={{len .Config.OnBuild}} volumes={{len .Config.Volumes}}' "$1")
+    printf '%s %s %s\n' "$1" "$2" "$metadata"
+    case "$metadata" in
+      *' healthcheck=none onbuild=0 volumes=0') ;;
+      *) return 1 ;;
+    esac
+  }
+  check_base "$PANOLAB_CONSOLIDATION_GIT_IMAGE" "$PANOLAB_GIT_BASE_ID"
+  check_base "$PANOLAB_MODERN_BASE_IMAGE" "$PANOLAB_MODERN_BASE_ID"
+  check_base "$PANOLAB_ISE_BASE_IMAGE" "$PANOLAB_ISE_BASE_ID"
+  native config
+  native build --check --builder default
+)
+```
+
+Stop on a failed check, wrong builder endpoint, missing reference, or
+unexpected metadata. The Docker driver on the selected rootless socket
+uses that Engine's image store. The Compose build check exercises the
+actual targets and named contexts through that same builder. Review the
+printed metadata against the approved base recipes and the effective
+Compose startup. Access supplies its own entrypoint, user and working
+directory. Development supplies its shell entrypoint, command, user and
+working directory. ISE supplies its shell entrypoint, command and user
+and inherits the worker's `/results` working directory. Recheck the
+reference-to-ID matches immediately before `native build --builder default`.
+
+Before stopping services, record the built image IDs and inspect their
+effective configuration against the reviewed render. Check the internal ISE network and licensed MAC, Git
+egress network, historical result volume and subpath, and every bind
+source in the render. The development socket directory must be owner-owned
+and mode 0700 at a path visible to the rootless Engine. Verify the ingress
+owner, group, 2750 mode and parent ACL, the private input modes, and the
+installed tunnel unit against `host/panolab-tunnel.service`. Record the
+old service IDs, image IDs, names and restart policies.
+
+Drain Codex and ISE jobs and quiesce source writers. Stop legacy ingress
+first, then stop the old Manager, gateway, broker, development and ISE
+instances identified in preflight. Disable their restart policies and
+rename only stopped containers whose names the reviewed model needs.
+Start the three reviewed images with
+`native up -d --no-build --pull never development ise manager-consolidated`.
+Verify the local Unix MCP endpoint as the tunnel account and denial as an
+unrelated account. Then enable and start the installed `panolab-tunnel.service`.
+
+Through the registered external tunnel, initialize MCP and run
+`lab_status`, `repo_status`, a known `repo_read`, `dev_exec` with
+`["pwd"]`, and a short managed Codex job through status and result.
+Confirm the installed tool versions, approved LAN discovery and Xilinx
+binds. Use an approved work-branch change to verify selected-file commit
+and non-force publication against GitHub, then exercise the ISE report and
+bitstream checks below, including busy admission, cancellation and a
+subsequent successful build. Restart access and development and verify
+socket reconnection. Restart ISE and retrieve the known job. Verify enabled
+state and recovery across an owner-scheduled reboot before retiring the
+superseded containers. Physical USB tests follow the separate approval
+procedure below.
+
+### Owner-local access-only refresh
+
+For this gateway change, use the successful December 12 cutover render in
+`build/final-native-cutover.vdLW2w1Q/final-model.json` and the existing local
+Git base with ID
+`sha256:89094557a961ff6a339ab9b66c1f8fdaadd38c04f4c966e2b247ddd7801eb8d3`.
+From the canonical laptop checkout, use the reviewed
+`build/git-autonomy-access-refresh.sh` during an idle engineering window.
+It builds the access target on the existing rootless builder and runs
+gateway tests in a disposable network-disabled container before recreating
+`manager-consolidated` alone with the saved configuration and new image ID.
+The live tunnel reconnects to the same socket. Development and ISE retain
+their existing containers and image IDs.
+
+After the local socket initializes, verify a fresh session on the registered
+external MCP connection. Run `repo_status` and confirm `platform`, run
+`repo_list` and a known `repo_read`, then confirm development and ISE
+availability through their existing diagnostics. The supervisor separately
+reviews and publishes the source with explicit-file commits. If access fails
+after recreation, the owner can recreate the same service using the original
+saved model and its pinned image with `--no-deps --no-build --pull never`.
 
 ### Managed Codex execution
 
@@ -231,12 +468,19 @@ Use `--resume SESSION_UUID` with a new prompt for related work when the
 native session is available.
 
 The launcher retains a detached supervisor because remote requests may end
-before the process. The existing broker admits sequential engineering.
+before the process. The Manager coordinates sequential engineering through the native services.
 Private job records under `/repo/build/codex-jobs/JOB_ID` retain the task
 prompt, native `events.jsonl`, `final-message.txt`, diagnostic `codex.log`
 and atomic `status.json`. Result fields expose the native session identifier,
 turn state and reported usage where present. `tail` returns bounded existing
 log text without creating a copy. Older terminal records remain readable.
+Through native `dev_exec`, managed reads return complete JSON within a
+64 KiB launcher stdout budget and a 128 KiB serialized result budget.
+These bounds account for JSON escaping and the Manager's 768 KiB MCP
+response cap. The default tail request is 8,192 log bytes. The launcher
+accepts up to 1 MiB locally. A remote request within that range can still
+exceed the transport budget after encoding. On `MANAGED_OUTPUT_TOO_LARGE`,
+request a smaller tail. Status and result use the same output budget.
 Process exit and native completion are not engineering acceptance; review
 the final message, actual source changes and tests. Native error events
 retain the evidence needed to distinguish provider limits from other failures.
@@ -250,139 +494,17 @@ through owner-local configuration maintenance.
 
 Deterministic regression: `python3 -B /repo/agent/test_launcher.py`.
 
-### Historical temporary management recovery
-
-The restricted deployment retires the remote maintenance route and stops
-the known old maintenance sidecar while preserving owner data. Maintenance
-and recovery are owner-local; normal broker operations reject infrastructure
-changes. The old opt-in profile is retained solely for historical recovery
-and must not be started during ordinary engineering.
-
 ### Verify ISE result retrieval and license evidence
 
-Build and test the worker and manager in the approved laptop rootless
-Engine from the reviewed candidate checkout. These two stages run the
-checksum-locked Go suites and compile the binaries.
+For reviewed native images, verify typed and compatibility ISE operations
+over authenticated ingress. Ordinary implementation export uses
+`design.bit:export` and writes the validated bitstream to
+`/repo/build/ise-artifacts/` through the native development endpoint.
+Legacy activation and refresh commands are retired. Keep the existing
+worker results and historical record mounts when preparing the
+consolidated recipes.
 
-```sh
-docker buildx build --builder default --load --platform linux/amd64 --target mcp-builder \
-  --build-context board=boards/pano_g2_rev_b \
-  -t panolab-direct-ise14-worker:coherence-test -f docker/ise14/Dockerfile docker/ise14
-docker buildx build --builder default --load --target build \
-  -t panolab-direct-manager:coherence-test -f docker/control/Manager.Dockerfile docker
-```
-
-For the native timing-interface refinement, build the complete ISE and
-Manager candidate images locally using the established image recipes,
-without replacing any running containers:
-
-```sh
-docker buildx build --builder default --load --platform linux/amd64 \
-  --target final --build-context board=boards/pano_g2_rev_b \
-  -t panolab-direct-ise14-worker:timing-candidate \
-  -f docker/ise14/Dockerfile docker/ise14
-docker buildx build --builder default --load --platform linux/amd64 \
-  -t panolab-direct-manager:timing-candidate \
-  -f docker/control/Manager.Dockerfile docker
-```
-
-The permanent `host/compose.ise-native.yaml` overlay is selected by
-the rootless installer for a provisioned ISE worker only after the
-private credential and existing internal network preflight. It does
-not itself activate or replace the worker. With both candidate image
-builds reviewed and the worker idle, use the owner-local activation mode
-with the exact tested image IDs:
-
-```sh
-bash ./panolab-install.sh --activate-native-ise \
-  "$(docker image inspect -f '{{.Id}}' panolab-direct-ise14-worker:timing-candidate)" \
-  "$(docker image inspect -f '{{.Id}}' panolab-direct-manager:timing-candidate)"
-```
-
-Use the same owner-user rootless Docker engine as the candidate builds.
-The installer verifies both candidate tags, existing service ownership,
-private mounts and job inactivity before replacing only the Manager and
-worker. It keeps the previous worker stopped and both previous image
-tags for rollback until live qualification and publication. A local
-activation failure attempts restoration; do not repeat the transition
-over unresolved rollback resources. The direct native timing
-route must be verified against the existing retained jobs before
-acceptance. The legacy report projection/staging interfaces and global
-engineering-idle admission remain unchanged. Do not use an ad hoc
-network attachment, remote maintenance operation or unverified image
-replacement as a substitute for coordinated owner-local activation.
-
-For ordinary implementation bitstream export, the reviewed broker-only
-refresh is `bash ./panolab-install.sh --refresh-ise-export JOB SHA256`.
-Supply the exact successful job and independently verified bitstream
-digest. The command preserves the ISE worker, Manager, development
-container, networks and existing mounts; builds the tested broker image,
-replaces only that service, verifies retrieval and the development file,
-and attempts rollback to the previous broker on failure. Complete
-authenticated Manager MCP verification before acceptance. The result
-selector is `design.bit:export`; the output is under
-`/repo/build/ise-artifacts/`. No manual Docker artifact copy is required
-once qualified. The refresh does not program an FPGA or publish Git
-changes.
-
-For a subsequent native interface correction, use the existing
-rootless Engine, installed ISE license/network and guarded rebind.
-The native Manager and worker can be refreshed together, or the
-existing Manager reused for a worker-only correction. Build and
-test the affected candidate images on the owner-user rootless Engine
-explicitly; do not rely on the default Docker context. Stage only
-reviewed new source entries so canonical source admission recognizes
-them; staging is not publication.
-
-```sh
-(
-  set -euo pipefail
-  unset DOCKER_CONTEXT DOCKER_HOST
-  ENGINE="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
-  docker -H "$ENGINE" info --format '{{json .SecurityOptions}}' \
-    | grep -q '"name=rootless"'
-  docker -H "$ENGINE" buildx build --builder default --load \
-    --platform linux/amd64 --target final \
-    --build-context board=boards/pano_g2_rev_b \
-    -t panolab-direct-ise14-worker:timing-candidate \
-    -f docker/ise14/Dockerfile docker/ise14
-  docker -H "$ENGINE" buildx build --builder default --load \
-    --platform linux/amd64 -t panolab-direct-manager:timing-candidate \
-    -f docker/control/Manager.Dockerfile docker
-  bash ./panolab-install.sh --refresh-native-ise \
-    "$(docker -H "$ENGINE" image inspect -f '{{.Id}}' panolab-direct-ise14-worker:timing-candidate)" \
-    "$(docker -H "$ENGINE" image inspect -f '{{.Id}}' panolab-direct-manager:timing-candidate)"
-)
-```
-
-The refresh verifies the existing native Manager mount and network,
-candidate identities, initial rollback resources if present, and prior
-refresh image tags. It refuses rotation of a refresh image still in use.
-It pauses remote admission by stopping the existing Manager, checks
-durable ISE job state, preserves the exact immediately preceding images
-under the rolling refresh rollback tags, removes only the stopped
-verified superseded worker container and rebinds with unchanged private
-mounts. It recreates the Manager only if its image changes. No additional
-persistent container is created and no image is deleted by the refresh.
-The original first-cutover rollback pair remains preserved until
-acceptance. The local authenticated canary must advertise all six implementation profiles,
-both timing profiles, q1 runtime-query support, b1 bridge artifact export
-and d1 bounded failed-bridge diagnostics.
-See the [bounded SPI bridge contract](TOOLCHAIN_MCP_CONTRACT.md#bounded-spi-bridge-build-and-artifact-export). On failure restoration is attempted from
-the immediately preceding images. After live qualification and approved
-publication, retire only the exact superseded resources under the
-existing retirement procedure. Normal runtime requests do not need any
-deployment action or permanent worker configuration change.
-
-Build the worker `final` image with `--platform linux/amd64` for the existing guarded worker rebind,
-with its exact image ID and restart policy. Before replacement, check the
-live mounts and confirm the worker is idle. A superseded worker may exist
-only during the unverified transition. Preserve the results bind so historical
-jobs remain available. Deploy reviewed broker and manager changes from the owner's local terminal,
-with authenticated canaries. After verification and publication, complete the
-[exact-resource retirement procedure](#retire-superseded-docker-resources).
-
-After rebind, check `ise_toolchain_info` and `@ise14 toolchain_info` for
+After an owner-authorized deployment, check `ise_toolchain_info` and `@ise14 toolchain_info` for
 `not_yet_validated` when the license is readable. Retrieve job
 `1795652101955866441` through both normal result routes using
 `Artifact: "design.twr"` and verify 71,042 bytes and SHA-256
@@ -396,45 +518,19 @@ licensed evidence separately.
 
 ### On-demand ISE setup controls
 
-For the existing setup service, use authenticated `lab_lifecycle` with
-`Container=panolab-direct-connect-setup-1` and `Operation=start`.
-Inspect it using `@setup info`, `@setup status` or `@setup inspect`.
-When finished, use the same lifecycle call with `Operation=stop`.
-Vendor installation requires separate owner authorization, approved terms
-and checksum validation.
+The separate `docker/compose.setup.yaml` remains available for owner-local
+commissioning and repair. Setup is outside the three-service runtime model.
+Vendor installation requires the existing approval, terms and checksum
+validation.
 
 ### Controlled development image upgrade
 
-1. Verify the clean canonical development checkout and reviewed revision.
-   Use the guarded synchronization procedure in [development](#working-milestone-and-commit-discipline).
-2. Run `bash ./panolab-install.sh --check`, then the explicitly authorized
-   `bash ./panolab-install.sh --upgrade-dev`. The helper checks rootless
-   preconditions, exact mounts and the recipe label, then smoke-tests the
-   reviewed modern image offline before swapping the running dev.
-   To explicitly rebuild the current recipe using the embedded BuildKit
-   builder, the owner runs locally:
-   `PANOLAB_REBUILD_DEV=1 bash ./panolab-install.sh --upgrade-dev`.
-   The development container uses all available CPU and memory without
-   artificial Docker quotas.
-3. Confirm the same dev name, canonical writable checkout, ignored build
-   directory, private login, limits, read-only installed filesystem and Git
-   mask. HOME and cache use writable tmpfs; credentials and protected source
-   stay read-only. Verify live tool health and the relevant access checks. The helper may temporarily retain the exact old container during
-   the unverified transition and restore it on failure. After live acceptance
-   and source publication, complete the exact-resource retirement procedure;
-   do not retain it as a long-term rollback checkpoint.
-
-Keep the canonical checkout, private Codex authentication bind and management
-services available throughout the upgrade. The installer reuses the single
-modern image tag and leaves the ISE worker separate.
-
-Record the reviewed source SHA, applicable `SOURCE_UPDATE` result,
-`LITEX_REQUIRED_TOOLS`, `DEV_UPGRADE_RESULT`, image ID and any
-`ROLLBACK_CONTAINER` line. For failures, report the exact step and nonsecret
-error. Confirm live tool health, access restrictions and normal service
-availability via authenticated MCP, then retire the exact
-superseded container and unused image or duplicate tags before closing the
-upgrade milestone. See [laptop evidence](EVIDENCE.md#unified-development-image).
+The existing `host/build-modern-image.sh` builds the guarded modern base
+image. The consolidated development recipe adds the native MCP binary to
+that base. The legacy development replacement helper retains read-only
+`--preflight`; container replacement and USB profile activation through
+that helper are retired. Source validation does not change the currently
+running developer or its rollback resources.
 
 ### Retire superseded Docker resources
 
@@ -451,21 +547,14 @@ volumes, private mounted data, shared build dependencies, or unique
 engineering evidence. Recheck the normal authenticated service health and
 inventory. No broad prune or persistent rollback image collection.
 
-The existing operation-specific approval boundaries continue to apply.
-Reproduce the accepted configuration from the published repository and
-normal installation recipes; do not depend on temporary image tags or
-private repair scripts. A fresh installation from a reviewed revision uses
-`docker/control/Broker.Dockerfile` and `docker/ise14/Dockerfile` to compile,
-test and install the committed broker and worker sources, including
-[declared memory initialization support](TOOLCHAIN_MCP_CONTRACT.md#declared-ise-project-input-closure).
-The private licensed ISE media, license and normal owner configuration remain
-installation prerequisites. This source closure is not a claim that a fresh
-unprovisioned-host installation has been executed.
+The consolidated source recipe is `docker/control/Native.Dockerfile`.
+The private licensed ISE media, license and owner configuration remain
+prerequisites. Current verification is limited to source and recipe checks.
 
 ### Disposable unattended ISE 14.7 acceptance
 
 Disposable vendor installation creates infrastructure and is owner-local
-only. The ordinary remote broker rejects @ise-e2e start and preflight;
+only. Native access rejects `@ise-e2e start` and `preflight`;
 historical status/result reads remain available. The previously accepted
 [disposable ISE evidence](EVIDENCE.md#disposable-ise-installation) is
 historical, not permission to provision another container remotely.
@@ -473,15 +562,22 @@ Normal staging and licensed builds use the existing ISE worker and never
 require new Docker objects. A fresh installation requires separate owner
 approval and the pinned media and acceptance policy.
 
+For the existing worker, the ordinary laptop owner may run the read-only
+`python3 -B host/ise14-bringup.py verify-existing-worker-license` check from
+the canonical checkout. It verifies protected original/staged license
+identity, the existing read-only mount and the node-locked Ethernet MAC
+against the managed rootless worker, reporting only PASS or a failure
+category. This does not reinstall, restart, program hardware, or print
+license contents. It is configuration evidence, not a new licensed build.
+
 ## 5. Source synchronization boundary
 
-The canonical checkout is `~/Projects/repos/panolab-direct-main`,
-but its **active branch** is `development`, tracking
-`origin/development`. GitHub has exactly `main` and `development`.
-At the LM1 freeze both were identical at `006b6ee`, with `main`
-preserved as the accepted baseline. All engineering goes through
-`development`, and promotion to `main` requires explicit owner
-acceptance. Use guarded fast-forward sync only while the checkout
+The canonical checkout is `~/Projects/repos/panolab-direct-main`.
+Use the current approved branch reported by `repo_branches`; do not
+infer it from the directory name or historical milestones. At the LM1
+freeze `main` and `development` were identical at `006b6ee`. Subsequent
+owner-approved focused branches are described below. Promotion to `main`
+requires explicit owner acceptance. Use guarded fast-forward sync only while the checkout
 is clean and source history permits it; never reset or force-push
 to hide divergence. Follow [development and publishing](#working-milestone-and-commit-discipline)
 and [LM1 evidence](../specs/LAB_MILESTONE_1.md).
@@ -514,9 +610,21 @@ container for a branch. `main` is read-only through the source gateway except
 for synchronization to its already-published revision. Review integrations
 separately and follow the owner-approved branch scopes in `AGENTS.md`.
 
+Repository source maintenance includes ordinary additions, modifications and
+deletions, including infrastructure recipes and policy source. In the gateway,
+root admission includes public documentation, shell scripts and Makefile.
+Top-level Docker admission includes Compose and Dockerfile recipes. The two
+retired top-level legacy Compose files are eligible only as tracked deletions.
+Use development tools to remove source in the working tree and pass exact
+paths to `repo_commit`. For a larger milestone, split it into coherent
+batches of up to 20 explicit files, then publish once the checkout is clean.
+Preserve pinned upstream and frozen source, provenance, and private and
+generated data boundaries. The owner controls actual deployment, installed
+security controls, credentials and privileges.
+
 ### Scoped GitHub push
 
-Use the existing `repo-git` service for direct pushes. Keep GitHub write
+Use the private Git gateway in the access service for direct pushes. Keep GitHub write
 credentials out of the modern development container.
 
 The token goes in this ignored, owner-private file.
@@ -524,16 +632,16 @@ The token goes in this ignored, owner-private file.
 ```text
 ${PANOLAB_CONFIG_DIR}/github-git-auth/github-push-token
 ```
-The containing directory is mode **0700**, token file **0600**. The opt-in [Compose overlay](../docker/compose.git-push.yaml) mounts **only that directory** read-only at `/run/panolab-git-auth` in the existing `repo-git` service. Owner credentials and operational data are stored in the external roots. No GitHub credential goes in the runtime `.env`, `~/.gitconfig`, a remote URL, git command-line argument, Dockerfile, test log or chat.
+The containing directory is mode **0700**, token file **0600**. The consolidated access recipe mounts that directory read-only at `/run/panolab-git-auth`. Owner credentials and operational data are stored in the external roots. No GitHub credential goes in the runtime `.env`, `~/.gitconfig`, a remote URL, git command-line argument, Dockerfile, test log or chat.
 
-The helper [`docker/control/github_askpass.py`](../docker/control/github_askpass.py) is enabled **only** for the gateway's allowlisted push. It reads the token directly from the read-only mount. The gateway continues to verify the expected GitHub origin and clean working tree, refuses force pushes, and permits direct pushes **only** to the active, approved work branch (`development`, `pmc`, `applications`, `anchor`, `prp`, `openfpgaloader-pano-g2-rev-b`, or `platform`); `main` remains protected. Remote branch protections and GitHub's normal permissions still apply.
+The helper [`docker/control/github_askpass.py`](../docker/control/github_askpass.py) is enabled **only** for the gateway's allowlisted push. It reads the token directly from the read-only mount. The gateway continues to verify the expected GitHub origin and clean working tree, refuses force pushes, and permits direct pushes **only** to the active, approved work branch (`development`, `pmc`, `applications`, `anchor`, `prp`, `openfpgaloader-pano-g2-rev-b`, or `platform`). The existing gateway denies pushes to `main`.
 
 #### Owner-local setup and renewal
 
 1. In your browser, use [GitHub fine-grained personal access tokens](https://github.com/settings/personal-access-tokens/new). Choose owner **`sirchuckalot`**, access to **only `panolab-direct`**, repository permission **Contents: Read and write**, and a finite expiration. Metadata read permission is added automatically. Do not select broad organization/all-repository scopes.
-2. From the local checkout, run the one command below as your ordinary laptop user **without sudo**. It will prompt for the token *without echoing it*, write it to the ignored private file, rebuild **only** the existing `repo-git` image and recreate **only** its service with the opt-in read-only mount. No ISE, dev-container or FPGA changes.
-3. The script validates the mount scope and checks authentication through
-   the credential helper with `git push --dry-run origin HEAD:refs/heads/development`.
+2. From the local checkout, run the provisioning command as the ordinary
+   laptop user. It prompts without echoing the token and writes the private
+   file. The legacy gateway-only rebuild and redeploy were retired.
 
 ```bash
 cd "$HOME/Projects/repos/panolab-direct-main" && bash ./panolab-install.sh --enable-github-push
@@ -656,7 +764,7 @@ python3 -m unittest discover -s tests -p 'test_litex_recipe.py' -v
 python3 -m unittest discover -s tests -p 'test_upgrade_reconcile.py' -v
 python3 -m unittest discover -s tests -p 'test_bios_overlay.py' -v
 bash -n panolab-install.sh host/rootless-install.sh
-python3 -m py_compile docker/control/broker.py docker/control/repo_gateway.py
+python3 -m py_compile docker/control/ise_direct.py docker/control/repo_gateway.py
 ```
 
 The Go MCP manager and vendor MCP worker have in-tree Go tests,
@@ -789,7 +897,7 @@ and preserve the previous source, exact image and container IDs, restart and
 mount metadata, private inputs and the metadata-only migration journal outside
 the checkout. Recheck image IDs and ownership before any replacement action.
 
-Use the original helper's read-only preflight and repeat its dry-run before
+At the recorded historical revision, use the original helper's read-only preflight and repeat its dry-run before
 moves. Disable recorded restart policies before stopping the old containers,
 tunnel first and maintenance last. Keep the old containers and tags available.
 The storage helper checks overlapping live binds and journals same-filesystem
@@ -943,12 +1051,11 @@ identity and port before use. Do not automatically replay firmware writes.
 
 After review and separate deployment authorization, use the existing
 [controlled upgrade](#controlled-development-image-upgrade) on the laptop.
-Use the clean published source baseline. With the default mounts and the programmer
-disconnected, verify the built image and running dev locally:
+Use the clean published source baseline. After recreating development from
+the reviewed Compose recipe, verify the built image and running dev locally
+with the programmer disconnected.
 
 ```sh
-bash ./panolab-install.sh --check
-bash ./panolab-install.sh --upgrade-dev
 dev_docker() { docker -H "unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" "$@"; }
 dev_docker exec panolab-direct-dev-1 sh -ec '
   test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"
@@ -957,19 +1064,18 @@ dev_docker exec panolab-direct-dev-1 sh -ec '
   printf "%s\n" "$cables" | grep -E "^dirtyJtag[[:space:]]"
   command -v fxload
   openFPGALoader --list-fpga >/dev/null
-  test ! -e /dev/bus/usb
-  test ! -e /run/panolab-usb/xusb_emb.hex
+  test -d /dev/bus/usb
+  test -r /run/panolab-usb/xusb_emb.hex
 '
 ```
 
 #### Activate or revoke USB on the laptop
 
-The private PanoLab `.env` in the existing external configuration directory
-selects `PANOLAB_DEV_USB_PROFILE`. Omit the setting or use `disabled` for the
-standard layout. Use `usb` for the read-only, private-propagation bind of the
-entire host `/dev/bus/usb` at the same container path. Use `xilinx` for that
-bind plus the single licensed `xusb_emb.hex` from the same external config
-directory at `/run/panolab-usb/xusb_emb.hex`, read-only. Place the original
+The consolidated development fragment uses the existing `xilinx` layout.
+It binds the entire host `/dev/bus/usb` at the same container path and the
+single licensed `xusb_emb.hex` from the external config directory at
+`/run/panolab-usb/xusb_emb.hex`. Both binds are read-only with private
+propagation. Place the original
 firmware in the config directory as an ordinary owner-owned, nonempty
 regular file with mode `0600`. Keep the firmware out of Git and images.
 
@@ -987,38 +1093,10 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="03fd", ATTR{idPro
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="03fd", ATTR{idProduct}=="0008", OWNER="<owner>", MODE="0600"
 ```
 
-After source review and explicit deployment approval, drain remote and
-owner-local engineering work and keep the queue idle throughout activation.
-Record the current broker and dev image/container IDs and the previous private
-profile value. Change the private `.env`, then run from the reviewed checkout
-as the ordinary laptop owner:
-
-```sh
-bash ./panolab-install.sh --check
-bash ./panolab-install.sh --activate-dev-usb
-```
-
-Activation refreshes the installed broker image, recreates only the broker
-service and runs the guarded dev replacement. A profile change replaces dev
-even with the same image. The other services keep their existing containers.
-The selected USB profile admits normal authenticated agent execution and
-serial engineering work after the ordinary exact-mount and idle checks.
-Verify normal remote `dev_exec` with a harmless command, then enumerate
-and open-close the single enrolled cable's current device node inside dev.
-No host command is required for routine subsequent development. The owner
-retains control of activation, revocation and physical target approvals.
-
-If replacement fails, the guarded dev upgrade attempts to restore the old dev,
-and activation restores the previous broker image and profile. Restore the
-previous `.env` value before the next installer invocation. If recovery fails,
-keep engineering idle, stop any enabled dev to close USB descriptors, use the
-reported stopped rollback container and recorded broker image/profile to
-restore the prior deployment, then verify exact identities, mounts and service
-health through the existing controlled-upgrade procedure. For normal revocation
-set `disabled` and rerun the two commands. Verify that neither mount is present
-and that no devices, requests or device cgroup rules were supplied. Retain
-rollback identities through verification and apply the existing exact retirement
-procedure afterward.
+For an owner-approved profile transition, update the development bind set
+and recreate the container. Use the `dev_source.py` definitions and USB
+preflight for the selected layout. The `usb` layout keeps the device
+directory bind alone. The `disabled` layout drops both USB binds.
 
 #### Qualify USB access with separate physical approval
 

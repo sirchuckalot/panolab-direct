@@ -100,16 +100,6 @@ class LiteXRecipeTests(unittest.TestCase):
 
         version_check = 'test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"'
         self.assertIn(version_check, self.dockerfile)
-        upgrade = (ROOT / "host/upgrade-dev-image.sh").read_text()
-        for entrypoint in (
-            '--entrypoint /bin/sh "$image" -ec ',
-            'r exec -e PYTHONDONTWRITEBYTECODE=1 "$dev" /bin/sh -ec ',
-        ):
-            with self.subTest(entrypoint=entrypoint):
-                probe = re.search(re.escape(entrypoint) + r"'([^']+)'", upgrade)
-                self.assertIsNotNone(probe)
-                self.assertIn(version_check, probe.group(1))
-                self.assertIn("/usr/local/libexec/panolab/verify-openfpgaloader", probe.group(1))
 
     def test_native_image_inputs_are_scoped_and_shared(self):
         helper = (ROOT/"host/build-modern-image.sh").read_text()
@@ -122,9 +112,6 @@ class LiteXRecipeTests(unittest.TestCase):
         self.assertIn("set(parent.iterdir()) == {dst}", helper)
         self.assertIn("os.link(tmp, dst)", helper)
         self.assertIn('panolab-direct-modern:local "$root/docker/modern"', helper)
-        for script in (self.installer,(ROOT/"host/upgrade-dev-image.sh").read_text()):
-            self.assertIn('bash "$root/host/build-modern-image.sh"', script)
-            self.assertNotIn("buildx build --builder default", script)
         self.assertNotIn("docker rm", helper)
         self.assertNotIn("docker run", helper)
         self.assertNotIn("docker system prune", helper)
@@ -148,41 +135,11 @@ class LiteXRecipeTests(unittest.TestCase):
         self.assertIn("not a production identity",helper.lower())
         self.assertIn("PANOLAB_LAB_MAC",entry)
 
-    def test_installer_rebuilds_labeled_image_without_deleting_live_dev(self):
-        self.assertIn("modern-unified-dev-20261209-native-ofl",self.installer)
-        self.assertIn('if [[ "$dev_image" != "$current_modern_image" ]]',self.installer)
-        self.assertIn("Preserving it and all mounts",self.installer)
-        self.assertIn("verify-only",self.installer)
-        self.assertNotIn("docker rm -f",self.installer)
-        self.assertNotIn("docker system prune",self.installer)
-
     def test_single_image_eight_sections(self):
         self.assertEqual(len(re.findall(r"^FROM ", self.dockerfile, re.MULTILINE)), 1)
         for n in range(1,9):
             self.assertIn("# ["+str(n).zfill(2)+"]", self.dockerfile)
         self.assertNotIn("FROM xilinx", self.dockerfile.lower())
-
-    def test_explicit_dev_only_upgrade_with_rollback(self):
-        upgrade=(ROOT/"host/upgrade-dev-image.sh").read_text()
-        self.assertIn('--upgrade-dev', self.installer)
-        self.assertIn('bash "$root/host/upgrade-dev-image.sh"', self.installer)
-        self.assertIn('panolab-direct-modern:local',upgrade)
-        self.assertIn('panolab-direct-dev-1',upgrade)
-        self.assertIn('rollback()',upgrade)
-        self.assertIn('r rename "$dev" "$backup"',upgrade)
-        self.assertIn('r rename "$backup" "$dev"',upgrade)
-        self.assertIn('--network none --read-only --cap-drop ALL',upgrade)
-        self.assertNotIn('projects/rescue/build.sh',upgrade)
-        self.assertNotIn('projects/rescue/project.toml',upgrade)
-        self.assertNotIn('upgrade-smoke',upgrade)
-        self.assertNotIn('PANOLAB_RESCUE_OUT',upgrade)
-        self.assertIn('r exec "$dev" /bin/sh -ec "$source_probe"',upgrade)
-        self.assertIn('--single-inspect',upgrade)
-        self.assertIn('codex login status',upgrade)
-        self.assertIn('no-new-privileges:true',upgrade)
-        self.assertNotIn('docker system prune',upgrade)
-        self.assertNotIn('docker rm -f',upgrade)
-        self.assertNotIn('docker compose up',upgrade)
 
     def test_local_branch_reconciliation_fail_closed(self):
         bridge=(ROOT/"host/reconcile-and-upgrade.sh").read_text()

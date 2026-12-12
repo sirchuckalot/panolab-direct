@@ -98,19 +98,17 @@ class HostMaintenanceContracts(unittest.TestCase):
         self.assertIn("panolab-direct-dev-1-rollback-20261124T020818Z", script)
         self.assertIn('r container rm "$backup"', script)
         self.assertIn("BUILDKIT_DEFAULT_DRIVER=PASS", script)
-        self.assertIn("SIX_SERVICE_HEALTH=PASS", script)
+        self.assertIn("Named development rollback cleanup complete.", script)
         self.assertNotIn("docker system prune", script)
         self.assertNotIn("docker volume prune", script)
         self.assertNotIn("docker image prune", script)
 
-    def test_existing_installer_uses_buildx_and_explicit_maintenance(self):
+    def test_owner_local_build_and_explicit_maintenance_remain_available(self):
         install = (ROOT / "host/rootless-install.sh").read_text()
-        upgrade = (ROOT / "host/upgrade-dev-image.sh").read_text()
+        build = (ROOT / "host/build-modern-image.sh").read_text()
         self.assertIn("--finalize-maintenance", install)
-        self.assertIn('r buildx build --builder default --load', install)
-        self.assertIn('r buildx build --builder default --platform linux/amd64 --load', upgrade)
-        self.assertNotIn("r build -t ", install)
-        self.assertNotIn("r build -t ", upgrade)
+        self.assertIn("buildx build --builder default", build)
+
 
 if __name__ == "__main__":
     unittest.main()

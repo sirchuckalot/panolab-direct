@@ -29,9 +29,9 @@ class SnapshotIntegrity(unittest.TestCase):
     def test_essential_recipe_paths(self):
         required = (
             "panolab-install.sh", "host/rootless-install.sh",
-            "host/compose.rootless-laptop.yaml",
-            "docker/compose.setup.yaml", "docker/compose.manage.yaml",
-            "docker/control/broker.py", "docker/control/repo_gateway.py",
+            "host/compose.consolidated-access.yaml",
+            "docker/compose.setup.yaml", "host/compose.consolidated-development.yaml",
+            "docker/control/Native.Dockerfile", "docker/control/repo_gateway.py",
             "docker/control/mcp/main.go",
             "docker/control/mcp/setup_proxy.go",
             "docker/modern/Dockerfile", "docker/ise14/Dockerfile",
@@ -57,8 +57,8 @@ class SnapshotIntegrity(unittest.TestCase):
         self.assertNotIn("--rollback", script)
         self.assertNotIn("git reset --hard", script)
         self.assertNotIn("f stop", script)
-        self.assertIn("PANOLAB_ROOTLESS_SOCKET",
-                      (ROOT / "docker/compose.manage.yaml").read_text())
+        self.assertNotIn("docker.sock",
+                      (ROOT / "host/compose.consolidated-development.yaml").read_text())
         worker = (ROOT / "docker/ise14/mcp/main.go").read_text()
         for name in ("toolchain_info", "build_start", "build_status",
                      "build_result", "build_cancel"):
@@ -73,21 +73,22 @@ class SnapshotIntegrity(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="panolab-source-gateway-") as tmp:
             target = Path(tmp)
-            (target / "docker").mkdir()
-            for filename in ("compose.setup.yaml", "compose.manage.yaml"):
-                (target / "docker" / filename).write_text(
-                    "services:\n  manager: {}\n")
-            namespace["ROOT"] = target
-            for filename in (
+            recipes = (
                 "docker/compose.setup.yaml",
-                "docker/compose.manage.yaml",
-            ):
+                "host/compose.consolidated-access.yaml",
+                "host/compose.consolidated-development.yaml",
+                "host/compose.consolidated-ise.yaml",
+            )
+            for filename in recipes:
+                source = target / filename
+                source.parent.mkdir(exist_ok=True)
+                source.write_text("services:\n  manager: {}\n")
+            namespace["ROOT"] = target
+            for filename in recipes:
                 with self.subTest(allowed=filename):
-                    self.assertEqual(namespace["read_file"](filename)["path"],
-                                     filename)
+                    self.assertEqual(namespace["read_file"](filename)["path"], filename)
             index = namespace["list_files"](".")["entries"]
-            self.assertIn("docker/compose.manage.yaml",
-                          {item["name"] for item in index})
+            self.assertTrue(set(recipes) <= {item["name"] for item in index})
             for filename in (
                 "docker/private",
                 "docker/private/tunnel-api-key",
@@ -103,10 +104,10 @@ class SnapshotIntegrity(unittest.TestCase):
     def test_no_stale_source_migration_messages(self):
         comments = "\n".join((ROOT / name).read_text() for name in (
             "host/rootless-install.sh",
-            "docker/compose.manage.yaml",
+            "host/compose.consolidated-development.yaml",
             "docker/compose.setup.yaml",
-            "host/compose.rootless-laptop.yaml",
-            "docker/control/broker.py",
+            "host/compose.consolidated-access.yaml",
+            "docker/control/Native.Dockerfile",
         ))
         for obsolete in (
             "Original PanoLab services are untouched",
