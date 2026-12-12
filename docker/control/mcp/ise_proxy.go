@@ -1,8 +1,7 @@
 package main
 
-// New native timing operations are sent directly to the embedded ISE MCP
-// server. Existing staging and legacy result projections retain their
-// established owners. The Manager never receives a Docker socket.
+// Timing and bridge calls use the native worker. Other projections use the
+// same worker through the bounded report reader.
 import (
  "context"
  "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,8 +22,8 @@ type ISEStageRequest struct {
  Project string
 }
 func iseCall(tool string, args Out)(*mcp.CallToolResult,Out,error){
- if nativeISEDispatch(tool,args,directISE!=nil){return callNativeISE(tool,args)}
- return broker(Out{"action":"ise_rpc","tool":tool,"arguments":args})
+ if nativeISEDispatch(tool,args){return callNativeISE(tool,args)}
+ return routeEngineering(Out{"action":"ise_rpc","tool":tool,"arguments":args})
 }
 func registerISETools(s *mcp.Server, call func(string, Out) (*mcp.CallToolResult, Out, error)){
  mcp.AddTool(s,&mcp.Tool{Name:"ise_toolchain_info",Description:"Inspect the isolated ISE 14.7 build worker (no license disclosure)"},
@@ -37,7 +36,7 @@ func registerISETools(s *mcp.Server, call func(string, Out) (*mcp.CallToolResult
   })
  mcp.AddTool(s,&mcp.Tool{Name:"ise_project_stage",Description:"Stage a validated immutable FPGA source revision from the approved development workspace (no vendor rebuild or hardware programming)"},
   func(_ context.Context,_ *mcp.CallToolRequest,in ISEStageRequest)(*mcp.CallToolResult,Out,error){
-   return broker(Out{"action":"ise_stage","project":in.Project})
+   return routeEngineering(Out{"action":"ise_stage","project":in.Project})
   })
  mcp.AddTool(s,&mcp.Tool{Name:"ise_build_start",Description:"Start a bounded ISE Spartan-6 implementation or native timing profile; no FPGA programming"},
   func(_ context.Context,_ *mcp.CallToolRequest,in ISEBuildRequest)(*mcp.CallToolResult,Out,error){

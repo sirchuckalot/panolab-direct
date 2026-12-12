@@ -16,10 +16,9 @@ import (
 )
 
 const (
-	setupURL            = "http://setup:8766/mcp"
-	setupProtocol       = "2025-06-18"
-	installConfirmation = "INSTALL_ISE_14_7_IN_PANOLAB_ONLY"
-	setupResponseLimit  = 64 << 10
+	setupURL           = "http://setup:8766/mcp"
+	setupProtocol      = "2025-06-18"
+	setupResponseLimit = 64 << 10
 )
 
 var (
@@ -28,11 +27,6 @@ var (
 	errSetupResponse    = errors.New("invalid response from ISE setup service")
 	errSetupRejected    = errors.New("ISE setup service rejected the request")
 )
-
-type setupInstallInput struct {
-	SHA256       string
-	Confirmation string
-}
 
 type setupProxy struct {
 	url           string
@@ -65,21 +59,6 @@ func registerSetupTools(s *mcp.Server, p *setupProxy) {
 				return p.call(ctx, tool.downstream, in)
 			})
 	}
-	if singleTree { return }
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "ise_install_start",
-		Description: "Start ISE installation only with explicit owner approval for the inspected SHA256 and vendor terms",
-	}, p.install)
-}
-
-func (p *setupProxy) install(ctx context.Context, _ *mcp.CallToolRequest, in setupInstallInput) (*mcp.CallToolResult, any, error) {
-	if in.Confirmation != installConfirmation {
-		return nil, nil, errors.New("explicit owner confirmation INSTALL_ISE_14_7_IN_PANOLAB_ONLY required")
-	}
-	if !installSHA256.MatchString(in.SHA256) {
-		return nil, nil, errors.New("SHA256 must be exactly 64 lowercase hexadecimal digits")
-	}
-	return p.call(ctx, "ise_install_start", in)
 }
 
 func (p *setupProxy) call(ctx context.Context, name string, arguments any) (*mcp.CallToolResult, any, error) {

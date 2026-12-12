@@ -57,7 +57,11 @@ func newNativeISEProxy(token string) *nativeISEProxy {
 }
 
 func loadNativeISEProxy() (*nativeISEProxy,error) {
- if os.Getenv("PANOLAB_ISE_NATIVE")!="1"{return nil,nil}
+ transport, configured := os.LookupEnv("PANOLAB_ISE_NATIVE_TRANSPORT")
+ if configured && transport != "unix" && transport != "http" {
+  return nil, errors.New("invalid PANOLAB_ISE_NATIVE_TRANSPORT: expected unix or http")
+ }
+ if transport == "unix" { return newNativeISEUnixProxy(nativeISESocket),nil }
  info,err:=os.Lstat(nativeISESecret)
  if err!=nil||!info.Mode().IsRegular()||info.Mode().Perm()!=0600||info.Size()>130{
   return nil,errors.New("native ISE credential unavailable or unsafe")
@@ -78,7 +82,7 @@ func nativeTimingRequest(tool string,args Out)bool{
  return false
 }
 
-func nativeISEDispatch(tool string,args Out,configured bool) bool {
+func nativeISEDispatch(tool string,args Out) bool {
  if nativeTimingRequest(tool,args)||nativeBridgeRequest(tool,args){return true}
  if tool=="build_start" {
   switch args["Profile"] {
@@ -86,7 +90,6 @@ func nativeISEDispatch(tool string,args Out,configured bool) bool {
    return true
   }
  }
- if !configured{return false}
  switch tool{
  case "toolchain_info","build_start","build_status","build_cancel":
   return true
@@ -94,17 +97,14 @@ func nativeISEDispatch(tool string,args Out,configured bool) bool {
  return false
 }
 
-// There is no fallback after a native operation is selected. Older result
-// projections and staging retain their existing owners until separately
-// migrated and qualified; neither can execute the new timing profiles.
+// Apply native worker admission and bounded result validation.
 func callNativeISE(tool string,args Out)(*mcp.CallToolResult,Out,error){
  if directISE==nil{return nil,Out{"ok":false,"error":"NATIVE_ISE_NOT_CONFIGURED"},nil}
  if !beginEngineering(){return nil,Out{"ok":false,"error":"ENGINEERING_BUSY"},nil}
  defer endEngineering()
- if tool=="build_start" && singleTree{
-  // Preserve the established lab-wide single-engineering-job admission.
-  // This existing state check does not run TRACE or forward the new job.
-  _,ready,err:=brokerRPC(Out{"action":"engineering_idle"})
+ if tool=="build_start"{
+  // Serialize admission with other engineering operations in Manager.
+  _,ready,err:=engineeringAdmission()
   if err!=nil{return nil,Out{"ok":false,"error":"ENGINEERING_STATE_UNAVAILABLE"},nil}
   if ready["ok"]!=true{return nil,ready,nil}
  }
@@ -161,12 +161,24 @@ func nativeISEArguments(tool string,args Out)(Out,error){
 func (p *nativeISEProxy) call(ctx context.Context,tool string,args Out)(Out,error){
  arguments,err:=nativeISEArguments(tool,args)
  if err!=nil{return nil,err}
+ fields,err:=p.rawCall(ctx,tool,arguments,nativeISEResponseLimit)
+ if err!=nil{return nil,err}
+ out,err:=projectNativeISE(tool,arguments,fields)
+ if err!=nil{return nil,err}
+ encoded,err:=json.Marshal(out)
+ if err!=nil||len(encoded)>nativeISEEvidenceLimit||(p.token!=""&&strings.Contains(string(encoded),p.token)){
+  return nil,errors.New("INVALID_NATIVE_ISE_RESPONSE")
+ }
+ return out,nil
+}
+
+func (p *nativeISEProxy) rawCall(ctx context.Context,tool string,arguments Out,limit int64)(Out,error){
  payload,err:=json.Marshal(Out{"jsonrpc":"2.0","id":1,"method":"tools/call",
   "params":Out{"name":tool,"arguments":arguments}})
  if err!=nil{return nil,errors.New("INVALID_NATIVE_ISE_ARGUMENTS")}
  req,err:=http.NewRequestWithContext(ctx,http.MethodPost,p.url,bytes.NewReader(payload))
  if err!=nil{return nil,errors.New("NATIVE_ISE_UNAVAILABLE")}
- req.Header.Set("Authorization","Bearer "+p.token)
+ if p.token!=""{req.Header.Set("Authorization","Bearer "+p.token)}
  req.Header.Set("Content-Type","application/json")
  req.Header.Set("Accept","application/json, text/event-stream")
  req.Header.Set("MCP-Protocol-Version","2025-06-18")
@@ -176,8 +188,8 @@ func (p *nativeISEProxy) call(ctx context.Context,tool string,args Out)(Out,erro
  if resp.StatusCode!=http.StatusOK{return nil,errors.New("NATIVE_ISE_UNAVAILABLE")}
  mediaType,_,err:=mime.ParseMediaType(resp.Header.Get("Content-Type"))
  if err!=nil||mediaType!="application/json"{return nil,errors.New("INVALID_NATIVE_ISE_RESPONSE")}
- raw,err:=io.ReadAll(io.LimitReader(resp.Body,nativeISEResponseLimit+1))
- if err!=nil||len(raw)>nativeISEResponseLimit||ctx.Err()!=nil{return nil,errors.New("INVALID_NATIVE_ISE_RESPONSE")}
+ raw,err:=io.ReadAll(io.LimitReader(resp.Body,limit+1))
+ if err!=nil||int64(len(raw))>limit||ctx.Err()!=nil{return nil,errors.New("INVALID_NATIVE_ISE_RESPONSE")}
  var reply struct{
   Version string `json:"jsonrpc"`
   ID int `json:"id"`
@@ -193,13 +205,7 @@ func (p *nativeISEProxy) call(ctx context.Context,tool string,args Out)(Out,erro
  if reply.Result.InputRequests!=nil{return nil,errors.New("INVALID_NATIVE_ISE_RESPONSE")}
  fields,ok:=reply.Result.StructuredContent.(map[string]any)
  if !ok{return nil,errors.New("INVALID_NATIVE_ISE_RESPONSE")}
- out,err:=projectNativeISE(tool,arguments,fields)
- if err!=nil{return nil,err}
- encoded,err:=json.Marshal(out)
- if err!=nil||len(encoded)>nativeISEEvidenceLimit||strings.Contains(string(encoded),p.token){
-  return nil,errors.New("INVALID_NATIVE_ISE_RESPONSE")
- }
- return out,nil
+ return fields,nil
 }
 
 func validNativeState(state any)bool{

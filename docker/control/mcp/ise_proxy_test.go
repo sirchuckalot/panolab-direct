@@ -14,7 +14,7 @@ func TestISEBuildResultOptionalTimingSelector(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "test-manager", Version: "1"}, nil)
 	registerISETools(server, func(tool string, args Out) (*mcp.CallToolResult, Out, error) {
 		if tool != "build_result" || args["ID"] != job {
-			return nil, nil, fmt.Errorf("unexpected broker call %s: %v", tool, args)
+			return nil, nil, fmt.Errorf("unexpected worker call %s: %v", tool, args)
 		}
 		return nil, Out{"artifact": args["Artifact"]}, nil
 	})

@@ -39,13 +39,6 @@ func TestSetupProxySDK(t *testing.T) {
 		func(context.Context, *mcp.CallToolRequest, Empty) (*mcp.CallToolResult, Out, error) {
 			return nil, Out{"state": "failed", "error": "private installer diagnostics"}, nil
 		})
-	mcp.AddTool(downstream, &mcp.Tool{Name: "ise_install_start"},
-		func(_ context.Context, _ *mcp.CallToolRequest, in setupInstallInput) (*mcp.CallToolResult, Out, error) {
-			if in.SHA256 != sha || in.Confirmation != installConfirmation {
-				return nil, nil, errors.New("incorrect arguments")
-			}
-			return nil, Out{"state": "fake-only"}, nil
-		})
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return downstream },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	var forwarded atomic.Int32
@@ -90,7 +83,6 @@ func TestSetupProxySDK(t *testing.T) {
 		{name: "ise_setup_status", structured: `{"service":"fake-setup"}`},
 		{name: "ise_media_inspect", fallback: sha},
 		{name: "ise_install_status", structured: `{"error":"ISE setup reported an installation error","state":"failed"}`},
-		{name: "ise_install_start", args: setupInstallInput{sha, installConfirmation}, structured: `{"state":"fake-only"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tc.name, Arguments: tc.args})
@@ -115,25 +107,11 @@ func TestSetupProxySDK(t *testing.T) {
 			}
 		})
 	}
-	if got := forwarded.Load(); got != 4 {
-		t.Fatalf("forwarded %d requests, want one POST per call", got)
+	if _, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "ise_install_start"}); err == nil {
+		t.Fatal("remote installation unexpectedly advertised")
 	}
-
-	for _, in := range []setupInstallInput{
-		{sha, " " + installConfirmation},
-		{sha, installConfirmation + "\n"},
-		{strings.ToUpper(sha), installConfirmation},
-		{sha[:63], installConfirmation},
-		{sha + "\n", installConfirmation},
-		{strings.Repeat("g", 64), installConfirmation},
-	} {
-		out, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "ise_install_start", Arguments: in})
-		if err != nil || !out.IsError {
-			t.Fatalf("expected tool validation error, got result=%v error=%v", out, err)
-		}
-	}
-	if got := forwarded.Load(); got != 4 {
-		t.Fatalf("invalid install input reached setup, total POSTs = %d", got)
+	if got := forwarded.Load(); got != 3 {
+		t.Fatalf("forwarded %d requests, want one POST per read", got)
 	}
 }
 

@@ -13,23 +13,23 @@ import (
 const nativeTestToken = "native-test-token-only-for-unit-testing"
 const nativeTestJob = "1796431554275610893"
 
-func TestNativeISEDispatchNoFallback(t *testing.T) {
- for _,tc:=range []struct{tool string;args Out;configured,want bool}{
-  {"build_start",Out{"Profile":"ise14-reference-timing"},false,true},
-  {"build_start",Out{"Profile":"ise14-diagnostic-timing"},true,true},
-  {"build_result",Out{"Artifact":"design.twr:identity"},false,true},
-  {"build_result",Out{"Artifact":"timing-evidence"},true,true},
-  {"build_status",Out{},true,true},
-  {"build_cancel",Out{},true,true},
-  {"build_start",Out{"Profile":"ise14-implementation"},true,true},
-  {"build_start",Out{"Profile":nativeLiteXImplementationProfile},false,true},
-  {"build_start",Out{"Profile":nativeLiteXT2Profile},false,true},
-  {"build_start",Out{"Profile":nativeLiteXT3Profile},false,true},
-  {"build_start",Out{"Profile":nativeLiteXT4Profile},false,true},
-  {"build_result",Out{"Artifact":"design.twr"},true,false},
-  {"diagnose",Out{},true,false},
+func TestNativeISEProjectionSelection(t *testing.T) {
+ for _,tc:=range []struct{tool string;args Out;want bool}{
+  {"build_start",Out{"Profile":"ise14-reference-timing"},true},
+  {"build_start",Out{"Profile":"ise14-diagnostic-timing"},true},
+  {"build_result",Out{"Artifact":"design.twr:identity"},true},
+  {"build_result",Out{"Artifact":"timing-evidence"},true},
+  {"build_status",Out{},true},
+  {"build_cancel",Out{},true},
+  {"build_start",Out{"Profile":"ise14-implementation"},true},
+  {"build_start",Out{"Profile":nativeLiteXImplementationProfile},true},
+  {"build_start",Out{"Profile":nativeLiteXT2Profile},true},
+  {"build_start",Out{"Profile":nativeLiteXT3Profile},true},
+  {"build_start",Out{"Profile":nativeLiteXT4Profile},true},
+  {"build_result",Out{"Artifact":"design.twr"},false},
+  {"diagnose",Out{},false},
  }{
-  if got:=nativeISEDispatch(tc.tool,tc.args,tc.configured);got!=tc.want{t.Fatalf("dispatch %v = %v",tc,got)}
+  if got:=nativeISEDispatch(tc.tool,tc.args);got!=tc.want{t.Fatalf("dispatch %v = %v",tc,got)}
  }
 }
 
@@ -167,7 +167,7 @@ func TestNativeTimingFailureProjection(t *testing.T){
 func TestNativeBridgeAdmission(t *testing.T){
  project:="bridge-aaaaaaaaaaaa"
  args:=Out{"Profile":nativeBridgeProfile,"Project":project}
- if !nativeISEDispatch("build_start",args,false){t.Fatal("bridge dispatch fallback")}
+ if !nativeISEDispatch("build_start",args){t.Fatal("bridge dispatch fallback")}
  if got,err:=nativeISEArguments("build_start",args);err!=nil||got["project"]!=project||got["profile"]!=nativeBridgeProfile{t.Fatal("bridge admission",got,err)}
  for _,bad:=range []Out{
   {"Profile":nativeBridgeProfile,"Project":"unstaged"},
@@ -177,12 +177,12 @@ func TestNativeBridgeAdmission(t *testing.T){
  }{if _,err:=nativeISEArguments("build_start",bad);err==nil{t.Fatal("unsafe build admitted",bad)}}
  for _,selector:=range []string{"bridge-metadata","bridge-file:design.bit.gz:0","bridge-file:design.bgn:8192"}{
   args:=Out{"ID":nativeTestJob,"Artifact":selector}
-  if !nativeISEDispatch("build_result",args,false){t.Fatal("bridge export fallback")}
+  if !nativeISEDispatch("build_result",args){t.Fatal("bridge export fallback")}
   if _,err:=nativeISEArguments("build_result",args);err!=nil{t.Fatal("valid export rejected",selector,err)}
  }
  for _,selector:=range []string{"bridge-file:design.bit:0","bridge-file:bitgen.log:0","bridge-file:../../license:0","bridge-file:design.bgn:-8192","bridge-file:design.bgn:1","bridge-file:design.bgn:1048576","bridge-file:design.bgn:0000","bridge-file:design.bgn:0:extra"}{
   args:=Out{"ID":nativeTestJob,"Artifact":selector}
-  if !nativeISEDispatch("build_result",args,false){t.Fatal("unsafe selector escaped native route")}
+  if !nativeISEDispatch("build_result",args){t.Fatal("unsafe selector escaped native route")}
   if _,err:=nativeISEArguments("build_result",args);err==nil{t.Fatal("unsafe selector accepted",selector)}
  }
 }
@@ -252,12 +252,12 @@ func TestNativeBridgeCapabilityDiscovery(t *testing.T){
 func TestNativeBridgeFailedDiagnostic(t *testing.T){
  selector:="bridge-diagnostics:ngdbuild.log"
  args:=Out{"ID":nativeTestJob,"Artifact":selector}
- if !nativeISEDispatch("build_result",args,false){t.Fatal("diagnostic fallback")}
+ if !nativeISEDispatch("build_result",args){t.Fatal("diagnostic fallback")}
  request,err:=nativeISEArguments("build_result",args)
  if err!=nil||request["artifact"]!=selector{t.Fatal("diagnostic admission",err)}
  for _,bad:=range []string{"bridge-diagnostics:../license","bridge-diagnostics:design.bit","bridge-diagnostics:ngdbuild.log:0"}{
   args:=Out{"ID":nativeTestJob,"Artifact":bad}
-  if !nativeISEDispatch("build_result",args,false){t.Fatal("unsafe diagnostic fallback")}
+  if !nativeISEDispatch("build_result",args){t.Fatal("unsafe diagnostic fallback")}
   if _,err:=nativeISEArguments("build_result",args);err==nil{t.Fatal("unsafe diagnostic admitted")}
  }
  digest:=strings.Repeat("a",64)
