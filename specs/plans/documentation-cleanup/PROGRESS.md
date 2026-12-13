@@ -2,7 +2,7 @@
 
 ## Status and authority
 
-Planning / Draft R2. The owner authorized preparation of this draft and publication by ChatGPT after independent review. Owner review, plan approval and cleanup execution are pending. Execution baseline, last assessed execution HEAD, approved plan identity, execution direction and execution checkpoints are unset. No cleanup jobs or execution evidence exist for this revision.
+Planning / Draft R3. The owner authorized Codex preparation of the PMC architecture foundation in the consolidation plan, independent ChatGPT review, and commit/publication of the reviewed draft on `platform`. This authorizes planning and publication only, not approval or execution of the cleanup or implementation of proposed boot/flash mechanisms. Owner review, plan approval and cleanup execution are pending. Execution baseline, last assessed execution HEAD, approved plan identity, execution direction and execution checkpoints are unset. No cleanup execution jobs or execution evidence exist for this revision.
 
 ## Planning baseline and findings
 
@@ -10,12 +10,20 @@ The gateway verified clean `platform` at `588ff79ad9f3551ac99fee5eafc56536d89c3c
 
 Source inspection confirms the gateway's 20-path ceiling and eligibility check for tracked deletions. Actual selected-path commit admission, local blob and mode inspection, R100 and outgoing-range evidence remain to be demonstrated through supported interfaces. The development view masks Git metadata. The GitHub comparison verified published ancestry only.
 
+## Draft R3 architecture foundation
+
+ChatGPT verified the clean synchronized `platform` planning baseline `27e7f661e6e8a665891c07affab2415b33e84455` before edits. Codex drafting job `da473a869b5242e59a958b62bed943b2` completed successfully and changed only PLAN.md. ChatGPT independently compared the draft to the published baseline, the original architecture and source, retained PRP and flash evidence, and the completed PMC interface, reset/loading and boot-policy audits. ChatGPT refined native cold configuration versus BSP warm reconfiguration, CPU-independent designated memory access versus native BIOS/SFL, application MAC ownership and isolation limits, the temporary JTAG bridge versus the single Slot 0 flash application, and qualified boot-entry and persistent-policy semantics. Codex independently re-reviewed the refined draft in read-only job `326cd46bb9e342aeb6a399f4b5d2d617` and explicitly agreed with publication for owner review, finding no material defects. Both jobs completed with exit 0 and no event parse errors. Reviewed PLAN.md SHA-256: `37a972023d328ed49d771ec5a9d93a76149e5ed396eadb209a1317dbc38cf50d`.
+
+The foundation preserves both optional PMC data attachments, the existing remote logical-slot ABI and six historical direct transitions, the proposed optional local launch and interlock, golden-first boot policy and separate protected identity and mutable boot information. Anchor naming, CPU/firmware versus hardware state-machine implementation, precise writable-slot validity and interlock, entry classification, persistent format and trial/rollback/trust dispositions remain open. R2 destination inventory and dependent gate scope are provisional, not a decision on the final specification suite. No source, hardware, frozen records, flash layout, or independent Slot 0 plan changed.
+
 ## Validation and diagrams
 
 Draft figures DOCS-01 through DOCS-05 use the governing records identified in the plan, including the prior native routing view and the PRP and PMC records. Review the remaining prior diagrams and interaction/Slot 2 sources, reconcile applicable normative views before approval, and record figure IDs, destination anchors, supporting source and evidence, qualification and discrepancies. GitHub rendering has not been checked.
 
 Both local suites passed (baseline documentation 8/8 and snapshot integrity 7/7). All 8 targeted offline local link checks passed across the three edited files. The draft accounts for all 50 standalone audit paths, including the four pure rename pairs. ChatGPT independently reviewed the Codex result, confirmed deployment socket paths against current source, added the separate system-context view and explicit qualification gaps, and reran both suites (15/15) and eight local link checks. All five Mermaid source blocks and the A–H gate sequence were checked for presence and consistency; actual GitHub rendering remains unchecked. No cleanup execution has begun.
 
+Draft R3 adds DOCS-06 (three distinct flash paths) and DOCS-07 (golden-first boot lifecycle) and reconciles DOCS-03 and DOCS-04 with the architecture foundation. Codex draft checks passed 8/8 baseline documentation, 7/7 snapshot integrity and 23 local links/fragments. The final Codex review passed both suites (15/15) and all 24 PLAN local link occurrences, including three fragment occurrences. ChatGPT checked the revised prose and Mermaid relationships against the source and evidence, and independently verified the reviewed plan hash. Actual GitHub Mermaid rendering remains unchecked. The final destination of the new views is deliberately unassigned.
+
 ## Next step
 
-Review the published Draft R2 in planning mode. Before any cleanup, reconcile original fingerprints, complete the clause and reference map, resolve owner decisions on legacy admission and security differences, confirm the actual supported Git path, and verify the figures. Gate A records the owner hold before any migration. Execution publication has a separate owner hold.
+Review Draft R3 in planning mode and continue defining the remaining architecture topics. Do not settle final filenames, migrate clauses or retire source specifications until the foundation and dispositions are approved. Before any cleanup, reconcile original fingerprints, complete the clause and reference map, resolve owner decisions on legacy admission and security differences, confirm the actual supported Git path, and verify the figures. Gate A records the owner hold before any migration. Execution publication has a separate owner hold.
