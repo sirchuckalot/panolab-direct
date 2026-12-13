@@ -1,17 +1,17 @@
 # Documentation consolidation
 
 Plan ID — `documentation-cleanup`  
-Status — Planning / Draft R3
+Status — Planning / Draft R4
 
 ## Objective and authority
 
-Consolidate the current documentation, preserve applicable requirements and unique engineering evidence, and make ownership and verification visible. This draft proposes documentation migration only. The owner authorized Codex to draft R3 in this plan only, with independent ChatGPT review followed by commit and publication by ChatGPT. Owner approval of an exact published plan and explicit execution direction are required for cleanup. Slot 0 flash programming and its qualification belong to the separate [Slot 0 flash initiative](../slot0-flash/PLAN.md).
+Consolidate the current documentation, preserve applicable requirements and unique engineering evidence, and make ownership and verification visible. This draft proposes documentation migration only. The owner authorized Codex to draft R4 in this plan only, with independent ChatGPT review followed by commit and publication by ChatGPT. Owner approval of an exact published plan and explicit execution direction are required for cleanup. Slot 0 flash programming and its qualification belong to the separate [Slot 0 flash initiative](../slot0-flash/PLAN.md).
 
 Use the canonical checkout and the [engineering policy](../../../AGENTS.md). Scope excludes functional code changes, hardware access and programming, synthesis and deployment, infrastructure and access-control changes, new tools or dependencies, branch creation or promotion, and execution push until specifically authorized. Preserve `third_party/`, frozen `projects/rescue/` and `research/pano-stock/` in full, including licenses, provenance and the historical SVG. Preserve root and bridge licenses and machine-consumed text byte-for-byte. Review embedded documentation only for affected references and contracts.
 
 ## Inputs and provenance
 
-The December read-only audit job `10ca36f4dcbd46c898cb3138d5ca5df2` reported clean published `platform` at `ea1affb36373d24b30f95f129be65ccf356beccd`. Reuse `build/documentation-audit/report.md`, `spec-consolidation-review.md`, `inventory.tsv`, `link-audit.tsv` and `reference-audit.tsv`. The later spec review supersedes the earlier conservative retention and zero-rename proposal. The R2 planning baseline was clean published `platform` at `588ff79ad9f3551ac99fee5eafc56536d89c3c82`. The published comparison shows one intervening commit, limited to AGENTS and the five plan registry and initiative records. ChatGPT verified the clean, published R3 planning baseline as `platform` at `27e7f661e6e8a665891c07affab2415b33e84455`. Execution baseline and approval remain pending.
+The December read-only audit job `10ca36f4dcbd46c898cb3138d5ca5df2` reported clean published `platform` at `ea1affb36373d24b30f95f129be65ccf356beccd`. Reuse `build/documentation-audit/report.md`, `spec-consolidation-review.md`, `inventory.tsv`, `link-audit.tsv` and `reference-audit.tsv`. The later spec review supersedes the earlier conservative retention and zero-rename proposal. The R2 planning baseline was clean published `platform` at `588ff79ad9f3551ac99fee5eafc56536d89c3c82`. The published comparison shows one intervening commit, limited to AGENTS and the five plan registry and initiative records. ChatGPT verified the clean, published R3 planning baseline as `platform` at `27e7f661e6e8a665891c07affab2415b33e84455`. The clean published R4 planning baseline is `platform` at `785ede1692b106cb186f6e2be4bacc28f7c4dce5`. R4 preserves the architecture material from the owner’s eleven screenshot descriptions and incorporates the read-only width review (job `473d7f602dd9409b8e48f16515d0aae5`, `final-message.txt`). The initial R4 draft from job `68c1b04e2eb5437888ad081e622d0bf1` had PLAN.md SHA-256 `78fc002723e341bf067ab982ba36c4331933690e5797830a3832819986f6921d`. The follow-up job `4167d66a3e064ff2b25ee18e3515bb42` incorporated eight further owner-described screenshots using the prior two-path, reset/loading and boot-policy reviews. The final visual review uses both R4 task descriptions and reconstructs all 19 concepts below with the pinned sources and evidence. Execution baseline and approval remain pending.
 
 The audit screened 202 first-party text files and inventoried 126 entries (50 standalone and 76 embedded). Its initial dispositions were 17 keep, 103 preserve, five retire and one merge. Protected inventory counts were 5,913 upstream files across 13 component directories plus the registry, with 16 provenance manifests, 452 frozen Rescue files, and 22 stock research files. The link table has 624 data rows, including 368 OK, four unchecked anchors, ten stale anchors, and 242 unverified external targets (24 pinned and one branch target among them). No missing local paths were reported. The reference table has 743 data rows and includes ambiguous literals. Check affected references, globs, manifests and external consumers individually.
 
@@ -19,13 +19,13 @@ Pin original clauses to `https://github.com/sirchuckalot/panolab-direct/blob/ea1
 
 ## Architecture foundation
 
-Draft R3 defines the boundaries that the documentation must explain. Existing contracts, source and historical evidence establish the baseline. Proposed interfaces and policies below require separate approval and qualification before implementation. The R2 destination inventory follows this foundation and is provisional.
+Draft R4 extends the R3 architecture foundation with inline design views, interface tables and evidence. Read the [product overview](#docs-03), [logical paths](#docs-13), [Rev B datapath](#docs-08) and [attachment configurations](#docs-09), then follow the [launch boundary](#docs-15), [lab and reference product](#docs-12), [flash access](#docs-06) and [golden-first boot lifecycle](#docs-07). Gray denotes host and external systems, blue PMC, green application and amber BSP or flash. Captions identify dashed relationships in each view. Existing contracts, source and historical evidence establish the baseline. Proposed interfaces and policies below require separate approval and qualification before implementation. The R2 destination inventory follows this foundation and is provisional.
 
 ### Device management and application attachment
 
 The stable, reusable PMC is CPU-less and uses one shared physical MAC/PHY path. It owns the hardware ARP/IPv4/UDP and DHCP management path, bounded native Etherbone, immutable build-time management MAC and board/image/slot identity, the interface-version ABI and the logical reconfiguration command. The common CSR bank stays private. Management is mandatory in every compatible configuration; there is no CPU, firmware, general network stack, reset controller or flash manager in the PMC. Host tools use the generated map, check compatibility and verify the physical unit before mutation and after reconnect. Bound rediscovery and verify destination identity and application behavior separately. Invalidate stale maps and sessions after reconfiguration and reconcile ambiguous commands before any deliberate retry.
 
-Each image may independently include either, both or neither of the two native 32-bit application attachments (DOCS-03).
+Each image may independently include either, both or neither of the two native 32-bit application attachments ([DOCS-13](#docs-13) and [DOCS-09](#docs-09)). DOCS-10 traces designated memory and peripheral access. DOCS-11 records a future Linux attachment candidate.
 
 - A designated 32-bit Wishbone slave window gives the host bounded, image-specific read/write access through Etherbone, not an application-master path into the common PMC bank. The application owns slave decode, native adaptation and the resources behind the window. Keep bounds, finite completion, timeout and isolation at the management boundary. Whole-SoC bus access, unrestricted raw flash access and a common debug controller are outside this contract.
 - A secondary L2 stream uses a distinct build-time assigned unicast MAC address and native 32-bit RX/TX frame endpoints through the shared physical MAC. The application owns its network adapter, MAC usage, IP/DHCP, protocols and any driver or width/clock adaptation; the PMC does not enforce the application TX source MAC. Preserve frame admission, byte lanes, discard and backpressure semantics from the joint amendment. Management has priority at frame boundaries; no lossless application service or symmetric fairness is promised. Shared MAC restart on management lease turnover can interrupt application traffic.
@@ -33,11 +33,349 @@ Each image may independently include either, both or neither of the two native 3
 
 Application reset, native LiteX CPU hold/release, bounded SRAM/DDR access, UARTCrossover, native BIOS Serial Flash Loader (SFL), LiteScope, video/input and other virtual I/O are application-owned uses. App-only reset leaves PMC and FPGA configuration running. Direct Etherbone/Wishbone transfers to an explicitly mapped memory slave do not require a running CPU; memory initialization, execution handoff and reset remain application responsibilities. Alternatively, a running CPU can load RAM via native BIOS/SFL through remote UART. A Linux application owns its CPU, RAM, boot firmware, network adapter and stack; no Linux-specific PMC feature is required. These are optional capabilities, not claims of implementation or qualification. The retained PRP demonstrates three configurations: Slot 0 PMC-only, Slot 1 CPU-less color bars, Slot 2 native LiteX CPU/BIOS, RAM, video terminal and a five-register UARTCrossover window. Neither reference application uses the optional L2 attachment or a direct memory/reset aperture. Historical Slot 2 hybrid UART loading and RAM execution demonstrated a 331-byte payload and five successful challenges with concurrent PMC access, but two of four RAM banks failed and full native SFL remains open. PRP is a reference example, not the limit of the architecture; retain independent PMC qualification of both optional interfaces, and distinguish outstanding existing PRP acceptance obligations from any new proposal to extend examples.
 
+| Optional application capability | Interface and ownership | Retained PRP scope |
+| --- | --- | --- |
+| Remote peripherals | Host Etherbone through a designated Wishbone slave to app-owned control/status | Slot 2 exposes five UARTCrossover registers |
+| UARTCrossover | App-owned remote UART console via the designated Wishbone window | Slot 2 BIOS console and hybrid load |
+| CPU reset or hold/release | App-local control and handoff, optionally exposed through a bounded register window. PMC remains operational during app-only reset | No dedicated remote reset aperture |
+| SRAM/DDR | Explicitly mapped app-owned memory slave with bounded access and defined initialization | Slot 2 integrated RAM with two failing banks on the retained deployment, no direct memory aperture |
+| CPU-independent loading | Etherbone writes an expressly mapped memory slave while the CPU is stopped or absent. App owns verification, reset and execution handoff | No direct loader aperture |
+| Native BIOS/SFL via UART | Running app CPU and BIOS accept serial traffic through UARTCrossover and load RAM | 331-byte hybrid transfer and five challenge responses. Full native SFL remains open |
+| LiteScope | App-owned analyzer, signals and bounded access where exposed | Optional capability |
+| Networking and Linux | Optional 32-bit L2, with application-owned adaptation, driver, stack and protocols. Linux also needs its own CPU, RAM and boot chain | Neither reference app uses L2. Slot 2 uses a bare-metal BIOS |
+| Virtual peripherals | App-specific video, input or other I/O via the applicable local resource, bounded Wishbone or app L2 | Slot 1 color bars, Slot 2 video terminal and UART |
+
 Requirements and source · [PMC contract and joint amendment](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md), [application integration §§5–20](../../PANOLAB_APPLICATION_MINIMAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt), [original Direct owner input §5](../../PANOLAB_DIRECT_owner_input_v1_0.txt), [host interface §§10–19](../../PANOLAB_HOST_INTERFACE_MINIMAL_SOFTWARE_ARCHITECTURE_V1_0_FINAL.txt), [management bounds](../../../shared/pmc/management.py), [Slot 2 composition](../../../projects/prp/qualification.py). Evidence · [PRP](../../../projects/prp/README.md) and [PMC engineering acceptance](../../../projects/pmc/README.md#r7-preliminary-engineering-acceptance).
+
+### DOCS-03
+
+**Product architecture.** Intended system composition. Applies to the Host Interface, FPGA target, and application integration. Color identifies the host, PMC, application and board-support roles. [DOCS-13](#docs-13) expands the host traffic paths. [DOCS-15](#docs-15) expands logical launch.
+
+```mermaid
+flowchart TD
+    H["Host Interface: discovery, control and communication"]:::host
+    subgraph Target["FPGA target built with LiteX"]
+        P["Reusable CPU-less PMC"]:::pmc
+        A["Application: hardware and software, when present"]:::app
+        B["Board support package"]:::board
+        B -->|"Board support"| P
+        B -->|"Board support"| A
+    end
+    H <-->|"Device Ethernet"| Target
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+```
+
+The Host Interface discovers and validates devices, controls them through the management ABI and communicates over the selected interfaces. The target composes the PMC and application as peers. The BSP supports both, adapting clocks, resets and board resources as required. Application hardware and software may include an optional CPU, native LiteX IP, custom HDL, peripherals and memory. Custom HDL remains subject to the existing source ownership and dependency policy. The original application specification concludes with four steps. Instantiate the PMC and application, connect the required interfaces, then build using LiteX. The device operates independently of the development laboratory ([DOCS-12](#docs-12)). [Host Interface](../../PANOLAB_HOST_INTERFACE_MINIMAL_SOFTWARE_ARCHITECTURE_V1_0_FINAL.txt) · [Application integration specification](../../PANOLAB_APPLICATION_MINIMAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt) · [Source and project architecture](../../PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md)
+
+The host reaches mandatory management through the shared physical link. Either optional attachment can be omitted independently. App L2 carries the Ethernet header and payload without preamble or FCS, with low-byte-first data, valid, ready, first, last and error. Earlier beats enable all lanes and the last beat enables contiguous low lanes. A fresh first discards an incomplete TX prefix. The designated slave exposes bounded application-owned resources. Both remote and proposed local launch requests go through admission ahead of one BSP backend ([DOCS-15](#docs-15)). [DOCS-08](#docs-08) traces the packet and lease flows. [PMC contract](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) · [PMC composition](../../../shared/pmc/core.py) · [Rev B BSP](../../../boards/pano_g2_rev_b/bsp.py)
+
+| Role | Responsibility |
+| --- | --- |
+| PMC | Mandatory management, shared MAC, DHCP lease, bounded Etherbone, identity, private CSR ABI and remote logical request |
+| Application | Owns payload, local reset and any optional Wishbone slave or L2 adaptation |
+| BSP | Board PHY, clock/reset and button semantics, validated logical slot map and single vendor launch backend |
+| Golden Slot 0 | Proposed single maintenance, bounded flash and boot-policy application. Implementation and name remain open |
+| Temporary SRAM bridge | Independent external provisioning, readback and recovery during temporary fabric replacement |
+| PRP | Reference compositions and scoped qualification evidence across PMC-only, color bars and Slot 2 LiteX |
+| Host | Discover and validate device/map, issue bounded requests and independently verify reconnect, destination and application behavior |
+
+### DOCS-13
+
+**Two logical Ethernet paths.** Source-backed PMC and BSP boundaries with illustrative app endpoints. Applies to logical addressing, mandatory management and independent optional attachments. Dashed links mark optional attachments. Blue identifies PMC logic, green app resources, amber board adaptation and gray the external network.
+
+```mermaid
+flowchart TD
+    N["Physical Ethernet network"]:::host <--> P["Rev B board PHY and native PHY interface"]:::board
+    subgraph PMC["CPU-less PMC"]
+        S["One shared physical MAC: RX admission and TX selection"]:::pmc
+        M["Primary management MAC: ARP, IPv4 and UDP"]:::pmc
+        L["Secondary app MAC address: native frame RX/TX"]:::pmc
+        D["DHCP → management IP and lease validity"]:::pmc
+        E["Native Etherbone Wishbone master"]:::pmc
+        C["Private common CSR bank"]:::pmc
+        S <--> M
+        S <-.-> L
+        M <--> D
+        M <--> E
+        E <-->|"32-bit Wishbone"| C
+    end
+    subgraph App["Optional application attachments"]
+        W["Designated application Wishbone slave"]:::app
+        A["App-owned L2 adapter, driver or protocol logic"]:::app
+    end
+    P <--> S
+    E <-.->|"Bounded 32-bit Wishbone"| W
+    L <-.->|"Native 32-bit L2 frames"| A
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+```
+
+The physical network enters through the board PHY and a shared MAC core. The primary address serves the mandatory hardware management stack. DHCP maintains the lease and Etherbone drives the private CSR branch and optional designated app slave. The independently optional secondary address identifies frames for the app-owned adapter on the same MAC core. [DOCS-08](#docs-08) expands framing, clock crossings, widths and lease behavior. [PMC contract](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) · [PMC composition](../../../shared/pmc/core.py) · [Management endpoint](../../../shared/pmc/management.py)
+
+### DOCS-08
+
+**Rev B Ethernet datapath and management separation.** Source-backed as-built view. Applies to the native 32-bit PMC system path and optional L2 contract, with board-specific PHY framing. Dashed edges mark optional app connections.
+
+```mermaid
+flowchart TD
+    subgraph PHY["Rev B PHY boundary"]
+        W["Physical GMII 8 / MII 4"]
+        N["Native PHY byte streams"]
+        W <--> N
+    end
+    subgraph Wire["Native MAC in PHY clock domains"]
+        R["RX 8: check and strip preamble/FCS, check frame length"]
+        X["RX 8 to 32, then packet-drop FIFO"]
+        T["TX 32 to 8"]
+        Y["TX 8: pad, insert FCS and preamble, frame FIFO and gap"]
+        R --> X
+        T --> Y
+    end
+    subgraph CDC["Buffered CDC, 32-bit beats"]
+        CR["RX to system"]
+        CT["TX to PHY"]
+    end
+    subgraph SYS["System-clock packet path, 32-bit beats"]
+        SR["MAC system RX and boundary buffer"]
+        ST["MAC system TX and boundary buffer"]
+        D["RX admission and optional app frame copy"]
+        A["TX selection: management priority at frame boundaries"]
+        M["Management logical MAC, packetizer and EtherType crossbar"]
+        IP["IPv4"]
+        U["UDP"]
+        AR["ARP"]
+        DH["DHCP UDP 68"]
+        EB["Bounded Etherbone UDP 1234"]
+        SR --> D --> M
+        M --> A --> ST
+        M <--> AR
+        M <--> IP <--> U
+        U <--> DH
+        U <--> EB
+    end
+    N --> R
+    X --> CR --> SR
+    ST --> CT --> T
+    Y --> N
+    D -.->|"Optional 32-bit app RX"| APP["Distinct application logical MAC and app-owned L2"]
+    APP -.->|"Optional 32-bit app TX, complete frames"| A
+    DH --> LEASE["Management IP and lease validity"]
+    EB <-->|"Bounded 32-bit Wishbone"| CSR["Private common CSR bank"]
+    EB <-.->|"Optional designated 32-bit Wishbone"| WB["Application slave"]
+    class W,N board
+    class R,X,T,Y,CR,CT,SR,ST,D,A,M,IP,U,AR,DH,EB,LEASE,CSR pmc
+    class APP,WB app
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+```
+
+RX checks frames at byte width, widens them before packet buffering and CDC, then distributes 32-bit beats to management and, when fitted, an eligible app frame copy. App RX backpressure does not block management. With app L2 enabled, TX chooses a frame at system width before the CDC. Without it, management feeds the TX boundary buffer directly. Native TX narrows in the PHY TX domain and formats at byte width. DHCP sets the management IP/valid state. Etherbone separately reaches Wishbone, including the private CSR bank and any optional designated slave. `pmc_net` uses the system clock with separate lease-restart reset. [PMC composition](../../../shared/pmc/core.py) · [RX admission](../../../shared/pmc/admission.py) · [Native MAC core](../../../third_party/liteeth/a54c730c-pristine/src/liteeth/mac/core.py) · [DHCP](../../../shared/pmc/dhcp.py) · [Management endpoint](../../../shared/pmc/management.py)
+
+| Property | PMC management path | Application L2 path |
+| --- | --- | --- |
+| MAC identity | Immutable build-time management MAC | Separate assigned unicast MAC. Application sets its TX source |
+| Physical Ethernet | Shared physical MAC and PHY | Same physical MAC and PHY |
+| Network layer | Hardware ARP and IPv4, UDP for DHCP and Etherbone | Native L2 handoff, with any higher layers owned by the application |
+| IP | PMC obtains its management IPv4 lease via DHCP | Application selects its own addressing and DHCP or other configuration when needed |
+| Interface | Etherbone to private common CSRs and, when enabled, a bounded designated Wishbone slave | Optional native 32-bit RX/TX frame endpoints and application-owned adapter, driver and protocols |
+| Purpose | Device discovery, management, logical reconfiguration and optional bounded hardware access | Application-specific traffic |
+| CPU | Management runs entirely in hardware | Application CPU optional. Hardware endpoints can implement their own protocols |
+| Presence | Mandatory in every compatible image. Designated Wishbone is optional | Optional independently of designated Wishbone |
+
+| Stage | Data bits per beat or physical transfer | Behavior |
+| --- | ---: | --- |
+| Rev B GMII pins | 8 | Byte per transfer, 125 MHz |
+| Rev B MII pins | 4 | Nibble per transfer, 25 or 2.5 MHz |
+| Native PHY facing the MAC | 8 | GMII passes bytes. MII packs/unpacks two nibbles per byte |
+| Native MAC framing and checks | 8 | PHY-clocked preamble, CRC/FCS and padding or length processing |
+| Native conversion | 8 → 32 RX, 32 → 8 TX | Conversion in the respective PHY clock domain |
+| Buffered CDC | 32 | RX after widening and packet-drop FIFO. TX before narrowing |
+| System MAC ports and buffers | 32 | Full RX/TX beats |
+| MAC packetizer, depacketizer and EtherType crossbar | 32 | Management frame and payload beats |
+| RX admission and distribution | 32 | Management admission and optional independent app frame copy |
+| TX arbitration | 32 | Optional app queue and management-priority frame selection |
+| ARP, IPv4 and UDP | 32 | Native protocol streams |
+| DHCP and Etherbone UDP | 32 | UDP payload beats, with lease and bus functions separate |
+| Native management and optional app Wishbone | 32 | Data words and four byte selects. The management master uses a 30-bit word address, translated to the app window offset |
+| Optional app RX/TX | 32 | Ethernet frames with four byte enables and four error bits |
+
+Widths describe payload beats, bus data words or active physical lines as labeled. MAC addresses are 48 bits, IPv4 addresses 32 bits and UDP ports 16 bits. Etherbone uses wire byte addresses and 8-bit record count and byte-enable fields. [Native protocol layouts](../../../third_party/liteeth/a54c730c-pristine/src/liteeth/common.py) · [GMII/MII selection](../../../third_party/liteeth/a54c730c-pristine/src/liteeth/phy/parallel/gmii_mii.py) · [MII conversion](../../../third_party/liteeth/a54c730c-pristine/src/liteeth/phy/parallel/mii.py)
+
+The management composition sets `dw` to 32 and leaves formatting in the native PHY clock domains. [`shared/pmc/core.py:206–210`](../../../shared/pmc/core.py)
+
+```python
+        dw = 32
+        self.mac = mac = LiteXModule()
+        mac.core = LiteEthMACCore(phy, dw, with_sys_datapath=False,
+            with_preamble_crc=True, with_store_and_forward=True,
+            tx_cdc_buffered=True, rx_cdc_buffered=True, sys_clk_freq=freq)
+```
+
+Both app constructors use the same 32-bit endpoint description. [`shared/pmc/core.py:113,153`](../../../shared/pmc/core.py)
+
+```python
+        desc = eth_phy_description(32)
+```
+
+| Boundary | Standard to preserve |
+| --- | --- |
+| PMC system packet path | Native 32-bit beats through MAC system endpoints and management protocols |
+| Optional app L2 | Native 32-bit frames under the joint interface amendment. App owns further adaptation |
+| Management and designated app Wishbone | Native 32-bit data with bounded access |
+| External PHY and MAC wire side | BSP-specific pins and timings. Use native PHY framing appropriate to the board, byte-wide on Rev B |
+
+Original PMC §18, Application §11 and Virtual I/O specified 8-bit app endpoints. Rebaseline rule 4 separately removed mandatory system and app widths and preferred evaluating native 32-bit. The joint contract records passing 8/32/64-bit native frame tests and selects 32 bits for the system path and app attachment, matching DHCP/Etherbone. Carry the effective interfaces into the consolidation without redesign. [Original PMC §18, line 759](../../PANOLAB_PMC_MINIMAL_HARDWARE_ARCHITECTURE_V1_0_FINAL.txt) · [Application §11, line 456](../../PANOLAB_APPLICATION_MINIMAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt) · [Virtual I/O, line 587](../../PANOLAB_VIRTUAL_IO_MINIMAL_PERIPHERAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt) · [Rebaseline rule 4, line 34](../../PANOLAB_PMC_TRUSTED_COMPONENT_REBASELINE_DIRECTIVE.txt) · [Joint contract](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md#joint-pmc--application-ethernet-interface-amendment)
+
+R5 moved formatting/checking into the byte-wide PHY clock domains to avoid the repeated 32-bit per-lane CRC selection critical path. Retained routed fixtures met 125 MHz. [Integration rationale, `shared/pmc/core.py:211–214`](../../../shared/pmc/core.py) · [PMC routed fixture report](../../../projects/pmc/README.md)
+
+| Retained R5 ISE fixture at 125 MHz | Worst system slack | Slice LUTs | Timing violations |
+| --- | ---: | ---: | ---: |
+| Management only | +0.324 ns | 5,226 | 0 |
+| Application loopback | +0.201 ns | 5,612 | 0 |
+
+| Raw capacity at one transfer per cycle | Calculation | Rate before overhead |
+| --- | --- | ---: |
+| System-side beat | 32 bits × 125 MHz | 4 Gbit/s |
+| Rev B GMII transfer | 8 bits × 125 MHz | 1 Gbit/s |
+
+The raw calculation describes capacity before framing, buffering and stalls. Historical digital app throughput was about 717/686 Mbit/s TX/RX at equal clocks and 518/577 Mbit/s in the distinct-clock fixture. The later Rev B GTX phase correction demonstrated physical DHCP, ARP and Etherbone. Physical application L2 throughput and live mode-switch qualification remain open. PRP routed evidence has separate fixture provenance. [Digital measurements and gaps](../../../projects/pmc/README.md) · [Physical GTX correction](../../../boards/pano_g2_rev_b/README.md) · [PRP evidence](../../../projects/prp/README.md)
+
+The source and retained generated Slot 0 HDL agree with the documented 32-bit system and app interface selection, native PHY-domain byte processing and distinct PHY pin widths. The generated Slot 0 fixture corroborates the shared MAC stages without exercising optional app L2. Keep this source conclusion, the routed fixtures, digital throughput and physical qualification at their respective evidence levels. Width review job `473d7f602dd9409b8e48f16515d0aae5` records the trace, including `build/platform-production-source-check-slot0-final/gateware/pmc.v:2551,2848`.
+
+### DOCS-09
+
+**Four application attachment configurations.** Intended composition with source-backed independent compile-time options. Applies to attachment selection and omission of unused resources. Each panel shows mandatory management and both attachment positions. Solid paths are connected in that composition. Dashed paths terminate at an absent connection. Examples illustrate possible app roles.
+
+```mermaid
+flowchart TD
+    subgraph UpperRow[" "]
+        direction LR
+        subgraph MPanel["Management only"]
+            direction TB
+            MNet["Mandatory management"]:::host <--> MPMC["CPU-less PMC"]:::pmc
+            MApp["Example: Standalone monitoring or CPU-less color bars"]:::app
+            MPMC -.->|"32-bit Wishbone"| MWBOff["Not connected"]:::host
+            MPMC -.->|"32-bit native L2 RX/TX"| ML2Off["Not connected"]:::host
+            ML2Off ~~~ MApp
+        end
+        subgraph WPanel["Managed"]
+            direction TB
+            WNet["Mandatory management"]:::host <--> WPMC["CPU-less PMC"]:::pmc
+            WApp["Example: Remote UART console"]:::app
+            WPMC <-->|"32-bit Wishbone"| WApp
+            WPMC -.->|"32-bit native L2 RX/TX"| WL2Off["Not connected"]:::host
+        end
+        MPanel ~~~ WPanel
+    end
+    subgraph LowerRow[" "]
+        direction LR
+        subgraph NPanel["Networked"]
+            direction TB
+            NNet["Mandatory management"]:::host <--> NPMC["CPU-less PMC"]:::pmc
+            NApp["Example: L2 packet processing"]:::app
+            NPMC -.->|"32-bit Wishbone"| NWBOff["Not connected"]:::host
+            NPMC <-->|"32-bit native L2 RX/TX"| NApp
+        end
+        subgraph FPanel["Fully connected"]
+            direction TB
+            FNet["Mandatory management"]:::host <--> FPMC["CPU-less PMC"]:::pmc
+            FApp["Example: Networked SoC with remote diagnostics"]:::app
+            FPMC <-->|"32-bit Wishbone"| FApp
+            FPMC <-->|"32-bit native L2 RX/TX"| FApp
+        end
+        NPanel ~~~ FPanel
+    end
+    UpperRow ~~~ LowerRow
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+```
+
+Select the two attachments independently when elaborating a target. Management-only has both absent, managed has only designated Wishbone, networked has only L2, and fully connected has both. These are four compositions of one PMC. Omit the designated window when no `app_bus` is supplied and omit the application frame ports and their queues when `application_mac` is absent. Omit unused app-side adapters, buffers and protocol logic as well. The application CPU, if any, is an independent choice. Common management remains present throughout. [Application integration §§8–11](../../PANOLAB_APPLICATION_MINIMAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt) · [PMC composition](../../../shared/pmc/core.py) · [Wishbone window](../../../shared/pmc/management.py)
+
+### DOCS-10
+
+**Direct memory and peripheral access.** Source-backed PMC boundary and intended application mappings. Applies to CPU-independent direct Etherbone access and app-owned initialization and reset. Dashed edges mark the optional window and CPU handoff.
+
+```mermaid
+flowchart TD
+    H["Host LiteX tools"]:::host
+    subgraph PMC["CPU-less PMC"]
+        E["Native Etherbone Wishbone master"]:::pmc
+        P["Private common CSR bank"]:::pmc
+        E <-->|"Private management range"| P
+    end
+    subgraph App["Application-owned resources"]
+        W["Designated 32-bit Wishbone slave"]:::app
+        C["CSRs and local reset controls"]:::app
+        M["Explicit BRAM, SRAM, DDR or framebuffer mapping"]:::app
+        I["Selected UART, I/O or LiteScope registers"]:::app
+        A["App clock and reset logic"]:::app
+        D["App DDR controller and initialization"]:::app
+        CPU["Optional CPU execution handoff"]:::app
+        W <--> C
+        W <--> M
+        W <--> I
+        A --> C
+        A --> M
+        A --> I
+        D --> M
+        C -.-> CPU
+    end
+    H <-->|"Ethernet"| E
+    E <-.->|"Optional bounded aperture"| W
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+```
+
+The original owner input §5.3 specifies workstation → Ethernet → LiteEth/Etherbone → Wishbone → FPGA registers and memory, using existing LiteX host tools. Under the effective PMC contract that path reaches app-owned resources only through the designated slave's configured range. Expose explicitly selected control/status and memory regions, framebuffer, instrumentation and peripherals. The whole application bus stays private. Transfers can proceed with the CPU stopped or absent when the mapped hardware is clocked, ready and out of reset. App clock/reset and DDR initialization are separate prerequisites. Writing memory and releasing a CPU to execute it are separate operations. The retained Slot 2 window exposes only five UARTCrossover registers. Its CPU-assisted UART load is separate evidence, with direct memory/reset access still unqualified. [Original Direct owner input §5.3](../../PANOLAB_DIRECT_owner_input_v1_0.txt) · [PMC contract](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) · [Management bounds](../../../shared/pmc/management.py) · [PRP evidence](../../../projects/prp/README.md)
+
+### DOCS-11
+
+**Future RISC-V Linux networking over native app L2.** Source-verified candidate components and proposed integration. Applies to app-owned networking and its separation from the PMC Etherbone Wishbone attachment. Dashed frame links show the proposed integration. Solid links trace the adapter and app-local interfaces within that candidate.
+
+```mermaid
+flowchart TD
+    subgraph PMC["PMC native L2 boundary"]
+        R["PMC app_rx"]:::pmc
+        X["PMC app_tx"]:::pmc
+    end
+    subgraph App["Future RISC-V Linux application"]
+        subgraph Adapter["Native LiteEthMACWishboneInterface"]
+            S["Frame sink"]:::app --> SR["App-owned RX packet-slot SRAM"]:::app
+            ST["App-owned TX packet-slot SRAM"]:::app --> T["Frame source"]:::app
+            C["Adapter CSRs and events"]:::app
+        end
+        B["Application local SoC bus"]:::app
+        Q["RISC-V CPU and Linux NIC driver"]:::app
+        N["eth0: app MAC, IP, TCP and DHCP"]:::app
+        SR -->|"bus_rx reads"| B
+        B -->|"bus_tx writes"| ST
+        C <-->|"Control and status"| B
+        C -->|"IRQ via app interrupt controller"| Q
+        B <--> Q
+        Q <--> N
+    end
+    R -.->|"32-bit RX frames"| S
+    T -.->|"32-bit TX frames"| X
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+```
+
+The pinned `LiteEthMACWishboneInterface` exposes native frame `sink` and `source`, connects them to `LiteEthMACSRAM`, and presents `bus_rx` and `bus_tx` for the packet slots. The SRAM reader/writer provide CSRs and events for RX availability and TX completion, combined through `SharedIRQ`. Wire PMC `app_rx` into the adapter sink and the adapter source into PMC `app_tx`. Map the slots and CSRs to the app-local SoC bus and route the IRQ through the app interrupt controller. Linux owns the driver, `eth0`, application MAC, IP, TCP and DHCP. The optional PMC Etherbone/Wishbone window is independent of these local buses. The candidate uses native handshaked frame streams and CPU-accessible packet SRAM. It needs neither virtual GMII nor mandatory DMA.
+
+Source inspection confirms the reusable blocks. Integration still needs device-tree and driver adaptation, including the actual packet-memory map, CSR/event and IRQ contract, MAC provisioning and link reporting. The pinned stock LiteX Ethernet helper and DTS generator provide reference mappings for their expected full PHY-facing configuration. Confirm byte order, final-lane semantics, slot sizing, clock/reset adaptation and congestion behavior, then qualify the selected Linux driver and board behavior. Compatibility and physical operation remain open. [Pinned LiteEth Wishbone interface](../../../third_party/liteeth/a54c730c-pristine/src/liteeth/mac/wishbone.py) · [Pinned LiteEth SRAM](../../../third_party/liteeth/a54c730c-pristine/src/liteeth/mac/sram.py) · [Pinned LiteX SoC helper](../../../third_party/litex/afed6623-pristine/src/litex/soc/integration/soc.py) · [Pinned LiteX DTS generator](../../../third_party/litex/afed6623-pristine/src/litex/tools/litex_json2dts_linux.py)
 
 ### Logical reconfiguration and physical ownership
 
-The BSP owns PHY timing, physical clock/reset adaptation and sampled button semantics. Rev B uses PHY-derived 125 MHz for PMC and an 8-bit physical interface. Preserve a vendor-neutral logical FPGA configuration/reconfiguration boundary; ICAP is the Xilinx implementation, not the common architectural name. Other families may provide native remote-update mechanisms and require their own BSP qualification. The Rev B backend maps logical slots through the validated board layout to the existing single Spartan-6 ICAP sequencer. The current slot requests full reload and Slot 0 is the recovery target, not necessarily physical flash address zero. Unknown targets or an absent qualified map inhibit launch. IPROG triggers a native configuration-engine read and full fabric replacement, including PMC. The host CSR request supplies no completion or health acknowledgment. Same-image reload needs independent restart evidence.
+The BSP owns PHY timing, physical clock/reset adaptation and sampled button semantics. Rev B uses PHY-derived 125 MHz for the PMC system clock. The board bus uses eight active data lines in GMII and four in MII. The native PHY presents an 8-bit MAC-facing stream in both modes (DOCS-08). Preserve a vendor-neutral logical FPGA configuration/reconfiguration boundary; ICAP is the Xilinx implementation, not the common architectural name. Other families may provide native remote-update mechanisms and require their own BSP qualification. The Rev B backend maps logical slots through the validated board layout to the existing single Spartan-6 ICAP sequencer. The current slot requests full reload and Slot 0 is the recovery target, not necessarily physical flash address zero. Unknown targets or an absent qualified map inhibit launch. IPROG triggers a native configuration-engine read and full fabric replacement, including PMC. The host CSR request supplies no completion or health acknowledgment. Same-image reload needs independent restart evidence.
 
 Propose an optional trusted local logical-slot request with a grant on backend capture, independent of DHCP. Use one admission point and the existing backend for host and local requests, with deterministic arbitration and reset-safe request/target handling. A shared interlock must exclude launches during flash ownership, erase/program, verification, metadata commit or an unsafe bus state. Reset or uncertainty must leave launch inhibited until safety is established. Keep the existing host wire ABI, including CSR semantics and remote lease admission. The local request and interlock are open design work. The proposal uses the single existing reconfiguration controller and preserves the common interface.
 
@@ -47,34 +385,168 @@ Distinguish a physical configuration reset from a PLL or fabric reset and from t
 
 Requirements and source · [PMC contract](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md), [common registers](../../../shared/pmc/registers.py), [PMC composition](../../../shared/pmc/core.py), [Rev B BSP](../../../boards/pano_g2_rev_b/bsp.py). Evidence · DOCS-04 and the ledger section “Platform production source consolidation.”
 
-### Flash access and retained deployment
+### DOCS-15
 
-**DOCS-06 · Flash paths.** Source-backed external programming and native configuration, with proposed bounded in-system ownership.
+**Logical slot selection and configuration.** Existing host path and proposed local request and interlock. Dashed edges mark proposed relationships. Applies to the common CSR ABI and BSP ownership of physical configuration.
 
 ```mermaid
 flowchart TD
-    H["External openFPGALoader"] -->|"JTAG loads temporary fabric"| J["SRAM SPI bridge replaces PMC and app"]
-    J <-->|"Provision, recover or read back"| F["Board configuration NOR"]
-    P["Power-on or qualified configuration reset"] --> C["Native FPGA configuration engine"]
-    R["PMC logical-slot request"] --> B["BSP vendor reconfiguration backend"]
-    B --> C
-    F -->|"Native SPI configuration read"| C
-    C -->|"Load complete image"| I["PMC and application"]
-    H2["Host via existing PMC attachment"] -.-> A["Proposed Slot 0 application"]
-    A <-->|"Bounded access under flash and launch interlock"| F
-    A -.->|"Proposed local request and shared admission"| R
+    H["Host Interface"]:::host -->|"Etherbone"| C["PMC private CSR: remote logical-slot request"]:::pmc
+    C -->|"Existing remote admission and lease checks"| Q["Logical-slot capture before vendor launch"]:::pmc
+    A["Trusted local application"]:::app -.->|"Proposed request and target"| Q
+    Q -.->|"Proposed grant on capture"| A
+    I["Proposed flash and launch interlock"]:::board -.->|"Inhibit unless safe"| Q
+    Q -->|"Admitted logical slot"| B["BSP: validated slot mapping and single backend"]:::board
+    B -->|"Rev B ICAP/IPROG"| F["Native FPGA configuration hardware"]:::board
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
 ```
 
-The temporary JTAG-to-SPI bridge supports blank-board provisioning and independent recovery. Loading it into configuration SRAM replaces the entire running design and requires no functioning PMC or application. Native startup is performed by the configuration engine before any PMC or application exists; warm logical-slot commands reach the same engine through the BSP. The configuration engine reads the selected SPI image; it is not a general PMC flash data path. A future Slot 0 image may program via its own bounded flash controller and selected application attachment. These are separate paths with exclusive flash ownership where they share the device.
+The existing host request enters through the PMC common CSR ABI. The local proposal adds a trusted request at the same admission boundary, with grant on capture and a shared safety interlock. Both routes use the single BSP backend. Native configuration replaces the whole fabric, and destination checks establish completion. [Common registers](../../../shared/pmc/registers.py) · [PMC composition](../../../shared/pmc/core.py) · [Rev B BSP](../../../boards/pano_g2_rev_b/bsp.py)
+
+### Laboratory, reference deployment and flash access
+
+### DOCS-05
+
+**Laboratory agent authority and engineering access.** Source-backed organizational and deployment view. Applies to owner direction, scoped implementation, independent verification and authorized publication.
+
+```mermaid
+flowchart TD
+    O["Owner: vision and approval"]:::host --> C["ChatGPT: systems engineering and independent verification"]:::host
+    C -->|"Authenticated MCP"| L["PanoLab Direct: laptop laboratory"]:::host
+    L -->|"Scoped Codex assignment"| X["Codex: implementation"]:::host
+    X -->|"Results and evidence"| L
+    L -->|"Authorized Git operations"| G["GitHub: published source and history"]:::host
+    L <-->|"Development and verification via Ethernet and USB/JTAG"| F["FPGA device"]:::board
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+```
+
+The owner directs ChatGPT. ChatGPT scopes and independently verifies Codex work. The laptop laboratory runs the managed work and supplies engineering access and evidence. Authorized Git operations publish to GitHub. [DOCS-02](#docs-02) expands the lab deployment and [DOCS-12](#docs-12) shows its relationship to the standalone product. [Engineering policy](../../../AGENTS.md) · [Lab architecture](../../../docs/ARCHITECTURE.md)
+
+### DOCS-12
+
+**Laboratory, reusable device and reference deployment.** System context with historical Rev B reference compositions and a dashed future product direction. Applies to the boundary between engineering and runtime, and to retained versus proposed Slot 0 roles.
+
+```mermaid
+flowchart TD
+    L["PanoLab laboratory"]:::host
+    H["Runtime Host Interface"]:::host
+    subgraph Device["Standalone reusable FPGA device"]
+        P["Mandatory PMC"]:::pmc
+        A["Application when present"]:::app
+        B["Board support package"]:::board
+        B --> P
+        B --> A
+    end
+    L -->|"Develop, provision and verify"| Device
+    H <-->|"Runtime Ethernet"| Device
+    Device --> R["Retained PRP on Rev B"]:::board
+    R --> S0["Slot 0: PMC-only management"]:::pmc
+    R --> S1["Slot 1: CPU-less color bars"]:::app
+    R --> S2["Slot 2: LiteX development SoC and remote UART"]:::app
+    Device -.->|"Proposed future Slot 0 composition"| G["Single golden application for flash and recovery"]:::app
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+```
+
+The lab supports engineering and provisioning. The device runs independently over Ethernet with board support for the mandatory PMC and any application. The retained PRP illustrates three image compositions. The separate future branch proposes a unified golden Slot 0 flash and recovery application. Anchor naming remains open, and the historical transactional update objective awaits adoption and qualification. [DOCS-04](#docs-04) covers the observed PRP transitions and [DOCS-07](#docs-07) covers proposed boot policy. [Lab architecture](../../../docs/ARCHITECTURE.md) · [PRP evidence](../../../projects/prp/README.md) · [Anchor evidence](../../../projects/anchor/README.md)
+
+### DOCS-04
+
+**Historical physical observation on the retained configuration.** Applies to PRP-7/8 and the six directed transitions. Edges summarize the December 11 ledger observations. DOCS-06 covers independent recovery and DOCS-07 covers proposed boot policy.
+
+```mermaid
+flowchart TD
+    B["Cold boot"] --> S0["Slot 0: PMC only"]
+    S0 -->|"0 to 1"| S1["Slot 1: CPU-less color bars"]
+    S0 -->|"0 to 2"| S2["Slot 2: LiteX SoC and remote UART"]
+    S1 -->|"1 to 0"| S0
+    S1 -->|"1 to 2"| S2
+    S2 -->|"2 to 0"| S0
+    S2 -->|"2 to 1"| S1
+    class B board
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+    class S0 pmc
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    class S1,S2 app
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+```
+
+Cold boot reached Slot 0 and ICAP traversed all six directed edges on the retained configuration. A common CSR request maps a logical slot through the BSP's validated same-unit private layout to IPROG. The retained Slot 0 was PMC-only. Preserve all six direct edges as existing capability and keep forced fallback, same-image reload, final source-to-bitstream, installed-artifact and application qualification open. [Evidence ledger](../../../docs/EVIDENCE.md#platform-production-source-consolidation--2026-12-10-utc)
+
+### DOCS-06
+
+**Flash access and logical regions.** Source-backed external programming and native configuration, with proposed bounded in-system ownership. Applies to provisioning, configuration reads, protected regions and launch safety. Dashed links mark proposed maintenance paths.
+
+```mermaid
+flowchart TD
+    subgraph External["External JTAG"]
+        direction TB
+        H["Laptop running openFPGALoader"] -->|"USB"| X["Xilinx Platform Cable USB programmer"]
+        X -->|"JTAG to Spartan-6 configuration SRAM"| J["Temporary SPI bridge replaces PMC and application"]
+    end
+    subgraph Native["Native configuration"]
+        direction TB
+        P["Cold start or configuration reset"] --> C["FPGA configuration engine"]
+        R["Admitted warm logical-slot request"] --> B["BSP vendor backend"]
+        B --> C
+        C -->|"Load complete image"| I["Mandatory PMC and app when present"]
+    end
+    subgraph Future["Proposed in-system maintenance"]
+        direction TB
+        H2["Host via selected PMC app attachment"] -.-> A["Golden Slot 0 application: CPU firmware or FSM"]
+        A -.-> S["App-owned SPI controller under shared interlock"]
+        A -.->|"Local request to shared admission, DOCS-15"| R
+    end
+    J <-->|"SPI read/write and readback within authorized bounds"| F["Rev B 16 MiB SPI NOR: exclusive ownership"]
+    F -->|"Selected image, native SPI read"| C
+    S <-.->|"Proposed bounded read/write and verify"| F
+    F --- L["Logical regions: golden image, application images, proposed boot state, protected identity"]
+    class H,X,H2 host
+    class A,S app
+    class I pmc
+    class J,P,C,R,B,F,L board
+    classDef pmc fill:#dbeafe,stroke:#33638d,color:#12243a
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+```
+
+The laptop runs openFPGALoader over USB to the Xilinx programmer, which loads the temporary bridge through JTAG into Spartan-6 configuration SRAM. The bridge accesses the Rev B 16 MiB NOR over SPI for external provisioning, readback and independent recovery. Loading it into configuration SRAM replaces the entire running design and requires no functioning PMC or application. Native startup is performed by the configuration engine before any PMC or application exists; warm logical-slot commands reach the same engine through the BSP. The configuration engine reads the selected SPI image; it is not a general PMC flash data path. A future Slot 0 image may program via its own bounded SPI controller, with host operations mediated by the selected app attachment. Each path must have exclusive flash ownership while using the device. External writes follow the authorized board bounds. Proposed routine in-system writes target only eligible inactive app extents and separately authorized mutable boot state. Protect golden, last-known-good and the entire identity erase unit. These logical regions assign no physical offsets, sizes or erase sectors.
 
 Requirements and source · [native loader acceptance](../../PANOLAB_OPENFPGALOADER_EXECUTION_PLAN_V1_0.txt), [bridge operating profile](../../../boards/pano_g2_rev_b/spi_bridge/README.md), [BSP](../../../boards/pano_g2_rev_b/bsp.py), and the [separate Slot 0 planning initiative](../slot0-flash/PLAN.md).
 Evidence · On the retained PRP deployment, external programming targeted 51 of 64 erase sectors across three slots, 17 sectors each. The confirming full 16 MiB readback matched the expected image and verified protected extents after an initial discrepancy whose cause remains open. Cold Slot 0 entry and all six directed transitions were observed on that deployment (DOCS-04). Those results leave fresh routed-artifact closure, forced fallback, same-image reload, in-system programming and final application qualification open. The retained layout has 64 erase sectors of 256 KiB and 256-byte pages. Slot 0 starts at physical byte zero on this retained direct-start deployment; this is a BSP/layout decision, not a universal rule. A vendor-native startup header may select another initial image on a qualified target, but no new header or layout is proposed here. In-slot padding and untouched sectors retain their existing ownership. The observed map grants no new allocation. [Evidence ledger](../../../docs/EVIDENCE.md#platform-production-source-consolidation--2026-12-10-utc)
 
+### DOCS-14
+
+**Historical external JTAG provisioning.** Source-backed temporary configuration path with retained PRP programming evidence. Applies to external provisioning, readback and independent recovery.
+
+```mermaid
+flowchart TD
+    H["Laptop running openFPGALoader"]:::host -->|"USB"| P["Xilinx Platform Cable USB programmer"]:::host
+    subgraph FPGA["Spartan-6 FPGA"]
+        B["Configuration SRAM: temporary SPI bridge replaces the running fabric"]:::board
+    end
+    P -->|"JTAG configuration load"| B
+    B <-->|"SPI read/write and readback"| F["Rev B 16 MiB SPI NOR"]:::board
+    classDef host fill:#e5e7eb,stroke:#4b5563,color:#111827
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+```
+
+The laptop drives the programmer over USB. JTAG loads the temporary bridge into volatile FPGA configuration SRAM in place of the PMC and application. The bridge reaches the NOR over SPI within the authorized board bounds. [DOCS-06](#docs-06) compares this path with native configuration reads and prospective app-owned writes. [Loader acceptance](../../PANOLAB_OPENFPGALOADER_EXECUTION_PLAN_V1_0.txt) · [Bridge operating profile](../../../boards/pano_g2_rev_b/spi_bridge/README.md) · [PRP evidence](../../../projects/prp/README.md)
+
 ### Single golden Slot 0 application
 
-The architecture calls for one golden Slot 0 boot and flash application, with Anchor as an undecided name for that role. Earlier descriptions of a separate flashing concept give way to this single role. CPU firmware versus a hardware state machine driven by host software remains unselected, superseding the legacy CPU assumption for this draft. Keep policy with the Slot 0 application, reusing appropriate native LiteX/LiteSPI and qualified historical components where applicable; do not require a CPU, a particular update protocol or another common hardware framework. Keep the whole identity erase unit protected and separate from mutable boot state. Protect golden and last-known-good extents from routine app writes. Expose only bounded, authorized application operations through the selected existing attachment. No unrestricted raw flash command/address window or new common PMC programming ABI.
+The architecture calls for one golden Slot 0 boot and flash application, with Anchor as an undecided name for that role. Earlier descriptions of a separate flashing concept give way to this single role. The historical transactional update objective, including power-loss behavior and rollback, remains for explicit disposition and qualification. [Rescue V1](../../PANOLAB_RESCUE_V1.md) · [Anchor evidence](../../../projects/anchor/README.md) CPU firmware versus a hardware state machine driven by host software remains unselected, superseding the legacy CPU assumption for this draft. Keep policy with the Slot 0 application, reusing appropriate native LiteX/LiteSPI and qualified historical components where applicable; do not require a CPU, a particular update protocol or another common hardware framework. Keep the whole identity erase unit protected and separate from mutable boot state. Protect golden and last-known-good extents from routine app writes. Expose only bounded, authorized application operations through the selected existing attachment. No unrestricted raw flash command/address window or new common PMC programming ABI.
 
-**DOCS-07 · Golden-first boot lifecycle.** Intended ownership and proposed phased behavior. Applies to Slot 0 policy, the BSP recovery boundary and writable-slot launch admission.
+### DOCS-07
+
+**Golden-first boot lifecycle.** Intended ownership and proposed phased behavior. Applies to Slot 0 policy, the BSP recovery boundary and writable-slot launch admission.
 
 ```mermaid
 flowchart TD
@@ -86,6 +558,10 @@ flowchart TD
     V -->|"Verified target and flash safe"| A["Selected image via single BSP backend"]
     V -->|"Rejected or uncertain"| M
     A -->|"Intentional return to 0"| G
+    class C,R,V,A board
+    classDef board fill:#fef3c7,stroke:#92400e,color:#451a03
+    class G,M app
+    classDef app fill:#dcfce7,stroke:#397058,color:#132c21
 ```
 
 On startup, golden Slot 0 offers maintenance and explicit launch. The proposed final boot model supports both indefinite manual maintenance and configurable automatic launch of a selected valid image on positively qualified cold entry, independent of host/network availability or DHCP. A held physical button suppresses autoboot; five seconds is the historical unqualified timeout candidate, not a fixed requirement. The application may read a separate integrity-protected persistent boot record (mode, preferred logical slot, timeout, version and generation/validity) after configuration. Format, storage allocation and power-loss guarantees remain to be qualified. Intentional return, native fallback and ambiguous entry stay manual to avoid relaunch loops. Qualify BSP button timing, reset behavior and entry discrimination before enabling automatic launch. Failed configuration and a valid image that later hangs require separate qualification. No automatic runtime watchdog is established. DOCS-04 separately records direct cross-slot capability.
@@ -106,9 +582,10 @@ Requirements and evidence · [current PRP cold-entry and transition criteria](..
 
 ### Legacy clauses and open disposition
 
-| Legacy clause or reading | R3 treatment |
+| Legacy clause or reading | Draft treatment |
 | --- | --- |
-| Fixed 8-bit app endpoint or mandatory 8-bit internal datapath in the original PMC, application and virtual I/O specifications | The joint amendment and component rebaseline supersede these legacy width constraints. Retain the actual Rev B PHY width and test the amended interface. |
+| Original PMC §18, Application §11 and Virtual I/O 8-bit application endpoints | The joint amendment selects native 32-bit app RX/TX. |
+| Earlier mandatory internal and app-facing widths | Rebaseline rule 4 revoked those constraints and prioritized evaluating native 32-bit. The joint contract selects a 32-bit system datapath. Preserve the board-specific PHY and native byte framing. |
 | Broad native host register/memory language and debug examples | Read against the private common bank and bounded designated slave. Carry compatibility, failure handling, lifecycle and test obligations. The original host text and application specifications remain inputs to clause mapping. |
 | PRP-8/R3 “Verify Slot 0 remains active until instructed otherwise” and PRP-6/R4–R5 app Ethernet | Retain as PRP criteria. Candidate auto-launch is a later Slot 0 policy, and the PRP UART example does not close the app Ethernet requirement. |
 | Rescue/Anchor CPU-based product realization and Slot 0 flash planning | Current owner direction selects one Slot 0 role and leaves implementation technology open. Map historical A/B, trials, rollback, confirmation, security/trust and qualification clauses for explicit later disposition. Neither the phased proposal nor the existing observations settle those obligations. |
@@ -121,7 +598,7 @@ Distinguish source inspection, fixture simulation, routed timing, installed read
 
 Root README provides navigation. Architecture owns structure and trust boundaries. Getting Started owns supported operations, checks and owner-local recovery. The MCP contract owns API and worker behavior. Component pages own implementation details. ChatGPT owns the milestone ledger, with current qualification status up front and unique dated records in chronological context. Preserve approvals, decisions, exact source/job/artifact references and hashes, limitations, and evidence with no reproducible original. Keep stable inbound anchors or redirect their mutable consumers, using pinned history for superseded narrative.
 
-The R2 working inventory proposed seven normative specifications (Platform, PMC Implementation Contract, Application Integration, Host Interface, PRP, Rescue V1, and Source and Project Architecture). The count, filenames, destination tables and dispositions below are provisional and subordinate to the R3 architecture foundation. Final allocations and dispositions await owner decision. `specs/README.md` indexes effective normative text, applicability, amendments, owning module or manifest, verification, evidence and status. Initiative plans remain separate under `specs/plans/`. Distinguish source, simulation, routed timing, physical observation and independent acceptance throughout.
+The R2 working inventory proposed seven normative specifications (Platform, PMC Implementation Contract, Application Integration, Host Interface, PRP, Rescue V1, and Source and Project Architecture). The count, filenames, destination tables and dispositions below are provisional and subordinate to the architecture foundation. Final allocations and dispositions await owner decision. `specs/README.md` indexes effective normative text, applicability, amendments, owning module or manifest, verification, evidence and status. Initiative plans remain separate under `specs/plans/`. Distinguish source, simulation, routed timing, physical observation and independent acceptance throughout.
 
 ### All 21 original specification paths and provisional R2 destinations
 
@@ -139,7 +616,7 @@ Paths in this table are relative to `specs/` except the explicit `docs/` destina
 | `PANOLAB_HOST_INTERFACE_MINIMAL_SOFTWARE_ARCHITECTURE_V1_0_FINAL.txt` | Rename to `PANOLAB_HOST_INTERFACE.md#host-interface`. Carry §§5–21 native LiteX/Python, transport, discovery/identity/compatibility, bounded common vs application access, logical slots, reconnect and ambiguous-command behavior, runtime organization. Carry §§22–29 network, dependencies, exclusions and test obligations. |
 | `PANOLAB_OPENFPGALOADER_EXECUTION_PLAN_V1_0.txt` | Merge surviving OFL-A–J requirements and §16 matrix into `PANOLAB_PLATFORM.md#programming-and-qualification`. Preserve board/bridge/backend compatibility, protection, recovery and independent admission/acceptance for affected operations. Route ownership, source and publication rules to AGENTS/source standard, runtime contract to its existing owner and checkpoint outcomes to evidence. Pin old revision sequencing and immediate resumption point after disposition. |
 | `PANOLAB_OPENFPGALOADER_SOURCE_RECONCILIATION_V1_0.txt` | Retire completed H-R3 execution plan. Pin exact file dispositions and review evidence. Carry continuing additive upstream boundary and differential checks (§§2–5, 7–8, 12) to `PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md#loader-source-provenance`, with hardware/capability acceptance under platform programming. |
-| `PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md` | Keep and expand. Preserve `#joint-pmc--application-ethernet-interface-amendment` and common register ABI, including 32-bit native first/last/valid/ready/error and low-lane byte enable, abandoned TX prefix handling, independent application reset and 8-bit physical PHY. Keep upstream hashes and original owner text provenance with the reconciliation below. Move dated measurements to evidence. |
+| `PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md` | Keep and expand. Preserve `#joint-pmc--application-ethernet-interface-amendment` and common register ABI, including 32-bit native first/last/valid/ready/error and low-lane byte enable, abandoned TX prefix handling and independent application reset. Reconcile the Rev B physical wording with DOCS-08. Keep upstream hashes and original owner text provenance with the reconciliation below. Move dated measurements to evidence. |
 | `PANOLAB_PMC_MINIMAL_HARDWARE_ARCHITECTURE_V1_0_FINAL.txt` | Merge into `PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md#pmc-requirements`. Carry §§4–16 and 19–25 resource bounds and stopping rule, reuse, instantiation, MAC/identity, DHCP/Etherbone, bounded Wishbone, reset/clock, logical ICAP and qualification. Fold §§17–18 into the joint amended interface without carrying the superseded fixed internal width. |
 | `PANOLAB_PMC_TRUSTED_COMPONENT_REBASELINE_DIRECTIVE.txt` | Merge operative rules 1–12 into `PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md#trusted-component-rebaseline`. Preserve pristine upstream integration scope, width change, real ISE timing, practical performance and stopping discipline. Pin executed milestone instructions and record open work in evidence. |
 | `PANOLAB_PRP_GATE_AND_REVISION_EXECUTION_PLAN_V1_0.txt` | Merge into `PANOLAB_PRP.md#prp-acceptance-gates` and `#six-directed-transitions`. Carry §0 applicable safeguards, PRP-1–9 technical dependencies, deliverables and criteria, and §§10–12 ownership, exclusions and stop rules. Pin revision choreography and launch-era branch instructions after owner disposition. |
@@ -172,9 +649,9 @@ Keep the existing Rescue V1 and source-standard paths and anchors. Frozen Rescue
 - Preserve the PRP-1–9 technical criteria and stops, including PRP-7 build, layout, programming and protected-region verification and PRP-8 cold boot, reload disposition and independent JTAG recovery. Each of the six final-artifact edges requires device, factory MAC, destination image and slot, reconnection and destination application checks. December 11 observed cold boot and all six transitions on the retained physical configuration. December 12 observed bounded LAN discovery and 80/80 requests, warm USB and installed native loader detection, and temporary loopback XVC detect/STAT. Preserve earlier SRAM/flash evidence with its original setup. Keep real-device source generation, opt-in ICAP and fixture timing scoped to their provenance. Fresh source-to-routed-artifact closure, repeatable installation, final application checks and independent acceptance remain open. Owner-directed Slot 0 flash programming remains pending and unqualified. Retain the recorded gaps: full Slot 1/2 application and display qualification, interactive software loading, two failing Slot 2 RAM banks, PRP application Ethernet, cold USB/hotplug, JTAGBone, failed broadcast discovery and untested unknown-subnet discovery. Preserve the observed STAT 0x2000 to 0x373c discrepancy as unexplained; do not infer additional functionality or complete end-to-end PMC qualification from the physical connectivity milestone.
 - Owner decisions remain pending on legacy PRP and native-loader branch admission and sequencing, including v1.1's exact `e53e06f1d9c103161a22617fc37904a756b51688` checkpoint, Gate H, Anchor implementation pause, and old launch, resumption and gate-order mandates without explicit supersession. Preserve PRP and loader physical authorization boundaries. Document observed integration on `platform` and decide each affected mandate before treating it as historical. Preserve technical obligations in all cases unless the owner explicitly changes them.
 
-## Diagram drafts and destination inventory
+## Documentation, deployment and figure inventory
 
-Use accessible labeled Mermaid, with captions and text equivalents. Preserve existing IDs where recovered. The following IDs are proposed for enduring views derived from the audited records. The listed anchors are provisional R2 destinations. DOCS-06 and DOCS-07 have no destination allocation yet. Reconcile labels and arrows with source/requirements before approval and record GitHub rendering separately.
+Use accessible labeled Mermaid, with captions and text equivalents. Preserve existing IDs where recovered. The following IDs are proposed for enduring views derived from the audited records. Figure IDs identify the inline planning views. Final destinations remain open. Reconcile labels and arrows with source/requirements before approval and record GitHub rendering separately.
 
 ### DOCS-01
 
@@ -222,69 +699,37 @@ flowchart LR
 
 The host tunnel enters Access through its fixed Unix socket. Manager reaches Dev by Unix socket, ISE by internal authenticated HTTP, and the colocated Git gateway by its private socket. GitHub egress for publication belongs to the gateway. Detailed views should show protected mounts, ISE input/result volumes, USB, Ethernet and setup outside the usual runtime path.
 
-### DOCS-03
+### Figure inventory
 
-**Intended interface and source-backed component boundary.** Applies to the joint PMC amendment, common CSR ABI and architecture foundation.
+| ID and caption | Classification and governing sources | Text equivalent |
+| --- | --- | --- |
+| [DOCS-01](#docs-01) Documentation hierarchy | Intended ownership. Engineering policy and specs index | Requirements, architecture, operations and evidence have distinct owners |
+| [DOCS-02](#docs-02) Container deployment and trust boundaries | Source-backed. Existing architecture, host service, Compose recipes and cutover record | The laptop tunnel enters Access, which mediates Dev, ISE and Git operations |
+| [DOCS-03](#docs-03) Product architecture | Intended composition. Host and application specs and source architecture | The Host Interface reaches a LiteX target with independent PMC and app peers supported by the BSP |
+| [DOCS-04](#docs-04) Retained PRP transitions | Historical physical evidence. PRP-7/8 and dated ledger | Cold start reaches PMC-only Slot 0. All six directed inter-slot transitions were observed |
+| [DOCS-05](#docs-05) Laboratory agent authority and engineering access | Source-backed. Engineering policy and lab architecture | Owner direction, ChatGPT verification, scoped Codex work and authorized publication connect through the lab |
+| [DOCS-06](#docs-06) Flash access and logical regions | Source-backed and historical external/native paths with proposed in-system writes. Loader, bridge, BSP and Slot 0 plan | USB/JTAG loads a temporary SPI bridge. Native configuration reads the NOR. Future bounded writes use app-owned SPI |
+| [DOCS-07](#docs-07) Golden-first boot lifecycle | Intended ownership and proposed policy. PRP criteria, Rescue, Anchor and Slot 0 records | Golden Slot 0 provides maintenance and explicit launch. Automatic launch requires qualified cold entry and safe admission |
+| [DOCS-08](#docs-08) Rev B Ethernet datapath and management separation | Source-backed. PMC joint amendment, source and pinned LiteEth MAC | Byte-wide PHY framing connects to the 32-bit system path, shared by mandatory management and optional app frames |
+| [DOCS-09](#docs-09) Four application attachment configurations | Intended, with source-backed options. Application spec and PMC source | One mandatory PMC supports neither, either or both optional attachments by build selection |
+| [DOCS-10](#docs-10) Direct memory and peripheral access | Source-backed boundary with intended use. Original Direct input §5.3, PMC contract and PRP evidence | Native Etherbone reaches explicit app memory and peripherals through a bounded slave |
+| [DOCS-11](#docs-11) Future RISC-V Linux networking over native app L2 | Proposed integration with source-verified components. Pinned LiteEth Wishbone/SRAM and LiteX helper/DTS | Native frame ports connect to app-owned packet SRAM, CSRs and IRQs for a candidate Linux NIC |
+| [DOCS-12](#docs-12) Laboratory, reusable device and reference deployment | Intended system context and historical PRP, with proposed golden application. Lab architecture, PRP and Anchor records | The lab develops the standalone product. Three PRP images illustrate the device and one future golden application serves maintenance |
+| [DOCS-13](#docs-13) Two logical Ethernet paths | Source-backed PMC and BSP with illustrative app endpoints. Joint amendment and PMC source | One physical MAC serves mandatory primary management and optional secondary L2, with separate private CSR and optional app Wishbone paths |
+| [DOCS-14](#docs-14) Historical external JTAG provisioning | Source-backed and historical. Loader, bridge profile and PRP evidence | USB and JTAG load a temporary SPI bridge into FPGA SRAM for access to the NOR |
+| [DOCS-15](#docs-15) Logical slot selection and configuration | Existing remote path with proposed local admission and interlock. Common CSR ABI, PMC and BSP | Host and proposed local requests go through admission to the single vendor launch backend |
 
-```mermaid
-flowchart LR
-    L["Physical Ethernet PHY"] <-->|"Rev B timing and 8-bit interface"| B["BSP PHY adaptation"]
-    B <--> P["CPU-less PMC and single shared MAC"]
-    P -->|"Management MAC stream: DHCP and bounded Etherbone"| C["Private common CSR ABI"]
-    P <-->|"Distinct app MAC: optional native 32-bit L2 RX/TX"| A["Application: adaptation, protocols and reset"]
-    P -->|"Optional designated 32-bit Wishbone master-to-slave access"| A
-    C -->|"Logical slot request"| I["BSP: one logical launch backend via ICAP"]
-```
+Final figure destinations remain open. Reconcile the following prior view material before migration.
 
-The shared MAC serves management and, when enabled, the distinct application MAC. The two optional attachments can be omitted independently: neither, Wishbone only, L2 only or both. The optional local logical reconfiguration proposal is a narrow launch service, not a third general-purpose data attachment. L2 uses low-byte-first frames with valid, ready, first, last and error, with contiguous low-lane byte enable on the last beat and all lanes enabled on earlier beats. A fresh first discards an incomplete TX prefix. The designated slave gives bounded host access to application-owned resources without exposing the entire application bus. The L2 port carries native frames including Ethernet header and payload, excluding preamble and FCS. The BSP adapts the PHY and owns the launch backend. The application owns its payload and reset domain.
-
-### DOCS-04
-
-**Historical physical observation on the retained configuration.** Applies to PRP-7/8 and the six directed transitions. Edges summarize the December 11 ledger observations. DOCS-06 covers independent recovery and DOCS-07 covers proposed boot policy.
-
-```mermaid
-flowchart TD
-    B["Cold boot"] --> S0["Slot 0: PMC only"]
-    S0 -->|"0 to 1"| S1["Slot 1: CPU-less color bars"]
-    S0 -->|"0 to 2"| S2["Slot 2: LiteX SoC and remote UART"]
-    S1 -->|"1 to 0"| S0
-    S1 -->|"1 to 2"| S2
-    S2 -->|"2 to 0"| S0
-    S2 -->|"2 to 1"| S1
-```
-
-Cold boot reached Slot 0 and ICAP traversed all six directed edges on the retained configuration. A common CSR request maps a logical slot through the BSP's validated same-unit private layout to IPROG. The retained Slot 0 was PMC-only. Preserve all six direct edges as existing capability and keep forced fallback, same-image reload, final source-to-bitstream, installed-artifact and application qualification open. [Evidence ledger](../../../docs/EVIDENCE.md#platform-production-source-consolidation--2026-12-10-utc)
-
-### DOCS-05
-
-**System context — source and recorded operational evidence.** Applies to the laboratory mission and the separation of engineering authority, source publication and physical access.
-
-```mermaid
-flowchart TD
-    O["Owner: vision and approval"] --> C["ChatGPT: systems engineering and verification"]
-    C -->|"Authenticated MCP"| L["PanoLab Direct: laptop laboratory"]
-    L -->|"Scoped Codex assignment"| X["Codex: implementation"]
-    X -->|"Results and evidence"| L
-    L -->|"Authorized Git operations"| G["GitHub: published source and history"]
-    L <-->|"Ethernet and USB/JTAG"| F["Physical Pano G2"]
-```
-
-The owner directs ChatGPT; the laboratory hosts the managed Codex implementation session and supplies evidence for independent review. GitHub preserves the published source baseline; physical hardware is accessed through the authorized laboratory interfaces. The deployment detail is DOCS-02.
-
-| View | Proposed destination and source to reconcile |
+| Prior view material | Source and scope |
 | --- | --- |
-| DOCS-01 hierarchy | `README.md#docs-01`, policy and specs index |
-| DOCS-05 system context | `docs/ARCHITECTURE.md#docs-05`, owner authority, engineering workflow, published source and hardware boundary |
-| DOCS-02 container/deployment | `docs/ARCHITECTURE.md#docs-02`, existing text view, host service and three Compose recipes, cutover record |
-| Access/Dev component view | `docs/ARCHITECTURE.md#access-and-development-components`, Manager admission, Dev entrypoint, launcher, gateway and ISE proxy |
-| DOCS-03 device component | `shared/pmc/README.md#docs-03`, link from Architecture, joint amendment, PMC and BSP |
-| DOCS-04 retained PRP transitions | `projects/prp/README.md#docs-04`, link from PRP specification, historical gate and ledger |
-| Slot 2 component/interaction | `projects/prp/README.md#slot-2-components-and-interaction`, PMC separation, SoC, remote UART, optional terminal and bounded host path |
-| MCP/Codex and Git sequences | `docs/GETTING_STARTED.md#managed-codex-execution` and `#git-checkpoint-and-publication`, ingress, admission, job/result/resume and explicit-file commit/verified publication |
-| ISE interaction | `docs/TOOLCHAIN_MCP_CONTRACT.md#ise-build-interaction`, stage, start, status, result/cancel and hash-verified retrieval |
-| Physical interaction | `docs/GETTING_STARTED.md#physical-verification-and-recovery`, distinct authorized programming and read-only observation, identification and readback/reconnect |
+| Access and Dev components | Manager admission, Dev entrypoint, launcher, gateway and ISE proxy |
+| Slot 2 components and interaction | PRP source and evidence for PMC separation, SoC, remote UART, optional terminal and bounded host path |
+| MCP/Codex and Git sequences | Ingress, admission, job/result/resume and explicit-file commit with verified publication |
+| ISE interaction | Stage, start, status, result/cancel and hash-verified retrieval |
+| Physical interaction | Distinct authorized programming and read-only observation, identification and readback/reconnect |
 
-Recover equivalent prior views from available design records and supported Git history. Record origin, verification level, stable ID and destination. Use one maintained copy of each distinct view. Validate source structure, behaviors against existing evidence, and rendered GitHub layout separately. Any additional normative view must be reconciled and approved with the governing prose before migration.
+Preserve important diagrams, explanations, tables and source references inline in this plan as planning discussions occur. Capture substantive decisions and unresolved questions while their context is available. Recover equivalent prior views from available design records and supported Git history. Record origin, verification level, stable ID and provisional destination or leave the destination open. Use one maintained copy of each distinct view. Validate source structure, behaviors against existing evidence, and rendered GitHub layout separately. Any additional normative view must be reconciled and approved with the governing prose before migration.
 
 ## Gates and bounded revisions
 

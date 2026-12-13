@@ -4,7 +4,7 @@
 
 | Initiative | Objective | Phase / status | Current checkpoint or next step |
 | --- | --- | --- | --- |
-| [Documentation cleanup](documentation-cleanup/PLAN.md) · [Progress](documentation-cleanup/PROGRESS.md) | Consolidate the existing documentation into a clear, current, visual and traceable engineering suite. | Planning / Draft R3 | Review the PMC/PRP/boot/flash architecture foundation; continue architecture consolidation before settling final specification destinations. Resolve clause mapping, owner decisions, Git admission and figure checks before cleanup. |
+| [Documentation cleanup](documentation-cleanup/PLAN.md) · [Progress](documentation-cleanup/PROGRESS.md) | Consolidate the existing documentation into a clear, current, visual and traceable engineering suite. | Planning / Draft R4 | Review the expanded architecture foundation, 15 Mermaid figures and Ethernet-width clarification; continue architecture consolidation before settling final specification destinations. Resolve clause mapping, owner decisions, Git admission and figure rendering checks before cleanup. |
 | [Slot 0 flash](slot0-flash/PLAN.md) · [Progress](slot0-flash/PROGRESS.md) | Develop and qualify the intended Slot 0 flash programming functionality; approach and bounds remain to be decided. | Planning / Draft | Specify the programming scope, protected regions, recovery and qualification checks for review. |
 
 Update the affected row in the same checkpoint commit as its `PROGRESS.md` summary change. Follow `PROGRESS.md` for current status and approvals. Add a dependency only when an initiative has a documented prerequisite.
