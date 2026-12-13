@@ -234,6 +234,11 @@ func developmentServer(idle func() (bool, error), run func(context.Context, []st
 			return Out{"ok": true, "already_present": status == "ALREADY_PRESENT"}
 		}), nil
 	})
+	mcp.AddTool(s, &mcp.Tool{Name: "dev_receive_artifact"}, func(ctx context.Context, _ *mcp.CallToolRequest, in attachmentReceive) (*mcp.CallToolResult, Out, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return nil, withIdle(func() Out { return receiveAttachment(ctx, run, in) }), nil
+	})
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true,
 			MaxRequestBodyBytes: int64(base64.StdEncoding.EncodedLen(devBitLimit) + 8192)})

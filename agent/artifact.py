@@ -251,6 +251,19 @@ def load(artifact_id, build=BUILD):
     return dict(item, id=artifact_id), build / "artifacts" / artifact_id / published(item)
 
 
+def publish_bytes(root, item, data):
+    artifact_id = begin(root, item)
+    with directory(artifact_id, root) as fd:
+        if not exists(fd, published(item)):
+            with regular(fd, "partial", os.O_RDWR) as stream:
+                stream.write(data)
+                stream.truncate()
+                stream.flush()
+                os.fsync(stream.fileno())
+        complete(root, artifact_id, fd, item)
+    return dict(item, id=artifact_id)
+
+
 def import_batch(root, directory_name, manifest_name):
     with directory(BUILD) as base, directory("artifact-inbox", base) as inbox, \
             directory(directory_name, inbox) as source:
@@ -264,16 +277,7 @@ def import_batch(root, directory_name, manifest_name):
         results = []
         for item in items:
             data = check(read(source, item["name"], item["size"]), item)
-            artifact_id = begin(root, item)
-            with directory(artifact_id, root) as fd:
-                if not exists(fd, published(item)):
-                    with regular(fd, "partial", os.O_RDWR) as stream:
-                        stream.write(data)
-                        stream.truncate()
-                        stream.flush()
-                        os.fsync(stream.fileno())
-                complete(root, artifact_id, fd, item)
-            results.append(dict(item, id=artifact_id))
+            results.append(publish_bytes(root, item, data))
     return {"artifacts": results}
 
 
@@ -283,6 +287,15 @@ def exchange(args):
         item = manifest(dict(name=args.name, size=args.size, sha256=args.sha256))
         with store(BUILD, create=True) as root:
             return {"id": begin(root, item)}
+    if op == "receive":
+        source = sys.stdin.buffer
+        header = source.readline(513)
+        if len(header) > 512 or not header.endswith(b"\n"):
+            raise ValueError("invalid artifact receive header")
+        item = manifest(decode(header))
+        data = check(source.read(item["size"] + 1), item)
+        with store(BUILD, create=True) as root:
+            return publish_bytes(root, item, data)
     if op == "import":
         with store(BUILD, create=True) as root:
             return import_batch(root, basename(args.directory), basename(args.manifest))
@@ -335,6 +348,7 @@ def main():
     local = commands.add_parser("import")
     local.add_argument("directory", type=basename)
     local.add_argument("manifest", type=basename)
+    commands.add_parser("receive")
     commands.add_parser("gc")
     try:
         print(json.dumps(exchange(parser.parse_args())))

@@ -589,10 +589,69 @@ colors, positions and readable labels, and emitted no tool-use events.
 Both attachment identities are retained in its status. All 39 agent
 tests (32 launcher, 7 artifact), 28 existing native Manager tests and
 28 recipe/documentation/snapshot checks passed. This qualifies the
-laboratory exchange for callers holding bytes; the original 19 reference
-WebPs have not yet been imported into the laboratory. Automatic
-ChatGPT attachment-byte export is not qualified. No image rebuild or
-service replacement is required for these repository-mounted helpers.
+laboratory exchange for callers holding bytes. See the native import
+results below for the original 19 reference WebPs. These repository-mounted
+helpers require no image rebuild or service replacement.
+
+### Native ChatGPT attachment import
+
+`artifact_import_file` prepares one artifact from a ChatGPT-bound file.
+Access accepts HTTPS downloads on port 443 from exactly
+`files.oaiusercontent.com`, `oaisdmntprwestus3x01.blob.core.windows.net`,
+and `oaisdmntprwestus3.blob.core.windows.net`. It pins the connection to a
+validated public address, verifies TLS for the requested hostname, and
+rejects redirects.
+
+Live qualification completed on December 12, 2026 (PST). After deployment
+of the first observed Azure hostname, eight original WebPs imported with
+exact source size and SHA-256; eleven were correctly rejected on the
+second observed hostname. After adding that exact hostname and redeploying,
+all eleven outstanding files imported successfully. ChatGPT independently
+rehashed all 19 mounted originals and all 19 stored files: 1,398,114 bytes,
+19/19 matching sizes and SHA-256 digests, no manual file staging.
+Repeating the first import returned the same artifact ID.
+
+Managed Codex job `ec4b114f5f78446ea4576e76df8590a3` received four
+representative original WebPs as native image attachments, correctly
+described the flash layout, width conversion, Linux adapter and four
+attachment configurations without invoking tools, and exited successfully.
+The native event record contains only the agent response, not file reads.
+A newly rendered 21,399-byte Mermaid PNG was registered and returned to
+ChatGPT via two bounded artifact get calls, exactly matching the original
+render bytes (SHA-256
+`d41ae529ef281f12caf159cf8e83c13a5ec41b6e1fa4ef59b8013131c94d7fef`);
+ChatGPT viewed the actual returned image. Evidence is retained under
+`build/attachment-import-tests/`, including
+`original-19-live-manifest.json`, `owner-recreate.p4ojvPgL/`, and
+`return-canary-dklnzsyh/`. Only Dev and Access were replaced; ISE's
+fingerprint remained unchanged. No original screenshots or rendered
+artifacts are tracked. The allowlist is intentionally exact; future
+unrecognized storage hosts fail closed and require reviewed changes.
+This qualifies the automatic attachment workflow for the observed
+hosts, not every possible future file host.
+
+The native import limit is 8 MiB per call, using Dev's existing RPC envelope.
+The standalone artifact helper retains its 16 MiB per-file limit. Native
+import preserves valid basenames and replaces ASCII spaces with underscores
+when the result passes the artifact store's basename rules. For missing or
+invalid names, Access uses `attachment.png`, `attachment.jpg`,
+`attachment.webp` or `attachment.gif` when it recognizes the corresponding
+signature in the bounded download. Other content uses `attachment.bin`.
+Supplied MIME metadata does not affect this choice. The tool returns the
+artifact ID, name, byte count and SHA-256. Use that ID with the existing artifact and
+Codex image workflows.
+
+For owner-local deployment, drain active engineering jobs and reuse the
+accepted rendered Compose model and its provisioned values. Build only `development` and `manager-consolidated` under fresh image
+tags, then recreate those two services with the resulting image IDs and
+`up -d --no-deps --no-build --pull never --force-recreate`.
+
+After recreation, verify `lab_status`, refresh the ChatGPT connector tools
+or run Scan Tools, and have ChatGPT import selected
+attachments through `artifact_import_file`. Compare each returned byte
+count and SHA-256 with the original mounted bytes and the stored artifact. For an
+image, pass its artifact ID to a fresh managed Codex job and check that
+Codex correctly describes visible details omitted from the prompt.
 
 ### Verify ISE result retrieval and license evidence
 
