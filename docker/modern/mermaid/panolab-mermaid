@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+
+die() {
+    printf '%s\n' "$*" >&2
+    exit 2
+}
+
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+    die 'Usage: panolab-mermaid INPUT.mmd /repo/build/OUTPUT.{svg,png} [light|dark]'
+fi
+case "${3-light}" in
+    light) theme=default; background=white ;;
+    dark) theme=dark; background='#161b22' ;;
+    *) die 'Theme must be light or dark.' ;;
+esac
+
+input=$(realpath -e -- "$1") || die 'Input must be an existing local Mermaid file.'
+case "$input" in
+    /repo/*.mmd) test -f "$input" && test -r "$input" || die 'Input must be a readable regular file.' ;;
+    *) die 'Input must be a local .mmd file under /repo.' ;;
+esac
+
+parent=$(realpath -e -- "$(dirname -- "$2")") || die 'Create the output directory under /repo/build first.'
+case "$parent" in
+    /repo/build|/repo/build/*) test -d "$parent" || die 'Output parent must be a directory.' ;;
+    *) die 'Output must resolve under /repo/build.' ;;
+esac
+output="$parent/$(basename -- "$2")"
+case "$output" in
+    *.svg) format=svg ;;
+    *.png) format=png ;;
+    *) die 'Output must end in .svg or .png.' ;;
+esac
+if [ -e "$output" ] || [ -L "$output" ]; then
+    die 'Choose a new output path.'
+fi
+
+config=$(dirname -- "$(readlink -f -- "$0")")
+work=$(mktemp -d -- "$parent/.mermaid.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+export PATH="$config/node-v24.24.0-linux-x64/bin:$PATH"
+export PUPPETEER_BROWSER=chrome
+export PUPPETEER_EXECUTABLE_PATH="$config/chrome-linux64/chrome"
+export PUPPETEER_TMP_DIR="$work"
+export XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"
+unset NODE_OPTIONS NODE_PATH
+
+cd "$config"
+"$config/node_modules/.bin/mmdc" -p "$config/mermaid-puppeteer.json" \
+    -c "$config/mermaid-config.json" -t "$theme" -b "$background" --scale 2 \
+    -i "$input" -o "$work/figure.$format"
+test -s "$work/figure.$format"
+ln -T -- "$work/figure.$format" "$output"

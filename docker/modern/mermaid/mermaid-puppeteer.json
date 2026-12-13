@@ -1,0 +1,12 @@
+{
+  "headless": true,
+  "pipe": true,
+  "args": [
+    "--no-sandbox"
+  ],
+  "timeout": 15000,
+  "allowlist": [
+    "file:///opt/panolab/mermaid/node_modules/@mermaid-js/mermaid-cli/dist/index.html",
+    "https://mermaid-cli-intercept.invalid/*"
+  ]
+}

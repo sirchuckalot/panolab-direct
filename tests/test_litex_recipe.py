@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline/no-network contract tests for the rootless LiteX image recipe."""
+import base64
 import json
 import tomllib
 import re
@@ -68,7 +69,7 @@ class LiteXRecipeTests(unittest.TestCase):
                      "iverilog","verilator","yosys",
                      "litex-bootstrap.py","litex-upstream.lock.json",
                      "litex-requirements.txt",
-                     'org.panolab.litex.recipe="modern-unified-dev-20261209-native-ofl"'):
+                     'org.panolab.litex.recipe="modern-unified-dev-20261213-native-ofl-mermaid"'):
             self.assertIn(name,self.dockerfile)
 
     def test_openfpgaloader_recipe_and_upgrade_probes(self):
@@ -100,6 +101,74 @@ class LiteXRecipeTests(unittest.TestCase):
 
         version_check = 'test "$(openFPGALoader --version)" = "openFPGALoader v1.2.0"'
         self.assertIn(version_check, self.dockerfile)
+
+    def test_mermaid_build_context_and_fixed_renderer(self):
+        mermaid = IMAGE / "mermaid"
+        inputs = {
+            "package.json", "package-lock.json", "mermaid-ubuntu.lock",
+            "mermaid-config.json", "mermaid-puppeteer.json", "panolab-mermaid",
+        }
+        ignore = (IMAGE / ".dockerignore").read_text().splitlines()
+        self.assertEqual(
+            {line for line in ignore if line.startswith("!mermaid")},
+            {"!mermaid/", *(f"!mermaid/{name}" for name in inputs)},
+        )
+        outside, section = self.dockerfile.split("# BEGIN Mermaid CLI", 1)
+        section, after = section.split("# END Mermaid CLI", 1)
+        for name in inputs:
+            self.assertIn(f"mermaid/{name}", section)
+        self.assertNotIn("/opt/panolab/mermaid", outside + after)
+        self.assertNotRegex(section, r"(?m)^ENV ")
+        self.assertIn("npm ci --ignore-scripts", section)
+
+        config = json.loads((mermaid / "mermaid-config.json").read_text())
+        self.assertEqual(config["securityLevel"], "strict")
+        self.assertIs(config["htmlLabels"], False)
+        self.assertLessEqual({"securityLevel", "htmlLabels", "flowchart"}, set(config["secure"]))
+        browser = json.loads((mermaid / "mermaid-puppeteer.json").read_text())
+        self.assertEqual(browser, {
+            "headless": True,
+            "pipe": True,
+            "timeout": 15000,
+            "args": ["--no-sandbox"],
+            "allowlist": [
+                "file:///opt/panolab/mermaid/node_modules/@mermaid-js/mermaid-cli/dist/index.html",
+                "https://mermaid-cli-intercept.invalid/*",
+            ],
+        })
+
+    def test_mermaid_dependency_locks(self):
+        mermaid = IMAGE / "mermaid"
+        manifest = json.loads((mermaid / "package.json").read_text())
+        lock = json.loads((mermaid / "package-lock.json").read_text())
+        packages = lock["packages"]
+        self.assertEqual(lock["lockfileVersion"], 3)
+        self.assertEqual(packages[""]["dependencies"], manifest["dependencies"])
+        pins = {
+            "@mermaid-js/mermaid-cli": "12.2.0",
+            "mermaid": "12.4.1",
+            "puppeteer": "25.19.0",
+            "puppeteer-core": "25.19.0",
+        }
+        for package, version in pins.items():
+            self.assertEqual(packages[f"node_modules/{package}"]["version"], version)
+        for name, package in packages.items():
+            if name:
+                self.assertTrue(package["resolved"].startswith("https://registry.npmjs.org/"), name)
+                algorithm, digest = package["integrity"].split("-", 1)
+                self.assertEqual(algorithm, "sha512", name)
+                self.assertEqual(len(base64.b64decode(digest, validate=True)), 64, name)
+
+        debs = {}
+        for line in (mermaid / "mermaid-ubuntu.lock").read_text().splitlines():
+            digest, path, package, version = line.split()
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+            self.assertRegex(path, r"^pool/main/.+_(amd64|all)\.deb$")
+            archive_version = version.rsplit(":", 1)[-1]
+            self.assertIn(f"/{package}_{archive_version}_", path)
+            self.assertNotIn(package, debs)
+            debs[package] = version
+        self.assertEqual(len(debs), 66)
 
     def test_native_image_inputs_are_scoped_and_shared(self):
         helper = (ROOT/"host/build-modern-image.sh").read_text()

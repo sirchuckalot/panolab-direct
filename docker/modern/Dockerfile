@@ -263,8 +263,73 @@ RUN if ! getent group 1000 >/dev/null; then groupadd --gid 1000 dev; fi && \
     chown 1000:1000 /workspace /codex-auth
 
 
+# BEGIN Mermaid CLI (removable, trusted local diagrams, linux/amd64)
+COPY mermaid/package.json mermaid/package-lock.json mermaid/mermaid-ubuntu.lock \
+     mermaid/mermaid-config.json mermaid/mermaid-puppeteer.json mermaid/panolab-mermaid \
+     /opt/panolab/mermaid/
+RUN <<'SH'
+set -eu
+test "$(dpkg --print-architecture)" = amd64
+cd /opt/panolab/mermaid
+export PATH="$PWD/node-v24.24.0-linux-x64/bin:$PATH"
+browser="$PWD/chrome-linux64/chrome"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/debs"
+
+download() {
+    curl -fLsS --retry 3 --proto '=https' --proto-redir '=https' "$1" -o "$2"
+    printf '%s  %s\n' "$3" "$2" | sha256sum -c -
+}
+
+# SHA-256 published in nodejs.org's v24.24.0 SHASUMS256.txt.
+node_archive=node-v24.24.0-linux-x64.tar.xz
+download "https://nodejs.org/dist/v24.24.0/$node_archive" "$work/$node_archive" \
+    e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+python3 -m tarfile --filter data -e "$work/$node_archive" .
+test "$(node --version)" = v24.24.0
+test "$(npm --version)" = 11.21.3
+
+# Chrome version from Puppeteer 25.19.0. SHA-256 measured from the official
+# Google archive by PanoLab for repeatability.
+download https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/linux64/chrome-linux64.zip \
+    "$work/chrome.zip" 59e3b43f8b3aaa292238fbdcfb36a93127debd53e212510dcdc2cc8812b4b57e
+python3 -m zipfile -e "$work/chrome.zip" .
+chmod 0755 chrome-linux64/chrome chrome-linux64/chrome_crashpad_handler chrome-linux64/chrome_sandbox
+
+# Ubuntu Noble amd64 package paths and hashes from signed archive indexes.
+while read -r hash path package version; do
+    download "https://archive.ubuntu.com/ubuntu/$path" "$work/debs/${path##*/}" "$hash"
+done < mermaid-ubuntu.lock
+apt-get update
+apt-get install -y --no-install-recommends "$work"/debs/*.deb
+while read -r hash path package version; do
+    test "$(dpkg-query -W -f='${Version}' "$package")" = "$version"
+done < mermaid-ubuntu.lock
+rm -rf /var/lib/apt/lists/*
+browser_version=$("$browser" --version)
+test "${browser_version% }" = 'Google Chrome for Testing 158.0.8127.88'
+
+PUPPETEER_SKIP_DOWNLOAD=true npm ci --ignore-scripts --no-audit --no-fund --cache "$work/npm-cache"
+test "$(node_modules/.bin/mmdc --version)" = 12.2.0
+test "$(node -p 'require("puppeteer/package.json").version')" = 25.19.0
+test "$(node -p 'require("puppeteer-core/package.json").version')" = 25.19.0
+runtime=$(ldd "$browser")
+if printf '%s\n' "$runtime" | grep -Fq 'not found'; then
+    printf '%s\n' "$runtime" >&2
+    exit 1
+fi
+test "$(fc-match -f '%{family}' 'DejaVu Sans')" = 'DejaVu Sans'
+test -s node_modules/@mermaid-js/mermaid-cli/dist/index.html
+sh -n panolab-mermaid
+chmod 0755 panolab-mermaid
+ln -s /opt/panolab/mermaid/panolab-mermaid /usr/local/bin/panolab-mermaid
+SH
+# END Mermaid CLI
+
+
 # [08] Versioned single-image acceptance contract. Update on tool recipe changes.
-LABEL org.panolab.litex.recipe="modern-unified-dev-20261209-native-ofl"
+LABEL org.panolab.litex.recipe="modern-unified-dev-20261213-native-ofl-mermaid"
 # A deterministic CLI environment is at /opt/panolab/litex/env.sh.
 # Codex credentials are passed as an owner-private mount, never COPY-ed.
 WORKDIR /workspace
