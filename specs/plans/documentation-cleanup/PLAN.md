@@ -1,17 +1,17 @@
 # Documentation consolidation
 
 Plan ID — `documentation-cleanup`  
-Status — Planning / Draft R5
+Status — Planning / Draft R6
 
 ## Objective and authority
 
-Consolidate the current documentation, preserve applicable requirements and unique engineering evidence, and make ownership and verification visible. This draft proposes documentation migration only. The owner authorized the R4 draft and the R5 visual reconstruction in this plan, with independent ChatGPT review followed by commit and publication by ChatGPT. Owner approval of an exact published plan and explicit execution direction are required for cleanup. Slot 0 flash programming and its qualification belong to the separate [Slot 0 flash initiative](../slot0-flash/PLAN.md).
+Consolidate the current documentation, preserve applicable requirements and unique engineering evidence, and make ownership and verification visible. This draft proposes documentation migration only. The owner authorized the R4 draft, the R5 visual reconstruction and the R6 reconstruction from 19 original attachments. ChatGPT independently compares the draft and renders before any publication. Owner approval of an exact published plan and explicit execution direction are required for cleanup. Slot 0 flash programming and its qualification belong to the separate [Slot 0 flash initiative](../slot0-flash/PLAN.md).
 
 Use the canonical checkout and the [engineering policy](../../../AGENTS.md). Scope excludes functional code changes, hardware access and programming, synthesis and deployment, infrastructure and access-control changes, new tools or dependencies, branch creation or promotion, and execution push until specifically authorized. Preserve `third_party/`, frozen `projects/rescue/` and `research/pano-stock/` in full, including licenses, provenance and the historical SVG. Preserve root and bridge licenses and machine-consumed text byte-for-byte. Review embedded documentation only for affected references and contracts.
 
 ## Inputs and provenance
 
-The December read-only audit job `10ca36f4dcbd46c898cb3138d5ca5df2` reported clean published `platform` at `ea1affb36373d24b30f95f129be65ccf356beccd`. Reuse `build/documentation-audit/report.md`, `spec-consolidation-review.md`, `inventory.tsv`, `link-audit.tsv` and `reference-audit.tsv`. The later spec review supersedes the earlier conservative retention and zero-rename proposal. The R2 planning baseline was clean published `platform` at `588ff79ad9f3551ac99fee5eafc56536d89c3c82`. The published comparison shows one intervening commit, limited to AGENTS and the five plan registry and initiative records. ChatGPT verified the clean, published R3 planning baseline as `platform` at `27e7f661e6e8a665891c07affab2415b33e84455`. The clean published R4 planning baseline is `platform` at `785ede1692b106cb186f6e2be4bacc28f7c4dce5`. R4 preserves the architecture material from the owner’s eleven screenshot descriptions and incorporates the read-only width review (job `473d7f602dd9409b8e48f16515d0aae5`, `final-message.txt`). The initial R4 draft from job `68c1b04e2eb5437888ad081e622d0bf1` had PLAN.md SHA-256 `78fc002723e341bf067ab982ba36c4331933690e5797830a3832819986f6921d`. The follow-up job `4167d66a3e064ff2b25ee18e3515bb42` incorporated eight further owner-described screenshots using the prior two-path, reset/loading and boot-policy reviews. The final visual review uses both R4 task descriptions and reconstructs all 19 concepts below with the pinned sources and evidence. Execution baseline and approval remain pending.
+The December read-only audit job `10ca36f4dcbd46c898cb3138d5ca5df2` reported clean published `platform` at `ea1affb36373d24b30f95f129be65ccf356beccd`. Reuse `build/documentation-audit/report.md`, `spec-consolidation-review.md`, `inventory.tsv`, `link-audit.tsv` and `reference-audit.tsv`. The later spec review supersedes the earlier conservative retention and zero-rename proposal. The R2 planning baseline was clean published `platform` at `588ff79ad9f3551ac99fee5eafc56536d89c3c82`. The published comparison shows one intervening commit, limited to AGENTS and the five plan registry and initiative records. ChatGPT verified the clean, published R3 planning baseline as `platform` at `27e7f661e6e8a665891c07affab2415b33e84455`. The clean published R4 planning baseline is `platform` at `785ede1692b106cb186f6e2be4bacc28f7c4dce5`. R4 preserves the architecture material from the owner’s eleven screenshot descriptions and incorporates the read-only width review (job `473d7f602dd9409b8e48f16515d0aae5`, `final-message.txt`). The initial R4 draft from job `68c1b04e2eb5437888ad081e622d0bf1` had PLAN.md SHA-256 `78fc002723e341bf067ab982ba36c4331933690e5797830a3832819986f6921d`. The follow-up job `4167d66a3e064ff2b25ee18e3515bb42` incorporated eight further owner-described screenshots using the prior two-path, reset/loading and boot-policy reviews. The R5 visual review used both R4 task descriptions to reconstruct the 19 concepts with the pinned sources and evidence. Execution baseline and approval remain pending.
 
 The audit screened 202 first-party text files and inventoried 126 entries (50 standalone and 76 embedded). Its initial dispositions were 17 keep, 103 preserve, five retire and one merge. Protected inventory counts were 5,913 upstream files across 13 component directories plus the registry, with 16 provenance manifests, 452 frozen Rescue files, and 22 stock research files. The link table has 624 data rows, including 368 OK, four unchecked anchors, ten stale anchors, and 242 unverified external targets (24 pinned and one branch target among them). No missing local paths were reported. The reference table has 743 data rows and includes ambiguous literals. Check affected references, globs, manifests and external consumers individually.
 
@@ -43,9 +43,35 @@ The owner identified the clean R5 starting point as `platform` at `7482b196c71a1
 | 18 · 18-29-56 | [DOCS-03](#docs-03) | Host and FPGA target composition, with six application cards and shared board support. |
 | 19 · 18-31-40 | [DOCS-09](#docs-09) | Equal 2×2 panels use solid connectors for selected interfaces and dashed stubs ending at interface cards marked Absent ×. |
 
+### R6 original screenshot traceability
+
+R6 uses the owner-identified clean `platform` checkpoint `a8f4a923e218edbb5b5110719427ee3b4e477353`. All 19 native attachments were inspected in chronological order. Their filenames, byte counts and SHA-256 values match the attachment manifest. The source keeps the 15 stable figure IDs. Local outputs and the detailed review are under `build/documentation-audit/r6/`.
+
+| Original time key | Content | Visual finding and R5 comparison | R6 destination |
+| --- | --- | --- | --- |
+| 01 · 18-06-46 | Figure + responsibility table | Host above a blue PMC with two inset interfaces, optional dashed drops to one green application, then local launch through amber BSP to configuration hardware. R5 split the stack and detached PMC insets. The plan shows shared BSP support and distinguishes existing launch admission from the local proposal. | [DOCS-03](#docs-03), [DOCS-13](#docs-13), [DOCS-15](#docs-15) and the role table |
+| 02 · 18-07-09 | Table + prose | Ten rows trace remote hardware, CPU/loading, instrumentation, networking, Linux and virtual I/O capabilities; the local launch request is narrow. Capability table preserves the facts, combining networking and Linux; no diagram required. | [Optional application capability table](#device-management-and-application-attachment) |
+| 03 · 18-07-33 | Figure + prose | Three equal columns feed one amber flash enclosure containing four inset regions; native configuration is a read and Slot 0 update is proposed. R5 separated the flash title from the four-region enclosure and used separate transfer cards. | [DOCS-06](#docs-06) and [DOCS-07](#docs-07) |
+| 04 · 18-07-51 | Table | Seven R3 IDs and change labels provide revision history. R5 expanded the maintained inventory to 15 without replaying historical change labels. | [Figure inventory](#figure-inventory) |
+| 05 · 18-09-16 | Figure + prose | PHY, byte framing and conversion descend into one blue system enclosure with admission above two aligned paths. R5 separated the system heading/admission from the paths. | [DOCS-08](#docs-08) |
+| 06 · 18-10-15 | Table | Per-stage widths from physical MII/GMII to optional RX, TX and Wishbone; protocol fields have different widths. R5 aggregates related rows and adds directional conversion/CDC detail. | [DOCS-08 width table](#docs-08) |
+| 07 · 18-10-36 | Code + prose | Core specifies dw=32 and PHY-side framing; both app constructors use the same 32-bit endpoint. R5 retained both source excerpts. Editorial line wrapping differs from screenshot while excerpts use actual source. | [DOCS-08 source excerpts](#docs-08) |
+| 08 · 18-11-04 | Table + prose | Three original 8-bit specifications, rule 4 and effective 32-bit contract. R5 retained history in prose. | [DOCS-08 width history](#docs-08) and [legacy disposition](#legacy-clauses-and-open-disposition) |
+| 09 · 18-11-25 | Table + bar chart | Two routed fixtures; bars compare 4 versus 1 Gbit/s theoretical capacity. R5 dropped bar geometry while preserving the numbers and caveats. | [DOCS-08 routed timing and raw capacity](#docs-08) |
+| 10 · 18-12-17 | Table + prose | Three 32-bit boundaries, board-specific PHY and native wire-level MAC. R5 combines the last two rows. | [DOCS-08 boundary standards](#docs-08) |
+| 11 · 18-13-58 | Assessment prose | Preserve effective 32-bit architecture as a documentation clarification; old review scope and checkpoint are historical. R5 retained this as an evidence assessment. | [DOCS-08 evidence assessment](#docs-08) |
+| 12 · 18-25-31 | Figure | Gray laptop and programmer above blue Spartan-6 enclosing the SRAM bridge, then narrower amber 16 MiB flash; labeled USB/JTAG/SPI path. R5 used the FPGA title in the bridge card and moved bus labels into endpoint cards. | [DOCS-14](#docs-14) |
+| 13 · 18-27-06 | Figure + prose | External network above dashed target containing BSP, blue PMC with two logical paths, independently optional links and green application. R5 made most roles separate bands, and the two detailed views share the screenshot's composition and connection semantics. | [DOCS-03](#docs-03) and [DOCS-13](#docs-13) |
+| 14 · 18-27-28 | Figure + prose | Host arrow to CPU-less PMC with inset master; bounded fan-out reaches three green cards inside a dashed application enclosure. R5 placed the designated window above the enclosure with a single edge to a group. | [DOCS-10](#docs-10) |
+| 15 · 18-27-57 | Figure + prose | RX down and TX up into dashed application enclosure; aligned RX/TX/CSR cards above local bus and Linux. R5 used arrow glyph cards and dashed the adapter alone. | [DOCS-11](#docs-11) |
+| 16 · 18-28-49 | Figure + table | Physical network and PHY descend into dashed PMC boundary around shared datapath and two colored lanes; grouped application has two corresponding endpoints. R5 used open bands on both sides. | [DOCS-13](#docs-13) and [Ethernet comparison table](#docs-08) |
+| 17 · 18-29-21 | Figure + prose | Lab above enclosed reusable architecture with side-by-side peers over common BSP, branching evenly to PRP and dashed future product. R5 separated title, peer and BSP rows and introduced a branch label band. Future naming remains open. | [DOCS-12](#docs-12) |
+| 18 · 18-29-56 | Figure + prose | Host with bidirectional PMC link above dashed FPGA envelope around PMC, six green cards in two rows of three, and amber BSP. R5 retained the card grid but separated its heading and omitted the target envelope. | [DOCS-03](#docs-03) |
+| 19 · 18-31-40 | Figure + prose | Four equal outlined panels in a 2×2 grid with repeated PMC and application, green selected links and gray dashed links ending in ×. R5 retained the grid and panel outlines and placed the absence mark inside each disconnected interface card. | [DOCS-09](#docs-09) |
+
 ## Architecture foundation
 
-Draft R4 extended the R3 architecture foundation with inline design views, interface tables and evidence. R5 reconstructs the visuals from the conversation screenshot transcription. Read the [product overview](#docs-03), [logical paths](#docs-13), [Rev B datapath](#docs-08) and [attachment configurations](#docs-09), then follow the [launch boundary](#docs-15), [lab and reference product](#docs-12), [flash access](#docs-06) and [golden-first boot lifecycle](#docs-07). Gray denotes host and external systems, blue PMC, green application and amber BSP or flash. Captions identify dashed relationships in each view. Existing contracts, source and historical evidence establish the baseline. Proposed interfaces and policies below require separate approval and qualification before implementation. The R2 destination inventory follows this foundation and is provisional.
+Draft R4 extended the R3 architecture foundation with inline design views, interface tables and evidence. R6 reconstructs the screenshot-based views from the original raster attachments. The original scope, ownership and evidence levels continue to govern the views. Read the [product overview](#docs-03), [logical paths](#docs-13), [Rev B datapath](#docs-08) and [attachment configurations](#docs-09), then follow the [launch boundary](#docs-15), [lab and reference product](#docs-12), [flash access](#docs-06) and [golden-first boot lifecycle](#docs-07). Gray denotes host and external systems, blue PMC, green application and amber BSP or flash. Captions identify dashed relationships in each view. Existing contracts, source and historical evidence establish the baseline. Proposed interfaces and policies below require separate approval and qualification before implementation. The R2 destination inventory follows this foundation and is provisional.
 
 ### Device management and application attachment
 
@@ -80,39 +106,44 @@ Requirements and source · [PMC contract and joint amendment](../../PANOLAB_PMC_
 ```mermaid
 ---
 config:
-  block:
-    padding: 10
+  themeVariables:
+    fontSize: 13px
+  flowchart:
+    nodeSpacing: 28
+    rankSpacing: 32
+    curve: linear
 ---
-block-beta
-columns 3
-H["Host Interface<br/>Discovery · Control · Communication"]:3
-P["LiteX FPGA target · CPU-less PMC<br/>Stable management · Ethernet · Identity · Control · Access"]:3
-T["Application · Hardware and software"]:3
-block:A:3
-  columns 3
-  HD["Custom HDL"] IP["LiteX IP"] CPU["Processors"]
-  SW["Software"] IO["Peripherals"] RAM["Memory"]
-end
-B["Board support package<br/>Hardware adaptation for PMC and application"]:3
-H --- P
-P -.- T
-T --- A
-classDef h fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class H h
-classDef p fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class P p
-classDef a fill:#e9f3eb,stroke:#509b59,color:#153d25,rx:7px,ry:7px
-class T a
-class HD a
-class IP a
-class CPU a
-class SW a
-class IO a
-class RAM a
-classDef ab fill:#e9f3eb,stroke:#509b59,rx:7px,ry:7px
-class A ab
-classDef b fill:#f8f2e7,stroke:#bf8b33,color:#493414,rx:7px,ry:7px
-class B b
+flowchart TB
+    H("Host Interface<br/>Discovery · Control<br/>Communication")
+    subgraph F["FPGA target"]
+      direction TB
+      P("CPU-less PMC<br/>Management · Identity<br/>Ethernet · Control")
+      subgraph A["Application · Hardware and software"]
+        direction TB
+        CPU["Processors"]
+        IP["LiteX IP"]
+        HD["Custom HDL"]
+        IO["Peripherals"]
+        RAM["Memory"]
+        SW["Software"]
+        CPU & IP & HD ~~~ IO & RAM & SW
+      end
+      B("Board support<br/>For PMC and application")
+      P -.- A
+      A --- B
+    end
+    H <--> F
+style H fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style A fill:#4e985c20,stroke:#4e985c,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style HD fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style IP fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style CPU fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style SW fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style IO fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style RAM fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style B fill:#faf1dc,stroke:#ae7b25,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
+style F fill:transparent,stroke:#8795aa,stroke-dasharray:6 4,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 The Host Interface discovers and validates devices, controls them through the management ABI and communicates over the selected interfaces. The target composes the PMC and application as peers. The BSP supports both, adapting clocks, resets and board resources as required. Application hardware and software may include an optional CPU, native LiteX IP, custom HDL, peripherals and memory. Custom HDL remains subject to the existing source ownership and dependency policy. The original application specification concludes with four steps. Instantiate the PMC and application, connect the required interfaces, then build using LiteX. The device operates independently of the development laboratory ([DOCS-12](#docs-12)). [Host Interface](../../PANOLAB_HOST_INTERFACE_MINIMAL_SOFTWARE_ARCHITECTURE_V1_0_FINAL.txt) · [Application integration specification](../../PANOLAB_APPLICATION_MINIMAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt) · [Source and project architecture](../../PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md)
@@ -136,38 +167,40 @@ The host reaches mandatory management through the shared physical link. Either o
 ```mermaid
 ---
 config:
-  block:
-    padding: 10
+  themeVariables:
+    fontSize: 13px
+  flowchart:
+    nodeSpacing: 28
+    rankSpacing: 32
+    curve: linear
 ---
-block-beta
-columns 2
-N["External Ethernet network · Host computers and services"]:2
-B["Rev B FPGA target · BSP supports PMC and application<br/>Board PHY (GMII/MII) · Clocking · Reset · ICAP"]:2
-S["CPU-less PMC · Shared native LiteEth MAC<br/>Frame admission and TX arbitration"]:2
-M["Mandatory management MAC<br/>ARP · IPv4 · UDP<br/>Hardware DHCP · Lease<br/>Etherbone · Private CSRs"] L["Optional application MAC<br/>Layer 2 Ethernet frames<br/>Native 32-bit RX and TX<br/>App owns higher layers"]
-W["Optional 32-bit Wishbone<br/>Bounded designated slave"] E["Optional 32-bit Ethernet<br/>Native L2 frame stream"]
-C["Application · Exposed hardware<br/>CSRs · UART · Memory"] A["Application · Network adapter<br/>Driver or protocol logic"]
-N --- B
-B --- S
-S --- M
-S --- L
-M -.- W
-L -.- E
-W -.- C
-E -.- A
-classDef h fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class N h
-class W h
-class E h
-classDef b fill:#f8f2e7,stroke:#bf8b33,color:#493414,rx:7px,ry:7px
-class B b
-classDef p fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class S p
-class M p
-classDef a fill:#e9f3eb,stroke:#509b59,color:#153d25,rx:7px,ry:7px
-class L a
-class C a
-class A a
+flowchart TB
+    N("External Ethernet network<br/>Hosts and services")
+    B("Rev B board Ethernet PHY<br/>GMII / MII")
+    subgraph P[" "]
+      direction TB
+      S("CPU-less PMC<br/>Shared LiteEth MAC<br/>Frame admission<br/>TX arbitration")
+      M("Mandatory management<br/>Primary MAC<br/>ARP · IPv4 · UDP<br/>Hardware DHCP<br/>Etherbone · Private CSRs")
+      L("Optional application<br/>Secondary MAC<br/>Layer 2 Ethernet frames<br/>32-bit RX and TX")
+      S --- M
+      S --- L
+    end
+    subgraph A["Application"]
+      C("Designated hardware slave<br/>CSRs · UART · Memory")
+      E("App-owned network adapter<br/>Driver or protocol logic")
+    end
+    N --- B --- S
+    M -.->|Optional 32-bit Wishbone| C
+    L <-.->|Optional 32-bit Ethernet| E
+style N fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style S fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style B fill:#faf1dc,stroke:#ae7b25,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
+style P fill:transparent,stroke:#8795aa,stroke-dasharray:6 4,rx:8px,ry:8px,stroke-width:1.4px
+style M fill:#d8e3fb,stroke:#8199c9,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style L fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style C fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style E fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style A fill:transparent,stroke:#8795aa,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 The physical network enters through the board PHY and a shared MAC core. The primary address serves the mandatory hardware management stack. DHCP maintains the lease and Etherbone drives the private CSR branch and optional designated app slave. The independently optional secondary address identifies frames for the app-owned adapter on the same MAC core. [DOCS-08](#docs-08) expands framing, clock crossings, widths and lease behavior. [PMC contract](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) · [PMC composition](../../../shared/pmc/core.py) · [Management endpoint](../../../shared/pmc/management.py)
@@ -179,35 +212,33 @@ The physical network enters through the board PHY and a shared MAC core. The pri
 ```mermaid
 ---
 config:
-  block:
-    padding: 15
+  themeVariables:
+    fontSize: 13px
+  flowchart:
+    nodeSpacing: 28
+    rankSpacing: 32
+    curve: linear
 ---
-block-beta
-columns 2
-H["Physical Ethernet PHY<br/>Pano G2 Rev B · GMII 8 bits / MII 4 bits"]:2
-M["Native PHY-side MAC · 8-bit stream<br/>Preamble · CRC/FCS · Padding"]:2
-C["Native width conversion and buffered CDC<br/>8 ↔ 32-bit conversion · 32-bit CDC"]:2
-S["32-bit PMC system datapath · 125 MHz on Rev B<br/>32-bit frame admission / TX arbitration"]:2
-block:Paths:2
-  columns 2
-  P["Mandatory PMC management<br/>ARP · IPv4 · UDP<br/>DHCP · Etherbone"] A["Optional application<br/>32-bit native L2 RX<br/>32-bit native L2 TX"]
-end
-H --- M
-M --- C
-C --- S
-S --- Paths
-classDef h fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class H h
-class C h
-classDef b fill:#f8f2e7,stroke:#bf8b33,color:#493414,rx:7px,ry:7px
-class M b
-classDef p fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class S p
-class P p
-classDef a fill:#e9f3eb,stroke:#509b59,color:#153d25,rx:7px,ry:7px
-class A a
-classDef pb fill:#e9effb,stroke:#4273df,rx:7px,ry:7px
-class Paths pb
+flowchart TB
+    H("Physical Ethernet PHY<br/>Rev B · 8-bit GMII / 4-bit MII")
+    M("Native 8-bit MAC framing<br/>Preamble · CRC/FCS · Padding")
+    C("Native width conversion<br/>8 ↔ 32 bits · 32-bit CDC")
+    subgraph F["32-bit PMC system datapath · 125 MHz on Rev B"]
+      direction TB
+      S("Frame admission<br/>32-bit TX arbitration")
+      P("Mandatory management<br/>ARP · IPv4 · UDP<br/>DHCP · Etherbone")
+      A("Optional application<br/>Native 32-bit L2<br/>RX and TX")
+      S --- P
+      S --- A
+    end
+    H --- M --- C --- F
+style H fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style C fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style M fill:#faf1dc,stroke:#ae7b25,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
+style F fill:#4269c622,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style S fill:#d8e3fb,stroke:#8199c9,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style P fill:#d8e3fb,stroke:#8199c9,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style A fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 RX checks frames at byte width, widens them before packet buffering and CDC, then distributes 32-bit beats to management and, when fitted, an eligible app frame copy. App RX backpressure does not block management. With app L2 enabled, TX chooses a frame at system width before the CDC. Without it, management feeds the TX boundary buffer directly. Native TX narrows in the PHY TX domain and formats at byte width. DHCP sets the management IP/valid state. Etherbone separately reaches Wishbone, including the private CSR bank and any optional designated slave. `pmc_net` uses the system clock with separate lease-restart reset. [PMC composition](../../../shared/pmc/core.py) · [RX admission](../../../shared/pmc/admission.py) · [Native MAC core](../../../third_party/liteeth/a54c730c-pristine/src/liteeth/mac/core.py) · [DHCP](../../../shared/pmc/dhcp.py) · [Management endpoint](../../../shared/pmc/management.py)
@@ -285,7 +316,7 @@ The source and retained generated Slot 0 HDL agree with the documented 32-bit sy
 
 ### DOCS-09
 
-**Four application attachment configurations.** Intended composition with source-backed independent compile-time options. Applies to attachment selection and omission of unused resources. Each panel shows mandatory management and both attachment positions. Solid connectors trace selected paths from the PMC through the interface to the application. Dashed stubs end at interface cards marked Absent ×. Examples illustrate possible app roles.
+**Four application attachment configurations.** Intended composition with source-backed independent compile-time options. Applies to attachment selection and omission of unused resources. Each panel shows mandatory management and both attachment positions. Solid connectors trace selected paths from the PMC through the interface to the application. Dashed stubs and an × below each absent interface mark the disconnected paths. Examples illustrate possible app roles.
 
 ```mermaid
 ---
@@ -299,75 +330,82 @@ block:P0
   columns 2
   P0H["Management only"]:2
   P0P["CPU-less PMC · Management"]:2
-  P0W["32-bit Wishbone<br/>Absent ×"] P0E["32-bit Ethernet L2<br/>Absent ×"]
-  space:2
+  P0W["32-bit Wishbone"] P0E["32-bit Ethernet L2"]
+  P0X["×"] P0Y["×"]
   P0A["Application<br/>Independent hardware<br/>or standalone app"]:2
 end
 block:P1
   columns 2
   P1H["Managed application"]:2
   P1P["CPU-less PMC · Management"]:2
-  P1W["32-bit Wishbone<br/>Connected"] P1E["32-bit Ethernet L2<br/>Absent ×"]
-  space:2
+  P1W["32-bit Wishbone"] P1E["32-bit Ethernet L2"]
+  P1X["·"] P1Y["×"]
   P1A["Application<br/>Remote UART, registers,<br/>memory or instrumentation"]:2
 end
 block:P2
   columns 2
   P2H["Networked application"]:2
   P2P["CPU-less PMC · Management"]:2
-  P2W["32-bit Wishbone<br/>Absent ×"] P2E["32-bit Ethernet L2<br/>Connected"]
-  space:2
+  P2W["32-bit Wishbone"] P2E["32-bit Ethernet L2"]
+  P2X["×"] P2Y["·"]
   P2A["Application<br/>Independent Ethernet<br/>application"]:2
 end
 block:P3
   columns 2
   P3H["Fully connected application"]:2
   P3P["CPU-less PMC · Management"]:2
-  P3W["32-bit Wishbone<br/>Connected"] P3E["32-bit Ethernet L2<br/>Connected"]
-  space:2
+  P3W["32-bit Wishbone"] P3E["32-bit Ethernet L2"]
+  P3X["·"] P3Y["·"]
   P3A["Application<br/>Remote hardware control<br/>and independent networking"]:2
 end
 P0P -.- P0W
+P0W -.- P0X
 P0P -.- P0E
-P1P --- P1W
-P1W --- P1A
+P0E -.- P0Y
+P1P === P1W
+P1W === P1A
 P1P -.- P1E
+P1E -.- P1Y
 P2P -.- P2W
-P2P --- P2E
-P2E --- P2A
-P3P --- P3W
-P3W --- P3A
-P3P --- P3E
-P3E --- P3A
-classDef host fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class P0W host
-class P0E host
-class P0A host
-class P1E host
-class P1A host
-class P2W host
-class P2A host
-class P3A host
-classDef pmc fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class P0P pmc
-class P1P pmc
-class P2P pmc
-class P3P pmc
-classDef app fill:#e9f3eb,stroke:#509b59,color:#153d25,rx:7px,ry:7px
-class P1W app
-class P2E app
-class P3W app
-class P3E app
-classDef boundary fill:transparent,stroke:#64748b,stroke-dasharray:6 4,rx:7px,ry:7px
-class P0 boundary
-class P1 boundary
-class P2 boundary
-class P3 boundary
-classDef heading fill:#eef0f2,stroke:none,color:#334155,font-weight:bold,rx:7px,ry:7px
-class P0H heading
-class P1H heading
-class P2H heading
-class P3H heading
+P2W -.- P2X
+P2P === P2E
+P2E === P2A
+P3P === P3W
+P3W === P3A
+P3P === P3E
+P3E === P3A
+style P0 fill:transparent,stroke:#8795aa,rx:8px,ry:8px,stroke-width:1.4px
+style P1 fill:transparent,stroke:#8795aa,rx:8px,ry:8px,stroke-width:1.4px
+style P2 fill:transparent,stroke:#8795aa,rx:8px,ry:8px,stroke-width:1.4px
+style P3 fill:transparent,stroke:#8795aa,rx:8px,ry:8px,stroke-width:1.4px
+style P0H fill:transparent,stroke:none,font-weight:bold,rx:8px,ry:8px,stroke-width:1.4px
+style P1H fill:transparent,stroke:none,font-weight:bold,rx:8px,ry:8px,stroke-width:1.4px
+style P2H fill:transparent,stroke:none,font-weight:bold,rx:8px,ry:8px,stroke-width:1.4px
+style P3H fill:transparent,stroke:none,font-weight:bold,rx:8px,ry:8px,stroke-width:1.4px
+style P0P fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style P1P fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style P2P fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style P3P fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style P0A fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P0W fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P0E fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P1A fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P1E fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P2A fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P2W fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P3A fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P1W fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style P2E fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style P3W fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style P3E fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style P0X fill:transparent,stroke:none,color:#8795aa,font-weight:bold,rx:8px,ry:8px,stroke-width:1.4px
+style P0Y fill:transparent,stroke:none,color:#8795aa,font-weight:bold,rx:8px,ry:8px,stroke-width:1.4px
+style P1Y fill:transparent,stroke:none,color:#8795aa,font-weight:bold,rx:8px,ry:8px,stroke-width:1.4px
+style P2X fill:transparent,stroke:none,color:#8795aa,font-weight:bold,rx:8px,ry:8px,stroke-width:1.4px
+style P1X fill:transparent,stroke:none,color:transparent,rx:8px,ry:8px,stroke-width:1.4px
+style P2Y fill:transparent,stroke:none,color:transparent,rx:8px,ry:8px,stroke-width:1.4px
+style P3X fill:transparent,stroke:none,color:transparent,rx:8px,ry:8px,stroke-width:1.4px
+style P3Y fill:transparent,stroke:none,color:transparent,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 Select the two attachments independently when elaborating a target. Management-only has both absent, managed has only designated Wishbone, networked has only L2, and fully connected has both. These are four compositions of one PMC. Omit the designated window when no `app_bus` is supplied and omit the application frame ports and their queues when `application_mac` is absent. Omit unused app-side adapters, buffers and protocol logic as well. The application CPU, if any, is an independent choice. Common management remains present throughout. [Application integration §§8–11](../../PANOLAB_APPLICATION_MINIMAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt) · [PMC composition](../../../shared/pmc/core.py) · [Wishbone window](../../../shared/pmc/management.py)
@@ -379,32 +417,37 @@ Select the two attachments independently when elaborating a target. Management-o
 ```mermaid
 ---
 config:
-  block:
-    padding: 12
+  themeVariables:
+    fontSize: 13px
+  flowchart:
+    nodeSpacing: 28
+    rankSpacing: 32
+    curve: linear
 ---
-block-beta
-columns 3
-H["Host computer · LiteX tools · Ethernet"]:3
-E["CPU-less PMC · Native LiteEth Etherbone<br/>32-bit Wishbone master"]:3
-W["Application-owned resources<br/>Optional bounded 32-bit Wishbone slave"]:3
-block:R:3
-  columns 3
-  C["Control<br/>CSRs · Reset"] M["Memory<br/>BRAM · DDR"] I["Peripherals<br/>UART · I/O"]
-end
-H --- E
-E -.- W
-W --- R
-classDef h fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class H h
-classDef p fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class E p
-classDef a fill:#e9f3eb,stroke:#509b59,color:#153d25,rx:7px,ry:7px
-class W a
-class C a
-class M a
-class I a
-classDef ac fill:#e9f3eb,stroke:#509b59,color:#153d25,stroke-dasharray:6 4,rx:7px,ry:7px
-class R ac
+flowchart TB
+    H("Host computer · LiteX tools")
+    subgraph P["CPU-less PMC"]
+      E("LiteEth Etherbone<br/>32-bit Wishbone master")
+    end
+    subgraph F["Application-owned designated resources"]
+      W("Bounded 32-bit<br/>Wishbone slave")
+      C("Control<br/>CSRs · Reset")
+      M("Peripherals<br/>UART · I/O")
+      I("Memory<br/>BRAM · DDR")
+      W --- I
+      W --- M
+      W --- C
+    end
+    H -->|Ethernet| P
+    P -.->|Optional window| F
+style H fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P fill:#4269c622,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style E fill:#d8e3fb,stroke:#8199c9,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style F fill:#4e985c20,stroke:#4e985c,stroke-dasharray:6 4,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style C fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style M fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style I fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style W fill:#e8f3e9,stroke:#4e985c,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 The original owner input §5.3 specifies workstation → Ethernet → LiteEth/Etherbone → Wishbone → FPGA registers and memory, using existing LiteX host tools. Under the effective PMC contract that path reaches app-owned resources only through the designated slave's configured range. Expose explicitly selected control/status and memory regions, framebuffer, instrumentation and peripherals. The whole application bus stays private. Transfers can proceed with the CPU stopped or absent when the mapped hardware is clocked, ready and out of reset. App clock/reset and DDR initialization are separate prerequisites. Writing memory and releasing a CPU to execute it are separate operations. The retained Slot 2 window exposes only five UARTCrossover registers. Its CPU-assisted UART load is separate evidence, with direct memory/reset access still unqualified. [Original Direct owner input §5.3](../../PANOLAB_DIRECT_owner_input_v1_0.txt) · [PMC contract](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) · [Management bounds](../../../shared/pmc/management.py) · [PRP evidence](../../../projects/prp/README.md)
@@ -416,41 +459,37 @@ The original owner input §5.3 specifies workstation → Ethernet → LiteEth/Et
 ```mermaid
 ---
 config:
-  block:
-    padding: 11
+  themeVariables:
+    fontSize: 13px
+  flowchart:
+    nodeSpacing: 28
+    rankSpacing: 32
+    curve: linear
 ---
-block-beta
-columns 6
-P["PMC · Secondary MAC<br/>Native 32-bit Ethernet frames"]:6
-RX["↓ app_rx · RX frames"]:3 TX["↑ app_tx · TX frames"]:3
-I["Application-owned network adapter<br/>Native LiteEth packet interface · Candidate integration"]:6
-R["RX packet slots"]:2 T["TX packet slots"]:2 C["CSRs / IRQ"]:2
-W["Application SoC · Local Wishbone bus"]:6
-L["RISC-V Linux<br/>Network driver · eth0 · IP · TCP/IP"]:6
-P -.- RX
-P -.- TX
-RX -.- I
-TX -.- I
-I --- R
-I --- T
-I --- C
-R --- W
-T --- W
-C --- W
-W --- L
-classDef p fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class P p
-classDef a fill:#e9f3eb,stroke:#509b59,color:#153d25,rx:7px,ry:7px
-class RX a
-class TX a
-class L a
-classDef ac fill:#e9f3eb,stroke:#509b59,color:#153d25,stroke-dasharray:6 4,rx:7px,ry:7px
-class I ac
-classDef h fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class R h
-class T h
-class C h
-class W h
+flowchart TB
+    P("PMC · Secondary MAC<br/>Native 32-bit L2 frames")
+    subgraph A[" "]
+      direction TB
+      I("Native LiteEth interface<br/>App-owned packet adapter")
+      C["RX packet slots"]
+      T["TX packet slots"]
+      R["CSRs / IRQ"]
+      W("Application SoC<br/>Local Wishbone bus")
+      L("RISC-V Linux<br/>Driver · eth0 · IP · TCP/IP")
+      I --- C & T & R
+      C & T & R --- W
+      W --- L
+    end
+    P -.->|app_rx ↓| I
+    I -.->|app_tx ↑| P
+style P fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style A fill:#4e985c20,stroke:#4e985c,stroke-dasharray:6 4,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style I fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style L fill:#d8ecdb,stroke:#83ad88,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style R fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style T fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style C fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style W fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 The pinned `LiteEthMACWishboneInterface` exposes native frame `sink` and `source`, connects them to `LiteEthMACSRAM`, and presents `bus_rx` and `bus_tx` for the packet slots. The SRAM reader/writer provide CSRs and events for RX availability and TX completion, combined through `SharedIRQ`. Wire PMC `app_rx` into the adapter sink and the adapter source into PMC `app_tx`. Map the slots and CSRs to the app-local SoC bus and route the IRQ through the app interrupt controller. Linux owns the driver, `eth0`, application MAC, IP, TCP and DHCP. The optional PMC Etherbone/Wishbone window is independent of these local buses. The candidate uses native handshaked frame streams and CPU-accessible packet SRAM. It needs neither virtual GMII nor mandatory DMA.
@@ -550,35 +589,35 @@ The owner directs ChatGPT. ChatGPT scopes and independently verifies Codex work.
 ```mermaid
 ---
 config:
-  block:
-    padding: 11
+  themeVariables:
+    fontSize: 13px
+  flowchart:
+    nodeSpacing: 28
+    rankSpacing: 32
+    curve: linear
 ---
-block-beta
-columns 2
-L["PanoLab Direct Laboratory<br/>Development · Build · Test · Programming"]:2
-D["Standalone PanoLab device · Runtime Ethernet"]:2
-P["PMC<br/>Management"] A["Optional application<br/>Hardware and software"]
-B["Board support package · Supports both"]:2
-X["Implementations of this device architecture"]:2
-R["Reference platform · Retained Rev B<br/>Slot 0 · PMC-only management<br/>Slot 1 · Color-bar video<br/>Slot 2 · Development SoC"] G["Golden Slot 0 · Future objective<br/>Boot maintenance · Flash · Recovery<br/>Transactional updates pending<br/>Name undecided"]
-L --- D
-D --- P
-D -.- A
-X --- R
-X -.- G
-classDef h fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class L h
-class D h
-class X h
-classDef p fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class P p
-classDef a fill:#e9f3eb,stroke:#509b59,color:#153d25,rx:7px,ry:7px
-class A a
-class R a
-classDef b fill:#f8f2e7,stroke:#bf8b33,color:#493414,rx:7px,ry:7px
-class B b
-classDef future fill:#f8f2e7,stroke:#bf8b33,color:#493414,stroke-dasharray:6 4,rx:7px,ry:7px
-class G future
+flowchart TB
+    L("PanoLab Direct Laboratory<br/>Development · Build<br/>Test · Programming")
+    subgraph D["Standalone PanoLab device architecture"]
+      direction TB
+      P("PMC<br/>Management")
+      A("Application (optional)<br/>Hardware + software")
+      B("Board support package<br/>Supports both")
+      A --- B
+      P --- B
+    end
+    R("Reference platform<br/>Retained Rev B<br/>Slot 0 · PMC only<br/>Slot 1 · Color bars<br/>Slot 2 · Development<br/>SoC")
+    G("Golden Slot 0<br/>Future objective<br/>Boot and recovery<br/>Flash maintenance<br/>Transactional updates<br/>pending · Name open")
+    L --> D
+    D --- R
+    D -.- G
+style L fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style D fill:transparent,stroke:#8795aa,rx:8px,ry:8px,stroke-width:1.4px
+style P fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style A fill:#e8f3e9,stroke:#4e985c,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style R fill:#e8f3e9,stroke:#4e985c,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style B fill:#faf1dc,stroke:#ae7b25,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
+style G fill:#faf1dc,stroke:#ae7b25,stroke-dasharray:6 4,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 The lab supports engineering and provisioning. The device runs independently over Ethernet with board support for the mandatory PMC and any application. The retained PRP illustrates three image compositions. The separate future branch proposes a unified golden Slot 0 flash and recovery application. Anchor naming remains open, and the historical transactional update objective awaits adoption and qualification. [DOCS-04](#docs-04) covers the observed PRP transitions and [DOCS-07](#docs-07) covers proposed boot policy. [Lab architecture](../../../docs/ARCHITECTURE.md) · [PRP evidence](../../../projects/prp/README.md) · [Anchor evidence](../../../projects/anchor/README.md)
@@ -620,48 +659,45 @@ Cold boot reached Slot 0 and ICAP traversed all six directed edges on the retain
 ```mermaid
 ---
 config:
-  block:
-    padding: 12
+  themeVariables:
+    fontSize: 13px
+  flowchart:
+    nodeSpacing: 28
+    rankSpacing: 32
+    curve: linear
 ---
-block-beta
-columns 3
-E["External JTAG<br/>Initial provisioning"] N["Native FPGA<br/>Configuration"] U["Golden Slot 0 app<br/>Proposed in-system updates"]
-J["Temporary SRAM-based<br/>JTAG-to-SPI bridge"] C["Cold startup or<br/>warm ICAP reconfiguration"] S["App-owned SPI controller<br/>CPU firmware or hardware"]
-JE["↕ Read / write"] NC["↑ Read selected bitstream"] SU["↕ Proposed bounded read / write"]
-FT["Physical configuration flash · Rev B 16 MiB SPI NOR"]:3
-block:F:3
-  columns 4
-  G["Golden<br/>Protected"] A["Application images<br/>Bounded writes"] B["Boot state<br/>Proposed"] I["Identity erase unit<br/>Protected"]
-end
-E --- J
-N --- C
-U -.- S
-J --- JE
-C --- NC
-S -.- SU
-JE --- FT
-NC --- FT
-SU -.- FT
-classDef h fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class E h
-class J h
-class JE h
-classDef p fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class N p
-class C p
-class NC p
-classDef a fill:#e9f3eb,stroke:#509b59,color:#153d25,rx:7px,ry:7px
-class U a
-class S a
-class SU a
-classDef b fill:#f8f2e7,stroke:#bf8b33,color:#493414,rx:7px,ry:7px
-class FT b
-class G b
-class A b
-class B b
-class I b
-classDef fb fill:#f8f2e7,stroke:#bf8b33,rx:7px,ry:7px
-class F fb
+flowchart TB
+    E("External JTAG<br/>Initial provisioning")
+    N("Native FPGA<br/>Configuration")
+    U("Golden Slot 0 app<br/>Proposed updates")
+    J("Temporary SRAM<br/>JTAG-to-SPI bridge")
+    C("Cold startup<br/>or warm ICAP")
+    S("App SPI controller<br/>Firmware or logic")
+    subgraph F["Physical configuration flash · Rev B 16 MiB SPI NOR"]
+      direction LR
+      G["Golden<br/>Protected"]
+      A["Applications<br/>Bounded writes"]
+      B["Boot state<br/>Proposed"]
+      I["Identity erase unit<br/>Protected"]
+      G ~~~ A ~~~ B ~~~ I
+    end
+    E --- J
+    N --- C
+    U -.- S
+    J <-->|Read / write| F
+    C ---|Bitstream read ↑| F
+    S <-.->|Bounded read / write| F
+style E fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style J fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style N fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style C fill:#e5ecff,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style U fill:#e8f3e9,stroke:#4e985c,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style S fill:#e8f3e9,stroke:#4e985c,color:#153d25,rx:8px,ry:8px,stroke-width:1.4px
+style F fill:#ae7b2522,stroke:#ae7b25,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
+style G fill:#f2e4c3,stroke:#be9a59,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
+style A fill:#f2e4c3,stroke:#be9a59,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
+style B fill:#f2e4c3,stroke:#be9a59,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
+style I fill:#f2e4c3,stroke:#be9a59,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 The laptop runs openFPGALoader over USB to the Xilinx programmer, which loads the temporary bridge through JTAG into Spartan-6 configuration SRAM. The bridge accesses the Rev B 16 MiB NOR over SPI for external provisioning, readback and independent recovery. Loading it into configuration SRAM replaces the entire running design and requires no functioning PMC or application. Native startup is performed by the configuration engine before any PMC or application exists; warm logical-slot commands reach the same engine through the BSP. The configuration engine reads the selected SPI image; it is not a general PMC flash data path. A future Slot 0 image may program via its own bounded SPI controller, with host operations mediated by the selected app attachment. Each path must have exclusive flash ownership while using the device. External writes follow the authorized board bounds. Proposed routine in-system writes target only eligible inactive app extents and separately authorized mutable boot state. Protect golden, last-known-good and the entire identity erase unit. These logical regions assign no physical offsets, sizes or erase sectors.
@@ -676,30 +712,28 @@ Evidence · On the retained PRP deployment, external programming targeted 51 of 
 ```mermaid
 ---
 config:
-  block:
-    padding: 12
+  themeVariables:
+    fontSize: 13px
+  flowchart:
+    nodeSpacing: 28
+    rankSpacing: 32
+    curve: linear
 ---
-block-beta
-columns 1
-H["Laptop · openFPGALoader"]
-P["USB · Xilinx Platform Cable JTAG programmer"]
-block:D
-  columns 1
-  J["Spartan-6 FPGA · JTAG-loaded SPI bridge<br/>Temporary fabric in volatile configuration SRAM"]
-end
-F["SPI · Rev B 16 MiB NOR flash"]
-H --- P
-P --- D
-D --- F
-classDef h fill:#eef0f2,stroke:#64748b,color:#172235,rx:7px,ry:7px
-class H h
-class P h
-classDef pb fill:#e9effb,stroke:#4273df,rx:7px,ry:7px
-class D pb
-classDef p fill:#e9effb,stroke:#4273df,color:#172c59,rx:7px,ry:7px
-class J p
-classDef b fill:#f8f2e7,stroke:#bf8b33,color:#493414,rx:7px,ry:7px
-class F b
+flowchart TB
+    H("PanoLab laptop<br/>openFPGALoader")
+    P("Xilinx Platform Cable<br/>JTAG programmer")
+    subgraph F["Spartan-6 FPGA"]
+      J("Temporary JTAG-to-SPI bridge<br/>Volatile configuration SRAM")
+    end
+    N("Rev B 16 MiB SPI NOR flash")
+    H -->|USB| P
+    P -->|JTAG| F
+    F <-->|SPI| N
+style H fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style P fill:#eef0f2,stroke:#64748b,color:#172235,rx:8px,ry:8px,stroke-width:1.4px
+style F fill:#4269c622,stroke:#4269c6,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style J fill:#d8e3fb,stroke:#8199c9,color:#172c59,rx:8px,ry:8px,stroke-width:1.4px
+style N fill:#faf1dc,stroke:#ae7b25,color:#493414,rx:8px,ry:8px,stroke-width:1.4px
 ```
 
 The laptop drives the programmer over USB. JTAG loads the temporary bridge into volatile FPGA configuration SRAM in place of the PMC and application. The bridge reaches the NOR over SPI within the authorized board bounds. [DOCS-06](#docs-06) compares this path with native configuration reads and prospective app-owned writes. [Loader acceptance](../../PANOLAB_OPENFPGALOADER_EXECUTION_PLAN_V1_0.txt) · [Bridge operating profile](../../../boards/pano_g2_rev_b/spi_bridge/README.md) · [PRP evidence](../../../projects/prp/README.md)
