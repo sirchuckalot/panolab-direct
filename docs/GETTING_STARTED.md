@@ -494,6 +494,106 @@ through owner-local configuration maintenance.
 
 Deterministic regression: `python3 -B /repo/agent/test_launcher.py`.
 
+### Artifact exchange v1
+
+Run `python3 -B /repo/agent/artifact.py` through the existing authenticated
+`dev_exec` interface while development is idle. Use separate arguments in
+its argument array. The helper stores published files in
+`build/artifacts/ID/file-NAME`. Artifact IDs bind the basename, byte count
+and SHA-256. Published files are visible to readers after verification and
+atomic publication. The helper treats payloads as bytes.
+
+ChatGPT Files supplies an image pointer in the functions runtime. Access to
+the original attachment bytes from that runtime remains unresolved. For the
+19 WebPs, download the originals on the owner side and stage the selected
+files in the laptop's canonical checkout. The manifest must describe those
+exact bytes. Supply a JSON array of entries with `name` (basename), `size`
+(byte count) and `sha256` (lowercase hex). For example, stage two explicitly
+selected files and the supplied manifest while the lab is idle.
+
+```bash
+cd "$PANOLAB_REPO_HOST"
+umask 077
+mkdir -p build/artifact-inbox
+inbox="$(mktemp -d build/artifact-inbox/webps.XXXXXXXX)"
+cp -- /path/to/downloads/frame-01.webp /path/to/downloads/frame-02.webp "$inbox/"
+cp -- /path/to/supplied/manifest.json "$inbox/manifest.json"
+python3 -B agent/artifact.py import "${inbox##*/}" manifest.json
+```
+
+The helper reads only the files named in that manifest. A batch publishes
+one file at a time. If an entry fails, earlier verified entries remain
+published and rerunning after correcting the input reuses their IDs.
+Archives are opaque files. Import returns the verified entries with IDs.
+
+For clients that already have the bytes, each line below is a command in
+the development container. Under `dev_exec`, send e.g.
+`["python3","-B","/repo/agent/artifact.py","info","ID"]` with the usual
+development identity.
+
+```text
+python3 -B /repo/agent/artifact.py begin NAME SIZE SHA256
+python3 -B /repo/agent/artifact.py put ID OFFSET BASE64
+python3 -B /repo/agent/artifact.py finish ID
+python3 -B /repo/agent/artifact.py info ID
+python3 -B /repo/agent/artifact.py get ID OFFSET
+python3 -B /repo/agent/artifact.py abort ID
+python3 -B /repo/agent/artifact.py gc
+```
+
+`begin` returns the ID. Start `put` at byte offset 0 and send 2,250 raw bytes
+per chunk, with a shorter final chunk as needed. Encode each chunk as
+standard padded base64 (at most 3,000 characters) and advance using
+`next_offset`. Retry an interrupted request with the same bytes and offset.
+For an empty file, go directly to `finish`. Download by calling `get` from
+offset 0 through the declared size. Each response carries up to 12,000 raw
+bytes (16,000 base64 characters), the next offset and the verified
+manifest. Decode each chunk separately, concatenate the bytes, and verify
+the final byte count and SHA-256 before publishing on the client side.
+
+The store reserves up to 16 MiB per file, 256 MiB total and 128 entries.
+Import accepts up to 32 entries. A complete upload with a hash mismatch is
+discarded. Use `abort` to discard a pending upload, or `gc` to expire
+incomplete uploads inactive for 24 hours. `begin` also runs expiry cleanup.
+Published files persist. The owner can remove an unneeded published ID
+directory under `build/artifacts` while the lab is idle.
+
+Attach published images to a new managed job by repeating `--image` with
+the IDs returned by import or finish. The launcher accepts up to 32 distinct
+IDs with PNG, JPEG, WebP or GIF filenames. Remote launches also have the
+existing `dev_exec` limit of 20 arguments, so larger selections require
+the existing owner-local launcher inside the development container.
+The launcher checks each file at admission and again in the supervisor.
+`status` and `result` return each attachment's ID, basename, size and digest.
+Image flags require a new session.
+
+```text
+python3 -B /repo/agent/launcher.py start --workdir /repo --prompt-file /repo/build/task.txt --image ID1 --image ID2
+python3 -B /repo/agent/launcher.py result JOB_ID
+```
+
+For a live visibility check after the current job ends, import a synthetic
+PNG with a known visual feature and start a fresh job. Ask Codex to describe
+the attached image without using tools and keep the expected details out of
+the prompt. Compare the final response to the image and check the recorded
+attachment hash. Run the deterministic tests with
+`python3 -B -m unittest discover -s /repo/agent -p 'test_*.py'`.
+
+Live v1 qualification: independent ChatGPT-side synthetic PNG (1,056
+bytes) and WebP (472 bytes) were uploaded via begin/put/finish and
+downloaded via get over the deployed MCP route, with exact byte comparison
+and matching source SHA-256. ChatGPT visually inspected the returned PNG.
+Managed job `bf8e51ea6e6a4f4b81da5608d2b051a4` received both original
+images through native image arguments, correctly reported their shapes,
+colors, positions and readable labels, and emitted no tool-use events.
+Both attachment identities are retained in its status. All 39 agent
+tests (32 launcher, 7 artifact), 28 existing native Manager tests and
+28 recipe/documentation/snapshot checks passed. This qualifies the
+laboratory exchange for callers holding bytes; the original 19 reference
+WebPs have not yet been imported into the laboratory. Automatic
+ChatGPT attachment-byte export is not qualified. No image rebuild or
+service replacement is required for these repository-mounted helpers.
+
 ### Verify ISE result retrieval and license evidence
 
 For reviewed native images, verify typed and compatibility ISE operations

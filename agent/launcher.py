@@ -16,6 +16,8 @@ import sys
 import tempfile
 import uuid
 
+import artifact
+
 REPO = Path("/repo")
 BUILD_ROOT = REPO / "build"
 POLICY = REPO / "AGENTS.md"
@@ -285,7 +287,25 @@ def native_result(path):
     return result
 
 
-def start(workdir, prompt_file, manifest=None, resume_session=None):
+def image_inputs(image_ids, expected=None):
+    if len(image_ids) > artifact.BATCH_LIMIT or len(set(image_ids)) != len(image_ids):
+        raise Blocked("images", "expected at most 32 distinct artifact IDs", "managed job admission")
+    identities, paths = [], []
+    for artifact_id in image_ids:
+        try:
+            identity, path = artifact.load(artifact_id, BUILD_ROOT)
+            if path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+                raise ValueError("expected a supported image filename extension")
+        except (OSError, ValueError, RecursionError) as error:
+            raise Blocked(artifact_id, error, "verified managed job inputs") from error
+        identities.append(identity)
+        paths.append(path)
+    if expected is not None and identities != expected:
+        raise Blocked("images", "attachment identity changed", "verified managed job inputs")
+    return identities, paths
+
+
+def start(workdir, prompt_file, manifest=None, resume_session=None, image_ids=()):
     if workdir != REPO:
         raise Blocked(workdir, "workdir must be the canonical checkout", "managed job admission")
     if resume_session is not None and not valid_session_id(resume_session):
@@ -293,7 +313,10 @@ def start(workdir, prompt_file, manifest=None, resume_session=None):
     for path in (prompt_file, manifest):
         if path is not None and not path.is_relative_to(BUILD_ROOT):
             raise Blocked(path, "job inputs must be under the canonical build root", "managed job admission")
+    if resume_session is not None and image_ids:
+        raise Blocked("images", "attachments require a new session", "managed job admission")
     checks, prompt = admit(workdir, prompt_file, manifest)
+    images, _ = image_inputs(image_ids)
     JOB_ROOT.mkdir(mode=0o700, exist_ok=True)
     if scoped(JOB_ROOT) != JOB_ROOT:
         raise ValueError("invalid job store")
@@ -320,6 +343,8 @@ def start(workdir, prompt_file, manifest=None, resume_session=None):
                       prompt_source=str(prompt_file),
                       prerequisite_manifest=str(manifest) if manifest is not None else None,
                       resume_session=resume_session)
+        if images:
+            status["attachments"] = images
         fd = os.open(job / "codex.log", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as log:
             save_status(job, status)
@@ -372,11 +397,19 @@ def supervise(job_id, lock):
                 snapshot.seek(0)
                 resource = checks["executable codex"][0]
                 last = "reverified admission and stored instructions"
+                resume = status.get("resume_session")
+                attachments = status.get("attachments", [])
+                if resume and attachments:
+                    raise ValueError("attachments require a new session")
+                _, images = image_inputs([item["id"] for item in attachments], attachments)
                 status["started_at"] = utc_now()
                 save_status(job, status)
-                resume = status.get("resume_session")
                 command = [resource, "exec", *(["resume"] if resume else []),
                            *CODEX[2:-1], "--json", "--output-last-message", str(report)]
+                for image in images:
+                    command.append(f"--image={image}")
+                if images:
+                    command.append("--")
                 if resume:
                     command.append(resume)
                 with (job / "events.jsonl").open("xb") as events:
@@ -484,6 +517,7 @@ def main():
     launch.add_argument("--prompt-file", type=Path)
     launch.add_argument("--prerequisites", type=Path)
     launch.add_argument("--resume", metavar="SESSION_UUID")
+    launch.add_argument("--image", action="append", default=[], metavar="ARTIFACT_ID")
     for name in ("status", "result", "tail"):
         command = commands.add_parser(name)
         command.add_argument("job_id")
@@ -497,7 +531,7 @@ def main():
             for name, value in (("--workdir", args.workdir), ("--prompt-file", args.prompt_file)):
                 if value is None:
                     raise Blocked(name, "required start argument is missing", last)
-            print(start(args.workdir, args.prompt_file, args.prerequisites, args.resume))
+            print(start(args.workdir, args.prompt_file, args.prerequisites, args.resume, args.image))
         else:
             resource = JOB_ROOT / args.job_id
             job = job_directory(args.job_id)
