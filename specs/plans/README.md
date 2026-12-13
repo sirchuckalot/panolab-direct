@@ -4,7 +4,7 @@
 
 | Initiative | Objective | Phase / status | Current checkpoint or next step |
 | --- | --- | --- | --- |
-| [Documentation cleanup](documentation-cleanup/PLAN.md) · [Progress](documentation-cleanup/PROGRESS.md) | Consolidate the existing documentation into a clear, current, visual and traceable engineering suite. | Planning / Draft R6 | Review the 15 locally rendered Mermaid figures and the completed independent comparison against all 19 native originals, including documented geometry differences. Continue architecture consolidation before settling final specification destinations. Resolve clause mapping, owner decisions, Git admission and GitHub rendering checks before cleanup. |
+| [Documentation cleanup](documentation-cleanup/PLAN.md) · [Progress](documentation-cleanup/PROGRESS.md) | Consolidate the existing documentation into a clear, current, visual and traceable engineering suite. | Planning / Draft R7 | Joint review accepted DOCS-16–22 and the traceable findings R7-01–14 for scoped draft publication. Review the findings with the owner. Clause disposition, owner approval, GitHub rendering and cleanup execution remain pending. |
 | [Slot 0 flash](slot0-flash/PLAN.md) · [Progress](slot0-flash/PROGRESS.md) | Develop and qualify the intended Slot 0 flash programming functionality; approach and bounds remain to be decided. | Planning / Draft | Specify the programming scope, protected regions, recovery and qualification checks for review. |
 
 Update the affected row in the same checkpoint commit as its `PROGRESS.md` summary change. Follow `PROGRESS.md` for current status and approvals. Add a dependency only when an initiative has a documented prerequisite.

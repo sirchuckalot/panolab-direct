@@ -1,7 +1,7 @@
 # Documentation consolidation
 
 Plan ID — `documentation-cleanup`  
-Status — Planning / Draft R6
+Status — Planning / Draft R7
 
 ## Objective and authority
 
@@ -804,6 +804,271 @@ Requirements and evidence · [current PRP cold-entry and transition criteria](..
 
 Distinguish source inspection, fixture simulation, routed timing, installed readback, physical behavior and independent acceptance. Keep existing test infrastructure, provenance and unresolved qualification gaps. The readiness section below retains the PRP and laboratory checks. No final filenames, allocations or clause dispositions follow from this foundation.
 
+## Draft R7 as-built system discovery
+
+Owner direction, 2026-12-13, authorizes PLANNING discovery and draft records for independent ChatGPT review and a joint corrective loop. The source baseline is synchronized, clean laptop and published `platform` at `e5726860b9e634f7379bb55ae25b5374b744a7cb`. Incoming R6 PLAN SHA-256 is `1eb4e3028fbe94478994c265f6a2c50e021307a6cc1a12ecb4e795c121c71d9a`. R7 adds discovery and maintains the inherited migration scope and gates. The owner controls deployment and scope. ChatGPT controls independent review and any draft commit/publication.
+
+### Evidence levels and current identity
+
+| Level | What the evidence supports |
+| --- | --- |
+| Current source | Canonical paths and declarations at the planning baseline. Git metadata is masked in Dev. The gateway independently reported clean local and matching published `platform`. A source SHA identifies the checkout, independently of container builds, persisted ISE jobs and board contents. |
+| Current bounded live observation | The authenticated gateway returned Access available, Dev busy, ISE available. ISE diagnostics reported readable settings, license and the smoke project inputs and writable results. `lab_status` projects bounded availability and busy state via native service calls. It does not inspect Docker containers, images or logs. These flags establish smoke-fixture and license readability, rather than license entitlement, worker MAC enforcement or design qualification. The Dev busy state exposes neither a job identity nor its result owner. The evidence is in `build/documentation-audit/r7/live-evidence.json`. |
+| Prior live deployment | The December 12 three-container cutover and Access-only Git refresh were observed. On December 13 Access and Dev were recreated from `11a890ea0decd2b15a06f7bf9061a7b8578dd7c0`, the connector was refreshed, and ISE runtime fingerprints matched before and after. Exact currently installed image digests, source labels and private mounts were outside R7's inspection. [Dated live ledger](../../../docs/EVIDENCE.md#portable-attachment-exchange--live-qualification-2026-12-13-utc). |
+| Source and simulation | Native build scripts, generated HDL, software tests, RTL/post-synthesis fixtures and BIOS tests support their individual claims. Recorded loopback and packet simulation use bounded test inputs. |
+| Routed vendor results | Qualified report and bitstream identities apply to exact staged closures, implementation options and constraints. A successful generic build is insufficient for design timing closure. [ISE contract](../../../docs/TOOLCHAIN_MCP_CONTRACT.md). |
+| Historical physical | The dated Ethernet/USB/XVC observation, prior PRP transition evidence and loader/flash qualification establish bounded observations on specific images and units. Current resident image, boot state and board behavior were not inspected in R7. [Physical ledger](../../../docs/EVIDENCE.md#post-cutover-physical-ethernet-usbjtag-and-xvc-qualification--2026-12-12-utc). |
+
+### Ingress, service boundaries and authority
+
+Use [DOCS-02](#docs-02) for the inherited deployment view and [DOCS-05](#docs-05) for the broader agent role view. This ingress view separates owner authority, the outbound tunnel session and runtime admission.
+
+### DOCS-16
+
+**Host tunnel ingress and admission.** Source-backed and live route availability. Systemd tunnel, Manager ingress and engineering policy.
+
+```mermaid
+flowchart TD
+  O["Owner"] -.->|Engineering scope| C["ChatGPT connector"]
+  O -.->|Provisions| T["Dedicated host tunnel principal"]
+  C -->|MCP request| P["OpenAI tunnel control plane"]
+  T -->|Opens outbound session| P
+  P -->|Carries MCP request| T
+  T -->|Fixed Unix socket with filesystem access controls| A["Manager socket-only ingress"]
+  A --> M["Native operation admission"]
+```
+
+The owner sets engineering scope and provisions the host tunnel principal. The outbound session carries MCP to Manager over a fixed Unix socket. Host filesystem permissions control socket access. Manager applies native operation admission after ingress.
+
+Owner instructions define engineering authority. ChatGPT sends scoped assignments, retrieves evidence and independently reviews changes. Codex runs natively in Dev and has the workspace authority given to that session. MCP admission enforces operation constraints separately from owner approval. The dedicated systemd tunnel principal runs the pinned OpenAI tunnel client, uses owner-provisioned configuration, a fixed Unix-socket upstream and a local health socket. The unit disables MCP OAuth discovery on this local route. The socket bind and host filesystem permissions enforce access to Manager's socket-only ingress. A legacy bearer branch remains in source. The tunnel process is outside the three containers. GitHub stores the published baseline. Committing requires an explicit allowed file selection, with a 20-path ceiling. Push is separately admitted, requires clean state, uses scoped authentication and rejects main and force. Inspection of the entire outgoing range and owner-authorized publication are engineering controls. [Tunnel unit, lines 6–25](../../../host/panolab-tunnel.service) · [Ingress, lines 21–94](../../../docker/control/mcp/ingress.go) · [Git gateway, lines 403–482](../../../docker/control/repo_gateway.py).
+
+| Service | Source-backed boundary and evidence limits |
+| --- | --- |
+| Access | Manager on owner-bound ingress socket, integrated Git gateway on local RPC, read-only mount of Dev socket, authenticated ISE route on the private licensing network and separate egress network. The repo mount supports Git; generated build view and source staging are read-only and vendor project publication has a scoped writable destination. Scoped Git authentication and the native ISE worker bearer are mounted read-only. No Docker daemon socket. The egress network name does not demonstrate destination enforcement. [Access Compose, lines 13–96](../../../host/compose.consolidated-access.yaml). |
+| Modern Dev | Bridge networking, Dev socket, one writable checkout with masked Git and read-only pinned upstream, Rescue and research subtrees. Protected Codex login input and temporary Codex home have distinct lifecycles. Owner-provisioned USB access has explicit device, firmware and host-permission prerequisites. Rootless outer Engine, read-only container root, cap drop, no-new-privileges, PID limit and init. [Dev Compose, lines 13–90](../../../host/compose.consolidated-development.yaml) · [Native image](../../../docker/control/Native.Dockerfile). |
+| ISE 14.7 | Private worker MCP with independent admission, MAC tied to owner-controlled license setup, read-only vendor installation/license/project inputs, read-only worker bearer, and writable results. No checkout or Docker socket. Worker diagnostics are bounded readiness evidence. The license-validation record, exact entitlement and host/MAC enforcement have separate evidence requirements. [ISE Compose, lines 18–75](../../../host/compose.consolidated-ise.yaml) · [Worker, lines 185–275](../../../docker/ise14/mcp/main.go). |
+
+### Provisioning, source ownership and recovery
+
+### DOCS-17
+
+**Owner-local provisioning and source mounts.** Source-backed. Rootless installer, storage helper and consolidated Compose. Existing-laptop deployment evidence.
+
+```mermaid
+flowchart TD
+  O["Owner-local provisioning"] --> E["Rootless Engine"]
+  O --> P["Private configuration and data"]
+  E --> S["Reviewed Compose model"]
+  P --> S
+  R["Canonical checkout"] --> D["Modern Dev<br/>Git masked"]
+  R --> A["Access container<br/>Manager and Git gateway"]
+  S --> D
+  S --> A
+  S --> I["Licensed ISE worker"]
+  P -->|Vendor inputs and license| I
+```
+
+The owner provisions the rootless Engine, private roots, and the model for Modern Dev, Access and licensed ISE. The Access container includes Manager and the Git gateway. Access and Dev use the canonical checkout. The ISE worker consumes private vendor inputs.
+
+The top-level installer delegates to the owner-local rootless helper. Its default legacy install mode is retired. Current entry points cover prerequisite inventory, validated native tunnel archive staging, rootless Engine startup, check/status and scoped maintenance or Git credential provisioning. The active service model is the three Compose recipes, applied by the owner with explicit private inputs. The host prerequisites include ordinary x86-64 Linux user, rootless Docker/Compose, systemd cgroup v2, subordinate UID/GID setup and appropriate storage/device permissions. Fresh-host audit inventories prerequisites; the current operations guide contains the staged native cutover and access-only refresh alongside historical commands. [Installer, lines 8–70 and 178–185](../../../host/rootless-install.sh) · [Prerequisite audit, lines 75–180](../../../host/fresh-host-audit.py) · [Owner-local recipe index](../../../host/README.md) · [Consolidated cutover](../../../docs/GETTING_STARTED.md#owner-local-consolidated-cutover).
+
+Configuration and data use distinct owner-controlled roots outside the checkout (defaults follow XDG). The recipe checks disjoint absolute paths and owner-only permissions. Vendor installation, licensed material and durable worker records depend on their designated private storage. The canonical checkout contains versioned source and Git-ignored `build/` outputs and evidence. Dev writes generated outputs there. Access mounts the checkout for Git, with a separate read-only build/staging view. Private host configuration and external data remain outside the checkout. Access publishes staged worker inputs into the external project store, which ISE mounts read-only. Worker results persist in the external writable results store. Journaled migration and reviewed prior models/images are recovery inputs only where they exist. The December 12 hard cutover removed old rollback objects. The December 13 rollout retained a rollback model. Its existence establishes neither retained images nor a tested restore. [Storage paths, lines 8–43](../../../host/storage_paths.py) · [Storage recovery](../../../docs/GETTING_STARTED.md#owner-local-storage-recovery) · [Cutover ledger](../../../docs/EVIDENCE.md#three-container-hard-cutover-and-live-functional-qualification--2026-12-12-utc).
+
+`projects/` owns integration and build manifests. `boards/pano_g2_rev_b/` owns Rev B electrical resources, timing, identity/geometry integration and configuration adaptation. `shared/pmc/` owns reusable PMC behavior. The project manifest selects its board and declares closures; the source resolver loads pinned component versions from the upstream registry. These are distinct from openFPGALoader's board/cable/flash registry and its board-selected bridge. The selected loader source registers Rev B in `board.hpp:239`. The image recipe verifies the board/device listing and the bridge digest at lines 229–235. No live inventory follows from these static registrations. `third_party/` preserves provenance and licenses with scoped reviewed imports. Frozen Rescue and stock research retain evidence and have separate ownership from active sources. [Source standard](../../PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md) · [PRP manifest, lines 1–39](../../../projects/prp/project.toml) · [Source resolver, lines 12–80](../../../shared/source_registry.py) · [Upstream registry](../../../third_party/registry.toml) · [Loader board registry](../../../third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76/src/src/board.hpp) · [Bridge ownership](../../../boards/pano_g2_rev_b/spi_bridge/README.md).
+
+### Build, ISE worker and result return
+
+### DOCS-18
+
+**Native ISE build and evidence sequence.** Source-backed and previously live-qualified within profile limits. ISE staging, native routing and worker.
+
+```mermaid
+sequenceDiagram
+  participant C as ChatGPT
+  participant A as Access
+  participant W as ISE worker
+  participant D as Modern Dev
+  C->>A: Stage declared Dev outputs
+  A->>A: Publish to shared project storage
+  Note over A,W: Read-only worker project mount
+  C->>A: Start staged project and profile
+  A->>W: Authenticated start
+  W-->>A: Job ID
+  A-->>C: Job ID
+  C->>A: Read status or result
+  A->>W: Query job evidence
+  W-->>A: Bounded evidence
+  A-->>C: Validated projection
+  Note over A,D: Separate ordinary bitstream export
+  C->>A: Request bitstream export
+  A->>W: Read metadata and pages
+  W-->>A: Bounded bitstream pages
+  A->>D: Send verified bytes to Dev receiver
+  D-->>A: Published or identical existing file
+  A-->>C: Artifact identity and path
+```
+
+Access publishes validated inputs to shared project storage for ISE and mediates job status and result projections. Ordinary export separately transfers verified worker bitstream bytes through Access to Dev and returns the artifact identity and path.
+
+Modern Dev hosts source elaboration/generation via pinned LiteX/Migen, HDL simulation and open tools, RISC-V firmware build, source tests and artifact preparation. ISE owns the licensed Spartan-6 implementation pipeline. A build starts from declared generated Verilog, constraints, manifest and permitted initialization data in ignored staging. Access validates file/type/closure bounds and publishes the identified immutable inputs to the worker's read-only project mount. The worker checks input/profile, allocates a numeric job, isolates results and exposes status, cancellation and bounded read-only evidence. Reference timing and bridge profiles have distinct validation and return envelopes. [Modern recipe](../../../docker/modern/Dockerfile) · [Stage validator, lines 23–145](../../../docker/control/ise_staging.py) · [Native routing, lines 189–232](../../../docker/control/mcp/native_routes.go) · [Worker, lines 277–467](../../../docker/ise14/mcp/main.go).
+
+Ordinary bitstream export uses a distinct bounded worker-to-Access-to-Dev publication path. Access reads worker metadata and pages, verifies the assembled bitstream and calls the fixed Dev receiver, which verifies and publishes atomically under `build/ise-artifacts/`. The caller receives the identity and relative path. The 8 MiB limit applies to the ordinary bitstream result export. Timing summaries, identities, limited path details, bridge pages and typed diagnostics follow their own result contracts. Historical `@ise-e2e` records remain read-only. Setup and maintenance are owner-local. The optional commissioning recipe remains separate from the normal three-service model. See R7-14 for the original worker surface and deployment clauses. A delivered image still requires independently authorized programming, board-specific image selection and physical verification. [Ordinary export](../../../docs/TOOLCHAIN_MCP_CONTRACT.md#ordinary-implementation-bitstream-export) · [Bridge export](../../../docs/TOOLCHAIN_MCP_CONTRACT.md#bounded-spi-bridge-build-and-artifact-export) · [Return broker, lines 84–138](../../../docker/control/ise_direct.py) · [Optional setup recipe](../../../docker/compose.setup.yaml) · [Compatibility routes, lines 123–149](../../../docker/control/mcp/native_routes.go).
+
+### Managed engineering, review and publication
+
+### DOCS-19
+
+**Managed Codex result and publication sequence.** Source-backed interaction with policy-governed review. Native admission, launcher, Git gateway and AGENTS.
+
+```mermaid
+sequenceDiagram
+  participant C as ChatGPT
+  participant A as Access Manager
+  participant D as Dev launcher
+  participant G as Git gateway in Access
+  C->>A: Start assignment
+  A->>D: Admit and launch Codex
+  D-->>A: Durable job ID
+  A-->>C: Job ID
+  C->>A: Poll status and result
+  A->>D: Read job records
+  D-->>A: Stored status and result
+  A-->>C: Bounded response
+  Note over C,A: Independent scope review
+  C->>A: Authorized commit of explicit paths
+  A->>G: Admit and commit
+  G-->>A: Commit result
+  A-->>C: Commit identity
+  Note over C,A: Check outgoing range before push
+  C->>A: Request authorized push
+  A->>G: Admit and push
+  G-->>A: Push result
+  A-->>C: Publication result
+```
+
+ChatGPT starts and polls a supervised Codex job through Access Manager. After independent review, an authorized commit names explicit paths. A separate authorized push follows the outgoing-range check. Both Git requests go through Manager to its integrated gateway.
+
+Manager checks Dev/vendor state around admitted engineering calls. Dev bounds the argument array and user selection, runs commands inside the container and permits designated managed reads during a busy response. Its PID-namespace check may report busy for a live process other than a launcher supervisor. Launcher admission checks the canonical workdir, policy, prompt and optional declared inputs and image identities. A detached supervisor rechecks inputs, starts native Codex (or resumes with a session UUID), holds the job lock and persists native events, logs, final message and atomic status under ignored `build/codex-jobs/<job-id>/`. Fresh jobs accept ordered images. Session resume depends on retained native state, whose persistence across recreation is unqualified. Process exit, verified native completion and independent engineering acceptance are distinct. A busy response calls for inspecting the existing job before retry; lab admission and Git rules do not implement a general checkout-wide single-writer lease. [Manager routes, lines 24–64 and 123–150](../../../docker/control/mcp/native_routes.go) · [Dev command admission](../../../docker/control/mcp/dev_native.go) · [Launcher, lines 165–204 and 290–483](../../../agent/launcher.py) · [Managed operations](../../../docs/GETTING_STARTED.md#managed-codex-execution).
+
+Current code writes completion to durable files and exposes read-side status/result/tail. Retrieval during an active ChatGPT turn is demonstrated. Prior records describe read-only hourly supervision. A callback or event delivery would still need to demonstrate an actual new ChatGPT turn, correct job correlation, authorization and retrieval. No end-to-end wake-up evidence was identified. [Continuity clause §16.5](../../PANOLAB_DIRECT_ZERO_TRUST_NATIVE_MCP_ARCHITECTURE_V1_0_FINAL_DRAFT.txt) · [Native execution ledger](../../../docs/EVIDENCE.md#a-r9-live-native-execution-and-independent-review).
+
+### Attachment exchange and visual review
+
+### DOCS-20
+
+**Attachment import and visual review cycle.** Source-backed transfer with live qualification plus planning review workflow. Attachment importer, artifact store, launcher and Mermaid recipe.
+
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 26
+---
+flowchart TD
+  F["ChatGPT file selection"] --> A["Access validates and fetches"]
+  A -->|Private Unix stream| S["Dev verifies and stores artifacts"]
+  S -->|Assigned paths| J["Codex workspace inputs"]
+  S -->|Ordered image IDs| N["Fresh Codex session"]
+  J --> M["Draft Mermaid in PLAN"]
+  N --> M
+  M --> R["Render and inspect both themes"]
+  R -->|Correct source| M
+  R --> D["Dev render files"]
+  D -->|Bounded verified retrieval| X["Access workspace interface"]
+  X --> C["ChatGPT independent review"]
+  C -.->|Review findings| M
+  C -->|After review and authorization| P["Draft publication"]
+```
+
+Access streams selected files to Dev. Codex may read generic artifacts at assigned workspace paths. Ordered image IDs are a separate fresh-session input. Bounded retrieval of verified render files supports the correction and independent review cycle before any authorized draft publication.
+
+The connector binds one file or an ordered selection of up to 32 files. Access fetches bounded HTTPS inputs under the configured policy, validates destination and response, streams privately to Dev and returns ordered per-file results with sanitized failure diagnostics. The deployed exact-host policy is the recorded default. Configurable exact-host entries and public HTTPS opt-in are source capabilities; public-mode egress qualification is open. The default import limits are 16 MiB per file and 64 MiB per batch, with at most 32 files. The configurable file ceiling is 24 MiB. The Dev artifact store defaults to 256 MiB of reserved bytes with a 128-entry cap. These settings are independent of the 8 MiB ordinary ISE bitstream export limit. Artifact publication checks basename, size and digest. An assignment can use a generic artifact by its workspace path. The launcher instead resolves ordered image IDs to verified image paths for native visual inputs to a fresh Codex session. Established return options include the bounded Access workspace reader for base64 files and Dev artifact range reads via Access, with byte count and digest checked on reconstruction. Those routes return verified files independently of the launcher final message. Live originals and a small PNG return were verified. Larger range reconstruction was demonstrated in an integration fixture. [Native import code, lines 143–337 and 372–557](../../../docker/control/mcp/artifact_import.go) · [Artifact limits and verification, lines 16–25, 188–205, 266–395 and 467–477](../../../agent/artifact.py) · [Access workspace read, lines 62–70](../../../docker/control/mcp/main.go) · [Live attachment ledger](../../../docs/EVIDENCE.md#portable-attachment-exchange--live-qualification-2026-12-13-utc).
+
+Local rendering uses the installed `panolab-mermaid` wrapper, pinned Mermaid CLI and Chrome for Testing. Use reviewed self-contained sources and the fixed configs, with sequential light/dark PNG and SVG exports. Compare edges, ordering, labels and evidence after rendering. Correct the source and rerender changed bodies, then return verified bytes with the exact draft/source manifest for ChatGPT's independent visual review. Chrome runs without its own sandbox inside the existing container; wrapper settings retain strict Mermaid mode and a browser request allowlist. The recipe documents that these are not OS isolation. Actual GitHub rendering is a separate pending check. [Renderer recipe, lines 3–39](../../../docker/modern/mermaid/README.md).
+
+### Physical paths, device boundaries and user-facing tools
+
+### DOCS-21
+
+**Physical management and cable paths.** Source-backed and prior physical observations. Native loader, BSP and December 12 ledger.
+
+```mermaid
+flowchart TD
+  H["Owner host tools"] -->|Direct loader| U["USB cable"]
+  D["Modern Dev"] -->|Direct loader| U
+  D -->|Dev loopback TCP| X["Temporary XVC server"]
+  X -->|Exclusive cable use| U
+  U -->|External JTAG| F["FPGA TAP"]
+  F -.->|Only if volatile SPI bridge is loaded| N["SPI NOR"]
+  D -->|UDP Etherbone| P["PMC management"]
+  P -.->|Optional bounded access| A["Designated app resources"]
+```
+
+Dev reaches PMC over UDP Etherbone, with optional bounded access to designated application resources. Owner-host and Dev direct loader paths use USB/JTAG. The qualified XVC path used temporary loopback TCP inside Dev. NOR access over JTAG requires the volatile SPI bridge to be loaded.
+
+Native openFPGALoader talks to the cable and JTAG TAP; the authorized USB profile and FX2 firmware lifecycle govern direct cable access. The qualified XVC case used TCP loopback inside Modern Dev to reach a temporary, single cable-owning server. The owner-host tools are a separate direct-access path. It is a different path from Ethernet Etherbone and from FPGA-resident JTAGBone. Programming SRAM, using a volatile SPI bridge to reach NOR, and powering up through native configuration are distinct operations. [DOCS-06](#docs-06) and [DOCS-14](#docs-14) describe those device paths. The December 12 observation supports warm USB identification, direct JTAG and temporary local XVC with restored direct access, plus bounded Etherbone on a previously deployed Slot 2 image. Broadcast attempts had no replies and unknown-subnet discovery was not demonstrated. Host-side Ethernet reachability and the target's PMC admission are separate boundaries. [USB/XVC and LAN evidence](../../../docs/EVIDENCE.md#post-cutover-physical-ethernet-usbjtag-and-xvc-qualification--2026-12-12-utc) · [G2 BSP, lines 185–289 and 320–382](../../../boards/pano_g2_rev_b/bsp.py).
+
+| Device or host layer | As-built source / retained evidence | Requirement or unresolved qualification |
+| --- | --- | --- |
+| PMC and BSP | CPU-independent Ethernet management through PMC Etherbone to a private common CSR bank. The PMC Etherbone master may reach a bounded, designated application Wishbone slave. Independent optional RX/TX frame ports serve application-owned L2. Rev B BSP wraps PHY/clock/reset, slot-to-address and ICAP. Keep the role distinctions and widths in DOCS-03 and DOCS-08–15. | Current source includes real-device ICAP; source recovery, prior routed evidence and historical transitions do not qualify a new image on the board. [PMC contract](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) · [ICAP evidence](../../../docs/EVIDENCE.md#platform-real-device-icap-source-checkpoint--2026-12-11). |
+| PRP | Reference fixtures for management-only Slot 0, Slot 1 video and Slot 2 native LiteX SoC with BIOS and bounded UART use. Current platform consolidation recovers production-source ownership. Historical physical transitions belong to the images and tests identified in R6. | PRP is a reference, with its own branched history and evidence. Preserve the distinction between its original management-only Slot 0 and the proposed golden application in DOCS-07. [PRP source and gates](../../../projects/prp/README.md#platform-production-source-consolidation-2026-12-10). |
+| Anchor / Rescue | Anchor records approved A-01 and identifies PLR-ARCH-001 v1.2.0 as the sole normative Anchor product specification. The repo records design and candidate selection. Frozen Rescue provides historical evidence and candidate components. A full configuration replaces the previous FPGA image. | The tree contains the design/source selection record. Integrated product implementation, B–G results, deployment evidence and final golden-name mapping remain open. [Anchor, lines 3–46 and 72–93](../../../projects/anchor/README.md). |
+| Common host utilities | Upstream LiteX tools, retained stock research discovery, owner-local diagnostics, and isolated PMC/PRP tests and utilities cover individual paths. LAN discovery evidence is a bounded candidate-subnet scan with identity checks. PRP UART window is a hardware adapter that exports five explicitly selected native CSRs and generated maps. It is application-specific. | No first-party packaged common Python Host Interface covering the full specified identity, discovery, launch, reconnect and designated access workflow was identified. [Host Interface §§3, 10–11 and 15–16](../../PANOLAB_HOST_INTERFACE_MINIMAL_SOFTWARE_ARCHITECTURE_V1_0_FINAL.txt) · [Research tools](../../../research/pano-stock/tools) · [PRP UART window](../../../projects/prp/uart_window.py). |
+
+### DOCS-22
+
+**Host and Virtual I/O contract boundaries.** Intended Host Interface and Virtual I/O contracts with retained PRP UART example. Host Interface §§3, 10–11 and 15–16, Virtual I/O §§3, 9–10 and 25.
+
+```mermaid
+flowchart TD
+  H["Common Host Interface contract"] --> E["Mandatory PMC Etherbone"]
+  E --> C["Private PMC CSR bank"]
+  E -.->|Optional Wishbone window| W["Designated app slave"]
+  W --> U["PRP example<br/>Five native UART CSRs"]
+  T["Application host software"] --> L["Optional PMC frame ports"]
+  L --> A["L2 path owned<br/>by application"]
+  V["Intended optional Virtual I/O"] -.->|Physical management binding| H
+  V -.->|Physical app data binding| T
+  V -.-> S["Equivalent simulation bindings"]
+```
+
+Common Host Interface use reaches mandatory PMC Etherbone and the private CSR bank. The optional Wishbone window reaches a designated application slave, such as the PRP aperture for five native UART CSRs. Optional PMC frame ports carry application-owned L2. Virtual I/O defines optional bindings for these physical paths and equivalent simulation interfaces.
+
+Virtual I/O specifies independent host-side peripheral interfaces across physical and simulated applications and permits coexistence with physical peripherals. Current PRP terminal/UART and simulation fixtures are concrete examples of individual mechanisms. The review identified no common Virtual I/O integration across those venues. Sections 3 and 9–10 permit independent or combined management and application-data bindings, with mandatory common management on compatible physical targets. They reuse designated interfaces and do not require a new host wrapper. The reviewed source does not contain an integrated common Virtual I/O package. [PMC management, lines 14–67 and 186–205](../../../shared/pmc/management.py) · [PMC core, lines 266–313](../../../shared/pmc/core.py). Earlier Direct video/framebuffer, audio, instrumentation and workstation ideas remain separately traceable to their original milestone and application-side scope. [Virtual I/O §§3, 9–10 and 25](../../PANOLAB_VIRTUAL_IO_MINIMAL_PERIPHERAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt) · [Owner input §§6–10, 13 and 15](../../PANOLAB_DIRECT_owner_input_v1_0.txt).
+
+### R7 findings and decisions
+
+Use these stable IDs in review. Source ranges refer to the R7 planning baseline. Earlier clause dispositions and their approval dependencies are preserved as draft records.
+
+| ID | Observation and precise baseline anchors | Decision and evidence needed | Consequence |
+| --- | --- | --- | --- |
+| R7-01 | Architecture lines 19–24 call the three-service model future and reference five services. Ledger lines 1160–1172 and 1184–1190 record the hard cutover and paired refresh. Current status reports functional routes with Dev busy. | Review the replacement as-built wording. If exact installed identity is required, obtain owner-side sanitized image, model and process fingerprints and compare each deployed revision separately. | Architecture and operations must attach deployment claims to dated evidence. |
+| R7-02 | Zero Trust §10 (lines 664–705) requires host-only credentials with the sole Codex exception. The as-built recipes mount Git auth and the worker bearer into Access (Access Compose 35–52), and the bearer and license into ISE (ISE Compose 43–71). Read-only mount mode restricts modification and still lets consuming processes read the material. §21’s December 11 correction (1783–1799) preserves working auth/network/USB/Git/ISE and withdraws proposed filters, OpenSSH/deploy keys and GitHub rulesets. §14.1’s December 12 correction (1141–1164) permits ordinary repository edits, including recipes and AGENTS, within scope and reserves installed controls and privileges to the owner. | Reconcile the textual credential conflict with the retained operating baseline through explicit owner disposition. Verify remaining applicable controls with sanitized evidence. The December 11 direction provides neither unperformed proofs nor authority for new exposure. | Functional deployment and bounded tool readiness do not establish host-only credential or full trust-boundary compliance. |
+| R7-03 | Rootless installer 8–26 retires default install; host README 10–34 lists specialized and historical helpers. Fresh-host audit 75–181 and ledger 477–492 cover prerequisites and partial qualification; rollout evidence preserved a model after old rollback containers were retired. | Choose the owner-supported fresh-host/recovery procedure after an independently observed clean-host deployment, reboot and scoped recovery or explicitly carry the gap. Check required private inputs and exact recipe/image availability. | Current docs can describe a verified existing-laptop procedure. Portable installation and operational recovery remain unqualified. |
+| R7-04 | Source standard §§2–4 and PRP manifest 1–39 distinguish board ownership, declared project closure and upstream snapshots. Toolchain Directives v1.0/v1.1 and OFL reconciliation retain scope and branch lineage. Ledger 1025–1043 separates platform integration, executable reproduction and physical findings. | Map active toolchain and board selections to pinned commit/build/bridge identity and retain original branch evidence. Decide if further loader migration or upstream contribution belongs in a separate initiative. | A board registry entry, built loader and qualified physical cable/bridge are separate identities. Root README lines 15–23 still say the installed loader is stock and link to the absent `AGENTS.md#owner-directed-transparent-usb-access-2026-12-07-utc` heading. The ledger (1029–1039 and 1174–1176) records the installed native loader and bounded physical observations. Resolve the stale claims and link in the eventual migration with verified deployment chronology and an effective policy reference. [Root README](../../../README.md). |
+| R7-05 | ISE Compose 24–65 and worker 185–275 separate network MAC, license bytes, tool state and result writes. Access routing and return contract are distinct from the older setup/e2e paths. | Preserve the native workflow and documented historical readers. Use owner-provided sanitized license/MAC/bind verification for entitlement boundary and exact staged hashes/reports for any design closure claim. | Readiness and retained validated builds support limited operating claims. |
+| R7-06 | Launcher 308–483 persists jobs and native state and performs no completion delivery; Zero Trust §16.5 lines 1411–1432 requires end-to-end wake-up proof and preserves existing hourly supervision. | Document polling and active-turn review as observed. Determine whether an existing supported platform trigger and correlation test warrant a separately approved wake-up effort. Test continuation into a fresh turn and session persistence only if authorized. | Durable results survive request lifetime. Automatic orchestration and recreation-safe session resume are unverified. |
+| R7-07 | The gateway (403–482) admits explicit-file commits and clean, scoped non-force pushes with main protected. The roadmap requires a single writer and complete outgoing-range review. The December 11 §21 correction (1783–1799) preserves existing Git auth and controls and withdraws the OpenSSH/deploy-key and GitHub ruleset proposals. The December 12 §14.1 correction (1141–1164) admits ordinary repo policy and recipe edits while the owner retains installed administration. | ChatGPT verifies draft scope, exact diff and outgoing range, then verifies the published checkpoint through supported interfaces if publication proceeds. Carry the §10 credential conflict under R7-02 and the actual gateway evidence without reviving withdrawn migration proposals. | Gateway admission, engineering publication authority and installed privileges have separate evidence and ownership. |
+| R7-08 | Attachment importer 89–139, 143–337 and 372–501 and ledger 1178–1190 establish exact-host configuration and source-tested public opt-in. Actual full large-file return was fixture-tested; live return used a PNG canary. | Keep exact-host behavior in the as-built view. Decide on any portability mode or expanded live transfer qualification only with separate owner approval and egress proof. | Current bounds and deployment are documented without generalizing to arbitrary storage or successful live return at every supported size. |
+| R7-09 | Renderer README 3–39 and R6 progress distinguish installed Chrome output from GitHub. Current workflow collects trusted local outputs and checks semantics. | ChatGPT inspects the final artifact set. Verify the exact published PLAN on GitHub and record differences before migration when the draft is published. | Local output supports review. GitHub layout and palette remain open. |
+| R7-10 | Host Interface lines 12–40, 441–482 and 774–869 specify common Python workflow and bounded identity-based discovery/reconnection. Ledger 1174–1176 supports a bounded subnet sweep and records broadcast failure. Current source supplies individual tools. | Decide packaging and scope through the existing legacy disposition. If carried forward, require compatible/incompatible discovery, timeout/reconnect and exact-unit evidence. Treat DHCP/ARP candidate discovery as a deferred alternative with no causal attribution to Docker. | Directed Etherbone and a bounded sweep qualify particular paths. The common Host Interface remains unqualified. |
+| R7-11 | Virtual I/O §§3, 9–10 and 25 (lines 108–181, 471–571 and 1524–1610) specify optional physical/simulated peripheral integration. PRP UART/terminal and Rescue experiments have separate owners. Direct owner input §§6–10 and 13 adds application-side examples. | Determine which requirements remain normative and which concrete peripheral integrations are in scope. Require tests against equivalent application-side interfaces across one chosen physical/simulated pair before claiming shared Virtual I/O. | Preserve useful examples and the application/PMC boundary, without adopting a generic framework. |
+| R7-12 | Reference Platform lines 34–102 and PRP execution plan §Scope prescribe focused branch and gate lineage. PRP README 50–98 records platform source consolidation. Anchor README 8–46 and 85–93 retain A-01 and B–G gates, while R6 carries a proposed golden application and separate Slot 0 qualification. | Resolve lane/branch disposition and golden product naming and authority. Tie independent image, board, flash/identity, ICAP and boot evidence to any accepted result. Keep the original requirement fingerprint issue and R6 boot/trust questions open. | Current branch membership, historical PRP slots, Anchor design and future golden application cannot share a single qualification status. |
+| R7-13 | Loader execution plan §Scope, ledger 960–984/1037–1043/1174–1176 and G2 BSP 185–289 describe external XVC/JTAG, recovered bridge/loader evidence and real-device ICAP source. Retained Slot 2 lacks JTAGBone in inspected HDL. | Preserve physical, simulated and source distinctions. Decide any future JTAGBone or cold/hotplug qualification separately. Require exact target/image, repeatable authorization-bounded tests and same-unit provenance. | Warm communication evidence does not imply current flash contents, internal JTAGBone support or newly qualified reconfiguration. |
+| R7-14 | Concise Direct lines 20–32 call for a tunnel container and exactly five worker tools. The owner-local systemd tunnel replaces the container role. The Go worker registers exactly those five tool names. Its toolchain and result responses include diagnostic fields and typed selectors, and Manager adds separate projections for staging and diagnostics. See worker main.go lines 229–275, 487–573 and 780–787, Manager ise_proxy.go lines 26–44, and setup Compose lines 1–16. | Map the historical topology and exact-tool clause to the host tunnel and the distinct worker and connector surfaces. Obtain owner disposition of the earlier container topology clause. Establish which live tools are connector-visible, Manager-only or worker-only using sanitized inventory and the accepted native cutover identity. | Avoid presenting the earlier four-role container scheme or bounded compatibility surface as the exact current public tool list. |
+
+### Original requirements cross-check
+
+All 21 original paths retain the individual provisional R2 destination rows below. This pass screened their scope and likely points of overlap. It uses the prior detailed specification audit for clause-level disposition and flags observed differences without deciding supersession.
+
+| Original material | Reconciliation focus |
+| --- | --- |
+| Concise Direct and owner input, lab milestone, PMC minimal and implementation contract, PMC rebaseline directive, application minimal | CPU-less management versus application-owned CPU and Anchor product, independent attachment options, historical admission differences and reference milestones. Preserve fingerprint reconciliation and R6 recorded clause decisions. [Legacy clauses](#legacy-clauses-and-open-disposition). |
+| Host Interface and Virtual I/O final texts | Preserve specified workflows and application/host boundaries. Track implementation and qualification separately in R7-10 and R7-11. |
+| Source/project standard and Zero Trust native MCP draft | Preserve source ownership and trusted-host protections. Separate actual runtime routes, evidence and owner-corrected writable source from unresolved host-level security, credential and continuity clauses in R7-01–03 and R7-06–08. |
+| Both toolchain integration revisions, both openFPGALoader records, Reference Platform and PRP execution plan | Preserve stage/tool/profile and physical evidence boundaries, original focused branches and gate dependencies. Track R7-04–05 and R7-12–13. |
+| Rescue v1, Rescue upstream adoption review and Anchor finalization directive | Keep historical simulations and final product requirements separate. Anchor A-01 records its SPEC identity and candidate mapping. Review boot policy, persistent layout and trust decisions before assigning permanent destinations. [R6 legacy disposition](#legacy-clauses-and-open-disposition). |
+
 ## Permanent documentation
 
 Root README provides navigation. Architecture owns structure and trust boundaries. Getting Started owns supported operations, checks and owner-local recovery. The MCP contract owns API and worker behavior. Component pages own implementation details. ChatGPT owns the milestone ledger, with current qualification status up front and unique dated records in chronological context. Preserve approvals, decisions, exact source/job/artifact references and hashes, limitations, and evidence with no reproducible original. Keep stable inbound anchors or redirect their mutable consumers, using pinned history for superseded narrative.
@@ -947,6 +1212,14 @@ The host tunnel enters Access at `/var/lib/panolab-mcp/ingress/manager.sock`. Ma
 | [DOCS-13](#docs-13) Two logical Ethernet paths | Source-backed PMC and BSP with illustrative app endpoints. Joint amendment and PMC source | One physical MAC serves mandatory primary management and optional secondary L2, with separate private CSR and optional app Wishbone paths |
 | [DOCS-14](#docs-14) Historical external JTAG provisioning | Source-backed and historical. Loader, bridge profile and PRP evidence | USB and JTAG load a temporary SPI bridge into FPGA SRAM for access to the NOR |
 | [DOCS-15](#docs-15) Logical slot selection and configuration | Existing remote path with proposed local admission and interlock. Common CSR ABI, PMC and BSP | Host and proposed local requests go through admission to the single vendor launch backend |
+
+| [DOCS-16](#docs-16) Host tunnel ingress and admission | Source-backed and live route availability. Systemd tunnel, Manager ingress and engineering policy. | The owner sets engineering scope and provisions the host tunnel principal. The outbound session carries MCP to Manager over a fixed Unix socket. Host filesystem permissions control socket access. Manager applies native operation admission after ingress. |
+| [DOCS-17](#docs-17) Owner-local provisioning and source mounts | Source-backed. Rootless installer, storage helper and consolidated Compose. Existing-laptop deployment evidence. | The owner provisions the rootless Engine, private roots, and the model for Modern Dev, Access and licensed ISE. The Access container includes Manager and the Git gateway. Access and Dev use the canonical checkout. The ISE worker consumes private vendor inputs. |
+| [DOCS-18](#docs-18) Native ISE build and evidence sequence | Source-backed and previously live-qualified within profile limits. ISE staging, native routing and worker. | Access publishes validated inputs to shared project storage for ISE and mediates job status and result projections. Ordinary export separately transfers verified worker bitstream bytes through Access to Dev and returns the artifact identity and path. |
+| [DOCS-19](#docs-19) Managed Codex result and publication sequence | Source-backed interaction with policy-governed review. Native admission, launcher, Git gateway and AGENTS. | ChatGPT starts and polls a supervised Codex job through Access Manager. After independent review, an authorized commit names explicit paths. A separate authorized push follows the outgoing-range check. Both Git requests go through Manager to its integrated gateway. |
+| [DOCS-20](#docs-20) Attachment import and visual review cycle | Source-backed transfer with live qualification plus planning review workflow. Attachment importer, artifact store, launcher and Mermaid recipe. | Access streams selected files to Dev. Codex may read generic artifacts at assigned workspace paths. Ordered image IDs are a separate fresh-session input. Bounded retrieval of verified render files supports the correction and independent review cycle before any authorized draft publication. |
+| [DOCS-21](#docs-21) Physical management and cable paths | Source-backed and prior physical observations. Native loader, BSP and December 12 ledger. | Dev reaches PMC over UDP Etherbone, with optional bounded access to designated application resources. Owner-host and Dev direct loader paths use USB/JTAG. The qualified XVC path used temporary loopback TCP inside Dev. NOR access over JTAG requires the volatile SPI bridge to be loaded. |
+| [DOCS-22](#docs-22) Host and Virtual I/O contract boundaries | Intended Host Interface and Virtual I/O contracts with retained PRP UART example. Host Interface §§3, 10–11 and 15–16, Virtual I/O §§1, 3 and 25. | Common Host Interface use reaches mandatory PMC Etherbone and the private CSR bank. The optional Wishbone window reaches a designated application slave, such as the PRP aperture for five native UART CSRs. Optional PMC frame ports carry application-owned L2. Virtual I/O defines optional bindings for these physical paths and equivalent simulation interfaces. |
 
 Final figure destinations remain open. Reconcile the following prior view material before migration.
 
