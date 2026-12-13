@@ -177,7 +177,7 @@ func runDevelopment(ctx context.Context, argv []string, input io.Reader) Out {
 	return Out{"ok": code == 0, "exit_code": code, "stdout": string(stdout.data), "stderr": string(stderr.data)}
 }
 
-func developmentServer(idle func() (bool, error), run func(context.Context, []string, io.Reader) Out) http.Handler {
+func developmentServer(idle func() (bool, error), run func(context.Context, []string, io.Reader) Out, artifactFileLimit int64) http.Handler {
 	s := mcp.NewServer(&mcp.Implementation{Name: "panolab-development", Version: "1.0.0"}, nil)
 	// A buffered channel provides an immediate, bounded busy response.
 	lane := make(chan struct{}, 1)
@@ -244,10 +244,27 @@ func developmentServer(idle func() (bool, error), run func(context.Context, []st
 			MaxRequestBodyBytes: int64(base64.StdEncoding.EncodedLen(devBitLimit) + 8192)})
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
+	mux.HandleFunc(artifactStreamPath, func(w http.ResponseWriter, r *http.Request) {
+		result := withIdle(func() Out { return receiveArtifactStream(r, run, artifactFileLimit) })
+		// On early rejection, drain only bounded requests so Access can
+		// finish sending and reliably receive the diagnostic response.
+		if result["ok"] != true && r.ContentLength >= 0 && r.ContentLength <= attachmentSpoolLimit {
+			_, _ = io.Copy(io.Discard, r.Body)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
+	})
 	return mux
 }
 
 func serveDevelopment(path string) error {
+	artifactFileLimit, err := attachmentFileLimit(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	if _, err := configuredBytes(os.LookupEnv, "PANOLAB_ARTIFACT_STORE_BYTES", 256<<20, artifactFileLimit, 1<<30); err != nil {
+		return err
+	}
 	if os.Geteuid() != 0 {
 		return errors.New("native development requires the existing owner-mapped UID 0")
 	}
@@ -276,7 +293,7 @@ func serveDevelopment(path string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	server := &http.Server{Handler: developmentServer(developmentIdle, runDevelopment),
+	server := &http.Server{Handler: developmentServer(developmentIdle, runDevelopment, artifactFileLimit),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 190 * time.Second}
 	go func() {
 		<-ctx.Done()

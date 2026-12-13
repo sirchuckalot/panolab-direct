@@ -495,6 +495,18 @@ def tail(job, byte_count):
             "bytes": len(data)}
 
 
+def image_list(value):
+    try:
+        if len(value) > 4096:
+            raise ValueError
+        ids = json.loads(value)
+        if not isinstance(ids, list) or not 1 <= len(ids) <= artifact.BATCH_LIMIT:
+            raise ValueError
+        return [artifact.identifier(item) for item in ids]
+    except (ValueError, RecursionError):
+        raise argparse.ArgumentTypeError("expected a JSON list of 1 to 32 artifact IDs") from None
+
+
 def main():
     # Internal supervisor entry point receives the inherited lock descriptor.
     if len(sys.argv) == 4 and sys.argv[1] == "_supervise":
@@ -517,7 +529,9 @@ def main():
     launch.add_argument("--prompt-file", type=Path)
     launch.add_argument("--prerequisites", type=Path)
     launch.add_argument("--resume", metavar="SESSION_UUID")
-    launch.add_argument("--image", action="append", default=[], metavar="ARTIFACT_ID")
+    image_args = launch.add_mutually_exclusive_group()
+    image_args.add_argument("--image", action="append", default=[], metavar="ARTIFACT_ID")
+    image_args.add_argument("--image-list", metavar="JSON_ARRAY", type=image_list)
     for name in ("status", "result", "tail"):
         command = commands.add_parser(name)
         command.add_argument("job_id")
@@ -531,7 +545,8 @@ def main():
             for name, value in (("--workdir", args.workdir), ("--prompt-file", args.prompt_file)):
                 if value is None:
                     raise Blocked(name, "required start argument is missing", last)
-            print(start(args.workdir, args.prompt_file, args.prerequisites, args.resume, args.image))
+            print(start(args.workdir, args.prompt_file, args.prerequisites, args.resume,
+                        args.image if args.image_list is None else args.image_list))
         else:
             resource = JOB_ROOT / args.job_id
             job = job_directory(args.job_id)

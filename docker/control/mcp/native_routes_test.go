@@ -26,7 +26,7 @@ func TestNativeRoutes(t *testing.T) {
 		callCount.Add(1)
 		lastArgv.Store(argv)
 		return Out{"ok": true, "exit_code": 0, "stdout": "fixture", "stderr": ""}
-	}))
+	}, defaultAttachmentPolicy().fileLimit))
 	directDev = nativeDevelopmentClient(path)
 	directISE, _ = nativeISEUnixFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
@@ -124,7 +124,7 @@ func TestNativeDevelopmentBoundedReceiver(t *testing.T) {
 				t.Errorf("invalid receiver invocation: %v, %d, %v", argv, len(data), err)
 			}
 			return Out{"ok": true, "stdout": "ALREADY_PRESENT\n"}
-		}))
+		}, defaultAttachmentPolicy().fileLimit))
 	proxy := nativeDevelopmentClient(path)
 	args := Out{"job_id": job, "sha256": strings.Repeat("0", 64), "bytes": devBitLimit,
 		"data": base64.StdEncoding.EncodeToString(make([]byte, devBitLimit))}

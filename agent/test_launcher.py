@@ -130,15 +130,16 @@ class LauncherTest(unittest.TestCase):
     def write_manifest(self):
         self.manifest.write_text(json.dumps(self.declaration))
 
-    def start_job(self, workdir=None, prompt=None, resume=None, images=()):
+    def start_job(self, workdir=None, prompt=None, resume=None, images=(), image_list=None):
         return self.cli("start", "--workdir", workdir or self.workdir,
                         "--prompt-file", prompt or self.prompt, "--prerequisites", self.manifest,
                         *(["--resume", resume] if resume else []),
+                        *(["--image-list", image_list] if image_list is not None else []),
                         *(arg for image in images for arg in ("--image", image)))
 
-    def launch(self, exit_code, resume=None, images=()):
+    def launch(self, exit_code, resume=None, images=(), image_list=None):
         self.env["FAKE_EXIT"] = str(exit_code)
-        result = self.start_job(resume=resume, images=images)
+        result = self.start_job(resume=resume, images=images, image_list=image_list)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         self.job_id = result.stdout.strip()
@@ -319,6 +320,33 @@ class LauncherTest(unittest.TestCase):
         self.env["FAKE_IMAGES"] = json.dumps(list(map(str, paths)))
         self.launch(0, images=[item["id"] for item in items])
         self.assertEqual(self.finish()["attachments"], list(items))
+
+    def test_ordered_image_list_accepts_19_and_32(self):
+        items, paths = zip(*(self.stage_image(f"frame-{index}.png") for index in range(32)))
+        self.env["FAKE_IMAGES"] = json.dumps(list(map(str, paths[:19])))
+        ids = [item["id"] for item in items]
+        self.launch(0, image_list=json.dumps(ids[:19]))
+        self.assertEqual(self.finish()["attachments"], list(items[:19]))
+
+        (self.workdir / "ready").unlink()
+        (self.workdir / "release").unlink()
+        self.env["FAKE_IMAGES"] = json.dumps(list(map(str, reversed(paths))))
+        self.launch(0, image_list=json.dumps(ids[::-1]))
+        self.assertEqual(self.finish()["attachments"], list(reversed(items)))
+
+    def test_image_list_rejects_invalid_inputs_and_drift(self):
+        item, path = self.stage_image("frame.png")
+        artifact_id = item["id"]
+        for raw in ("[]", "null", "[{}]", "[[]]", "{", json.dumps(["0" * 64] * 33),
+                    json.dumps([artifact_id, artifact_id]), json.dumps(["0" * 64])):
+            with self.subTest(raw_length=len(raw)):
+                self.assertNotEqual(self.start_job(image_list=raw).returncode, 0)
+        raw = json.dumps([artifact_id])
+        self.assertEqual(self.start_job(images=[artifact_id], image_list=raw).returncode, 2)
+        self.assertEqual(self.start_job(resume="12345678-1234-4234-8234-123456789abc",
+                                        image_list=raw).returncode, 2)
+        path.write_bytes(b"altered")
+        self.assertEqual(self.start_job(image_list=raw).returncode, 2)
 
     def test_image_admission_rejects_missing_tampered_and_resume(self):
         item, path = self.stage_image("image.png")

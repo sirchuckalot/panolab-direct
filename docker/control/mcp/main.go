@@ -179,8 +179,10 @@ func main(){
  }
  registerISETools(s, iseCall)
  dialer:=net.Dialer{Timeout:5*time.Second}
- registerAttachmentImport(s, attachmentTransport(net.DefaultResolver.LookupNetIP, dialer.DialContext),
-  engineeringState, directDev)
+ attachmentPolicy,e:=loadAttachmentPolicy(os.LookupEnv);if e!=nil{log.Fatal(e)}
+ importer:=attachmentImporter{policy:attachmentPolicy, transport:attachmentPolicy.transport(net.DefaultResolver.LookupNetIP, dialer.DialContext),
+  admit:engineeringState, dev:directDev.client}
+ importer.register(s)
  handler:=mcp.NewStreamableHTTPHandler(func(_ *http.Request)*mcp.Server{return s},&mcp.StreamableHTTPOptions{Stateless:true,JSONResponse:true})
  listener,e:=ingress.listen("/run/panolab-mcp");if e!=nil{log.Fatal(e)}
  server:=&http.Server{Handler:ingress.handler(handler),ReadHeaderTimeout:5*time.Second}

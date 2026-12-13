@@ -503,13 +503,12 @@ its argument array. The helper stores published files in
 and SHA-256. Published files are visible to readers after verification and
 atomic publication. The helper treats payloads as bytes.
 
-ChatGPT Files supplies an image pointer in the functions runtime. Access to
-the original attachment bytes from that runtime remains unresolved. For the
-19 WebPs, download the originals on the owner side and stage the selected
-files in the laptop's canonical checkout. The manifest must describe those
-exact bytes. Supply a JSON array of entries with `name` (basename), `size`
-(byte count) and `sha256` (lowercase hex). For example, stage two explicitly
-selected files and the supplied manifest while the lab is idle.
+Use [native connector import](#native-chatgpt-attachment-import) when a
+file binding is available and Access permits its download host. For an
+unavailable binding or an unapproved host, the owner can stage original
+files and their manifest in the canonical checkout. Supply a JSON array with
+`name` (basename), `size` (byte count), and `sha256` (lowercase hex) for the
+exact bytes. This example stages two originals while the lab is idle.
 
 ```bash
 cd "$PANOLAB_REPO_HOST"
@@ -536,7 +535,9 @@ python3 -B /repo/agent/artifact.py begin NAME SIZE SHA256
 python3 -B /repo/agent/artifact.py put ID OFFSET BASE64
 python3 -B /repo/agent/artifact.py finish ID
 python3 -B /repo/agent/artifact.py info ID
+python3 -B /repo/agent/artifact.py list [--after ID]
 python3 -B /repo/agent/artifact.py get ID OFFSET
+python3 -B /repo/agent/artifact.py get-range ID OFFSET
 python3 -B /repo/agent/artifact.py abort ID
 python3 -B /repo/agent/artifact.py gc
 ```
@@ -550,25 +551,37 @@ offset 0 through the declared size. Each response carries up to 12,000 raw
 bytes (16,000 base64 characters), the next offset and the verified
 manifest. Decode each chunk separately, concatenate the bytes, and verify
 the final byte count and SHA-256 before publishing on the client side.
+Use `get-range` for larger returns. It verifies the full file at offset zero, then reads only the requested range
+on each subsequent call. Check every response's ID, size, digest and offset
+against the first response. Verify the assembled SHA-256 even after a
+successful first call. The original `get` verifies the entire file on each call.
 
-The store reserves up to 16 MiB per file, 256 MiB total and 128 entries.
-Import accepts up to 32 entries. A complete upload with a hash mismatch is
-discarded. Use `abort` to discard a pending upload, or `gc` to expire
-incomplete uploads inactive for 24 hours. `begin` also runs expiry cleanup.
-Published files persist. The owner can remove an unneeded published ID
-directory under `build/artifacts` while the lab is idle.
+The default reservations are 16 MiB per file, 256 MiB total and 128 entries.
+Owner-local manifest import accepts up to 32 entries. `list` inventories
+pending and published identities and returns `next_after` for the next page.
+Use `info` to verify a published artifact and `gc` to see quota usage, clear
+abandoned stream staging, and expire incomplete uploads inactive for 24 hours.
+Starting an upload also runs this cleanup. A complete manual upload with a
+hash mismatch is discarded. Use `abort` for an incomplete upload. Published
+files persist until the owner removes their ID directories while the lab is idle.
 
-Attach published images to a new managed job by repeating `--image` with
-the IDs returned by import or finish. The launcher accepts up to 32 distinct
-IDs with PNG, JPEG, WebP or GIF filenames. Remote launches also have the
-existing `dev_exec` limit of 20 arguments, so larger selections require
-the existing owner-local launcher inside the development container.
-The launcher checks each file at admission and again in the supervisor.
-`status` and `result` return each attachment's ID, basename, size and digest.
-Image flags require a new session.
+Keep originals and generated previews under ignored `build/`. Keep maintained
+diagrams and prose in their owning Markdown documents. Record artifact IDs,
+byte counts, digests and the approved retrieval location for irreplaceable
+originals before releasing their working copies. Keep the original bytes
+through review and handoff. Generated previews can be regenerated from the
+maintained sources and their recorded inputs.
+
+Attach published images to a new managed job using one `--image-list` argument
+containing an ordered JSON array of up to 32 distinct artifact IDs. Pass the
+entire array as one argument in `dev_exec`. The 20-argument limit still applies
+to the overall command. Existing invocations may instead repeat `--image ID`.
+The launcher accepts PNG, JPEG, WebP or GIF filenames, verifies each file at
+admission and again in the supervisor, and returns ID, basename, size and digest
+in order in `status` and `result`. Image flags require a new session.
 
 ```text
-python3 -B /repo/agent/launcher.py start --workdir /repo --prompt-file /repo/build/task.txt --image ID1 --image ID2
+python3 -B /repo/agent/launcher.py start --workdir /repo --prompt-file /repo/build/task.txt --image-list '["ID1","ID2"]'
 python3 -B /repo/agent/launcher.py result JOB_ID
 ```
 
@@ -595,15 +608,81 @@ helpers require no image rebuild or service replacement.
 
 ### Native ChatGPT attachment import
 
-`artifact_import_file` prepares one artifact from a ChatGPT-bound file.
-Access accepts HTTPS downloads on port 443 from exactly
-`files.oaiusercontent.com`, `oaisdmntprwestus3x01.blob.core.windows.net`,
-and `oaisdmntprwestus3.blob.core.windows.net`. It pins the connection to a
-validated public address, verifies TLS for the requested hostname, and
-rejects redirects.
+Use `artifact_import_file` for one bound file or `artifact_import_files` for an
+ordered selection of 1–32 files in one call. The respective tool arguments
+`file` and `files` are declared in `openai/fileParams`. Each file object has
+`download_url` and `file_id`, with optional `mime_type` and `file_name`.
+Select files through the connector so it supplies the temporary download
+URLs. Batch results contain a zero-based `index` for each submitted file and
+an `all_imported` summary. Earlier publications survive later failures.
+Reselect failed originals with fresh bindings if the URLs may have expired.
+Repeating a completed import with the same basename and bytes yields the
+same artifact ID. If the caller loses the result, inspect the inventory
+or repeat the call. Use the returned IDs in order with `--image-list`.
 
-Live qualification completed on December 12, 2026 (PST). After deployment
-of the first observed Azure hostname, eight original WebPs imported with
+Set attachment configuration through the owner-controlled Compose environment.
+Values are read at service startup and invalid values prevent startup of the
+affected service.
+
+| Variable | Default and bounds |
+| --- | --- |
+| `PANOLAB_ATTACHMENT_FETCH_POLICY` | `exact`. Other supported value is the explicit opt-in `public-https`. |
+| `PANOLAB_ATTACHMENT_HOSTS` | Unset uses `files.oaiusercontent.com`, `oaisdmntprwestus3x01.blob.core.windows.net`, and `oaisdmntprwestus3.blob.core.windows.net`. A set value replaces the list with up to 64 distinct comma-separated lowercase DNS hostnames. Include existing names you intend to retain. Omit this variable in public mode. |
+| `PANOLAB_ARTIFACT_FILE_BYTES` | 16,777,216 bytes. Use the same positive decimal value for Access and Dev, up to 25,165,824 bytes. |
+| `PANOLAB_ATTACHMENT_BATCH_BYTES` | 67,108,864 bytes per call. Range is the configured file limit through 268,435,456 bytes. Bytes read during failed body transfers also count. |
+| `PANOLAB_ARTIFACT_STORE_BYTES` | 268,435,456 reserved bytes on Dev. Range is the configured file limit through 1,073,741,824 bytes. The 128-entry cap still applies. |
+
+To add a storage hostname, independently confirm it, edit the exact list,
+render the Compose configuration and recreate Access from its current image.
+For an unconfirmed hostname, use the owner-local inbox and manifest import.
+A rejection includes the exact hostname where parseable, stage, code, reason,
+corrective action and a correlation ID also present in the owner-local Access
+container log. The importer omits URLs, queries, file IDs, and raw upstream
+errors from these diagnostics.
+
+The connector file ID and URL are arguments. They do not authenticate the
+provider or establish ownership of a storage tenant. Exact mode allows only
+the configured hosts and grants no suffix-wide Azure trust. In both modes,
+Access only issues direct HTTPS GETs on port 443. It resolves the original
+hostname as an absolute DNS name, rejects the entire answer set if any address
+is private or special-use, dials a validated address, and verifies TLS for
+the original hostname. Both modes also reject Azure's publicly numbered
+virtual platform address, `168.63.129.16`, even in a mixed DNS answer. Fetches reject userinfo, IP literals, redirects and
+encoded responses. They send no authorization headers or cookies and use no
+proxy.
+
+An owner enabling `public-https` accepts that any authorized tool caller can
+cause a GET to a publicly addressed hostname. This can reveal the lab's
+egress address, invoke a public application endpoint, or reach a service that
+trusts traffic from the lab. Only use this mode with controlled DNS and host
+or cloud egress rules that block lab, host, management, metadata and other
+protected destinations, including locally routed or privileged public IPs.
+Keep cloud platform endpoints and protected routes blocked in host-controlled
+egress in either mode. Application address checks have no visibility into
+local routing, cloud-specific exceptions or upstream IP trust rules. The
+consolidated recipe defaults to exact mode. Credentials in a temporary URL
+stay scoped to its requested HTTPS destination.
+
+Access stages one file at a time in its existing 32 MiB tmpfs and computes
+its byte count and SHA-256. It sends raw bytes over the existing private Dev
+Unix socket. Dev reserves quota, independently verifies the bytes and
+publishes atomically. Budget the configured store reservation plus one
+configured maximum file on the host-backed build filesystem for an in-flight
+replacement of a pending upload. Access also needs one file's worth of free
+space on its separate tmpfs. A retry of a published ID hashes incoming bytes
+without staging a second Dev copy. After interruption, inventory recovery
+verifies a published file's size and digest before removing helper staging
+that aliases it or matches its bytes. Conflicting bytes are preserved for
+owner inspection. Interrupted pending uploads retain their resumable
+partial data. A canceled call can leave a published result or pending
+reservation. Retry from the beginning after inspecting inventory. It can
+take additional calls to retrieve a large result through the existing
+range protocol. That protocol requires a client that can assemble and
+verify the returned bytes. It does not create a ChatGPT attachment from a
+lab artifact. The ISE bitstream envelope remains 8 MiB.
+
+The prior single-file release was qualified live on December 12, 2026 (PST).
+After deployment of the first observed Azure hostname, eight original WebPs imported with
 exact source size and SHA-256; eleven were correctly rejected on the
 second observed hostname. After adding that exact hostname and redeploying,
 all eleven outstanding files imported successfully. ChatGPT independently
@@ -625,14 +704,10 @@ ChatGPT viewed the actual returned image. Evidence is retained under
 `original-19-live-manifest.json`, `owner-recreate.p4ojvPgL/`, and
 `return-canary-dklnzsyh/`. Only Dev and Access were replaced; ISE's
 fingerprint remained unchanged. No original screenshots or rendered
-artifacts are tracked. The allowlist is intentionally exact; future
-unrecognized storage hosts fail closed and require reviewed changes.
-This qualifies the automatic attachment workflow for the observed
-hosts, not every possible future file host.
+artifacts are tracked. This evidence applies to the prior release and its
+observed hosts.
 
-The native import limit is 8 MiB per call, using Dev's existing RPC envelope.
-The standalone artifact helper retains its 16 MiB per-file limit. Native
-import preserves valid basenames and replaces ASCII spaces with underscores
+Native import preserves valid basenames and replaces ASCII spaces with underscores
 when the result passes the artifact store's basename rules. For missing or
 invalid names, Access uses `attachment.png`, `attachment.jpg`,
 `attachment.webp` or `attachment.gif` when it recognizes the corresponding
@@ -641,17 +716,49 @@ Supplied MIME metadata does not affect this choice. The tool returns the
 artifact ID, name, byte count and SHA-256. Use that ID with the existing artifact and
 Codex image workflows.
 
-For owner-local deployment, drain active engineering jobs and reuse the
-accepted rendered Compose model and its provisioned values. Build only `development` and `manager-consolidated` under fresh image
-tags, then recreate those two services with the resulting image IDs and
-`up -d --no-deps --no-build --pull never --force-recreate`.
+For an owner-authorized rollout from the canonical checkout, drain engineering
+jobs and run `artifact.py gc` in Dev while idle. Use the existing rootless
+`engine` and `native` shell functions and provisioned environment from the
+[consolidated cutover](#owner-local-consolidated-cutover). Save the accepted
+Compose model and the current Access and Dev image references and IDs.
+Render and review the candidate with fresh local tags for those two services
+before running the build and recreation.
 
-After recreation, verify `lab_status`, refresh the ChatGPT connector tools
-or run Scan Tools, and have ChatGPT import selected
-attachments through `artifact_import_file`. Compare each returned byte
-count and SHA-256 with the original mounted bytes and the stored artifact. For an
-image, pass its artifact ID to a fresh managed Codex job and check that
-Codex correctly describes visible details omitted from the prompt.
+```sh
+native -f "$attachment_candidate_override" config --quiet
+native -f "$attachment_candidate_override" build development manager-consolidated
+native -f "$attachment_candidate_override" up -d --no-deps --no-build --pull never \
+  --force-recreate development manager-consolidated
+```
+
+The owner-local override only sets `services.development.image` and
+`services.manager-consolidated.image` to the selected tags. Confirm the built
+image IDs before recreation. For service rollback, use the saved configuration
+and an override selecting the prior image references. Verify the saved IDs
+before recreating the two services.
+
+```sh
+native -f "$attachment_rollback_override" config --quiet
+native -f "$attachment_rollback_override" up -d --no-deps --no-build --pull never \
+  --force-recreate development manager-consolidated
+```
+
+Preserve the host build directory. If also reverting the mounted Python
+helper to a revision with a 16 MiB limit, first retrieve
+and verify any larger retained files. The old helper cannot inventory a store
+containing larger manifests. Arrange owner-approved retention outside that
+store before reverting the helper.
+
+After recreation, verify `lab_status`, refresh the connector tools or run
+Scan Tools, and check both import tools using original files. The connector
+file-array schema and lab-local tests establish the tool interface. Live
+connector binding and display require this deployment check. Compare returned
+byte counts and SHA-256 values with the mounted originals and stored files.
+Native fetches have a 20-second deadline per file, and batches have a
+five-minute server deadline. The connector may cancel sooner.
+Use one ordered list in a fresh managed Codex job and verify descriptions of
+visible details omitted from the prompt. Check the owner-local log with a
+sanitized rejection and correlate it with the tool result.
 
 ### Verify ISE result retrieval and license evidence
 

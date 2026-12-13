@@ -164,6 +164,107 @@ class ArtifactTest(unittest.TestCase):
         (source.parent / "link").symlink_to(source, target_is_directory=True)
         self.cli("import", "link", manifest.name, ok=False)
 
+    def test_stream_interruption_quota_inventory_and_range(self):
+        data = bytes(range(256)) * 90
+        item = dict(name="original.bin", size=len(data), sha256=artifact.sha(data))
+        self.assertEqual(self.cli("list"), {"artifacts": [], "next_after": None})
+        with artifact.store(self.build, create=True) as root:
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                artifact.receive_stream(root, item, io.BytesIO(data[:10]))
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                artifact.receive_stream(root, item, io.BytesIO(data + b"x"))
+            self.assertEqual(artifact.inventory(root), (0, 0))
+            artifact_id = artifact.begin(root, item)
+        self.assertEqual(self.cli("list")["artifacts"][0]["state"], "pending")
+        self.put(artifact_id, 0, data[:artifact.UPLOAD])
+        orphan = self.store / artifact_id / "receive.tmp"
+        orphan.write_bytes(b"abandoned")
+        self.assertEqual(self.cli("gc"), {"items": 1, "reserved_bytes": len(data)})
+        self.assertFalse(orphan.exists())
+        with artifact.store(self.build, create=True) as root:
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                artifact.receive_stream(root, item, io.BytesIO(data[:10]))
+            self.assertEqual((self.store / artifact_id / "partial").read_bytes(), data[:artifact.UPLOAD])
+            result = artifact.receive_stream(root, item, io.BytesIO(data))
+            self.assertEqual(artifact.receive_stream(root, item, io.BytesIO(data)), result)
+            with patch.dict(os.environ, {"PANOLAB_ARTIFACT_FILE_BYTES": str(len(data)),
+                                         "PANOLAB_ARTIFACT_STORE_BYTES": str(len(data))}):
+                with self.assertRaises(artifact.StoreQuota):
+                    artifact.receive_stream(root, dict(item, name="different.bin"), io.BytesIO(data))
+        self.assertEqual(self.cli("list")["artifacts"], [dict(result, state="published")])
+        self.assertEqual(self.cli("list", "--after", artifact_id)["artifacts"], [])
+        first = self.cli("get-range", artifact_id, 0)
+        with patch.object(artifact, "verify_stream", side_effect=AssertionError("range rehashed file")):
+            next_range = self.cli("get-range", artifact_id, first["next_offset"])
+        received = base64.b64decode(first["data"]) + base64.b64decode(next_range["data"])
+        self.assertEqual(received, data)
+        self.assertEqual(artifact.sha(received), result["sha256"])
+
+    def test_recovers_published_staging_without_discarding_unique_data(self):
+        data = b"known original bytes"
+        for index in range(3):
+            name = f"stream-{index}.bin"
+            artifact_id = self.begin(name, data)
+            self.put(artifact_id, 0, data)
+            entry = self.store / artifact_id
+            (entry / "receive.tmp").write_bytes(data)
+            # Power loss after the atomic final rename, before partial removal.
+            (entry / "receive.tmp").rename(entry / f"file-{name}")
+        legacy = self.begin("legacy.bin", data)
+        self.put(legacy, 0, data)
+        entry = self.store / legacy
+        os.link(entry / "partial", entry / "file-legacy.bin")
+        for _ in range(2):
+            self.assertEqual(self.cli("gc"), {"items": 4, "reserved_bytes": 4 * len(data)})
+            for folder in self.store.iterdir():
+                self.assertEqual(len(list(folder.iterdir())), 2)
+                self.assertEqual(next(folder.glob("file-*")).read_bytes(), data)
+
+        item = dict(name="legacy.bin", size=len(data), sha256=artifact.sha(data))
+        with artifact.store(self.build, create=True) as root:
+            # A duplicate streams into the hash only. No staging file is opened.
+            original_regular = artifact.regular
+            def no_stage(fd, name, *args, **kwargs):
+                self.assertNotEqual(name, "receive.tmp")
+                return original_regular(fd, name, *args, **kwargs)
+            with patch.object(artifact, "regular", side_effect=no_stage):
+                self.assertEqual(artifact.receive_stream(root, item, io.BytesIO(data))["id"], legacy)
+
+        final = entry / "file-legacy.bin"
+        partial = entry / "partial"
+        partial.write_bytes(b"unique")
+        self.cli("gc", ok=False)
+        self.assertEqual(partial.read_bytes(), b"unique")
+        partial.write_bytes(data)
+        final.write_bytes(b"x" * len(data))
+        self.cli("gc", ok=False)
+        self.assertEqual(partial.read_bytes(), data)
+        self.assertEqual(final.read_bytes(), b"x" * len(data))
+        final.unlink()
+        os.link(partial, final)
+        final.write_bytes(b"z" * len(data))
+        self.cli("finish", legacy, ok=False)
+        self.assertEqual(final.stat().st_nlink, 2)
+        self.assertEqual(partial.read_bytes(), b"z" * len(data))
+
+    def test_pending_conflict_and_lower_limit_keep_existing_bytes(self):
+        data = b"known original bytes"
+        item = dict(name="original.bin", size=len(data), sha256=artifact.sha(data))
+        artifact_id = self.begin(item["name"], data)
+        self.put(artifact_id, 0, b"x" * len(data))
+        entry = self.store / artifact_id
+        with artifact.store(self.build, create=True) as root:
+            with self.assertRaisesRegex(ValueError, "staging differs"):
+                artifact.receive_stream(root, item, io.BytesIO(data))
+        self.assertEqual((entry / "partial").read_bytes(), b"x" * len(data))
+        self.assertFalse((entry / "receive.tmp").exists())
+        (entry / "partial").write_bytes(data)
+        self.cli("finish", artifact_id)
+        with patch.dict(os.environ, {"PANOLAB_ARTIFACT_FILE_BYTES": str(len(data) - 1)}):
+            self.cli("begin", item["name"], len(data), item["sha256"], ok=False)
+            self.assertEqual(self.cli("info", artifact_id)["sha256"], item["sha256"])
+            self.assertEqual(self.cli("gc")["reserved_bytes"], len(data))
+
     def test_modified_publication_is_rejected(self):
         artifact_id = self.begin("data", b"x")
         self.put(artifact_id, 0, b"x")
