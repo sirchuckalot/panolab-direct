@@ -1,6 +1,6 @@
 # Multi-target lab
 
-Planning / Draft revision 1. December 14, 2026 discussion capture. Candidate directions and checks are open for review.
+Planning / Draft revision 2. December 14, 2026 discussion capture. Candidate directions and checks are open for review.
 
 ## Motivation and candidate direction
 
@@ -23,6 +23,20 @@ flowchart LR
 ```
 
 Each session has an explicit endpoint and expected image/map. Reload or run replacement invalidates stale bindings when observed.
+
+### Minimal binding and failure behavior
+
+A candidate `list` shows enrolled aliases and known simulation runs without probing. `inspect(target_id)` labels cached observations; `open(target_id, expected_identity)` validates the approved endpoint and live identity and binds the matching map. Keep aliases attached to physical enrollment across address changes. Give replacements fresh keys. DHCP reservations help stability without authenticating anything. JTAG IDCODE describes the part and chain, with no assurance that an identical cable/board pair is the enrolled unit. Preserve native Codex session, launcher UUID and worker job ID separately from process-local LiteX job names such as `sim0`. A restart with lost lifecycle evidence requires fresh validation. Invalidate access before known JTAG/PS loads, and withhold mutation when out-of-band same-image reload cannot be excluded.
+
+### Transport history and comparison evidence
+
+Factory Pano used a proprietary UDP protocol according to [contemporary reporting](https://www.theregister.com/off-prem/2009/09/04/startup-makes-thin-clients-look-chubby/932240) and described a driver/device architecture in its [patent](https://patents.google.com/patent/US8566389B2/en). G2 reverse engineering and third-party Linux ports are distinct reuse. The [PMC specification](../../PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) documents native LiteEth reuse, with no verified factory protocol compatibility or earlier owner motivation. [The Manager probe](../../../host/probe-management.py) tests authenticated HTTP MCP, independently of FPGA UDP.
+
+PR 220 merged as `8641c497598b13e3016e6e2688da652d785d4b49`, closing [issue 214](https://github.com/enjoy-digital/liteeth/issues/214). Current packet TX sends from 1234 to the requester's source port; probe and record paths retain the peer. The [PMC regression](../../../shared/pmc/tests/test_management.py) uses 1234 at both ends. Two ephemeral client ports are supported by source reasoning, awaiting an end-to-end check. Preserve legacy local binding by default for pre-fix images. Connected UDP restricts reception to a single peer; explicit `recvfrom` validation also suits a serialized multi-endpoint socket. Match reply shape and request correlation across reopen. Stock probes lack a return counter and read counters restart with a new client. `CommUDP` retries reads up to ten times and sends writes without delivery confirmation; retries can consume FIFO data or repeat side-effecting reads. A successful send is not evidence a reconfiguration happened. The official [EtherBone C API](https://gitlab.com/ohwr/project/etherbone-core/-/blob/f459bcb608883ebe3e009808d515277a1b9594ae/api/etherbone.h) already supports OS-assigned local ports, with its own negotiation and default remote port.
+
+[RemoteServer](../../../third_party/litex/afed6623-pristine/src/litex/tools/litex_server.py) is a host TCP bridge with one backend. Its record lock cannot serialize another master or an entire tool sequence. UDP backend reads are split into singles and writes are forwarded unsplit. Honor the G2 four-word pure read/write bound and avoid destructive-read retries. Current PMC has no gateway/netmask or ICMP instance. Generic [LiteEth IPv4](../../../third_party/liteeth/a54c730c-pristine/src/liteeth/core/ip.py) can ARP for a configured next hop. DHCP router/subnet adoption would need explicit option and lifetime support; ICMP is independent of routing. Prefer a trusted local bridge until a routed FPGA endpoint has a demonstrated use.
+
+Use the selected workload's logical outcomes and local clock cycles for a paired check. Start with two same-build simulator runs using different UART TCP ports and directories. Use TAP only where packet fidelity matters. Repeat with two enrolled boards when available, exercising wrong-map/peer, stale session at a reused endpoint and mismatched programmer binding. The recorded phase correction is for the exercised SRAM diagnostic image; the 1,000 randomized reads covered 2,486 words without retries. Production STA, pin phase and physical operating modes retain separate evidence.
 
 ## Open decisions and candidate review checks
 
