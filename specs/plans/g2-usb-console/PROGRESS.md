@@ -1,0 +1,21 @@
+# G2 USB Console progress
+
+## Status and provenance
+
+Planning / Draft R1 — discussion capture and discovery handoff. Owner selected the short title and identifier `g2-usb-console` and explicitly authorized creation of the planning directory, update of the relevant records, and preservation of the full sanitized discussion for continuation in a new chat. The [plan](PLAN.md) records the complete decision history, source evidence, proposed architecture and open discovery items; it does not require retrieval of the original chat or historical job reports.
+
+The canonical starting branch is `platform`, initial published commit `ecab23698804db33457661d9e05d3518df672e80`. The 16 completed reciprocal discussion jobs and their decision provenance are indexed in PLAN.md §11. ChatGPT authored the draft from the discussion, reopened the original archive and independently checked member hashes and source evidence. Codex reviewed the full initial draft and all 16 complete prior reports in read-only audit `f325336a2e804c7b88914c52c1051155`; ChatGPT reconciled its eight necessary findings and optional details, checked the actual VIO/application requirements and pinned FatFs configuration, and corrected the architecture/provenance/acceptance/handoff records. Final reciprocal review `c85a9f08cb2a4daca7999da3eebd6698` conditionally passed the planning publication: six previous findings were closed outright, with two narrow remaining corrections (precise archive inspection attribution and historical FAT ownership transition). ChatGPT resolved both in PLAN.md, directly distinguishing the targeted archive clauses it inspected and recording the shift from application-exclusive FAT to independently reusable FAT-backed image services with application-owned policy. No additional architectural corrections were indicated. Codex could not independently certify archive bytes, Git metadata or rendered GitHub diagrams; ChatGPT verifies the canonical checkout and published revision separately. This review is not implementation approval.
+
+## Authority and evidence
+
+No approved plan, execution direction, execution baseline, assessed execution HEAD or implementation checkpoints. This checkpoint is documentation only. The proposed project and reusable-component paths are not created by it. No new RTL, firmware, dependency, runtime, flash, programming or media changes authorized or performed. Prior physical JTAG scan and existing PMC/ISE results are lab evidence only, not USB qualification. No new implementation or physical USB qualification evidence.
+
+The three original USB archive members are identified by exact hashes in PLAN.md §4. They remain owner-supplied ChatGPT Project inputs, not files in Git. ChatGPT directly verified the hashes and relevant clauses; Codex could not independently reopen the attachment. Reconcile canonical accessibility and applicable parent/final/draft authority during discovery; missing original authority is a blocker for implementation approval, not for continuing discussion from this record. GitHub diagram rendering not yet independently verified. No other initiative's authority changes.
+
+## Next discussion
+
+Select **G2 USB Console** in planning mode. Read PLAN.md and this record, then continue discovery in PLAN.md §10: establish exact archive authority, actual USB3300/USB2514 board integration and diagnostic path, smallest useful application, CPU/resource and filesystem feasibility, native/virtual provider and image/physical-block contracts, explicit device/HDD and write boundaries, actual host communication, simulation/physical comparative scenarios and measurable acceptance gates. Preserve the archived ULPI-first action and independent portable USB deliverable; no second-board or complete retro computer prerequisite.
+
+The G2 Application Exploration selection handoff and central roadmap are synchronized; Virtual I/O Exploration and all other plan records remain independent. Review the eventual exact published plan revision and obtain owner approval plus execution direction before implementation. Publication of this draft is not approval.
+
+`Select G2 USB Console in planning mode. Continue discovery using PLAN.md and PROGRESS.md.`
