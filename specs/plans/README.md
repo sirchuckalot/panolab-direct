@@ -145,16 +145,10 @@ The roadmap is a human-readable summary, not a global active-plan pointer or an 
 
 ## Plan template requirements
 
-Include the following required section in every new `PLAN.md`. Assign the final route milestone explicitly.
-
-### Evidence order
-
-1. Pass functional simulation for the gate's scope before any vendor build of project code. Check the toolchain with `docker/ise14/acceptance_design.v`.
-2. Before routing, record every timing target and its source, labeled measured or provisional. Correct only against a defined target.
-3. Route once per candidate. Stop and report after each route. ChatGPT reads counts by path class and each hazard path. Read further report detail only to diagnose a specific hazard. Allow at most two corrective vendor builds per rung, then obtain an owner decision.
-4. Before volatile load, require analyzed coverage and passing evidence for this closed hazard list: bus contention/turnaround, tristate control, clock/reset integrity and CDC. Adding a class requires owner approval. Classify and disclose all other violations and defer their correction until after hardware.
-5. Board testing is the last bounded step of the gate. Base phase and margin tuning on hardware observations. Close non-hazard margins at the plan's designated final route milestone.
+Every new `PLAN.md` includes an **Evidence order** section referencing [Evidence order](../../AGENTS.md#evidence-order) and [Plan basis](../../AGENTS.md#plan-basis) in AGENTS.md, and names its final route milestone(s). Each gate uses the same ladder: functional simulation, recorded timing targets, one route for hazards and resources, then a bounded board test as the gate's last step. The designated final routes also close non-hazard margins.
 
 ## Execution history
 
 At execution entry, move dated planning entries from `PROGRESS.md` to append-only `HISTORY.md` beside it. Preserve dates and references. Keep the approved plan identity, approval reference, current disposition, open jobs, blockers, next action and links to history in `PROGRESS.md`. Read history when a decision is questioned. Leave historical sections of the approved plan in place.
+
+When a rung is accepted, move its dated entries to `HISTORY.md`, preserving dates and references. `PROGRESS.md` keeps one line per accepted rung and retains the open rung's entries.

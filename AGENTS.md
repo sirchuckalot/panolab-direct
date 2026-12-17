@@ -72,13 +72,26 @@ Stop only affected work when a required dependency, permission, infrastructure o
 
 Keep the authorized objective moving. While a Codex job runs, ChatGPT calls `launcher.py wait` repeatedly until terminal, reviews the result and dispatches the next assignment without owner prompting. Check actual job state before retrying a busy, timed-out or ambiguous operation. A status update is not a stopping point. End the turn only when the rung is accepted, actually blocked or stopped by a provider limit. On a limit, record the job ID, last verified result and next action; resume from that state. Use existing supervision and durable job records for continuity; do not duplicate active jobs or claim unverified automatic wake-up. Report meaningful milestones and material decisions, not routine internal activity.
 
+## Plan basis
+
+In EXECUTION, state **Plan basis** for every ChatGPT action and Codex assignment, quoting the PLAN sentence implemented. Do not perform work without a basis; record it in `PROGRESS.md` as an owner finding. This includes extra builds, probes, alternatives, replays, redesigns and documentation. Defect fixes must restore an existing plan requirement.
+
 ## Evidence order
 
 1. Pass functional simulation for the gate's scope before any vendor build of project code. Check the toolchain with `docker/ise14/acceptance_design.v`.
 2. Before routing, record every timing target and its source, labeled measured or provisional. Correct only against a defined target.
-3. Route once per candidate. Stop and report after each route. ChatGPT reads counts by path class and each hazard path. Read further report detail only to diagnose a specific hazard. Allow at most two corrective vendor builds per rung, then obtain an owner decision.
+3. Route once per candidate. Poll status only while a vendor build runs. Read the result once after it reaches terminal state. Stop and report after each route. ChatGPT reads counts by path class and each hazard path. Read further report detail only to diagnose a specific hazard. Allow at most two corrective vendor builds per rung, then obtain an owner decision.
 4. Before volatile load, require analyzed coverage and passing evidence for this closed hazard list: bus contention/turnaround, tristate control, clock/reset integrity and CDC. Adding a class requires owner approval. Classify and disclose all other violations and defer their correction until after hardware.
 5. Board testing is the last bounded step of the gate. Base phase and margin tuning on hardware observations. Close non-hazard margins at the plan's designated final route milestone.
+
+The closed hazard classes are:
+
+- Bus contention/turnaround: only nets that can have multiple drivers, including bidirectional DATA output-enable versus PHY drive and DIR-to-DATA release.
+- Tristate control: output-enable timing on those nets.
+- Clock/reset integrity: required clocks present and constrained, DCM lock and reset sequencing.
+- CDC: constrained crossings.
+
+Single-driver outputs such as STP and output hold or minimum-delay margins are non-hazards. Classify and disclose them. Before a plan's designated final route milestone, timing in stop rules and acceptance criteria means hazard paths only.
 
 ## Completion and documentation
 
