@@ -35,11 +35,24 @@ var launcherID = regexp.MustCompile("^[a-f0-9]{32}$")
 var decimalBytes = regexp.MustCompile("^[0-9]+$")
 
 func managedRead(argv []string) bool {
-	return (len(argv) == 5 || len(argv) == 7) &&
-		argv[0] == "python3" && argv[1] == "-B" && argv[2] == "/repo/agent/launcher.py" &&
-		(argv[3] == "status" || argv[3] == "result" || argv[3] == "tail") &&
-		launcherID.MatchString(argv[4]) &&
-		(len(argv) == 5 || (argv[3] == "tail" && argv[5] == "--bytes" && decimalBytes.MatchString(argv[6])))
+	if (len(argv) != 5 && len(argv) != 7) ||
+		argv[0] != "python3" || argv[1] != "-B" || argv[2] != "/repo/agent/launcher.py" ||
+		!launcherID.MatchString(argv[4]) {
+		return false
+	}
+	switch argv[3] {
+	case "status", "result":
+		return len(argv) == 5
+	case "tail":
+		return len(argv) == 5 || (argv[5] == "--bytes" && decimalBytes.MatchString(argv[6]))
+	case "wait":
+		if len(argv) == 5 {
+			return true // launcher defaults to 170 seconds
+		}
+		seconds, err := strconv.Atoi(argv[6])
+		return argv[5] == "--timeout" && decimalBytes.MatchString(argv[6]) && err == nil && seconds <= 170
+	}
+	return false
 }
 
 func validDevExec(in Exec) bool {

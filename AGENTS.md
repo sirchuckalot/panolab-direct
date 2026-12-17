@@ -22,7 +22,7 @@ Use the [engineering roadmap](specs/plans/README.md) to find initiative records 
 - **ChatGPT:** systems engineering, requirements, architecture, task definition, orchestration, independent verification and milestone acceptance. Resolve routine decisions within the authorized objective; discuss significant trade-offs with the owner.
 - **Codex:** focused implementation, integration, debugging, tests and technical results. Investigate the assigned problem and relevant dependencies; report findings and evidence to ChatGPT.
 
-Bind each conversation to one selected plan, revision and mode. Confirm the binding on selection or an explicit switch naming the target. Ordinary follow-ups inherit the binding. Recover context from the plan and progress records before acting and resolve ambiguity before mutations.
+Bind each conversation to one selected plan, revision and mode. Confirm the binding on selection or an explicit switch naming the target. Ordinary follow-ups inherit the binding. During execution, read the current gate's PLAN sections and governing cross-references. Read the full plan at gate entry or when a decision is questioned. A fresh conversation per rung is optional. Re-enter through `PROGRESS.md` and resolve ambiguity before mutations.
 
 ChatGPT gives Codex only the plan excerpts or requirements needed for the assignment. Each assignment is the smallest unit that yields a testable result and may span files. State a one-sentence goal, files, modules or directories in scope, what not to touch, the exact build or simulation command, pass criteria, attempt limit and return format. ChatGPT independently reviews scope, changes and test evidence, rejects deviations and controls progression. ChatGPT consolidates review findings before requesting corrective work and brings genuine architectural decisions to the owner.
 
@@ -71,6 +71,14 @@ Use the normal laptop tools for implementation, simulation, licensed builds and 
 Stop only affected work when a required dependency, permission, infrastructure operation or capacity is genuinely unavailable. Distinguish an engineering finding, tool restriction, owner decision and provider limit. Report the exact observed blocker, last verified step and next corrective action; distinguish facts from hypotheses and unknowns. Do not speculate or bypass restrictions. Correct routine problems within delegated authority rather than transferring troubleshooting to the owner. Continue independent authorized work. Respect provider limits and preserve unfinished work for resumption.
 
 Keep the authorized objective moving. While a Codex job runs, ChatGPT calls `launcher.py wait` repeatedly until terminal, reviews the result and dispatches the next assignment without owner prompting. Check actual job state before retrying a busy, timed-out or ambiguous operation. A status update is not a stopping point. End the turn only when the rung is accepted, actually blocked or stopped by a provider limit. On a limit, record the job ID, last verified result and next action; resume from that state. Use existing supervision and durable job records for continuity; do not duplicate active jobs or claim unverified automatic wake-up. Report meaningful milestones and material decisions, not routine internal activity.
+
+## Evidence order
+
+1. Pass functional simulation for the gate's scope before any vendor build of project code. Check the toolchain with `docker/ise14/acceptance_design.v`.
+2. Before routing, record every timing target and its source, labeled measured or provisional. Correct only against a defined target.
+3. Route once per candidate. Stop and report after each route. ChatGPT reads counts by path class and each hazard path. Read further report detail only to diagnose a specific hazard. Allow at most two corrective vendor builds per rung, then obtain an owner decision.
+4. Before volatile load, require analyzed coverage and passing evidence for this closed hazard list: bus contention/turnaround, tristate control, clock/reset integrity and CDC. Adding a class requires owner approval. Classify and disclose all other violations and defer their correction until after hardware.
+5. Board testing is the last bounded step of the gate. Base phase and margin tuning on hardware observations. Close non-hazard margins at the plan's designated final route milestone.
 
 ## Completion and documentation
 

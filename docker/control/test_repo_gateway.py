@@ -32,6 +32,45 @@ class BranchWorkflow(unittest.TestCase):
         self.p2.start()
         self.addCleanup(self.p2.stop)
 
+    def test_heading_provenance(self):
+        path = self.root / "README.md"
+        data = "# Intro\r\n## Part\r\né\r\n### Child\r\n```md\r\n## Part\r\n```\r\n## End".encode()
+        path.write_bytes(data)
+        self.run_git("commit", "-am", "sections")
+        request = {"action": "read", "path": "README.md", "heading": "## Part"}
+        self.assertEqual(gateway.dispatch(request), {
+            "heading": request["heading"],
+            "path": "README.md", "commit": self.run_git("rev-parse", "HEAD"),
+            "sha256": hashlib.sha256(data).hexdigest(), "start_line": 2, "end_line": 7,
+            "content": data.decode().split("\r\n", 1)[1][:-6]})
+        self.assertEqual(gateway.dispatch(dict(request, heading="## End"))["end_line"], 8)
+        for heading in ("## Par", "## part", "", 12):
+            with self.assertRaises(ValueError):
+                gateway.dispatch(dict(request, heading=heading))
+        path.write_bytes(data + b"!")
+        for staged in (False, True):
+            if staged:
+                self.run_git("add", "README.md")
+            with self.assertRaisesRegex(ValueError, "differs"):
+                gateway.dispatch(request)
+        self.assertEqual(gateway.read_file("README.md"),
+                         {"path": "README.md", "content": data.decode() + "!"})
+
+    def test_heading_limits(self):
+        path = self.root / "README.md"
+        for content, reason in (("# A\n# A\n", "ambiguous"), ("# A\n" + "é"*32768, "too large")):
+            path.write_text(content)
+            self.run_git("commit", "-am", "fixture")
+            with self.assertRaisesRegex(ValueError, reason):
+                gateway.read_file("README.md", "# A")
+        with self.assertRaises(ValueError):
+            gateway.read_file("../README.md", "# A")
+        (self.root / "link.md").symlink_to(path)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            gateway.read_file("link.md", "# A")
+        with patch.object(gateway, "MAX_FILE", 4), self.assertRaisesRegex(ValueError, "too large"):
+            gateway.read_file("README.md", "# A")
+
     def run_git(self, *args):
         return subprocess.check_output(["git", "-C", str(self.root), *args],
                                        stderr=subprocess.PIPE, text=True).strip()

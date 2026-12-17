@@ -142,3 +142,19 @@ Verify the selected plan revision and scope, the execution instruction, the bran
 ChatGPT verifies each gate and required revision checkpoint before advancing; Codex returns at its assigned boundary. Stop when the approved acceptance criteria are satisfied. Record accepted results and remaining limitations in the evidence ledger. Mark the initiative completed. Build the permanent documentation suite from the approved Mermaid diagrams and accompanying prose. Reuse agreed views directly as fenced Mermaid in their owning Markdown documents, from system and context through component, interface and state views. During documentation cleanup, recover useful prior diagrams from Git and available design records; preserve distinct views with one authoritative maintained copy of each enduring view, without a separate redraw or export pipeline. Reconcile each view and its prose against actual source and evidence. Distinguish intended design, demonstrated as-built structure and behavior, qualification level and open gaps; label superseded design as historical when retained. Approval establishes the intended baseline, not proof of conformance. Verify conformance separately and use owner-approved change control for material changes to normative design. Update owning documents at accepted checkpoints where appropriate and complete the handoff before authorized retirement. Preserve stable figure IDs and record destination anchors, pinned approved plan commits and paths, and supporting evidence in progress and milestone records. Preserve unique design history in Git. Retire active records and roadmap row only after the authorized handoff; do not create duplicate active authority or archive directories.
 
 The roadmap is a human-readable summary, not a global active-plan pointer or an authorization to execute.
+
+## Plan template requirements
+
+Include the following required section in every new `PLAN.md`. Assign the final route milestone explicitly.
+
+### Evidence order
+
+1. Pass functional simulation for the gate's scope before any vendor build of project code. Check the toolchain with `docker/ise14/acceptance_design.v`.
+2. Before routing, record every timing target and its source, labeled measured or provisional. Correct only against a defined target.
+3. Route once per candidate. Stop and report after each route. ChatGPT reads counts by path class and each hazard path. Read further report detail only to diagnose a specific hazard. Allow at most two corrective vendor builds per rung, then obtain an owner decision.
+4. Before volatile load, require analyzed coverage and passing evidence for this closed hazard list: bus contention/turnaround, tristate control, clock/reset integrity and CDC. Adding a class requires owner approval. Classify and disclose all other violations and defer their correction until after hardware.
+5. Board testing is the last bounded step of the gate. Base phase and margin tuning on hardware observations. Close non-hazard margins at the plan's designated final route milestone.
+
+## Execution history
+
+At execution entry, move dated planning entries from `PROGRESS.md` to append-only `HISTORY.md` beside it. Preserve dates and references. Keep the approved plan identity, approval reference, current disposition, open jobs, blockers, next action and links to history in `PROGRESS.md`. Read history when a decision is questioned. Leave historical sections of the approved plan in place.

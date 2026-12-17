@@ -251,7 +251,25 @@ def list_files(path):
             break
     return {"entries": out}
 
-def read_file(path):
+def markdown_headings(lines):
+    fence = None
+    for index, raw in enumerate(lines):
+        line = raw.rstrip("\r\n")
+        if fence:
+            if re.fullmatch(r" {0,3}" + fence + r"[ \t]*", line):
+                fence = None
+            continue
+        opening = re.match(r" {0,3}(`{3,}(?!`)(?=[^`]*$)|~{3,})", line)
+        if opening:
+            marker = opening[1]
+            fence = marker[0] + "{%d,}" % len(marker)
+            continue
+        match = re.fullmatch(r" {0,3}(#{1,6})(?:[ \t].*)?", line)
+        if match:
+            yield index, len(match[1]), line
+
+
+def read_file(path, heading=None):
     p = safe_path(path)
     st = p.lstat()
     if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_FILE:
@@ -259,7 +277,30 @@ def read_file(path):
     data = p.read_bytes()
     if len(data) > MAX_FILE:
         raise ValueError("file too large")
-    return {"path": path, "content": data.decode("utf-8")}
+    content = data.decode("utf-8")
+    if heading is None:
+        return {"path": path, "content": content}
+    if not isinstance(heading, str) or not path.lower().endswith(".md"):
+        raise ValueError("expected a Markdown heading")
+    commit = checked_git("rev-parse", "--verify", "HEAD")
+    blob = checked_git("rev-parse", "--verify", commit + ":" + path)
+    # Compare the bytes being returned, independent of index state and Git filters.
+    header = b"blob %d\0" % len(data)
+    digest = hashlib.sha256 if len(blob) == 64 else hashlib.sha1
+    if digest(header + data).hexdigest() != blob:
+        raise ValueError("file differs from committed bytes")
+    lines = re.findall(r"[^\r\n]*(?:\r\n?|\n)|[^\r\n]+$", content)
+    headings = list(markdown_headings(lines))
+    matches = [(i, depth) for i, depth, title in headings if title == heading]
+    if len(matches) != 1:
+        raise ValueError("missing or ambiguous Markdown heading")
+    start, depth = matches[0]
+    end = next((i for i, level, _ in headings if i > start and level <= depth), len(lines))
+    section = "".join(lines[start:end])
+    if len(section.encode("utf-8")) > 65536:
+        raise ValueError("section too large")
+    return {"path": path, "commit": commit, "sha256": hashlib.sha256(data).hexdigest(),
+            "heading": heading, "start_line": start + 1, "end_line": end, "content": section}
 
 def ofl_mutable_path(path):
     """Only the selected upstream source and its current integrity record."""
@@ -459,7 +500,7 @@ def dispatch(r):
     if op == "branch_create": return create_branch(r.get("branch"))
     if op == "branch_switch": return switch_branch(r.get("branch"))
     if op == "list": return list_files(r.get("path", ""))
-    if op == "read": return read_file(r.get("path"))
+    if op == "read": return read_file(r.get("path"), r.get("heading"))
     if op == "write": return write_file(r.get("path"), r.get("content"))
     if op == "sync": return sync()
     if op == "commit": return commit(r.get("paths"), r.get("message"))
