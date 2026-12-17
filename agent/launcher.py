@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 import artifact
@@ -455,7 +456,7 @@ def supervise(job_id, lock):
         os.close(lock)
 
 
-def status_for(job):
+def status_for(job, *, include_events=True):
     lock_path = job / "supervisor.lock"
     try:
         lock = os.open(lock_path, os.O_RDONLY | os.O_NOFOLLOW)
@@ -471,7 +472,8 @@ def status_for(job):
         status = read_status(job)
         if status["state"] == "running":
             lost = dict(status, state="lost", reason="supervisor_exited_without_result")
-            lost.update(native_result(job / "events.jsonl"))
+            if include_events:
+                lost.update(native_result(job / "events.jsonl"))
             return blocked_status(lost, Blocked(
                 job / "supervisor.lock", "supervisor exited without recording a result",
                 "read last stored job status",
@@ -479,6 +481,48 @@ def status_for(job):
         return status
     finally:
         os.close(lock)
+
+
+MAX_WAIT = 170
+MESSAGE_LIMIT = 4096
+
+
+def wait_timeout(value):
+    seconds = float(value)
+    if not 0 <= seconds <= MAX_WAIT:
+        raise argparse.ArgumentTypeError(f"timeout must be between 0 and {MAX_WAIT} seconds")
+    return seconds
+
+
+def final_message(job):
+    path = job / "final-message.txt"
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return "", False
+    with os.fdopen(fd, "rb", buffering=0) as stream:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("expected a regular final message file")
+        data = stream.read(MESSAGE_LIMIT + 1)
+    return data[:MESSAGE_LIMIT].decode("utf-8", errors="ignore"), len(data) > MESSAGE_LIMIT
+
+
+def wait_for_job(job, timeout):
+    start = time.monotonic()
+    deadline = start + timeout
+    while True:
+        status = status_for(job, include_events=False)
+        now = time.monotonic()
+        if status["state"] != "running" or now >= deadline:
+            break
+        time.sleep(min(0.25, deadline - now))
+
+    result = dict(job_id=job.name, state=status["state"], elapsed_seconds=round(now - start, 3))
+    if status["state"] != "running":
+        message, truncated = final_message(job)
+        result.update(exit_code=status.get("exit_code"), final_message=message,
+                      final_message_truncated=truncated)
+    return result
 
 
 def tail(job, byte_count):
@@ -532,11 +576,13 @@ def main():
     image_args = launch.add_mutually_exclusive_group()
     image_args.add_argument("--image", action="append", default=[], metavar="ARTIFACT_ID")
     image_args.add_argument("--image-list", metavar="JSON_ARRAY", type=image_list)
-    for name in ("status", "result", "tail"):
+    for name in ("status", "result", "tail", "wait"):
         command = commands.add_parser(name)
         command.add_argument("job_id")
         if name == "tail":
             command.add_argument("--bytes", type=int, default=8192)
+        elif name == "wait":
+            command.add_argument("--timeout", type=wait_timeout, default=MAX_WAIT, metavar="SECONDS")
     args = parser.parse_args()
     resource = JOB_ROOT
     last = "parsed launcher request"
@@ -551,6 +597,9 @@ def main():
             resource = JOB_ROOT / args.job_id
             job = job_directory(args.job_id)
             resource = job / ("codex.log" if args.command == "tail" else "status.json")
+            if args.command == "wait":
+                print(json.dumps(wait_for_job(job, args.timeout), separators=(",", ":")))
+                return 0
             result = tail(job, args.bytes) if args.command == "tail" else status_for(job)
             if args.command == "tail":
                 result["job_id"] = args.job_id

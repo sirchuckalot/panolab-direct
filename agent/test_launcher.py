@@ -164,6 +164,54 @@ class LauncherTest(unittest.TestCase):
             return result if result["state"] != "running" else None
         return self.wait_for(finished)
 
+    def wait_output(self, *args):
+        result = self.cli("wait", self.job_id, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        payload = json.loads(result.stdout)
+        self.assertEqual(result.stdout, json.dumps(payload, separators=(",", ":")) + "\n")
+        self.assertEqual(payload.pop("job_id"), self.job_id)
+        elapsed = payload.pop("elapsed_seconds")
+        self.assertGreaterEqual(elapsed, 0)
+        return payload, elapsed
+
+    def test_wait_terminal(self):
+        self.launch(7)
+        self.finish()
+        payload, _ = self.wait_output()
+        self.assertEqual(payload, dict(state="failed", exit_code=7,
+                                       final_message=self.env["FAKE_MESSAGE"] + "\n",
+                                       final_message_truncated=False))
+
+    def test_wait_running_timeout(self):
+        self.launch(0)
+        payload, elapsed = self.wait_output("--timeout", "0.05")
+        self.assertEqual(payload, {"state": "running"})
+        self.assertGreaterEqual(elapsed, 0.05)
+        self.assertEqual(self.status()["state"], "running")
+
+    def test_wait_unknown_id(self):
+        unknown = "f" * 32
+        result = self.cli("wait", unknown)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, self.cli("status", unknown).stderr)
+
+    def test_wait_timeout_bounds(self):
+        for value in ("170.1", "-1", "nan", "inf"):
+            with self.subTest(value=value):
+                result = self.cli("wait", "f" * 32, "--timeout", value)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("argument --timeout", result.stderr)
+
+    def test_wait_utf8_truncation(self):
+        self.env["FAKE_MESSAGE"] = "a" * 4095 + "€"
+        self.launch(0)
+        self.finish()
+        payload, _ = self.wait_output("--timeout", "0")
+        self.assertEqual(payload, dict(state="succeeded", exit_code=0,
+                                       final_message="a" * 4095, final_message_truncated=True))
+
     def test_detached_running_and_success(self):
         self.launch(0)
         running = self.status()
