@@ -26,6 +26,10 @@ Dated entries are preserved in [HISTORY.md](HISTORY.md).
 
 Two independently initialized sessions on identical SRAM artifact 8dd7760ba78782a22b588c7e69428ca6ce79983aea94fdbb820c6057de1fb7a3 passed hub-held and released ID/Scratch, restart, relative clock counts and digital trace capture. All 27 simulation checks passed. Original failures and corrective routes preserved in HISTORY.md; raw physical evidence and candidate manifests retained locally in build/g2usb-execution/r1.4/publication-evidence/; repository commit interface refused generated evidence paths (PROTECTED_OR_GENERATED_PATH). Published HISTORY contains hashes and results; raw logs not published. Owner authorized SRAM test and hub release despite incomplete timing/electrical evidence, then directed publication and Gate 2 progression. Outstanding: complete hazard coverage, independent clock/analog/electrical evidence, strictly bracketed PMC response during unavailable interval. No hub enumeration. No full M1 acceptance claimed. Board remains live with hub permit asserted.
 
+## R2 component checkpoint — 2026-12-17
+
+Writable store source 22d1d8cb07139b42a4310976d9eac7e1d94df128 published. Independent test: python3 -B projects/g2-usb-console/tests/test_microcode_store.py PASS two 2048x18 readback/compare/fetch passes, running rejection, interruptions, mismatch, release interlocks, halt, stopped clock, reset and generation saturation. Component only; integration, physical RAM mapping, actual application aperture and USB engine pending. Loader generation saturates at 16383 uploads; no wrap. No FPGA change.
+
 ## Next action
 
-R2: derive routine/primitive and state/buffer map from representative native and bridge traces, then implement common engine and reset-gated RAM loader with simulation. No vendor route before functional simulation.
+R2: implement common sequencer and assembler, native/bridge representative routines and loader-backed simulation; then shared packet engine and production aperture. No vendor route before functional simulation.
