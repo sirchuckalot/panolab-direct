@@ -77,6 +77,8 @@ Keep the authorized objective moving. While a Codex job runs, ChatGPT calls `lau
 1. **Owner-only decisions:** changes to architecture, scope or requirements; relaxing acceptance; authorizing hardware, flash or irreversible actions; infrastructure changes. Everything else in execution is ChatGPT's decision: how to satisfy a requirement, test and evidence methods, assignment sequencing and defect fixes. Record each decision and its reason in `PROGRESS.md` and proceed.
 2. **Ambiguity:** when a requirement has more than one reading, choose the one that fits its stated purpose and the current evidence-order stage. Record the interpretation and proceed. Escalate only if it would change scope or acceptance.
 3. **Equivalent evidence:** when available tools cannot run a specified check, use a method that proves the same property and record why it is equivalent. This is not substitute evidence. Escalate only when no equivalent exists.
+4. Owner directions set goals and constraints. Methods they mention are yours to reconsider unless the owner marks them mandatory.
+5. Escalations are yes/no authorization requests for one owner-only item, stating the smallest option. Never ask the owner to perform engineering or operations work, except physical actions on the laptop or board that agents cannot reach.
 
 ## Plan basis
 
