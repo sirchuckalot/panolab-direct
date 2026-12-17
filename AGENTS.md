@@ -88,24 +88,26 @@ In EXECUTION, state **Plan basis** for every ChatGPT action and Codex assignment
 
 1. Pass functional simulation for the gate's scope before any vendor build of project code. Check the toolchain with `docker/ise14/acceptance_design.v`.
 2. Before routing, record every timing target and its source, labeled measured or provisional. Correct only against a defined target.
-3. Route once per candidate. Poll status only while a vendor build runs. Read the result once after it reaches terminal state. Stop and report after each route. ChatGPT reads counts by path class and each hazard path. Read further report detail only to diagnose a specific hazard. Allow at most two corrective vendor builds per rung, then obtain an owner decision.
+3. Route once per candidate. Poll status only while a vendor build runs. Read the result once after it reaches terminal state. Stop and report after each route. ChatGPT reads resource utilization, counts by path class and each hazard path. Read further report detail only to diagnose a specific hazard. Allow at most two corrective vendor builds per rung, then obtain an owner decision.
 4. Before volatile load, require analyzed coverage and passing evidence for this closed hazard list: bus contention/turnaround, tristate control, clock/reset integrity and CDC. Adding a class requires owner approval. Classify and disclose all other violations and defer their correction until after hardware.
 5. Board testing is the last bounded step of the gate. Base phase and margin tuning on hardware observations. Close non-hazard margins at the plan's designated final route milestone.
 
 The closed hazard classes are:
 
-- Bus contention/turnaround: only nets that can have multiple drivers, including bidirectional DATA output-enable versus PHY drive and DIR-to-DATA release.
-- Tristate control: output-enable timing on those nets.
-- Clock/reset integrity: required clocks present and constrained, DCM lock and reset sequencing.
+- Bus contention/turnaround: only nets that can have multiple drivers, including ownership transfer and release before another driver can drive.
+- Tristate control: output-enable timing on those multi-driver nets.
+- Clock/reset integrity: required clocks present and constrained, applicable clock-generator lock and reset sequencing.
 - CDC: constrained crossings.
 
-Single-driver outputs such as STP and output hold or minimum-delay margins are non-hazards. Classify and disclose them. Before a plan's designated final route milestone, timing in stop rules and acceptance criteria means hazard paths only.
+Single-driver outputs and hold/minimum-delay margins are non-hazards. Classify and disclose them. Before a plan's designated final route milestone, timing in stop rules and acceptance criteria means hazard paths only.
 
 ## Completion and documentation
 
 Accept only demonstrated results. Distinguish source, simulation, routed timing, physical results and outstanding independent review. Record open defects and limitations; a verified partial milestone may be preserved without claiming full qualification.
 
 Maintain one current architecture in `docs/ARCHITECTURE.md`, operations in `docs/GETTING_STARTED.md`, and the concise milestone ledger in `docs/EVIDENCE.md` (ChatGPT editorial owner). Keep normative requirements in their existing specifications and implementation details with their owning components. Synchronize the roadmap summary with the corresponding progress update in the same checkpoint commit.
+
+Keep each plan's `PROGRESS.md` focused on its approved plan identity, current state, open work and handoff; keep **Next action** to a few lines. Put tooling, infrastructure and deployment records in `docs/EVIDENCE.md`, never in a plan's `PROGRESS.md`. When a rung is accepted, move its dated entries into adjacent append-only `HISTORY.md`, preserving dates and references, and leave a one-line summary in `PROGRESS.md`. If `PROGRESS.md` exceeds 20 KB, roll completed material into `HISTORY.md` at the next checkpoint. Follow the [roadmap plan-creation guide](specs/plans/README.md#plan-template-requirements) when creating or revising a plan.
 
 Build the permanent documentation suite from the approved Mermaid diagrams and accompanying prose. Reuse agreed views in their owning Markdown documents, preserve figure IDs and provenance, and verify each view against source and evidence. Distinguish intended design, demonstrated as-built structure and behavior, qualification and remaining gaps. Record destination anchors, approved plan commits and paths, and supporting evidence in progress and milestone records. Update owning documents at accepted checkpoints as appropriate and complete the handoff before authorized retirement. Record lasting milestones in `EVIDENCE.md` and retire completed active records and their roadmap rows through ordinary authorized Git commits. Do not create duplicate active authority, repetitive status documents or retain obsolete instructions as active policy.
 

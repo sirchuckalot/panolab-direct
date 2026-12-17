@@ -1,6 +1,6 @@
 # PanoLab engineering roadmap
 
-[AGENTS.md](../../AGENTS.md) governs engineering work. Each initiative has a `PLAN.md` for its proposed scope and acceptance checks and a `PROGRESS.md` for its approval, current status and handoff. Git records publication, job records establish job state and results, and [EVIDENCE.md](../../docs/EVIDENCE.md) records accepted engineering milestones.
+[AGENTS.md](../../AGENTS.md) governs engineering work. Each initiative has a `PLAN.md` for its scope and acceptance checks and a `PROGRESS.md` for its approval, current status and handoff. Use the [execution history conventions](#execution-history) for the division of records. Git records publication and job records establish job state and results.
 
 | Initiative | Objective | Phase / status | Current checkpoint or next step |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ Update the affected row in the same checkpoint commit as its `PROGRESS.md` summa
 
 ## Operating modes and initiative status
 
-Planning includes discovery, alternatives, draft revisions and readiness review. Owner review presents an exact published plan for decision; publication alone does not approve it. Execution follows the approved scope, approach, gates and revisions; no independent redesign, dependency substitution, workaround or expanded scope. Correct only in-scope defects; report a genuine blocker instead of implementing a different approach.
+Use the [operating modes](../../AGENTS.md#operating-modes) and [execution decisions](../../AGENTS.md#execution-decisions) in AGENTS.md.
 
 Each initiative has one recorded lifecycle status: Draft, Ready for review, Approved, Executing, Paused, Blocked or Completed. A conversation mode is separate from that status; reviewing an approved plan does not start execution.
 
@@ -145,10 +145,21 @@ The roadmap is a human-readable summary, not a global active-plan pointer or an 
 
 ## Plan template requirements
 
-Every new `PLAN.md` includes an **Evidence order** section referencing [Evidence order](../../AGENTS.md#evidence-order) and [Plan basis](../../AGENTS.md#plan-basis) in AGENTS.md, and names its final route milestone(s). Each gate uses the same ladder: functional simulation, recorded timing targets, one route for hazards and resources, then a bounded board test as the gate's last step. The designated final routes also close non-hazard margins.
+ChatGPT reads this README before creating or revising any plan. Each new or revised `PLAN.md` must include:
+
+- An **Evidence order** section referencing AGENTS.md [Evidence order](../../AGENTS.md#evidence-order), [Plan basis](../../AGENTS.md#plan-basis) and [Execution decisions](../../AGENTS.md#execution-decisions), without copying those rules.
+- Named final route milestone(s) and plan-specific examples of hazard signals and non-hazards, using the closed generic classes in AGENTS.md.
+- A gate ladder applying the referenced evidence order: functional simulation → recorded timing targets → one route for hazards and resources → bounded board test as the gate's last step. Identify the plan-specific checks at each gate and final-route margin closure; reference the shared rule instead of repeating it for every row.
+- A reference to the [execution history conventions](#execution-history), including the 20 KB PROGRESS.md limit.
 
 ## Execution history
 
 At execution entry, move dated planning entries from `PROGRESS.md` to append-only `HISTORY.md` beside it. Preserve dates and references. Keep the approved plan identity, approval reference, current disposition, open jobs, blockers, next action and links to history in `PROGRESS.md`. Read history when a decision is questioned. Leave historical sections of the approved plan in place.
 
-When a rung is accepted, move its dated entries to `HISTORY.md`, preserving dates and references. `PROGRESS.md` keeps one line per accepted rung and retains the open rung's entries.
+The authoritative checkpoint discipline is [AGENTS.md — Completion and documentation](../../AGENTS.md#completion-and-documentation). Apply it when maintaining these records:
+
+| Record | Responsibility |
+| --- | --- |
+| `PROGRESS.md` | Current approval, state and handoff; concise Next action and one-line accepted-rung summaries; 20 KB rollover threshold. |
+| `HISTORY.md` | Dated completed-rung and rolled-over history. |
+| [docs/EVIDENCE.md](../../docs/EVIDENCE.md) | Consolidated tooling, infrastructure, deployment and lasting milestone evidence; never put those operational records in a plan's PROGRESS.md. |
