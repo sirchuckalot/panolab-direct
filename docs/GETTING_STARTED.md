@@ -420,25 +420,59 @@ procedure below.
 
 ### Owner-local access-only refresh
 
-For this gateway change, use the successful December 12 cutover render in
+From the canonical laptop checkout, run the published recipe during an idle
+engineering window, in the ordinary owner's terminal (no sudo):
+
+```sh
+cd "$HOME/Projects/repos/panolab-direct-main" && bash host/access-refresh.sh
+```
+
+The recipe reuses the successful December 12 cutover render in
 `build/final-native-cutover.vdLW2w1Q/final-model.json` and the existing local
 Git base with ID
 `sha256:89094557a961ff6a339ab9b66c1f8fdaadd38c04f4c966e2b247ddd7801eb8d3`.
-From the canonical laptop checkout, use the reviewed
-`build/git-autonomy-access-refresh.sh` during an idle engineering window.
-It builds the access target on the existing rootless builder and runs
-gateway tests in a disposable network-disabled container before recreating
-`manager-consolidated` alone with the saved configuration and new image ID.
-The live tunnel reconnects to the same socket. Development and ISE retain
-their existing containers and image IDs.
+These are the existing deployment's private prerequisites, not portable
+installation defaults. Their original digest and identity guards remain.
+The earlier ignored `build/git-autonomy-access-refresh.sh` is historical;
+do not rerun it.
 
-After the local socket initializes, verify a fresh session on the registered
-external MCP connection. Run `repo_status` and confirm `platform`, run
-`repo_list` and a known `repo_read`, then confirm development and ISE
-availability through their existing diagnostics. The supervisor separately
-reviews and publishes the source with explicit-file commits. If access fails
-after recreation, the owner can recreate the same service using the original
-saved model and its pinned image with `--no-deps --no-build --pull never`.
+The published initial record `host/access-refresh-baseline.json` identifies
+the last verified Git autonomy activation recorded in EVIDENCE.md, not the
+superseded initial cutover image. The private, ignored
+`build/access-refresh-state.json` becomes the authoritative local success
+journal on the first successful run. Its last entry supplies the expected
+starting image on every later run. A refresh lock serializes invocations.
+The script checks the live image, running state and Compose labels against
+the recorded identity; never adopt an arbitrary live image as a baseline.
+Malformed or unexpected state stops before changes.
+
+The existing rootless builder, saved-model digest, pinned Git base, isolated
+network-disabled packaged gateway tests, canonical bind checks, access-only
+Compose recreation, unchanged development/ISE worker fingerprints, and
+local Unix MCP initialization checks remain mandatory. Only after those pass
+does the recipe atomically append the new image, previous image, UTC timestamp
+and private run directory to the success journal. Preserve that journal and
+the saved model with the existing deployment state. A failed deployment
+does not advance the success journal; if it changed the live image, the
+next refresh refuses rather than treating the failed image as accepted.
+
+After local initialization, refresh the registered connector's tool schema
+(Scan Tools), establish a fresh external MCP session, verify repository
+status and a heading-scoped read, development and ISE availability, and
+direct managed-job wait on a known completed job. Record external validation
+separately from the local deployment success. No engineering job or FPGA
+operation is required for this refresh.
+
+If access initialization fails after recreation, do not edit the journal or
+blindly retry. Reconcile the actual host state; the last successful record
+and its saved access-only configuration identify the rollback image. Use the
+recorded access-only configuration with `--no-deps --no-build --pull never`
+under the existing owner-local recovery boundary. For the initial record,
+the saved configuration is
+`build/git-autonomy-access-refresh.I7R1uRkH/access.json`; later records
+identify their own run directory containing `access.json`. Reverify service
+identity and external access after recovery. This does not authorize worker
+recreation, new services or a change in runtime privileges.
 
 ### Managed Codex execution
 

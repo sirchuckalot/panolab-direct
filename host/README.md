@@ -13,6 +13,7 @@ private prerequisites.
 | `fresh-host-audit.py` | Read-only prerequisite inventory |
 | `build-modern-image.sh` | Guarded modern base image build with the exact canonical OFL source and private qualified bridge |
 | `upgrade-dev-image.sh --preflight` | Read-only admission of the existing development layout and owner-selected USB profile |
+| `access-refresh.sh` | Repeatable owner-local access-only refresh; use the recorded successful image and atomically journal the next successful deployment ([procedure](../docs/GETTING_STARTED.md#owner-local-access-only-refresh)) |
 | `enable-github-push.sh` | Owner-local provisioning of the existing scoped credential for the integrated gateway |
 | `install-rootless-buildx.sh` | Install the pinned CLI plugin when needed |
 | `finalize-dev-maintenance.sh` | Guarded cleanup of the named previously approved dev rollback |

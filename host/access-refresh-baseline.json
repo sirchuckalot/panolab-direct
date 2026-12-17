@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "model_sha256": "6a5d20a637020e28767cd151cf28add1e2323100c2dc01f15c548ce8378885e7",
+  "project": "panolab-native",
+  "service": "manager-consolidated",
+  "container": "panolab-direct-mcp-access",
+  "deployments": [
+    {
+      "image": "sha256:6ab0476a93e7917a01e66ce4489cedbd809cb5efdb592a38499f278e79292161",
+      "evidence": "docs/EVIDENCE.md: Live Git autonomy activation (2026-12-12)"
+    }
+  ]
+}
