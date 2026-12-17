@@ -72,6 +72,12 @@ Stop only affected work when a required dependency, permission, infrastructure o
 
 Keep the authorized objective moving. While a Codex job runs, ChatGPT calls `launcher.py wait` repeatedly until terminal, reviews the result and dispatches the next assignment without owner prompting. Check actual job state before retrying a busy, timed-out or ambiguous operation. A status update is not a stopping point. End the turn only when the rung is accepted, actually blocked or stopped by a provider limit. On a limit, record the job ID, last verified result and next action; resume from that state. Use existing supervision and durable job records for continuity; do not duplicate active jobs or claim unverified automatic wake-up. Report meaningful milestones and material decisions, not routine internal activity.
 
+## Execution decisions
+
+1. **Owner-only decisions:** changes to architecture, scope or requirements; relaxing acceptance; authorizing hardware, flash or irreversible actions; infrastructure changes. Everything else in execution is ChatGPT's decision: how to satisfy a requirement, test and evidence methods, assignment sequencing and defect fixes. Record each decision and its reason in `PROGRESS.md` and proceed.
+2. **Ambiguity:** when a requirement has more than one reading, choose the one that fits its stated purpose and the current evidence-order stage. Record the interpretation and proceed. Escalate only if it would change scope or acceptance.
+3. **Equivalent evidence:** when available tools cannot run a specified check, use a method that proves the same property and record why it is equivalent. This is not substitute evidence. Escalate only when no equivalent exists.
+
 ## Plan basis
 
 In EXECUTION, state **Plan basis** for every ChatGPT action and Codex assignment, quoting the PLAN sentence implemented. Do not perform work without a basis; record it in `PROGRESS.md` as an owner finding. This includes extra builds, probes, alternatives, replays, redesigns and documentation. Defect fixes must restore an existing plan requirement.
