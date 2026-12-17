@@ -5,16 +5,24 @@ from litex.soc.interconnect import wishbone
 
 class HubPermit(Module):
     """Observe acknowledged results in sys. A separate host write attests external conditions."""
-    SIZE = 20
+    SIZE = 72 * 4
 
     def __init__(self, diag):
         d = diag.bus
         self.bus = b = wishbone.Interface.like(d)
         self.permit = permit = Signal()
+        self.observe_data = Signal(32)
+        # Words 0..3 belong to Diagnostic. Keep the observation range
+        # comparisons off its restart enable, including for high aliases.
+        diagnostic = b.adr[2:] == 0
+        observe = (b.adr >= 5) & (b.adr < self.SIZE // 4)
         control = b.adr == 4
         held = Signal()
         self.sync += held.eq(b.cyc & b.stb)
         attempt = b.cyc & b.stb & control & ~held
+        read = b.cyc & b.stb & observe & ~held
+        invalid = b.cyc & b.stb & (b.adr >= self.SIZE // 4) & ~held
+        framed_read = ~b.we & (b.sel == 15) & (b.cti == 0) & (b.bte == 0)
         ids = Signal(4)
         written, matched = Signal(), Signal()
         scratch = Signal(8)
@@ -28,9 +36,10 @@ class HubPermit(Module):
         self.comb += [
             d.adr.eq(b.adr), d.dat_w.eq(b.dat_w), d.sel.eq(b.sel),
             d.cti.eq(b.cti), d.bte.eq(b.bte), d.we.eq(b.we),
-            d.cyc.eq(b.cyc & ~control), d.stb.eq(b.stb & ~control),
-            b.ack.eq(d.ack | (attempt & valid)), b.err.eq(d.err | (attempt & ~valid)),
-            b.dat_r.eq(Mux(control, Cat(permit, qualified), d.dat_r)),
+            d.cyc.eq(b.cyc & diagnostic), d.stb.eq(b.stb & diagnostic),
+            b.ack.eq(d.ack | (attempt & valid) | (read & framed_read)),
+            b.err.eq(d.err | invalid | (attempt & ~valid) | (read & ~framed_read)),
+            b.dat_r.eq(Mux(control, Cat(permit, qualified), Mux(observe, self.observe_data, d.dat_r))),
         ]
         result = d.dat_r
         self.sync += If(diag.safe_reset | (attempt & valid & b.we & ~b.dat_w[0]),

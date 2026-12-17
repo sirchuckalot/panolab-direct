@@ -34,7 +34,7 @@ def simulate(out, timeout, mode):
         top.diagnostic = diag = Diagnostic(split_pads=True)
         top.hub = hub = HubPermit(diag)
         source_ok = Signal(name_override="source_ok")
-        bind_usb(top, platform, diag, hub.permit, top.cd_sys.clk, top.cd_sys.clk, source_ok)
+        bind_usb(top, platform, diag, hub, top.cd_sys.clk, top.cd_sys.clk, source_ok)
         ios = platform.constraint_manager.get_io_signals() | {top.cd_sys.clk, top.cd_sys.rst, source_ok}
         for name in "adr dat_w dat_r sel cyc stb we ack err cti bte".split():
             sig = getattr(hub.bus, name)
@@ -92,7 +92,7 @@ def main():
         board_id=1, image_id=1, image_slot=2, qualified_slots=[0, 2, 7],
         app_bus=hub.bus, app_base=CSR_BASE + CSR_PAGE_BYTES, app_size=hub.SIZE)
     pll = top.crg.pll
-    bind_usb(top, platform, diag, hub.permit, top.crg.cd_sys.clk, pll.clkin,
+    bind_usb(top, platform, diag, hub, top.crg.cd_sys.clk, pll.clkin,
              pll.locked & ~pll.reset & platform.lookup_request("eth").rst_n)
     fragment = top.get_fragment()
     platform.finalize(fragment)

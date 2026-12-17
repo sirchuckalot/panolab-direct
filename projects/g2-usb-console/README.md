@@ -1,4 +1,4 @@
-# G2 USB Console • R1.3c
+# G2 USB Console • R1.4
 
 From the repository root, choose a fresh ignored output directory.
 
@@ -80,3 +80,42 @@ For board simulation use `--simulate 125000 board`. Compile the generated
 DUT with staged usb.v, usb_startup.v and ulpi_reg_access.v plus
 tests/board_tb.sv and tests/diagnostic_tb.sv (FDPE model), using
 `-g2012 -DLIMIT=125000 -s board_tb`. Clock primitives are functional models.
+
+## R1.4 warm restart and observation
+
+The return DCM stays reset until forward health qualifies, then counts
+four raw CLKOUT edges before leaving reset. Residual edges while forward
+lock is absent can no longer arm the sticky deskew-loss detector. This
+does not prove the PHY input is stable or that the board fault was caused
+by interrupted lock acquisition. Run tests/warm_tb.sv with board_tb.sv
+and the staged usb.v and usb_startup.v using Icarus -g2012 -s warm_tb.
+Run once normally and once with +interrupted to model a DCM requiring
+reset after interrupted acquisition.
+
+The board adds read-only words after the existing five registers. Same
+framing applies. No diagnostic write arms capture or grants permission.
+
+| Byte address | Readback |
+| --- | --- |
+| 0x814 | Last completed 12,500-sys-cycle window. Reference [13:0], raw return [27:14]. Each counts synchronized transitions of divider bit 1, one per two source cycles. Expect 1200 and 3000 at nominal 125 MHz sys. |
+| 0x818 | First fault mask [9:0], saturating completed windows [17:10], observed events [25:18]. |
+| 0x81c | Completed bank mask [3:0] in the order below. |
+| 0x820, 0x860, 0x8a0, 0x8e0 | First PHY reset release, read acceptance, write acceptance and synchronized hub release. Each bank holds 16 consecutive rising ULPI samples at four-byte strides, starting one edge before trigger. |
+
+First mask bits 0 through 9 mean startup deadline, busy deadline, missing
+reference, missing return, reference outside range, return outside range,
+forward lock deadline, forward health lost after acquisition, deskew health
+lost after acquisition and diagnostic failure. Simultaneous causes share
+the first mask. Event bits 18 through 25 record reset_hold low, forward
+healthy, deskew qualified, sticky deskew fault, diagnostic failed, peer
+reset caught, permit and logical hub release. Read before restart, which
+clears evidence and rearms capture. A zero window count invalidates 0x814.
+A source reset also invalidates trace banks. Only completed banks return
+samples. A stopped ULPI clock cannot finish a bank.
+
+Sample bits [7:0] are IOBUF DATA input. Bits 8 through 15 are DIR, NXT,
+STP drive, DATA lane 0 OE after veto, PHY reset, link reset, synchronized
+permit and synchronized hub release. OE represents the common intent at
+one lane. Floating DATA is undefined. Two link stages sample permit and
+hub release, and two sys stages publish completion after the final write.
+These are digital observations, with no analog, pin skew or voltage proof.

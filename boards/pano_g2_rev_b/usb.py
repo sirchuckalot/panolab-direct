@@ -4,7 +4,7 @@ from migen import ClockSignal, Instance, ResetSignal, Signal
 from migen.genlib.cdc import MultiReg
 
 
-def bind_usb(top, platform, diag, permit, sys_clk, reference, source_ok):
+def bind_usb(top, platform, diag, hub, sys_clk, reference, source_ok):
     pins = dict(data="A7 B8 A8 D6 C6 B6 A6 A4", dir="C7", nxt="C5", stp="A5",
                 clkout="C12", phy_reset="C9", hub_n="W11", ref_pad="W12")
     platform.add_extension([("usb_" + k, 0, Pins(v), IOStandard("LVCMOS33"))
@@ -20,7 +20,9 @@ def bind_usb(top, platform, diag, permit, sys_clk, reference, source_ok):
             i_caught=diag.cd_catch.rst, o_pad_clear=diag.pad_clear,
             i_source_ok=source_ok,
             i_restart=diag.restart, i_busy=diag.busy, i_failed=diag.fault,
-            i_permit=permit, i_clkout=pads["clkout"], i_dir=link.dir, i_nxt=link.nxt,
+            i_command_fire=link.valid & link.ready, i_command_write=link.write,
+            i_observe_addr=hub.bus.adr[:7], o_observe_data=hub.observe_data,
+            i_permit=hub.permit, i_clkout=pads["clkout"], i_dir=link.dir, i_nxt=link.nxt,
             i_link_reset=ResetSignal("ulpi"), i_link_oe=link.oe, i_link_stp=link.stp,
             i_tx=link.tx, io_data=pads["data"], o_rx=link.data,
             o_ulpi=diag.cd_ulpi.clk, o_ref_pad=pads["ref_pad"],
@@ -53,6 +55,7 @@ TIMESPEC "TS_usb_dir_stp" = FROM "usb_takeover" TO "usb_stop_pad" 8.158 ns;
 NET "{sys}" TNM_NET = "usb_sys";
 NET "{link_clk}" TNM_NET = "usb_link";
 NET "usb_board/raw_return" TNM_NET = "usb_raw";
+TIMESPEC "TS_usb_dll_reset" = FROM "usb_sys" TO "usb_raw" 8 ns DATAPATHONLY;
 TIMESPEC "TS_usb_raw_heartbeat" = FROM "usb_raw" TO "usb_sys" 8 ns DATAPATHONLY;
 TIMESPEC "TS_usb_request" = FROM "usb_sys" TO "usb_link" 8 ns DATAPATHONLY;
 TIMESPEC "TS_usb_response" = FROM "usb_link" TO "usb_sys" 8 ns DATAPATHONLY;

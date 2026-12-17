@@ -8,7 +8,7 @@ module startup_tb;
     always #20833 if(run_ref) ref24 = !ref24;
     always #(half_ret) if(run_ret) clkout = !clkout;
     wire phy_reset, hub_reset, protect_stp, idle_oe, ready, fault;
-    g2_usb_startup dut(.pad_clk(clkout),.deskew_ok(1'b1),.*);
+    g2_usb_startup dut(.counts(),.windows(),.trip(),.pad_clk(clkout),.deskew_ok(1'b1),.*);
     task safe;
         if ({phy_reset,hub_reset,protect_stp,idle_oe,ready} !== 5'b11100)
             $fatal(1,"unsafe at %t",$time);

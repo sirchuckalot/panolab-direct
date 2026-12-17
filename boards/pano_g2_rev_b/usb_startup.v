@@ -7,7 +7,10 @@ module g2_usb_startup #(parameter PAD_VETO=0)(
     input sys, ref24, clkout, healthy, restart, busy, hub_permit, dir, nxt,
     input pad_clk, deskew_ok,
     output phy_reset, hub_reset, protect_stp, idle_oe, ready,
-    output reg fault = 0
+    output reg fault = 0,
+    output reg [27:0] counts = 0,
+    output reg [7:0] windows = 0,
+    output [5:0] trip
 );
     // One transition per two rising edges. Deliberately free-running across boots.
     reg [1:0] ref_div = 0, ret_div = 0;
@@ -58,6 +61,22 @@ module g2_usb_startup #(parameter PAD_VETO=0)(
                      ret_range[{1'b0,prev_ret} + ret_edge];
     wire missing = (ref_age == 6'd31 && !ref_edge) || (ret_age == 6'd31 && !ret_edge);
     wire expired = (!started[1] && startup_end) || (busy && pending_end);
+    // Mirror the inclusive final tick, independent of the acceptance logic.
+    always @(posedge sys)
+        if (restart) begin
+            counts <= 0;
+            windows <= 0;
+        end else if (arm[1] && !fault && window_end) begin
+            counts <= {returns + ret_edge, refs + ref_edge};
+            if (!(&windows)) windows <= windows + 1'b1;
+        end
+    assign trip = !arm[1] || fault ? 0 : {
+        release_ok && window_end && !ret_range[{1'b0,prev_ret} + ret_edge],
+        release_ok && window_end && !ref_range[{1'b0,prev_ref} + ref_edge],
+        release_ok && ret_age == 31 && !ret_edge,
+        release_ok && ref_age == 31 && !ref_edge,
+        busy && pending_end, !started[1] && startup_end};
+
     always @(posedge sys) begin
         if (!arm[1]) begin
             ticks <= 0; refs <= 0; returns <= 0; good <= 0;

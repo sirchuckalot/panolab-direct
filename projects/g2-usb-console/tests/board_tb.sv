@@ -91,13 +91,29 @@ module board_tb;
   transaction(0,0,8'h24); transaction(0,1,4); transaction(0,2,4); transaction(0,3,0);
   transaction(1,22,8'ha5); transaction(0,22,8'h55); access(1,4,1,1);
   transaction(0,22,8'ha5); if(usb_hub_n) $fatal;
+  // Reject control lookalikes without restarting or losing qualification.
+  access(1,4,2,1); access(1,7,2,1); access(1,71,2,1);
+  access(1,72,2,1); access(1,75,2,1); access(1,30'h20000003,2,1);
+  sel=7; access(1,3,2,1); sel=15;
+  cti=1; access(1,3,2,1); cti=0;
+  bte=1; access(1,3,2,1); bte=0;
+  access(1,3,32'h80000002,1);
   access(1,4,1,0); repeat(4) @(negedge sys_clk); if(!usb_hub_n) $fatal;
   access(1,3,2,0); #1; safe(); boot();
   transaction(0,0,8'h24); transaction(0,1,4); transaction(0,2,4); transaction(0,3,0);
   transaction(1,22,8'h5a); transaction(0,22,8'h5a); access(1,4,1,0);
   repeat(4) @(negedge sys_clk); if(!usb_hub_n) $fatal;
   running=0; repeat(45) @(negedge sys_clk); safe();
-  running=1; access(1,3,2,0); boot();
+  running=1;
+  @(negedge sys_clk); cyc=1; stb=1; we=1; adr=3; dat_w=2;
+  #1; if({ack,err}!==2'b10) $fatal(1,"restart termination");
+  @(negedge sys_clk);
+  if({u.usb_board.restart,ack,err}!==3'b100) $fatal(1,"restart pulse");
+  repeat(4) begin
+   @(negedge sys_clk);
+   if({u.usb_board.restart,ack,err}!==0) $fatal(1,"held restart");
+  end
+  cyc=0; stb=0; boot();
   running=0; u.usb_board.generator.loss=1; #1; safe();
   u.usb_board.generator.loss=0; repeat(20) @(negedge sys_clk); safe();
   u.usb_board.generator.loss=1; access(1,3,2,0);
