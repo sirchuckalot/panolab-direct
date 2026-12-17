@@ -6,8 +6,8 @@
   "container": "panolab-direct-mcp-access",
   "deployments": [
     {
-      "image": "sha256:6ab0476a93e7917a01e66ce4489cedbd809cb5efdb592a38499f278e79292161",
-      "evidence": "docs/EVIDENCE.md: Live Git autonomy activation (2026-12-12)"
+      "image": "sha256:da0ec106bbcb84be812381be35dc3fb1b5187970b464b259fbdae8bef58741fc",
+      "evidence": "docs/EVIDENCE.md: Portable attachment exchange — live qualification (2026-12-13 UTC); saved recreate.json SHA-256 e80c74a40867f17404c86502bf938449057938d8ec72b7ba06ed5202c109cdcf; owner live inspection 2026-12-17 confirms image, running state and Compose identity"
     }
   ]
 }

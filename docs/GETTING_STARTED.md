@@ -437,8 +437,8 @@ The earlier ignored `build/git-autonomy-access-refresh.sh` is historical;
 do not rerun it.
 
 The published initial record `host/access-refresh-baseline.json` identifies
-the last verified Git autonomy activation recorded in EVIDENCE.md, not the
-superseded initial cutover image. The private, ignored
+the verified December 13 attachment-exchange deployment recorded in
+EVIDENCE.md, not the superseded Git autonomy or initial cutover image. The private, ignored
 `build/access-refresh-state.json` becomes the authoritative local success
 journal on the first successful run. Its last entry supplies the expected
 starting image on every later run. A refresh lock serializes invocations.
@@ -469,7 +469,8 @@ and its saved access-only configuration identify the rollback image. Use the
 recorded access-only configuration with `--no-deps --no-build --pull never`
 under the existing owner-local recovery boundary. For the initial record,
 the saved configuration is
-`build/git-autonomy-access-refresh.I7R1uRkH/access.json`; later records
+`build/attachment-exchange-rollout/owner-recreate.00UsPHKy/recreate.json`
+(select only `manager-consolidated`); later records
 identify their own run directory containing `access.json`. Reverify service
 identity and external access after recovery. This does not authorize worker
 recreation, new services or a change in runtime privileges.
