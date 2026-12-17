@@ -2,11 +2,11 @@
 
 ## Status and provenance
 
-Execution — Gate 1, R1.4 functional checkpoint passed; formal M1 acceptance outstanding. Owner approved the exact published R6 directive and directed ChatGPT and Codex to execute on 2026-12-16. R1.1 accepted as executable baseline only: archived and independent simulations, abstract PMC diagnostic and actual licensed ISE vendor path verified; known register ambiguity and clean PMC MAP failure retained as required later corrections. M1 is not fully accepted; two physical functional sessions passed. The [PLAN](PLAN.md) controls architecture, requirements, acceptance and execution sequence.
+Execution — Gate 2, R2 entry authorized; Gate 1 functional checkpoint passed with outstanding evidence deferred, not accepted as passed. Owner approved the exact published R6 directive and directed ChatGPT and Codex to execute on 2026-12-16. R1.1 accepted as executable baseline only: archived and independent simulations, abstract PMC diagnostic and actual licensed ISE vendor path verified; known register ambiguity and clean PMC MAP failure retained as required later corrections. M1 is not fully accepted; two physical functional sessions passed. The [PLAN](PLAN.md) controls architecture, requirements, acceptance and execution sequence.
 
 ## Authority and evidence
 
-**Current approved directive — 2026-12-17 (owner-authorized process-only revision).** Branch `platform`, commit `5f080861d9d13105ad660eca78c2348719cfad22`, path `specs/plans/g2-usb-console/PLAN.md`, SHA-256 `07e1284f4f58715211de0660f3bd9e56952d0f84e7d24baa89940d63e94b8cc1`. Owner decision: “STEP 1 — Owner-authorized process change set (no design, engineering or requirement changes)” and “Owner approval for that PLAN.md edit: record the new commit, path and SHA-256 in PROGRESS.md.” Owner confirmed board power cycle and authorized subsequent physical testing. All existing physical authorization limits remain; no flash, ICAP, unauthorized media writes or engineering progression during this change set.
+**Current approved directive — 2026-12-17.** Branch platform, commit c9a0dde5df79ebe1a3cdc047bf38c7cd33adb8b7, path specs/plans/g2-usb-console/PLAN.md, SHA-256 634c4f0c3e94b40ccb567a2d057785c017b7137a80d21b31a4c27cf436bcbbf5. Owner explicitly authorized writable RAM, no build-time microprogram initialization, plan revision publication and Gate 2 execution. Prior Gate 1 evidence limitations deferred for progression, not passed. Previous approved plan 5f080861d9d13105ad660eca78c2348719cfad22, SHA-256 07e1284f4f58715211de0660f3bd9e56952d0f84e7d24baa89940d63e94b8cc1.
 
 Original execution baseline `0a5abc74f028230720557bbbb28b3ab5dddaca19` (2026-12-16); original planning branch baseline `ecab23698804db33457661d9e05d3518df672e80`. Previous approval and evidence provenance are preserved in [HISTORY.md](HISTORY.md). Last assessed HEAD `3361abafb82b43cb9f18eb1e2d0b84b8b8eda755` (parent `f310b0dafa6d492e1b619f110230b452a5698084`): six intervening commits since R1.3 exit `db18e731ef52284ce2dd365001396a4d1c48d5a3` changed only host access-refresh recipe/tests, operations/evidence and roadmap/progress; the new PLAN change and subsequent policy/history/roadmap checkpoint are process-only. No product input, retained route, design, acceptance or physical authorization changed. Tooling/deployment evidence belongs to [docs/EVIDENCE.md](../../../docs/EVIDENCE.md).
 
@@ -28,4 +28,4 @@ Two independently initialized sessions on identical SRAM artifact 8dd7760ba78782
 
 ## Next action
 
-Publish functional checkpoint source and ledger. Owner direction to advance recorded; Gate 2 entry requires explicit disposition of remaining M1 acceptance conditions (defer, not pass). No further Gate 1 functional repetition.
+R2: derive routine/primitive and state/buffer map from representative native and bridge traces, then implement common engine and reset-gated RAM loader with simulation. No vendor route before functional simulation.
