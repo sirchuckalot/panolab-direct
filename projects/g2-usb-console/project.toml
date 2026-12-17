@@ -1,0 +1,33 @@
+schema = "panolab-project-v1"
+name = "g2-usb-console"
+version = "0.1-r1.3c"
+description = "CPU-less PMC and Rev B offline ULPI register diagnostic"
+board = "pano_g2_rev_b"
+fpga = "xc6slx150-2-fgg484"
+toolchain = "modern-source-build"
+vendor_implementation = "Offline ISE source staging only"
+build_entry = "projects/g2-usb-console/soc/elaborate.py"
+test_entry = "projects/g2-usb-console/soc/elaborate.py"
+source_roots = ["projects/g2-usb-console", "shared/usb_host", "shared/pmc", "boards/pano_g2_rev_b"]
+platform_inputs = ["shared/source_registry.py", "third_party/registry.toml"]
+license_policy = "GPL-3.0-or-later for PanoLab code. Owner ZIP is a private input without an assumed redistribution grant."
+license_files = ["LICENSE", "LICENSES/README.md"]
+artifacts = ["stage/console.v", "stage/console.ucf", "stage/build.json", "source-evidence.json"]
+acceptance = "Offline source and functional simulation only, non-deployable"
+
+[archive]
+id = "6d543a6bc16760ea25f737dd336ea842445a43c6f414a791af505bcff353aad5"
+sha256 = "72a717c8a68d1da62df32748c28d4475d27d7984d4960a6200f047aaede01da0"
+
+[[dependencies]]
+name = "migen"
+revision = "22514969"
+[[dependencies]]
+name = "litex"
+revision = "afed6623-pristine"
+[[dependencies]]
+name = "liteeth"
+revision = "a54c730c-pristine"
+[[dependencies]]
+name = "litex-boards"
+revision = "2ccda127"

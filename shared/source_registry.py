@@ -76,7 +76,7 @@ def resolve(cfg):
         raise ValueError("Rescue source closure incomplete: "+repr(set(COMPONENTS)-set(result)))
     if cfg["name"]=="prp" and set(result)!=set(PMC_COMPONENTS+("pythondata-cpu-vexriscv","picolibc","pythondata-software-picolibc","pythondata-software-compiler-rt","terminus-font")):
         raise ValueError("PRP source closure incomplete or excessive")
-    if cfg["name"] in ("pmc","pmc_loopback") and set(result)!=set(PMC_COMPONENTS):
+    if cfg["name"] in ("pmc","pmc_loopback","g2-usb-console") and set(result)!=set(PMC_COMPONENTS):
         raise ValueError("PMC source closure incomplete or excessive")
     return result
 def build_output(path):
@@ -98,7 +98,7 @@ def launch(cfg,paths,cmd):
     binpath=prefix/"venv/bin"
     if not site.is_dir() or not binpath.is_dir():
         raise ValueError("pinned development image unavailable")
-    if cfg["name"] in ("pmc","pmc_loopback","prp"):
+    if cfg["name"] in ("pmc","pmc_loopback","g2-usb-console","prp"):
         # No firmware, overlay, compiler or Rescue dependency.
         allowed=[["python3",cfg["build_entry"]],["python3",cfg["test_entry"]]]
         if not any(cmd[:2]==entry for entry in allowed):
