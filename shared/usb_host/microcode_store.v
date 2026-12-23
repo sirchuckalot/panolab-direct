@@ -84,19 +84,48 @@ module microcode_store(
     // on completion, including the write tag. DAT_W is irrelevant on reads.
     wire stable_request = pending_write ?
         (compare_word && dat_w[17:0] == expected) : readback;
-    wire issue = request && classic && !pending && !abort_upload &&
+    // Acquire a classic LOAD beat before driving the RAM write port.
+    reg load_pending, load_done;
+    reg [10:0] load_index;
+    reg [31:0] load_data;
+    wire same_load = request && classic && we && adr == {2'b01,load_index} &&
+                     dat_w == load_data && !abort_upload;
+    wire commit_load = load_pending && same_load && load_word;
+
+    // Status cancellation must never enter the RAM failure path.
+    reg status_pending, status_done;
+    reg [31:0] status_snapshot;
+    wire status_valid = request && classic && status_read && !abort_upload;
+    wire acquire = status_valid && !load_pending && !pending && !status_pending && !status_done;
+    always @(posedge sys_clk) begin
+        status_pending <= acquire;
+        status_done <= status_valid && (status_pending || status_done);
+        if (acquire) status_snapshot <= {generation,4'b0,cursor,state};
+    end
+
+    wire idle = request && classic && !pending && !status_pending &&
+                !load_pending && !abort_upload;
+    wire acquire_load = idle && load_word;
+    wire issue = idle &&
                  (readback || (compare_word && read_done));
-    wire allowed = pending ?
+    wire allowed = load_pending ? commit_load : status_pending ? status_valid : pending ?
         (!abort_upload && stable_request && (!pending_write || read_word == expected)) :
-        (status_read || stop || (!abort_upload &&
-         (begin_load || validate || launch || cancel || load_word)));
+        (stop || (!abort_upload &&
+         (begin_load || validate || launch || cancel)));
     assign ack = request && classic && allowed;
-    assign err = request && !issue && !ack;
+    assign err = request && !issue && !acquire && !acquire_load &&
+                 !(load_done && same_load) && !(status_valid && status_done) && !ack;
     assign dat_r = ack && readback ? {14'b0,read_word} :
-                                    {generation,4'b0,cursor,state};
+                                    status_snapshot;
 
     always @(posedge sys_clk) begin
-        if (ack && load_word) ram[cursor] <= dat_w[17:0];
+        load_pending <= acquire_load;
+        load_done <= commit_load || (load_done && same_load);
+        if (acquire_load) begin
+            load_index <= adr[10:0];
+            load_data <= dat_w;
+        end
+        if (commit_load) ram[load_index] <= load_data[17:0];
         if (issue) begin
             read_word <= ram[cursor];
             pending_write <= we;
