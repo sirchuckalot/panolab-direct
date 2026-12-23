@@ -54,10 +54,14 @@ func vendorState(ctx context.Context) Out {
 func engineeringAdmission() (*mcp.CallToolResult, Out, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	return nil, engineeringState(ctx), nil
+}
+
+func engineeringState(ctx context.Context) Out {
 	if state := developmentState(ctx); state["ok"] != true {
-		return nil, state, nil
+		return state
 	}
-	return nil, vendorState(ctx), nil
+	return vendorState(ctx)
 }
 
 func nativeRoute(request Out) Out {

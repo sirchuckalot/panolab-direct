@@ -31,6 +31,8 @@ services:
       XDG_CACHE_HOME: /tmp/.cache
       PYTHONDONTWRITEBYTECODE: "1"
       PANOLAB_SINGLE_TREE: "1"
+      PANOLAB_ARTIFACT_FILE_BYTES: ${PANOLAB_ARTIFACT_FILE_BYTES-16777216}
+      PANOLAB_ARTIFACT_STORE_BYTES: ${PANOLAB_ARTIFACT_STORE_BYTES-268435456}
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=256m
       - /home:rw,nosuid,nodev,size=64m

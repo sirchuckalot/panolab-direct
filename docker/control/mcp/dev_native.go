@@ -35,11 +35,24 @@ var launcherID = regexp.MustCompile("^[a-f0-9]{32}$")
 var decimalBytes = regexp.MustCompile("^[0-9]+$")
 
 func managedRead(argv []string) bool {
-	return (len(argv) == 5 || len(argv) == 7) &&
-		argv[0] == "python3" && argv[1] == "-B" && argv[2] == "/repo/agent/launcher.py" &&
-		(argv[3] == "status" || argv[3] == "result" || argv[3] == "tail") &&
-		launcherID.MatchString(argv[4]) &&
-		(len(argv) == 5 || (argv[3] == "tail" && argv[5] == "--bytes" && decimalBytes.MatchString(argv[6])))
+	if (len(argv) != 5 && len(argv) != 7) ||
+		argv[0] != "python3" || argv[1] != "-B" || argv[2] != "/repo/agent/launcher.py" ||
+		!launcherID.MatchString(argv[4]) {
+		return false
+	}
+	switch argv[3] {
+	case "status", "result":
+		return len(argv) == 5
+	case "tail":
+		return len(argv) == 5 || (argv[5] == "--bytes" && decimalBytes.MatchString(argv[6]))
+	case "wait":
+		if len(argv) == 5 {
+			return true // launcher defaults to 170 seconds
+		}
+		seconds, err := strconv.Atoi(argv[6])
+		return argv[5] == "--timeout" && decimalBytes.MatchString(argv[6]) && err == nil && seconds <= 170
+	}
+	return false
 }
 
 func validDevExec(in Exec) bool {
@@ -177,7 +190,7 @@ func runDevelopment(ctx context.Context, argv []string, input io.Reader) Out {
 	return Out{"ok": code == 0, "exit_code": code, "stdout": string(stdout.data), "stderr": string(stderr.data)}
 }
 
-func developmentServer(idle func() (bool, error), run func(context.Context, []string, io.Reader) Out) http.Handler {
+func developmentServer(idle func() (bool, error), run func(context.Context, []string, io.Reader) Out, artifactFileLimit int64) http.Handler {
 	s := mcp.NewServer(&mcp.Implementation{Name: "panolab-development", Version: "1.0.0"}, nil)
 	// A buffered channel provides an immediate, bounded busy response.
 	lane := make(chan struct{}, 1)
@@ -234,15 +247,37 @@ func developmentServer(idle func() (bool, error), run func(context.Context, []st
 			return Out{"ok": true, "already_present": status == "ALREADY_PRESENT"}
 		}), nil
 	})
+	mcp.AddTool(s, &mcp.Tool{Name: "dev_receive_artifact"}, func(ctx context.Context, _ *mcp.CallToolRequest, in attachmentReceive) (*mcp.CallToolResult, Out, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return nil, withIdle(func() Out { return receiveAttachment(ctx, run, in) }), nil
+	})
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true,
 			MaxRequestBodyBytes: int64(base64.StdEncoding.EncodedLen(devBitLimit) + 8192)})
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
+	mux.HandleFunc(artifactStreamPath, func(w http.ResponseWriter, r *http.Request) {
+		result := withIdle(func() Out { return receiveArtifactStream(r, run, artifactFileLimit) })
+		// On early rejection, drain only bounded requests so Access can
+		// finish sending and reliably receive the diagnostic response.
+		if result["ok"] != true && r.ContentLength >= 0 && r.ContentLength <= attachmentSpoolLimit {
+			_, _ = io.Copy(io.Discard, r.Body)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
+	})
 	return mux
 }
 
 func serveDevelopment(path string) error {
+	artifactFileLimit, err := attachmentFileLimit(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	if _, err := configuredBytes(os.LookupEnv, "PANOLAB_ARTIFACT_STORE_BYTES", 256<<20, artifactFileLimit, 1<<30); err != nil {
+		return err
+	}
 	if os.Geteuid() != 0 {
 		return errors.New("native development requires the existing owner-mapped UID 0")
 	}
@@ -271,7 +306,7 @@ func serveDevelopment(path string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	server := &http.Server{Handler: developmentServer(developmentIdle, runDevelopment),
+	server := &http.Server{Handler: developmentServer(developmentIdle, runDevelopment, artifactFileLimit),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 190 * time.Second}
 	go func() {
 		<-ctx.Done()

@@ -26,7 +26,7 @@ func TestNativeRoutes(t *testing.T) {
 		callCount.Add(1)
 		lastArgv.Store(argv)
 		return Out{"ok": true, "exit_code": 0, "stdout": "fixture", "stderr": ""}
-	}))
+	}, defaultAttachmentPolicy().fileLimit))
 	directDev = nativeDevelopmentClient(path)
 	directISE, _ = nativeISEUnixFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
@@ -84,12 +84,32 @@ func TestNativeRoutes(t *testing.T) {
 	if result["error"] != "ENGINEERING_BUSY" {
 		t.Fatalf("Git mutation admitted while vendor is busy: %v", result)
 	}
-	for _, op := range []string{"status", "result", "tail"} {
-		probe := []string{"python3", "-B", "/repo/agent/launcher.py", op, strings.Repeat("a", 32)}
-		if result := call(probe...); result["ok"] != true || !reflect.DeepEqual(lastArgv.Load(), probe) {
-			t.Fatalf("managed %s compatibility: %v", op, result)
+	devBusy.Store(true)
+	engineering.Lock()
+	func() {
+		defer engineering.Unlock()
+		for _, op := range []string{"status", "result", "tail", "wait"} {
+			probe := []string{"python3", "-B", "/repo/agent/launcher.py", op, strings.Repeat("a", 32)}
+			if result := call(probe...); result["ok"] != true || !reflect.DeepEqual(lastArgv.Load(), probe) {
+				t.Fatalf("managed %s compatibility: %v", op, result)
+			}
 		}
-	}
+		wait := []string{"python3", "-B", "/repo/agent/launcher.py", "wait", strings.Repeat("b", 32)}
+		for _, seconds := range []string{"0", "170"} {
+			if result := call(append(wait, "--timeout", seconds)...); result["ok"] != true {
+				t.Fatalf("bounded wait: %v", result)
+			}
+		}
+		for _, bad := range [][]string{argv, append(wait, "--timeout", "171"), append(wait, "--timeout", "-1"),
+			append(wait, "--timeout", "NaN"), append(wait, "--timeout", "99999999999999999999"),
+			append(wait, "--bytes", "1"), append(wait, "--timeout"), append(wait, "--timeout", "1", "extra"),
+			append(wait[:4:4], "bad"), append(wait[:3:3], "start", wait[4]), append(wait[:3:3], "status", wait[4], "--timeout", "1")} {
+			if result := call(bad...); result["error"] != "ENGINEERING_BUSY" {
+				t.Fatalf("admitted %q: %v", bad, result)
+			}
+		}
+	}()
+	devBusy.Store(false)
 	for _, action := range []string{"build", "pull", "create", "attach_checkout", "lifecycle"} {
 		if result := nativeRoute(Out{"action": action}); result["error"] != "OWNER_LOCAL_INFRASTRUCTURE_REQUIRED" {
 			t.Fatalf("administrative action %s: %v", action, result)
@@ -107,7 +127,7 @@ func TestNativeRoutes(t *testing.T) {
 	if err := os.Chmod(path, 0666); err != nil {
 		t.Fatal(err)
 	}
-	if result := call(argv...); result["error"] != "NATIVE_DEVELOPMENT_UNAVAILABLE" || callCount.Load() != 4 {
+	if result := call(argv...); result["error"] != "NATIVE_DEVELOPMENT_UNAVAILABLE" || callCount.Load() != 7 {
 		t.Fatalf("unsafe socket or fallback: %v (%d executions)", result, callCount.Load())
 	}
 }
@@ -124,7 +144,7 @@ func TestNativeDevelopmentBoundedReceiver(t *testing.T) {
 				t.Errorf("invalid receiver invocation: %v, %d, %v", argv, len(data), err)
 			}
 			return Out{"ok": true, "stdout": "ALREADY_PRESENT\n"}
-		}))
+		}, defaultAttachmentPolicy().fileLimit))
 	proxy := nativeDevelopmentClient(path)
 	args := Out{"job_id": job, "sha256": strings.Repeat("0", 64), "bytes": devBitLimit,
 		"data": base64.StdEncoding.EncodeToString(make([]byte, devBitLimit))}

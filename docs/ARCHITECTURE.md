@@ -217,6 +217,16 @@ remain in the owner-user rootless Engine; committing sources does not
 publish or serialize those images. The complete media/credential bootstrap
 of a new host is **not** covered by a Git push.
 
+ChatGPT attachment exchange uses the existing Access and Dev services. Access
+downloads one bounded file at a time and streams its bytes over the private
+Dev Unix socket. Dev verifies the bytes before publishing an identity in the
+ignored, host-backed artifact store. Original files stay available for review
+through that store or an owner-approved evidence location. Maintained diagrams
+and prose live in Git. Access defaults to exact, owner-configured HTTPS hosts
+and checks DNS answers before connecting. Public HTTPS is an explicit opt-in
+and relies on owner-controlled egress for protected routes. See the
+[attachment operations and recovery procedure](GETTING_STARTED.md#native-chatgpt-attachment-import).
+
 ## Remote staging and control-plane updates
 
 The access service stages declared Verilog, UCF, manifest and memory

@@ -14,7 +14,10 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
+
+import artifact
 
 REPO = Path("/repo")
 BUILD_ROOT = REPO / "build"
@@ -285,7 +288,25 @@ def native_result(path):
     return result
 
 
-def start(workdir, prompt_file, manifest=None, resume_session=None):
+def image_inputs(image_ids, expected=None):
+    if len(image_ids) > artifact.BATCH_LIMIT or len(set(image_ids)) != len(image_ids):
+        raise Blocked("images", "expected at most 32 distinct artifact IDs", "managed job admission")
+    identities, paths = [], []
+    for artifact_id in image_ids:
+        try:
+            identity, path = artifact.load(artifact_id, BUILD_ROOT)
+            if path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+                raise ValueError("expected a supported image filename extension")
+        except (OSError, ValueError, RecursionError) as error:
+            raise Blocked(artifact_id, error, "verified managed job inputs") from error
+        identities.append(identity)
+        paths.append(path)
+    if expected is not None and identities != expected:
+        raise Blocked("images", "attachment identity changed", "verified managed job inputs")
+    return identities, paths
+
+
+def start(workdir, prompt_file, manifest=None, resume_session=None, image_ids=()):
     if workdir != REPO:
         raise Blocked(workdir, "workdir must be the canonical checkout", "managed job admission")
     if resume_session is not None and not valid_session_id(resume_session):
@@ -293,7 +314,10 @@ def start(workdir, prompt_file, manifest=None, resume_session=None):
     for path in (prompt_file, manifest):
         if path is not None and not path.is_relative_to(BUILD_ROOT):
             raise Blocked(path, "job inputs must be under the canonical build root", "managed job admission")
+    if resume_session is not None and image_ids:
+        raise Blocked("images", "attachments require a new session", "managed job admission")
     checks, prompt = admit(workdir, prompt_file, manifest)
+    images, _ = image_inputs(image_ids)
     JOB_ROOT.mkdir(mode=0o700, exist_ok=True)
     if scoped(JOB_ROOT) != JOB_ROOT:
         raise ValueError("invalid job store")
@@ -320,6 +344,8 @@ def start(workdir, prompt_file, manifest=None, resume_session=None):
                       prompt_source=str(prompt_file),
                       prerequisite_manifest=str(manifest) if manifest is not None else None,
                       resume_session=resume_session)
+        if images:
+            status["attachments"] = images
         fd = os.open(job / "codex.log", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as log:
             save_status(job, status)
@@ -372,11 +398,19 @@ def supervise(job_id, lock):
                 snapshot.seek(0)
                 resource = checks["executable codex"][0]
                 last = "reverified admission and stored instructions"
+                resume = status.get("resume_session")
+                attachments = status.get("attachments", [])
+                if resume and attachments:
+                    raise ValueError("attachments require a new session")
+                _, images = image_inputs([item["id"] for item in attachments], attachments)
                 status["started_at"] = utc_now()
                 save_status(job, status)
-                resume = status.get("resume_session")
                 command = [resource, "exec", *(["resume"] if resume else []),
                            *CODEX[2:-1], "--json", "--output-last-message", str(report)]
+                for image in images:
+                    command.append(f"--image={image}")
+                if images:
+                    command.append("--")
                 if resume:
                     command.append(resume)
                 with (job / "events.jsonl").open("xb") as events:
@@ -422,7 +456,7 @@ def supervise(job_id, lock):
         os.close(lock)
 
 
-def status_for(job):
+def status_for(job, *, include_events=True):
     lock_path = job / "supervisor.lock"
     try:
         lock = os.open(lock_path, os.O_RDONLY | os.O_NOFOLLOW)
@@ -438,7 +472,8 @@ def status_for(job):
         status = read_status(job)
         if status["state"] == "running":
             lost = dict(status, state="lost", reason="supervisor_exited_without_result")
-            lost.update(native_result(job / "events.jsonl"))
+            if include_events:
+                lost.update(native_result(job / "events.jsonl"))
             return blocked_status(lost, Blocked(
                 job / "supervisor.lock", "supervisor exited without recording a result",
                 "read last stored job status",
@@ -446,6 +481,48 @@ def status_for(job):
         return status
     finally:
         os.close(lock)
+
+
+MAX_WAIT = 170
+MESSAGE_LIMIT = 4096
+
+
+def wait_timeout(value):
+    seconds = float(value)
+    if not 0 <= seconds <= MAX_WAIT:
+        raise argparse.ArgumentTypeError(f"timeout must be between 0 and {MAX_WAIT} seconds")
+    return seconds
+
+
+def final_message(job):
+    path = job / "final-message.txt"
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return "", False
+    with os.fdopen(fd, "rb", buffering=0) as stream:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("expected a regular final message file")
+        data = stream.read(MESSAGE_LIMIT + 1)
+    return data[:MESSAGE_LIMIT].decode("utf-8", errors="ignore"), len(data) > MESSAGE_LIMIT
+
+
+def wait_for_job(job, timeout):
+    start = time.monotonic()
+    deadline = start + timeout
+    while True:
+        status = status_for(job, include_events=False)
+        now = time.monotonic()
+        if status["state"] != "running" or now >= deadline:
+            break
+        time.sleep(min(0.25, deadline - now))
+
+    result = dict(job_id=job.name, state=status["state"], elapsed_seconds=round(now - start, 3))
+    if status["state"] != "running":
+        message, truncated = final_message(job)
+        result.update(exit_code=status.get("exit_code"), final_message=message,
+                      final_message_truncated=truncated)
+    return result
 
 
 def tail(job, byte_count):
@@ -460,6 +537,18 @@ def tail(job, byte_count):
         data = log.read(min(end, byte_count))
     return {"source": source.name, "tail": data.decode("utf-8", errors="replace"),
             "bytes": len(data)}
+
+
+def image_list(value):
+    try:
+        if len(value) > 4096:
+            raise ValueError
+        ids = json.loads(value)
+        if not isinstance(ids, list) or not 1 <= len(ids) <= artifact.BATCH_LIMIT:
+            raise ValueError
+        return [artifact.identifier(item) for item in ids]
+    except (ValueError, RecursionError):
+        raise argparse.ArgumentTypeError("expected a JSON list of 1 to 32 artifact IDs") from None
 
 
 def main():
@@ -484,11 +573,16 @@ def main():
     launch.add_argument("--prompt-file", type=Path)
     launch.add_argument("--prerequisites", type=Path)
     launch.add_argument("--resume", metavar="SESSION_UUID")
-    for name in ("status", "result", "tail"):
+    image_args = launch.add_mutually_exclusive_group()
+    image_args.add_argument("--image", action="append", default=[], metavar="ARTIFACT_ID")
+    image_args.add_argument("--image-list", metavar="JSON_ARRAY", type=image_list)
+    for name in ("status", "result", "tail", "wait"):
         command = commands.add_parser(name)
         command.add_argument("job_id")
         if name == "tail":
             command.add_argument("--bytes", type=int, default=8192)
+        elif name == "wait":
+            command.add_argument("--timeout", type=wait_timeout, default=MAX_WAIT, metavar="SECONDS")
     args = parser.parse_args()
     resource = JOB_ROOT
     last = "parsed launcher request"
@@ -497,11 +591,15 @@ def main():
             for name, value in (("--workdir", args.workdir), ("--prompt-file", args.prompt_file)):
                 if value is None:
                     raise Blocked(name, "required start argument is missing", last)
-            print(start(args.workdir, args.prompt_file, args.prerequisites, args.resume))
+            print(start(args.workdir, args.prompt_file, args.prerequisites, args.resume,
+                        args.image if args.image_list is None else args.image_list))
         else:
             resource = JOB_ROOT / args.job_id
             job = job_directory(args.job_id)
             resource = job / ("codex.log" if args.command == "tail" else "status.json")
+            if args.command == "wait":
+                print(json.dumps(wait_for_job(job, args.timeout), separators=(",", ":")))
+                return 0
             result = tail(job, args.bytes) if args.command == "tail" else status_for(job)
             if args.command == "tail":
                 result["job_id"] = args.job_id

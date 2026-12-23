@@ -4,3 +4,10 @@
 !litex-bootstrap.py
 !litex-upstream.lock.json
 !litex-requirements.txt
+!mermaid/
+!mermaid/package.json
+!mermaid/package-lock.json
+!mermaid/mermaid-ubuntu.lock
+!mermaid/mermaid-config.json
+!mermaid/mermaid-puppeteer.json
+!mermaid/panolab-mermaid

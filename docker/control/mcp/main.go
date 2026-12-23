@@ -42,7 +42,9 @@ func routeEngineering(data Out)(*mcp.CallToolResult,Out,error){
 }
 func status(_ context.Context,_ *mcp.CallToolRequest,_ Empty)(*mcp.CallToolResult,Out,error){return routeEngineering(Out{"action":"status"})}
 func logs(_ context.Context,_ *mcp.CallToolRequest,in Name)(*mcp.CallToolResult,Out,error){return routeEngineering(Out{"action":"logs","container":in.Container})}
-func exec(_ context.Context,_ *mcp.CallToolRequest,in Exec)(*mcp.CallToolResult,Out,error){return routeEngineering(Out{"action":"exec","argv":in.Argv,"user":in.User})}
+func exec(_ context.Context,_ *mcp.CallToolRequest,in Exec)(*mcp.CallToolResult,Out,error){
+ if validDevExec(in) && managedRead(in.Argv) {return nil,nativeExec(in),nil}
+ return routeEngineering(Out{"action":"exec","argv":in.Argv,"user":in.User})}
 
 func safePath(s string) error {
  if s==""||filepath.IsAbs(s)||strings.ContainsRune(s,'\\')||strings.ContainsRune(s,0){return errors.New("invalid relative path")}
@@ -105,8 +107,14 @@ func repoStatus(_ context.Context,_ *mcp.CallToolRequest,_ Empty)(*mcp.CallToolR
 func repoList(_ context.Context,_ *mcp.CallToolRequest,in Path)(*mcp.CallToolResult,Out,error){
  return repoService(Out{"action":"list","path":in.Path})
 }
-func repoRead(_ context.Context,_ *mcp.CallToolRequest,in Path)(*mcp.CallToolResult,Out,error){
- return repoService(Out{"action":"read","path":in.Path})
+type RepoRead struct {
+ Path string
+ Heading *string `json:",omitempty"`
+}
+func repoRead(_ context.Context,_ *mcp.CallToolRequest,in RepoRead)(*mcp.CallToolResult,Out,error){
+ request:=Out{"action":"read","path":in.Path}
+ if in.Heading!=nil {request["heading"]=*in.Heading}
+ return repoService(request)
 }
 // The manager only admits the exact selected snapshot paths. The private Git
 // gateway is the authoritative branch and integrity check for every mutation.
@@ -164,7 +172,7 @@ func main(){
  mcp.AddTool(s,&mcp.Tool{Name:"workspace_read",Description:"Read a generated build file (up to 1 MiB)"},read)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_status",Description:"Read existing laptop Git checkout branch, commit and changes"},repoStatus)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_list",Description:"List approved source paths in the existing laptop checkout"},repoList)
- mcp.AddTool(s,&mcp.Tool{Name:"repo_read",Description:"Read approved source file (no secrets or symlinks)"},repoRead)
+ mcp.AddTool(s,&mcp.Tool{Name:"repo_read",Description:"Read approved source file or exact Markdown heading including # markers, with commit, full-file SHA256 and inclusive line numbers"},repoRead)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_write",Description:"Write approved source file in the owner local clone; not a second checkout"},repoWrite)
  mcp.AddTool(s,&mcp.Tool{Name:"repo_branches",Description:"List approved branches and local and published revisions"},repoBranches)
  if !singleTree {mcp.AddTool(s,&mcp.Tool{Name:"repo_branch_create",Description:"Create and switch to an approved new local work branch from synchronized development; publish with repo_push"},repoBranchCreate) }
@@ -178,6 +186,11 @@ func main(){
   registerSetupTools(s,directSetup)
  }
  registerISETools(s, iseCall)
+ dialer:=net.Dialer{Timeout:5*time.Second}
+ attachmentPolicy,e:=loadAttachmentPolicy(os.LookupEnv);if e!=nil{log.Fatal(e)}
+ importer:=attachmentImporter{policy:attachmentPolicy, transport:attachmentPolicy.transport(net.DefaultResolver.LookupNetIP, dialer.DialContext),
+  admit:engineeringState, dev:directDev.client}
+ importer.register(s)
  handler:=mcp.NewStreamableHTTPHandler(func(_ *http.Request)*mcp.Server{return s},&mcp.StreamableHTTPOptions{Stateless:true,JSONResponse:true})
  listener,e:=ingress.listen("/run/panolab-mcp");if e!=nil{log.Fatal(e)}
  server:=&http.Server{Handler:ingress.handler(handler),ReadHeaderTimeout:5*time.Second}

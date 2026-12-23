@@ -1,0 +1,15 @@
+{
+  "securityLevel": "strict",
+  "htmlLabels": false,
+  "fontFamily": "DejaVu Sans, sans-serif",
+  "secure": [
+    "secure",
+    "securityLevel",
+    "startOnLoad",
+    "maxTextSize",
+    "suppressErrorRendering",
+    "maxEdges",
+    "htmlLabels",
+    "flowchart"
+  ]
+}

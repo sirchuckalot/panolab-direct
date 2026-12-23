@@ -30,7 +30,12 @@ expected = ["exec", *(["resume"] if resume else []),
             "--json", "--output-last-message"]
 assert sys.argv[1:1+len(expected)] == expected
 report = Path(sys.argv[1+len(expected)])
-assert sys.argv[2+len(expected):] == ([resume, "-"] if resume else ["-"])
+images = json.loads(os.getenv("FAKE_IMAGES", "[]"))
+if images:
+    assert sys.argv[2+len(expected):] == [*[f"--image={path}" for path in images], "--", "-"]
+    assert all(Path(path).read_bytes() == b"fixture" for path in images)
+else:
+    assert sys.argv[2+len(expected):] == ([resume, "-"] if resume else ["-"])
 Path("received").write_bytes(sys.stdin.buffer.read())
 if session:
     print(json.dumps({"type":"thread.started","thread_id":session}), flush=True)
@@ -77,6 +82,7 @@ class LauncherTest(unittest.TestCase):
             f"REPO = Path({str(repo)!r})",
         )
         self.launcher.write_text(source)
+        (self.root / "artifact.py").write_bytes((HERE / "artifact.py").read_bytes())
         self.manifest = self.build / "manifest.json"
         self.required = repo / "required.txt"
         self.required.write_text("required source")
@@ -124,14 +130,16 @@ class LauncherTest(unittest.TestCase):
     def write_manifest(self):
         self.manifest.write_text(json.dumps(self.declaration))
 
-    def start_job(self, workdir=None, prompt=None, resume=None):
+    def start_job(self, workdir=None, prompt=None, resume=None, images=(), image_list=None):
         return self.cli("start", "--workdir", workdir or self.workdir,
                         "--prompt-file", prompt or self.prompt, "--prerequisites", self.manifest,
-                        *(["--resume", resume] if resume else []))
+                        *(["--resume", resume] if resume else []),
+                        *(["--image-list", image_list] if image_list is not None else []),
+                        *(arg for image in images for arg in ("--image", image)))
 
-    def launch(self, exit_code, resume=None):
+    def launch(self, exit_code, resume=None, images=(), image_list=None):
         self.env["FAKE_EXIT"] = str(exit_code)
-        result = self.start_job(resume=resume)
+        result = self.start_job(resume=resume, images=images, image_list=image_list)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         self.job_id = result.stdout.strip()
@@ -155,6 +163,54 @@ class LauncherTest(unittest.TestCase):
             result = self.status("result")
             return result if result["state"] != "running" else None
         return self.wait_for(finished)
+
+    def wait_output(self, *args):
+        result = self.cli("wait", self.job_id, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        payload = json.loads(result.stdout)
+        self.assertEqual(result.stdout, json.dumps(payload, separators=(",", ":")) + "\n")
+        self.assertEqual(payload.pop("job_id"), self.job_id)
+        elapsed = payload.pop("elapsed_seconds")
+        self.assertGreaterEqual(elapsed, 0)
+        return payload, elapsed
+
+    def test_wait_terminal(self):
+        self.launch(7)
+        self.finish()
+        payload, _ = self.wait_output()
+        self.assertEqual(payload, dict(state="failed", exit_code=7,
+                                       final_message=self.env["FAKE_MESSAGE"] + "\n",
+                                       final_message_truncated=False))
+
+    def test_wait_running_timeout(self):
+        self.launch(0)
+        payload, elapsed = self.wait_output("--timeout", "0.05")
+        self.assertEqual(payload, {"state": "running"})
+        self.assertGreaterEqual(elapsed, 0.05)
+        self.assertEqual(self.status()["state"], "running")
+
+    def test_wait_unknown_id(self):
+        unknown = "f" * 32
+        result = self.cli("wait", unknown)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, self.cli("status", unknown).stderr)
+
+    def test_wait_timeout_bounds(self):
+        for value in ("170.1", "-1", "nan", "inf"):
+            with self.subTest(value=value):
+                result = self.cli("wait", "f" * 32, "--timeout", value)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("argument --timeout", result.stderr)
+
+    def test_wait_utf8_truncation(self):
+        self.env["FAKE_MESSAGE"] = "a" * 4095 + "€"
+        self.launch(0)
+        self.finish()
+        payload, _ = self.wait_output("--timeout", "0")
+        self.assertEqual(payload, dict(state="succeeded", exit_code=0,
+                                       final_message="a" * 4095, final_message_truncated=True))
 
     def test_detached_running_and_success(self):
         self.launch(0)
@@ -294,6 +350,82 @@ class LauncherTest(unittest.TestCase):
         terminal = self.finish()
         self.assertEqual(terminal["native_session_id"], self.env["FAKE_RESUME"])
         self.assertEqual(terminal["resume_session"], self.env["FAKE_RESUME"])
+
+    def stage_image(self, name):
+        import artifact
+        from base64 import b64encode
+
+        item = dict(name=name, size=7, sha256=artifact.sha(b"fixture"))
+        with artifact.store(self.build, create=True) as root:
+            artifact_id = artifact.begin(root, item)
+            with artifact.directory(artifact_id, root) as fd:
+                artifact.chunk(fd, item, 0, b64encode(b"fixture").decode())
+                artifact.complete(root, artifact_id, fd, item)
+        return artifact.load(artifact_id, self.build)
+
+    def test_repeatable_image_arguments_and_status(self):
+        items, paths = zip(self.stage_image("one.png"), self.stage_image("two.webp"))
+        self.env["FAKE_IMAGES"] = json.dumps(list(map(str, paths)))
+        self.launch(0, images=[item["id"] for item in items])
+        self.assertEqual(self.finish()["attachments"], list(items))
+
+    def test_ordered_image_list_accepts_19_and_32(self):
+        items, paths = zip(*(self.stage_image(f"frame-{index}.png") for index in range(32)))
+        self.env["FAKE_IMAGES"] = json.dumps(list(map(str, paths[:19])))
+        ids = [item["id"] for item in items]
+        self.launch(0, image_list=json.dumps(ids[:19]))
+        self.assertEqual(self.finish()["attachments"], list(items[:19]))
+
+        (self.workdir / "ready").unlink()
+        (self.workdir / "release").unlink()
+        self.env["FAKE_IMAGES"] = json.dumps(list(map(str, reversed(paths))))
+        self.launch(0, image_list=json.dumps(ids[::-1]))
+        self.assertEqual(self.finish()["attachments"], list(reversed(items)))
+
+    def test_image_list_rejects_invalid_inputs_and_drift(self):
+        item, path = self.stage_image("frame.png")
+        artifact_id = item["id"]
+        for raw in ("[]", "null", "[{}]", "[[]]", "{", json.dumps(["0" * 64] * 33),
+                    json.dumps([artifact_id, artifact_id]), json.dumps(["0" * 64])):
+            with self.subTest(raw_length=len(raw)):
+                self.assertNotEqual(self.start_job(image_list=raw).returncode, 0)
+        raw = json.dumps([artifact_id])
+        self.assertEqual(self.start_job(images=[artifact_id], image_list=raw).returncode, 2)
+        self.assertEqual(self.start_job(resume="12345678-1234-4234-8234-123456789abc",
+                                        image_list=raw).returncode, 2)
+        path.write_bytes(b"altered")
+        self.assertEqual(self.start_job(image_list=raw).returncode, 2)
+
+    def test_image_admission_rejects_missing_tampered_and_resume(self):
+        item, path = self.stage_image("image.png")
+        for images, resume in [
+            (["0" * 64], None),
+            ([item["id"], item["id"]], None),
+            ([item["id"]], "12345678-1234-4234-8234-123456789abc"),
+        ]:
+            with self.subTest(images=images, resume=resume):
+                self.assertEqual(self.start_job(images=images, resume=resume).returncode, 2)
+        path.write_bytes(b"changed")
+        self.assertEqual(self.start_job(images=[item["id"]]).returncode, 2)
+        self.assertFalse((self.build / "codex-jobs").exists())
+
+    def test_attachment_drift_blocks_supervisor(self):
+        item, path = self.stage_image("image.png")
+        spec = importlib.util.spec_from_file_location("fixture_launcher", self.launcher)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with patch.dict(os.environ, self.env), patch.object(module.subprocess, "Popen") as spawn:
+            self.job_id = module.start(self.workdir, self.prompt, image_ids=[item["id"]])
+            spawn.reset_mock()
+            path.write_bytes(b"changed")
+            job = module.job_directory(self.job_id)
+            lock = os.open(job / "supervisor.lock", os.O_RDWR)
+            module.supervise(self.job_id, lock)
+            spawn.assert_not_called()
+        result = self.status()
+        self.assertEqual(result["state"], "interrupted")
+        self.assertEqual(result["attachments"], [item])
+        self.assertIn("SHA-256 mismatch", result["infrastructure_blocker"]["error"])
 
     def test_invalid_resume_id(self):
         result = self.cli("start", "--workdir", self.workdir, "--prompt-file", self.prompt,
