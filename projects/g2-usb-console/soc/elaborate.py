@@ -18,6 +18,7 @@ from shared.usb_host.qualify import qualify
 from boards.pano_g2_rev_b.usb import bind_usb
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from permit import HubPermit
+from operational import Operational, ApplicationHost
 
 
 def simulate(out, timeout, mode):
@@ -26,7 +27,7 @@ def simulate(out, timeout, mode):
     from litex.soc.interconnect import wishbone
     from shared.pmc.management import ManagementBus
 
-    if mode == "board":
+    if mode in ("board", "operational"):
         from migen import Signal
         platform = Platform(revision="b")
         top = LiteXModule()
@@ -34,10 +35,19 @@ def simulate(out, timeout, mode):
         top.diagnostic = diag = Diagnostic(split_pads=True)
         top.hub = hub = HubPermit(diag)
         source_ok = Signal(name_override="source_ok")
-        bind_usb(top, platform, diag, hub, top.cd_sys.clk, top.cd_sys.clk, source_ok)
+        op = None
+        bus = hub.bus
+        if mode == "operational":
+            top.op = op = Operational(diag, hub, us=2)
+            bus = wishbone.Interface.like(hub.bus)
+            common = wishbone.Interface.like(bus)
+            top.router = ManagementBus(bus, common, app_bus=op.bus,
+                app_base=CSR_BASE + CSR_PAGE_BYTES, app_size=op.SIZE)
+            top.comb += [common.ack.eq(common.cyc & common.stb), common.dat_r.eq(0x12345678)]
+        bind_usb(top, platform, diag, hub, top.cd_sys.clk, top.cd_sys.clk, source_ok, op)
         ios = platform.constraint_manager.get_io_signals() | {top.cd_sys.clk, top.cd_sys.rst, source_ok}
         for name in "adr dat_w dat_r sel cyc stb we ack err cti bte".split():
-            sig = getattr(hub.bus, name)
+            sig = getattr(bus, name)
             sig.name_override = name
             ios.add(sig)
         platform.get_verilog(top, ios=ios, name="dut").write(str(out))
@@ -88,12 +98,16 @@ def main():
     top = LiteXModule()
     top.diagnostic = diag = Diagnostic(split_pads=True)
     top.hub = hub = HubPermit(diag)
+    op = None
+    target = hub
+    if sys.argv[2:] == ["--operational"]:
+        top.op = op = target = Operational(diag, hub)
     attach_g2_management(top, platform, freq=125_000_000, management_mac=0x020000000001,
         board_id=1, image_id=1, image_slot=2, qualified_slots=[0, 2, 7],
-        app_bus=hub.bus, app_base=CSR_BASE + CSR_PAGE_BYTES, app_size=hub.SIZE)
+        app_bus=target.bus, app_base=CSR_BASE + CSR_PAGE_BYTES, app_size=target.SIZE)
     pll = top.crg.pll
     bind_usb(top, platform, diag, hub, top.crg.cd_sys.clk, pll.clkin,
-             pll.locked & ~pll.reset & platform.lookup_request("eth").rst_n)
+             pll.locked & ~pll.reset & platform.lookup_request("eth").rst_n, op)
     fragment = top.get_fragment()
     platform.finalize(fragment)
     stage = out / "stage"
@@ -109,6 +123,10 @@ def main():
     tc.build_io_constraints()
     for name in ("usb.v", "usb_startup.v"):
         copyfile(ROOT / "boards/pano_g2_rev_b" / name, stage / name)
+    if op is not None:
+        copyfile(ROOT / "boards/pano_g2_rev_b/ulpi_host.v", stage / "ulpi_host.v")
+        for name in ApplicationHost.SOURCES:
+            copyfile(ROOT / "shared/usb_host" / name, stage / name)
     (stage / "ulpi_reg_access.v").write_bytes(pad_rtl)
     project = dict(top="console", part="xc6slx150-fgg484-2",
                    verilog=sorted(p.name for p in stage.glob("*.v")), ucf="console.ucf")
