@@ -17,6 +17,7 @@ private prerequisites.
 | `access-refresh.sh` | Repeatable owner-local access-only refresh; use the recorded successful image and atomically journal the next successful deployment ([procedure](../docs/GETTING_STARTED.md#owner-local-access-only-refresh)) |
 | `enable-github-push.sh` | Owner-local provisioning of the existing scoped credential for the integrated gateway |
 | `ise14-bringup.py` / `ise14-diagnose.py` | Specialized owner-local vendor provisioning and diagnostic tools |
+| `board.py` | Checks, flash copy, build and load for a Pano G2 on the USB cable ([guide](../INSTALL.md#later-use-your-own-pano-g2)). Never writes the flash |
 | `jtag-detect.py` | Owner-local cable qualification |
 | `migrate-external-storage.py` | Journaled data migration helper for [owner-local recovery](../docs/GETTING_STARTED.md#owner-local-storage-recovery) |
 

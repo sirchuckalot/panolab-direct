@@ -345,23 +345,28 @@ def development(config, data):
     print("DEVELOPMENT=PASS")
 
 
+def pmc_source(output, stage, *options):
+    """Generate the PMC with LiteX and lay it out for ISE."""
+    shutil.rmtree(str(output), ignore_errors=True)
+    docker("exec", DEV, "python3", "-B", "shared/source_registry.py", "run", "--project",
+           "projects/prp/project.toml", "--", "python3", "projects/prp/qualification.py", "build",
+           *options, "--output", "/repo/" + output.relative_to(ROOT).as_posix())
+    shutil.rmtree(str(stage), ignore_errors=True)
+    stage.mkdir()
+    inits = sorted(p.name for p in (output / "gateware").glob("*.init"))
+    for name in ["pmc.v", "pmc.ucf", *inits]:
+        shutil.copyfile(str(output / "gateware" / name), str(stage / name))
+    (stage / "build.json").write_text(json.dumps(dict(
+        {"memory_init": inits} if inits else {}, top="pmc", part="xc6slx150-fgg484-2",
+        verilog=["pmc.v"], ucf="pmc.ucf")))
+
+
 def pmc(config, data):
     """Compile the PMC with the test identity and compare it with the known good build. It shows that
     LiteX and ISE work. It must not go on a board: address, board ID and flash slots are made up."""
     output, stage = ROOT / "build/install-pmc", ROOT / "build/ise-staging/install-pmc"
     if not (RECORD / f"job-{stage.name}").exists():
-        shutil.rmtree(str(output), ignore_errors=True)
-        docker("exec", DEV, "python3", "-B", "shared/source_registry.py", "run", "--project",
-               "projects/prp/project.toml", "--", "python3", "projects/prp/qualification.py", "build",
-               "--icap-fixture", "--output", "/repo/build/install-pmc")
-        shutil.rmtree(str(stage), ignore_errors=True)
-        stage.mkdir()
-        inits = sorted(p.name for p in (output / "gateware").glob("*.init"))
-        for name in ["pmc.v", "pmc.ucf", *inits]:
-            shutil.copyfile(str(output / "gateware" / name), str(stage / name))
-        (stage / "build.json").write_text(json.dumps(dict(
-            {"memory_init": inits} if inits else {}, top="pmc", part="xc6slx150-fgg484-2",
-            verilog=["pmc.v"], ucf="pmc.ucf")))
+        pmc_source(output, stage, "--icap-fixture")
     results = job(config, data, stage.name, "ise14-implementation-litex")
     (output / "DO-NOT-LOAD.txt").write_text("Test identity. Do not load this build on a board.\n")
     rows = [f"{'PMC test build':22}{'this laptop':>12}{'known good':>12}"]

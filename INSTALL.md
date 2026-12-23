@@ -261,3 +261,29 @@ This only checks the token. It pushes nothing. The AI agents cannot see the toke
 | GitHub token | `~/.config/panolab-github`. `uninstall` leaves it. | Delete it on GitHub, then delete that folder |
 
 To only pause ChatGPT: `sudo systemctl disable --now panolab-tunnel`. To resume, run `connect` again.
+
+## Later: use your own Pano G2
+
+For a Pano Logic G2, Rev B, with a Xilinx USB cable (Platform Cable USB II) on its JTAG pins. Every
+command here runs in the terminal of the PanoLab laptop, from `~/panolab-direct`. None of them
+writes the board's flash, so switching the Pano off and on always brings back the design in it.
+Let nothing else use the board meanwhile, ChatGPT included.
+
+| Command | What it does | It worked when the terminal shows |
+| --- | --- | --- |
+| `python3 host/board.py check` | Asks the board if it is there | `BOARD OK` |
+| `python3 host/board.py copy` | Saves a copy of the whole flash. About 15 minutes. | `FLASH COPY OK` and `The board runs its own design again.` |
+| `python3 host/board.py identity` | Asks for the network address (MAC) and the serial number on the Pano's label | `BOARD STORED` |
+| `python3 host/board.py build` | Compiles the PMC for that board. About 10 minutes. | `BOARD BUILD OK` |
+| `python3 host/board.py load` | Runs that PMC from the FPGA's memory and asks it who it is over the network | `BOARD LOAD OK` |
+
+During `copy` the board does nothing else: a helper design takes the place of the running one, so
+there is no network and no picture. The command reads everything twice, compares, and starts the
+board's own design again. If it says that did not work, switch the Pano off and on.
+
+For `load`, connect the Pano to the same network as the laptop. The network must give out addresses
+(DHCP), as home routers do.
+
+The flash copy and the label's values are kept in `~/panolab-private`. The containers cannot see
+that folder, and `uninstall` leaves it. The build needs the values too, so `build/board` holds them
+as well, and the AI agents can read that. Neither folder goes to GitHub.
