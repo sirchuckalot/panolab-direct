@@ -1,0 +1,23 @@
+# What a new installation adds to compose.setup.yaml. The ISE recipe in ise14/
+# is used exactly as it is. After any change run host/render-recipes.sh: the
+# installer reads the rendered file, host/containers.json.
+services:
+  setup:
+    labels:
+      panolab.managed: "true"
+    volumes:
+      # The owner's copy, from the files folder.
+      - type: bind
+        source: ${PANOLAB_CONFIG_DIR:?}/ise-system-edition.batch
+        target: /config/ise-system-edition.batch
+        read_only: true
+
+  # host/ise14-bringup.py starts this one, with the license's network address.
+  worker:
+    profiles: [build]
+    image: panolab-direct-ise14-worker:local
+    build:
+      context: ./ise14
+      target: final
+      additional_contexts:
+        board: ../boards/pano_g2_rev_b

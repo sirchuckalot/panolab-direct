@@ -1,0 +1,460 @@
+{
+ "about": "Made by host/render-recipes.sh from the Compose files below. Do not edit.",
+ "networks": {
+  "default": {
+   "name": "panolab_default"
+  },
+  "git-egress": {
+   "external": true,
+   "name": "${PANOLAB_GIT_EGRESS_NETWORK:-panolab-direct-external_lab-backend}"
+  },
+  "ise-native": {
+   "external": true,
+   "name": "panolab-direct-ise14-license-internal"
+  },
+  "lab-backend": {
+   "external": true,
+   "name": "${PANOLAB_SETUP_NETWORK:-panolab-direct-connect_lab-backend}"
+  }
+ },
+ "services": {
+  "bridge-stage": {
+   "build": {
+    "context": "../docker/control",
+    "dockerfile_inline": "FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y --no-install-recommends python3\n"
+   },
+   "cap_drop": [
+    "ALL"
+   ],
+   "command": [
+    "bash",
+    "/repo/boards/pano_g2_rev_b/spi_bridge/build-native.sh",
+    "stage-bridge"
+   ],
+   "environment": {
+    "PYTHONDONTWRITEBYTECODE": "1"
+   },
+   "folder": "host",
+   "image": "panolab-direct-stage:local",
+   "network_mode": "none",
+   "profiles": [
+    "build"
+   ],
+   "security_opt": [
+    "no-new-privileges:true"
+   ],
+   "tmpfs": [
+    "/tmp"
+   ],
+   "volumes": [
+    {
+     "read_only": true,
+     "source": "${PANOLAB_REPO_HOST:?}",
+     "target": "/repo",
+     "type": "bind"
+    },
+    {
+     "source": "${PANOLAB_REPO_HOST:?}/build",
+     "target": "/repo/build",
+     "type": "bind"
+    }
+   ]
+  },
+  "development": {
+   "build": {
+    "args": {
+     "MODERN_BASE_IMAGE": "${PANOLAB_MODERN_BASE_IMAGE:?Set the immutable local modern base image reference}"
+    },
+    "context": "../docker",
+    "dockerfile": "control/Native.Dockerfile",
+    "target": "development"
+   },
+   "cap_drop": [
+    "ALL"
+   ],
+   "command": [
+    "-ec",
+    "umask 077\nmkdir -p \"$$CODEX_HOME\"\nfor name in auth.json config.toml installation_id; do\n    if [ -f \"/codex-auth/$$name\" ] && [ ! -L \"/codex-auth/$$name\" ]; then\n        cp \"/codex-auth/$$name\" \"$$CODEX_HOME/$$name\"\n    fi\ndone\nexec /usr/local/bin/panolab-manager serve-development\n"
+   ],
+   "container_name": "panolab-direct-dev-1",
+   "entrypoint": [
+    "/bin/sh"
+   ],
+   "environment": {
+    "CODEX_HOME": "/tmp/panolab-codex",
+    "HOME": "/tmp",
+    "PANOLAB_ARTIFACT_FILE_BYTES": "${PANOLAB_ARTIFACT_FILE_BYTES-16777216}",
+    "PANOLAB_ARTIFACT_STORE_BYTES": "${PANOLAB_ARTIFACT_STORE_BYTES-268435456}",
+    "PANOLAB_SINGLE_TREE": "1",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "XDG_CACHE_HOME": "/tmp/.cache"
+   },
+   "folder": "host",
+   "image": "panolab-direct-modern:native-candidate",
+   "init": true,
+   "labels": {
+    "panolab.managed": "true"
+   },
+   "network_mode": "bridge",
+   "platform": "linux/amd64",
+   "pull_policy": "never",
+   "read_only": true,
+   "restart": "unless-stopped",
+   "security_opt": [
+    "no-new-privileges:true"
+   ],
+   "tmpfs": [
+    "/tmp:rw,nosuid,nodev",
+    "/home:rw,nosuid,nodev",
+    "/repo/.git:ro,nosuid,nodev,noexec,size=64k"
+   ],
+   "user": "0:0",
+   "volumes": [
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "source": "${PANOLAB_REPO_HOST:?Missing owner Git clone path}",
+     "target": "/repo",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_CODEX_AUTH_HOST:?Missing protected Codex auth path}",
+     "target": "/codex-auth",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_REPO_HOST:?Missing owner Git clone path}/third_party",
+     "target": "/repo/third_party",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_REPO_HOST:?Missing owner Git clone path}/projects/rescue",
+     "target": "/repo/projects/rescue",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_REPO_HOST:?Missing owner Git clone path}/research",
+     "target": "/repo/research",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false,
+      "propagation": "rprivate"
+     },
+     "read_only": true,
+     "source": "/dev/bus/usb",
+     "target": "/dev/bus/usb",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false,
+      "propagation": "rprivate"
+     },
+     "read_only": true,
+     "source": "${PANOLAB_CONFIG_DIR:?Required external config directory}/xusb_emb.hex",
+     "target": "/run/panolab-usb/xusb_emb.hex",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": false,
+     "source": "${PANOLAB_DEV_MCP_HOST:?Set the owner-provisioned 0700 native development socket directory}",
+     "target": "/run/panolab-dev-mcp",
+     "type": "bind"
+    }
+   ],
+   "working_dir": "/repo"
+  },
+  "git-base": {
+   "build": {
+    "context": "../docker/control",
+    "dockerfile": "Repo.Dockerfile"
+   },
+   "folder": "host",
+   "image": "panolab-direct-repo-git:local",
+   "networks": {
+    "default": null
+   },
+   "profiles": [
+    "build"
+   ]
+  },
+  "manager-consolidated": {
+   "build": {
+    "args": {
+     "GIT_IMAGE": "${PANOLAB_CONSOLIDATION_GIT_IMAGE:?Set the approved local Git gateway base image reference}"
+    },
+    "context": "../docker",
+    "dockerfile": "control/Native.Dockerfile",
+    "target": "access"
+   },
+   "cap_drop": [
+    "ALL"
+   ],
+   "container_name": "panolab-direct-mcp-access",
+   "environment": {
+    "PANOLAB_ARTIFACT_FILE_BYTES": "${PANOLAB_ARTIFACT_FILE_BYTES-16777216}",
+    "PANOLAB_ATTACHMENT_BATCH_BYTES": "${PANOLAB_ATTACHMENT_BATCH_BYTES-67108864}",
+    "PANOLAB_ATTACHMENT_FETCH_POLICY": "${PANOLAB_ATTACHMENT_FETCH_POLICY-exact}",
+    "PANOLAB_ATTACHMENT_HOSTS": null,
+    "PANOLAB_ISE_NATIVE_TRANSPORT": "http",
+    "PANOLAB_MANAGER_INGRESS": "unix",
+    "PANOLAB_SINGLE_TREE": "1"
+   },
+   "folder": "host",
+   "image": "panolab-direct-manager:native-candidate",
+   "init": true,
+   "labels": {
+    "panolab.managed": "true"
+   },
+   "networks": {
+    "git-egress": null,
+    "ise-native": null
+   },
+   "platform": "linux/amd64",
+   "pull_policy": "never",
+   "read_only": true,
+   "restart": "unless-stopped",
+   "security_opt": [
+    "no-new-privileges:true"
+   ],
+   "tmpfs": [
+    "/tmp:rw,nosuid,nodev",
+    "/repo-rpc:rw,nosuid,nodev,noexec,mode=0700,size=1m"
+   ],
+   "user": "0:0",
+   "volumes": [
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "source": "/var/lib/panolab-mcp/ingress",
+     "target": "/run/panolab-mcp",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "source": "${PANOLAB_REPO_HOST:-/nonexistent/panolab-repo}",
+     "target": "/repo",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_CONFIG_DIR:-/nonexistent/panolab-config}/github-git-auth",
+     "target": "/run/panolab-git-auth",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_REPO_HOST:-/nonexistent/panolab-repo}/build",
+     "target": "/repo/build",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_DATA_DIR:-/nonexistent/panolab-data}/ise-work/worker/worker-token",
+     "target": "/run/secrets/ise-worker-token",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_DEV_MCP_HOST:?Set the owner-provisioned 0700 native development socket directory}",
+     "target": "/run/panolab-dev-mcp",
+     "type": "bind"
+    },
+    {
+     "target": "/rpc/ise-e2e",
+     "type": "tmpfs"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_REPO_HOST:?Missing owner Git clone path}/build/ise-staging",
+     "target": "/repo/build/ise-staging",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "source": "${PANOLAB_DATA_DIR:?Required external data directory}/ise-work/worker/projects",
+     "target": "/ise-projects",
+     "type": "bind"
+    }
+   ]
+  },
+  "modern-base": {
+   "build": {
+    "additional_contexts": {
+     "ofl_bridge": "${PANOLAB_BRIDGE_DIR:?}",
+     "ofl_snapshot": "../third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76",
+     "ofl_support": "../boards/pano_g2_rev_b/spi_bridge"
+    },
+    "args": {
+     "OFL_BRIDGE_SHA256": "${PANOLAB_BRIDGE_SHA256:?}"
+    },
+    "context": "../docker/modern",
+    "dockerfile": "Dockerfile"
+   },
+   "folder": "host",
+   "image": "panolab-direct-modern:local",
+   "networks": {
+    "default": null
+   },
+   "profiles": [
+    "build"
+   ]
+  },
+  "setup": {
+   "build": {
+    "additional_contexts": {
+     "board": "../boards/pano_g2_rev_b"
+    },
+    "context": "./ise14",
+    "dockerfile": "Dockerfile",
+    "target": "setup-runtime"
+   },
+   "cap_drop": [
+    "ALL"
+   ],
+   "container_name": "panolab-direct-connect-setup-1",
+   "environment": {
+    "HOME": "/work"
+   },
+   "folder": "docker",
+   "image": "panolab-direct-ise14-setup:local",
+   "labels": {
+    "panolab.managed": "true"
+   },
+   "networks": {
+    "lab-backend": null
+   },
+   "platform": "linux/amd64",
+   "profiles": [
+    "ise-setup"
+   ],
+   "read_only": true,
+   "restart": "no",
+   "security_opt": [
+    "no-new-privileges:true"
+   ],
+   "tmpfs": [
+    "/tmp:rw,nosuid,nodev"
+   ],
+   "user": "0:0",
+   "volumes": [
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_ISE_TARBALL:?Installer path from launcher}",
+     "target": "/media/ise.tar",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_CONFIG_DIR:?Required external config directory}/Xilinx.lic",
+     "target": "/licenses/Xilinx.lic",
+     "type": "bind"
+    },
+    {
+     "read_only": true,
+     "source": "${PANOLAB_CONFIG_DIR:?}/ise-system-edition.batch",
+     "target": "/config/ise-system-edition.batch",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "read_only": true,
+     "source": "${PANOLAB_CONFIG_DIR:?Required external config directory}/mcp-bearer",
+     "target": "/run/secrets/mcp-bearer",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "source": "${PANOLAB_DATA_DIR:?Required external data directory}/Xilinx",
+     "target": "/opt/Xilinx",
+     "type": "bind"
+    },
+    {
+     "bind": {
+      "create_host_path": false
+     },
+     "source": "${PANOLAB_DATA_DIR:?Required external data directory}/ise-work",
+     "target": "/work",
+     "type": "bind"
+    }
+   ]
+  },
+  "worker": {
+   "build": {
+    "additional_contexts": {
+     "board": "../boards/pano_g2_rev_b"
+    },
+    "context": "./ise14",
+    "dockerfile": "Dockerfile",
+    "target": "final"
+   },
+   "folder": "docker",
+   "image": "panolab-direct-ise14-worker:local",
+   "networks": {
+    "default": null
+   },
+   "profiles": [
+    "build"
+   ]
+  }
+ },
+ "sources": {
+  "docker/compose.setup.install.yaml": "6dff3fb3be6445b660f0c944391013c18e17a2572565183918299fa8d5857b8d",
+  "docker/compose.setup.yaml": "806be63ae1d279dacc8c074f4f167ddb0c42388b74e777c328c4829a0f8432cf",
+  "host/compose.consolidated-access.yaml": "e7f3d21b9df472da698267da62c1cb495a84afe03863068f87b062c6d02b50fe",
+  "host/compose.consolidated-development.yaml": "1408ca94416ccd6cbb9ef6f54be84c8686398386c095767d27bfb85ff7ae90e8",
+  "host/compose.install.yaml": "f63c4269bc2c6b978b7ed35d4a5c78b4ca716b053d8625d62e55b95ad04ed970"
+ }
+}

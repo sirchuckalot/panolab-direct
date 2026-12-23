@@ -45,7 +45,7 @@ services:
           create_host_path: false
     networks: [lab-backend]
     read_only: true
-    tmpfs: ["/tmp:rw,nosuid,nodev,size=32m"]
+    tmpfs: ["/tmp:rw,nosuid,nodev"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: "no"

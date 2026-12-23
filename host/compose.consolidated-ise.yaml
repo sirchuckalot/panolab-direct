@@ -27,12 +27,9 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 8g
-    cpus: 4
-    pids_limit: 512
     tmpfs:
-      - /tmp:rw,nosuid,nodev,size=1024m
-      - /home/ise:rw,nosuid,nodev,size=64m
+      - /tmp:rw,nosuid,nodev
+      - /home/ise:rw,nosuid,nodev
     volumes:
       - type: bind
         source: ${PANOLAB_DATA_DIR:?Required external data directory}/Xilinx

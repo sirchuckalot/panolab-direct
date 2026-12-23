@@ -60,7 +60,7 @@ image=$(engine image inspect --format '{{.Id}}' "$tag")
 # Exercise the packaged gateway with disposable Git fixtures. No lab mounts,
 # credentials, live Git metadata or network are available to the test.
 engine run --rm -i --network none --read-only --cap-drop ALL \
-  --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=32m \
+  --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev \
   --entrypoint python3 "$image" -I -B -c '
 import importlib.util
 import sys

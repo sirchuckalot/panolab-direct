@@ -94,7 +94,7 @@ retained temporarily during acceptance, not promoted to another service.
 
 That deployment merged `docker/compose.setup.yaml`,
 `docker/compose.manage.yaml` and `host/compose.rootless-laptop.yaml`.
-`panolab-install.sh` delegated to `host/rootless-install.sh`; the
+`panolab-install.sh` delegated to a `host/rootless-install.sh`, since removed; the
 modern development container was created by the owner-local installer
 rather than as a Compose service.
 
@@ -196,7 +196,7 @@ artifact redistribution require separate review.
 
 | Purpose | Canonical source |
 | --- | --- |
-| Ordinary-user entrypoint | `panolab-install.sh` → `host/rootless-install.sh`; read-only prerequisite inspection `host/fresh-host-audit.py` |
+| Ordinary-user entrypoint | `panolab-install.sh`, described in `INSTALL.md`; one-time preparation in `host/prepare/` |
 | Rootless Compose configuration | `host/compose.consolidated-{access,development,ise}.yaml`; separate owner-local setup in `docker/compose.setup.yaml` |
 | Modern HDL/LiteX tools | `docker/modern/Dockerfile`, `litex-bootstrap.py`, `litex-requirements.txt`, `litex-upstream.lock.json` |
 | Normal MCP control plane | `docker/control/Native.Dockerfile`, `mcp/`, `ise_direct.py`, `ise_proxy.py`, `ise_staging.py`, `ise_history.py`, `repo_gateway.py` |

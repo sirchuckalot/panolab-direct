@@ -9,14 +9,13 @@ private prerequisites.
 
 | File | Supported use |
 | --- | --- |
-| `rootless-install.sh` via `panolab-install.sh` | Host checks, rootless Engine startup, native tunnel archive staging, Git credential provisioning and scoped historical maintenance |
-| `fresh-host-audit.py` | Read-only prerequisite inventory |
+| `prepare/` | One-time preparation of the laptop for rootless Docker, one file per Linux version |
+| `install-containers.py`, `install-system.sh` | The container part and the administrator part of `../panolab-install.sh` |
+| `containers.json`, `render-recipes.sh` | Container settings the installer reads, and the maintainer's command that makes them from the Compose files |
 | `build-modern-image.sh` | Guarded modern base image build with the exact canonical OFL source and private qualified bridge |
 | `upgrade-dev-image.sh --preflight` | Read-only admission of the existing development layout and owner-selected USB profile |
 | `access-refresh.sh` | Repeatable owner-local access-only refresh; use the recorded successful image and atomically journal the next successful deployment ([procedure](../docs/GETTING_STARTED.md#owner-local-access-only-refresh)) |
 | `enable-github-push.sh` | Owner-local provisioning of the existing scoped credential for the integrated gateway |
-| `install-rootless-buildx.sh` | Install the pinned CLI plugin when needed |
-| `finalize-dev-maintenance.sh` | Guarded cleanup of the named previously approved dev rollback |
 | `ise14-bringup.py` / `ise14-diagnose.py` | Specialized owner-local vendor provisioning and diagnostic tools |
 | `jtag-detect.py` | Owner-local cable qualification |
 | `migrate-external-storage.py` | Journaled data migration helper for [owner-local recovery](../docs/GETTING_STARTED.md#owner-local-storage-recovery) |

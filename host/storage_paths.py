@@ -18,10 +18,10 @@ def storage_paths(repo, home=None):
     repo = Path(repo).resolve()
     for root in roots:
         if (not root.is_absolute() or root.resolve() != root or
-                repo.is_relative_to(root) or root.is_relative_to(repo) or
+                root in (repo, *repo.parents) or repo in (root, *root.parents) or
                 any(char in str(root) for char in "\n\r,:")):
             raise ValueError("Unsafe external storage path")
-    if any(a.is_relative_to(b) for a, b in (roots, roots[::-1])):
+    if any(b in (a, *a.parents) for a, b in (roots, roots[::-1])):
         raise ValueError("External storage roots overlap")
     return roots
 

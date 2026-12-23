@@ -1,12 +1,10 @@
-"""Offline native tunnel staging and consolidated Compose contracts."""
-import hashlib
+"""Native tunnel unit and consolidated Compose contracts."""
 import json
 import os
 from pathlib import Path
 import re
 import shlex
 import subprocess
-import tempfile
 import unittest
 
 
@@ -26,77 +24,6 @@ class RootlessInstallTests(unittest.TestCase):
                 [arg for arg in args[2:] if arg.partition("=")[0] == flag],
                 [f"{flag}={expected}"],
             )
-
-    def test_native_tunnel_staging_isolated_and_idempotent(self):
-        host = Path(__file__).resolve().parent
-        installer = (host / "rootless-install.sh").read_text()
-        archive = "tunnel-client-runtime-v0.0.21-linux-amd64.zip"
-        fixture = b"synthetic download"
-        pin = "fa53182b766aeaceb652d86aee291c48daf7b90b5d73586dba370f4c1801325e"
-        self.assertIn(f"local expected={pin}", installer)
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "host").mkdir()
-            (root / "bin").mkdir()
-            (root / "fixture").write_bytes(fixture)
-            (root / "host/rootless-install.sh").write_text(
-                installer.replace(pin, hashlib.sha256(fixture).hexdigest())
-            )
-            entry = root / "panolab-install.sh"
-            entry.write_text((host.parent / entry.name).read_text())
-            for name, script in {
-                "id": "echo 1000\n",
-                "uname": 'case "$1" in -s) echo Linux;; -m) echo x86_64;; *) exit 99;; esac\n',
-                "docker": 'touch "$FIXTURE_ROOT/docker-called"; exit 99\n',
-                "curl": (
-                    'echo download >> "$FIXTURE_ROOT/downloads"\n'
-                    'while [ "$1" != --output ]; do shift; done\n'
-                    'cp "$FIXTURE_ROOT/fixture" "$2"\n'
-                ),
-            }.items():
-                tool = root / "bin" / name
-                tool.write_text("#!/bin/sh\n" + script)
-                tool.chmod(0o755)
-            env = {**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "FIXTURE_ROOT": directory}
-
-            def stage():
-                return subprocess.run(
-                    ["bash", str(entry), "--stage-native-tunnel"],
-                    env=env, capture_output=True, text=True,
-                )
-
-            staged = root / "build/native-tunnel-v0.0.21" / archive
-            for _ in range(2):
-                result = stage()
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(staged.read_bytes(), fixture)
-            self.assertEqual((root / "downloads").read_text(), "download\n")
-            staged.write_bytes(b"tampered")
-            result = stage()
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Staged archive checksum mismatch", result.stderr)
-            self.assertEqual(staged.read_bytes(), b"tampered")
-            staged.unlink()
-            (root / "fixture").write_bytes(b"bad download")
-            result = stage()
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Downloaded archive checksum mismatch", result.stderr)
-            self.assertEqual(list(staged.parent.iterdir()), [])
-            staged.symlink_to(root / "fixture")
-            self.assertIn("Unsafe staged archive", stage().stderr)
-            self.assertFalse((root / "docker-called").exists())
-
-    def test_retired_lifecycle_modes_refuse_before_docker(self):
-        launcher = Path(__file__).with_name("rootless-install.sh")
-        modes = ("--install", "--upgrade-dev", "--activate-dev-usb", "--activate-single-tree",
-                 "--activate-native-ise", "--refresh-native-ise", "--refresh-ise-export",
-                 "--refresh-repo-gateway")
-        for mode in modes:
-            with self.subTest(mode=mode):
-                result = subprocess.run(["/bin/bash", str(launcher), mode],
-                                        env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 9, result.stderr)
-                self.assertIn("host/compose.consolidated-", result.stderr)
 
 
 class NativeComposeTests(unittest.TestCase):

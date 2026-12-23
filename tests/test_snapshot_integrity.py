@@ -28,7 +28,7 @@ DOCS = (
 class SnapshotIntegrity(unittest.TestCase):
     def test_essential_recipe_paths(self):
         required = (
-            "panolab-install.sh", "host/rootless-install.sh",
+            "panolab-install.sh", "INSTALL.md",
             "host/compose.consolidated-access.yaml",
             "docker/compose.setup.yaml", "host/compose.consolidated-development.yaml",
             "docker/control/Native.Dockerfile", "docker/control/repo_gateway.py",
@@ -52,7 +52,7 @@ class SnapshotIntegrity(unittest.TestCase):
         ignored = (ROOT / ".gitignore").read_text()
         for marker in ("docker/private/", ".env", "*.lic", "*.key"):
             self.assertIn(marker, ignored)
-        script = (ROOT / "host/rootless-install.sh").read_text()
+        script = (ROOT / "panolab-install.sh").read_text()
         self.assertIn("name=rootless", script)
         self.assertNotIn("--rollback", script)
         self.assertNotIn("git reset --hard", script)
@@ -103,7 +103,7 @@ class SnapshotIntegrity(unittest.TestCase):
 
     def test_no_stale_source_migration_messages(self):
         comments = "\n".join((ROOT / name).read_text() for name in (
-            "host/rootless-install.sh",
+            "panolab-install.sh",
             "host/compose.consolidated-development.yaml",
             "docker/compose.setup.yaml",
             "host/compose.consolidated-access.yaml",

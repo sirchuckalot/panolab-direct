@@ -15,8 +15,8 @@ AUTH = "/synthetic/codex-auth"
 CONFIG = "/synthetic/config"
 SOCKET = "/synthetic/dev-mcp"
 TMPFS = {
-    "/tmp": "rw,nosuid,nodev,size=256m",
-    "/home": "rw,nosuid,nodev,size=64m",
+    "/tmp": "rw,nosuid,nodev",
+    "/home": "rw,nosuid,nodev",
     "/repo/.git": "ro,nosuid,nodev,noexec,size=64k",
 }
 
@@ -91,7 +91,6 @@ class DevelopmentComposeContract(unittest.TestCase):
         self.assertEqual(self.service["cap_drop"], ["ALL"])
         self.assertEqual(self.service["security_opt"], ["no-new-privileges:true"])
         self.assertEqual(self.service["network_mode"], "bridge")
-        self.assertEqual(self.service["pids_limit"], 256)
         self.assertEqual(self.service["working_dir"], "/repo")
         for option in ("privileged", "cap_add", "devices", "device_cgroup_rules", "gpus"):
             with self.subTest(option=option):
@@ -137,19 +136,6 @@ class OwnerLocalLifecycleContract(unittest.TestCase):
         self.assertEqual(result.stderr.strip(), diagnostic)
         self.assertCountEqual(self.scratch.iterdir(),
                               [self.scratch / "bash", self.scratch / "dirname"])
-
-    def test_retired_installer_lifecycle_refuses_before_operations(self):
-        modes = ((), ("--install",), ("--upgrade-dev",), ("--activate-dev-usb",),
-                 ("--activate-single-tree",), ("--activate-native-ise",),
-                 ("--refresh-native-ise",), ("--refresh-ise-export",),
-                 ("--refresh-repo-gateway",))
-        for args in modes:
-            with self.subTest(args=args):
-                self.assert_refused(
-                    [ROOT / "panolab-install.sh", *args],
-                    "PANOLAB ROOTLESS BLOCKED: Legacy service lifecycle retired. "
-                    "See host/compose.consolidated-*.yaml and docs/GETTING_STARTED.md.",
-                )
 
     def test_retired_direct_replacement_refuses_before_operations(self):
         self.assert_refused(

@@ -67,6 +67,7 @@ ENV PYTHONPATH="/opt/panolab/litex/upstream/pythondata-software-picolibc:/opt/pa
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake libusb-1.0-0-dev fxload \
     && rm -rf /var/lib/apt/lists/*
+ARG OFL_BRIDGE_SHA256=24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41
 RUN --mount=type=bind,from=ofl_snapshot,target=/repo/third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76 \
     --mount=type=bind,from=ofl_support,target=/repo/boards/pano_g2_rev_b/spi_bridge \
     --mount=type=bind,from=ofl_bridge,target=/mnt/ofl-bridge <<'SH'
@@ -76,7 +77,7 @@ snapshot=/repo/third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e
 src="$snapshot/src"
 helper=/repo/boards/pano_g2_rev_b/spi_bridge/build-native.sh
 bridge=spiOverJtag_pano_g2_rev_b.bit.gz
-bridge_sha=24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41
+bridge_sha="$OFL_BRIDGE_SHA256"
 doc=/usr/local/share/doc/openfpgaloader
 data=/usr/local/share/openFPGALoader
 work="$(mktemp -d)"
@@ -116,7 +117,7 @@ while read -r hash path; do
     file="$work/debs/${path##*/}"
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
         --connect-timeout 15 --max-time 90 \
-        "https://archive.ubuntu.com/ubuntu/$path" -o "$file"
+        "https://snapshot.ubuntu.com/ubuntu/20261213T000000Z/$path" -o "$file"
     printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
 done < "$doc/dependency-archives.lock"
 apt-get update
@@ -229,7 +230,7 @@ sha256sum -c --status "$doc/executable.sha256"
 test "$(wc -l < "$doc/runtime-assets.sha256")" -eq 118
 test "$(find "$data" -maxdepth 1 -type f | wc -l)" -eq 118
 (cd "$data"; sha256sum -c --status "$doc/runtime-assets.sha256")
-printf '%s  %s\n' 24600d273c7615285608fea196368e82ea7baebbdd4b420b7bebdfaeb1f16c41 \
+printf '%s  %s\n' "$OFL_BRIDGE_SHA256" \
     "$data/spiOverJtag_pano_g2_rev_b.bit.gz" | sha256sum -c --status
 boards="$(openFPGALoader --list-boards)"
 printf '%s\n' "$boards" | grep -Eq '^pano_g2_rev_b[[:space:]].*xc6slx150fgg484'
@@ -299,7 +300,7 @@ chmod 0755 chrome-linux64/chrome chrome-linux64/chrome_crashpad_handler chrome-l
 
 # Ubuntu Noble amd64 package paths and hashes from signed archive indexes.
 while read -r hash path package version; do
-    download "https://archive.ubuntu.com/ubuntu/$path" "$work/debs/${path##*/}" "$hash"
+    download "https://snapshot.ubuntu.com/ubuntu/20261213T000000Z/$path" "$work/debs/${path##*/}" "$hash"
 done < mermaid-ubuntu.lock
 apt-get update
 apt-get install -y --no-install-recommends "$work"/debs/*.deb

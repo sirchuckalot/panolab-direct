@@ -122,7 +122,7 @@ class ComposeAndHostContracts(unittest.TestCase):
 
     def test_gateway_image_includes_git(self):
         src=(ROOT/"docker/control/Repo.Dockerfile").read_text()
-        self.assertIn("apk add --no-cache git",src)
+        self.assertRegex(src,r"apt-get install [^#]*\bgit\b")
         self.assertIn("COPY github_askpass.py",src)
 
     def test_installer_prompts_hidden_and_does_not_run_full_system(self):
@@ -133,8 +133,6 @@ class ComposeAndHostContracts(unittest.TestCase):
         self.assertNotIn("git push",s)
         self.assertNotIn("docker system prune",s)
         self.assertNotIn("docker compose down",s)
-        launcher=(ROOT/"host/rootless-install.sh").read_text()
-        self.assertIn("--enable-github-push",launcher)
 
 if __name__=="__main__":
     unittest.main()

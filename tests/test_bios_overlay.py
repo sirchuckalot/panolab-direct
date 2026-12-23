@@ -82,31 +82,8 @@ class CleanBIOSOverlayTests(unittest.TestCase):
             self.p.patch_alias("unknown source", "A", "B")
 
 class HostMaintenanceContracts(unittest.TestCase):
-    def test_buildx_is_owner_local_and_pinned(self):
-        content = (ROOT / "host/install-rootless-buildx.sh").read_text()
-        for item in (
-            "v0.36.1",
-            "48af8a397ebd60178778bf63611dbcebe5f5e7a9be90eb9147b24b9587455778",
-            "$HOME/.docker/cli-plugins", "sha256sum --check --status",
-        ):
-            self.assertIn(item, content)
-        self.assertNotIn("sudo ", content)
-        self.assertNotIn("docker system prune", content)
-
-    def test_only_exact_rollback_container_deleted(self):
-        script = (ROOT / "host/finalize-dev-maintenance.sh").read_text()
-        self.assertIn("panolab-direct-dev-1-rollback-20261124T020818Z", script)
-        self.assertIn('r container rm "$backup"', script)
-        self.assertIn("BUILDKIT_DEFAULT_DRIVER=PASS", script)
-        self.assertIn("Named development rollback cleanup complete.", script)
-        self.assertNotIn("docker system prune", script)
-        self.assertNotIn("docker volume prune", script)
-        self.assertNotIn("docker image prune", script)
-
-    def test_owner_local_build_and_explicit_maintenance_remain_available(self):
-        install = (ROOT / "host/rootless-install.sh").read_text()
+    def test_owner_local_build_remains_available(self):
         build = (ROOT / "host/build-modern-image.sh").read_text()
-        self.assertIn("--finalize-maintenance", install)
         self.assertIn("buildx build --builder default", build)
 
 

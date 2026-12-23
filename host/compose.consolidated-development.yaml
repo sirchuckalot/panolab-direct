@@ -21,7 +21,6 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    pids_limit: 256
     restart: unless-stopped
     labels:
       panolab.managed: "true"
@@ -34,8 +33,8 @@ services:
       PANOLAB_ARTIFACT_FILE_BYTES: ${PANOLAB_ARTIFACT_FILE_BYTES-16777216}
       PANOLAB_ARTIFACT_STORE_BYTES: ${PANOLAB_ARTIFACT_STORE_BYTES-268435456}
     tmpfs:
-      - /tmp:rw,nosuid,nodev,size=256m
-      - /home:rw,nosuid,nodev,size=64m
+      - /tmp:rw,nosuid,nodev
+      - /home:rw,nosuid,nodev
       - /repo/.git:ro,nosuid,nodev,noexec,size=64k
     volumes:
       - type: bind

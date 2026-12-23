@@ -1,0 +1,62 @@
+# What a new installation adds to compose.consolidated-access.yaml and
+# compose.consolidated-development.yaml. Those two describe the containers and
+# stay as they are. After any change run host/render-recipes.sh: the installer
+# reads the rendered file, host/containers.json.
+services:
+  manager-consolidated:
+    labels:
+      panolab.managed: "true"
+    volumes:
+      # Build records from before the three-container design. A new install has
+      # none, and Docker 20.10 cannot mount part of a volume.
+      - type: tmpfs
+        source: !reset null
+        target: /rpc/ise-e2e
+        volume: !reset null
+
+  # Images the containers above are built on. They never run.
+  git-base:
+    profiles: [build]
+    image: panolab-direct-repo-git:local
+    build:
+      context: ../docker/control
+      dockerfile: Repo.Dockerfile
+
+  modern-base:
+    profiles: [build]
+    image: panolab-direct-modern:local
+    build:
+      context: ../docker/modern
+      additional_contexts:
+        ofl_snapshot: ../third_party/openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76
+        ofl_support: ../boards/pano_g2_rev_b/spi_bridge
+        ofl_bridge: ${PANOLAB_BRIDGE_DIR:?}
+      args:
+        OFL_BRIDGE_SHA256: ${PANOLAB_BRIDGE_SHA256:?}
+
+  # Prepares the SPI bridge source for ISE. Runs once, without a network.
+  bridge-stage:
+    profiles: [build]
+    image: panolab-direct-stage:local
+    build:
+      context: ../docker/control
+      dockerfile_inline: |
+        FROM ubuntu:24.04
+        RUN apt-get update && apt-get install -y --no-install-recommends python3
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:?}
+        target: /repo
+        read_only: true
+      - type: bind
+        source: ${PANOLAB_REPO_HOST:?}/build
+        target: /repo/build
+    command: ["bash", "/repo/boards/pano_g2_rev_b/spi_bridge/build-native.sh", "stage-bridge"]
+
+volumes: !reset null

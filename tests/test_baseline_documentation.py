@@ -59,7 +59,7 @@ class BaselineDocumentation(unittest.TestCase):
                      "docker/ise14/acceptance-policy.json","docker/ise14/acceptance_design.v",
                      "docker/ise14/mcp/setup/main.go",
                      "docker/control/ise_history.py","docker/control/mcp/ise_proxy.go",
-                     "host/rootless-install.sh","host/fresh-host-audit.py",
+                     "panolab-install.sh","host/prepare/ubuntu-20.04.sh",
                      "projects/rescue/project.toml","boards/pano_g2_rev_b/bsp.py"):
             with self.subTest(path=path):self.assertTrue((ROOT/path).is_file())
         ignored=(ROOT/".gitignore").read_text()

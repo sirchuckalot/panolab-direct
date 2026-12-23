@@ -202,8 +202,8 @@ def single_tree_run_args(root, auth, profile="disabled", config=""):
         raise ValueError("Invalid mount path")
     args = ["--user","0:0","--workdir","/repo","--cap-drop","ALL",
             "--read-only","--security-opt","no-new-privileges:true",
-            "--pids-limit","256","--tmpfs","/tmp:rw,nosuid,nodev,size=256m",
-            "--tmpfs","/home:rw,nosuid,nodev,size=64m",
+            "--tmpfs","/tmp:rw,nosuid,nodev",
+            "--tmpfs","/home:rw,nosuid,nodev",
             "--mount",f"type=bind,src={root},dst=/repo",
             "--mount",f"type=bind,src={auth},dst=/codex-auth,readonly",
             "--tmpfs","/repo/.git:"+MASK,

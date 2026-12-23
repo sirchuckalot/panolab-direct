@@ -4,19 +4,16 @@ This describes the **current supported deployment recipe** and its
 explicit prerequisites. Read the [operating baseline](ARCHITECTURE.md)
 for current acceptance results and the
 [host script index](../host/README.md) before running an old helper.
-The installer does not perform host Docker installation and has not
-been validated as an unattended fresh-machine install.
+**To install PanoLab on a laptop, follow [INSTALL.md](../INSTALL.md).** There is
+one installer, `panolab-install.sh`. This page describes the parts in detail.
 
 ## 1. Host prerequisites
 
 Use an ordinary non-root user on Linux x86_64 with Git, Bash,
-Python 3, Docker CLI/Compose and **Buildx**, and an already provisioned **rootless
-Docker Engine** with systemd cgroups v2 and CPU/memory/PID delegation.
-The laptop installation uses the preprovisioned user helper at
-`~/.local/libexec/panolab-rootless-29.1.3/dockerd-rootless.sh`.
-If a different host lacks this helper or delegated resources,
-**stop and review the prerequisite**; do not silently run `sudo`,
-host `apt` or a nested/rootful Docker daemon.
+Python 3 and Docker. `panolab-install.sh` sets up PanoLab's own **rootless
+Docker Engine** as a service of that user. It installs no packages: INSTALL.md
+has the one-time preparation. The containers have no CPU, memory or process
+limits.
 
 Containerized tooling includes Python, Git, Yosys, Icarus, Verilator,
 Codex and the [pinned LiteX/VexRiscv Rescue stack](#verify-the-pinned-litex-environment):
@@ -24,19 +21,14 @@ LiteX BIOS, LiteX-Boards, LiteEth, LiteSPI, Migen, SPI/PHY support,
 RISC-V GCC/binutils, Meson/Ninja and simulation C libraries.
 Licensed ISE remains separately approved. **Host Docker Buildx** is a
 Docker CLI extension (not another Docker image or development service).
-For the owner-laptop version-pinned, no-sudo bootstrap and exact
-old-development-rollback cleanup, see the
-[toolchain cleanup procedure](#buildx-and-the-guarded-rollback-cleanup).
-The installer now builds images with BuildKit and fails rather than
-falling back to Docker's deprecated legacy builder.
+Docker 23 and newer need it to build the images.
 
-### Stage the native tunnel candidate
+### The native tunnel
 
-On Linux x86_64, run `bash ./panolab-install.sh --stage-native-tunnel`
-as the ordinary owner user. This only stages the official OpenAI v0.0.21
-runtime ZIP in `build/native-tunnel-v0.0.21/` using the release-pinned SHA256.
-It rechecks a staged ZIP on rerun. The normal installer and current ingress
-continue to use the existing deployment.
+The installer downloads the official OpenAI v0.0.21 runtime ZIP to
+`build/native-tunnel-v0.0.21/`, checks it against the release-pinned SHA256 and
+installs it switched off. The steps below describe what `host/install-system.sh`
+does as administrator.
 
 The candidate unit sets `--control-plane.residency=global` alongside the
 fixed `https://api.openai.com` base URL. With ordinary TLS, v0.0.21 uses the
@@ -119,14 +111,7 @@ It has no network and mounts only the fixed ingress directory. An empty
 read-only tmpfs at `/repo/build` supports local MCP checks without exposing
 the checkout or live job data.
 
-From the reviewed checkout on the laptop, as the ordinary owner:
-
-```bash
-bash ./panolab-install.sh --stage-native-tunnel --manager-build
-bash ./panolab-install.sh --stage-native-tunnel --manager-check
-```
-
-The build runs the Dockerfile's Go test step on a cache miss and prints
+The build ran the Dockerfile's Go test step on a cache miss and prints
 the resulting image ID. Record the reviewed source revision and working
 diff alongside that ID. The existing Dockerfile uses moving Go and Debian
 base tags. Exact rebuilds require the same resolved base digests, source,
@@ -134,8 +119,7 @@ Go module inputs, and build platform. The check is read-only and requires
 an installed, disabled, inactive native unit, an empty fixed ingress
 directory, and the running legacy tunnel and its local image. It prints
 the exact legacy container and image IDs and candidate image ID. Neither
-action reads private tunnel inputs or starts a service. The existing
-`--stage-native-tunnel` action without a suboption still stages the archive.
+action reads private tunnel inputs or starts a service.
 
 ### Historical owner-local native service proof and rollback plan
 
@@ -208,29 +192,10 @@ Use a separate approved registration or defer the test.
    the native unit is inactive and disabled. Preserve the legacy
    container, service files, and both credential copies throughout.
 
-### Clean-host prerequisite admission
+### A new laptop
 
-Add `--native-tunnel` to the fresh-host audit to also check the running
-systemd version, staging tools and the unit template's file metadata.
-The additional checks neither read credentials nor contact OpenAI.
-
-Use `bash ./panolab-install.sh --fresh-host-check` before attempting
-an installation on a new host. This **read-only** check reports missing
-Docker/Compose/Buildx, rootless/user-session/cgroup requirements,
-subordinate UID/GID mappings, checkout identity and private-input
-presence. It does not start services, provision operating-system packages,
-download vendor media, read secret values or accept license terms.
-A missing-prerequisite report returns exit code `10`; even a `READY`
-report establishes **prerequisite readiness only**, not a working
-installation. A genuinely new host may require a reviewed OS
-administrator provisioning step and owner-provided private media.
-Read [the actual test and remaining gates](EVIDENCE.md#fresh-host-admission).
-
-### Independent fresh-host qualification
-
-The existing read-only audit reports host prerequisite readiness. Independent
-clean-host provisioning and end-to-end acceptance of the consolidated runtime
-remain unverified. Earlier installation and reboot results apply to the
+`panolab-install.sh` checks what it needs before it changes anything and names
+what is missing. Earlier installation and reboot results apply to the
 specific configurations in the [evidence index](EVIDENCE.md).
 
 ## 2. Owner-private inputs
@@ -258,21 +223,11 @@ procedure and checkpoint-specific inputs.
 
 ## 3. Commands
 
-From the laptop checkout, use the owner-local entry point for host work:
-
 ```bash
-bash ./panolab-install.sh --fresh-host-check
-bash ./panolab-install.sh --check
-bash ./panolab-install.sh --status
-bash ./panolab-install.sh --stage-native-tunnel
+bash panolab-install.sh             # install, or continue
+bash panolab-install.sh connect     # store the tunnel ID and key, turn the tunnel on
+bash panolab-install.sh uninstall   # remove everything the installer made
 ```
-
-The launcher retains rootless engine startup through
-`--start-rootless-engine`, private Git credential provisioning through
-`--enable-github-push`, and the named historical rollback cleanup through
-`--finalize-maintenance` under its original scope. Legacy automatic
-installation, image and gateway refreshes, and activation modes refuse
-before service operations.
 
 ## 4. Operate and inspect
 
@@ -312,8 +267,7 @@ approved source changes on the current work branch.
 ### Owner-local consolidated cutover
 
 From the canonical checkout, export these owner-local values in the cutover
-shell before running the checks. The installer's `--check` validates its own
-inputs and cannot populate the calling shell.
+shell before running the checks.
 
 | Export | Owner-local value |
 |---|---|
@@ -344,7 +298,6 @@ native() {
 }
 (
   set -eu
-  bash ./panolab-install.sh --check
   python3 -B host/ise14-bringup.py verify-existing-worker-license
   python3 -B docker/control/dev_source.py --usb-preflight xilinx "$PANOLAB_CONFIG_DIR"
   engine info --format '{{json .SecurityOptions}}' | grep -F '"name=rootless"' >/dev/null
@@ -940,13 +893,9 @@ The helper [`docker/control/github_askpass.py`](../docker/control/github_askpass
 #### Owner-local setup and renewal
 
 1. In your browser, use [GitHub fine-grained personal access tokens](https://github.com/settings/personal-access-tokens/new). Choose owner **`sirchuckalot`**, access to **only `panolab-direct`**, repository permission **Contents: Read and write**, and a finite expiration. Metadata read permission is added automatically. Do not select broad organization/all-repository scopes.
-2. From the local checkout, run the provisioning command as the ordinary
-   laptop user. It prompts without echoing the token and writes the private
-   file. The legacy gateway-only rebuild and redeploy were retired.
-
-```bash
-cd "$HOME/Projects/repos/panolab-direct-main" && bash ./panolab-install.sh --enable-github-push
-```
+2. `host/enable-github-push.sh` prompts without echoing the token and writes the
+   private file. It has not yet been adapted to laptops set up with the current
+   `panolab-install.sh`.
 
 **Never paste a token into ChatGPT or send `github-push-token` file contents.** If it expires, revoke it in GitHub and use the same owner-local renewal workflow after inspecting the existing private file; the script deliberately refuses silently overwriting an existing credential.
 
@@ -1064,7 +1013,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 python3 -m unittest discover -s tests -p 'test_litex_recipe.py' -v
 python3 -m unittest discover -s tests -p 'test_upgrade_reconcile.py' -v
 python3 -m unittest discover -s tests -p 'test_bios_overlay.py' -v
-bash -n panolab-install.sh host/rootless-install.sh
+bash -n panolab-install.sh host/install-system.sh host/prepare/*.sh
 python3 -m py_compile docker/control/ise_direct.py docker/control/repo_gateway.py
 ```
 
@@ -1172,22 +1121,6 @@ and PRP dependency resolution separately passed with four and nine
 components, respectively, and neither selected LiteScope. This smoke
 check does not qualify an arbitrary future instrumented design or
 transport.
-
-### Buildx and the guarded rollback cleanup
-
-The [owner-local installer](../host/install-rootless-buildx.sh) pins Buildx
-v0.36.1 and checks the release binary against its recorded SHA-256. It installs
-under `~/.docker/cli-plugins` when needed and preserves a working plugin.
-A missing binary requires network access. Image builds use
-`docker buildx build --builder default --load` with the existing rootless
-Engine's default Docker driver.
-
-The historical, separately approved `bash ./panolab-install.sh --finalize-maintenance`
-checks the rootless Engine, reviewed image and running dev identity, mounts,
-tools and Buildx driver. Its only removal target is the exact stopped
-`panolab-direct-dev-1-rollback-20261124T020818Z` with matching image and
-workspace. The operation fails closed on mismatch and is idempotent if absent.
-See the [original acceptance and scope](EVIDENCE.md#toolchain-warning-cleanup).
 
 ## Owner-local storage recovery
 

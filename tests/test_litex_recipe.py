@@ -21,7 +21,6 @@ class LiteXRecipeTests(unittest.TestCase):
         cls.project = tomllib.loads((PROJECT / "project.toml").read_text())
         cls.registry = tomllib.loads((ROOT / "third_party/registry.toml").read_text())
         cls.dockerfile = (IMAGE / "Dockerfile").read_text()
-        cls.installer = (ROOT / "host/rootless-install.sh").read_text()
         cls.requirements = (IMAGE / "litex-requirements.txt").read_text()
 
     def test_toolchain_and_project_sources_reconcile(self):
