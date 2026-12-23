@@ -2,6 +2,8 @@
 # PanoLab installer: one file, one command. PanoLab runs in its own Docker without administrator rights.
 #   bash panolab-install.sh             install, or continue after a stop or a correction
 #   bash panolab-install.sh connect     later: store the OpenAI tunnel ID and key, turn the tunnel on
+#   bash panolab-install.sh codex       later: sign Codex in
+#   bash panolab-install.sh github      later: store a GitHub token, so git push works from this folder
 #   bash panolab-install.sh uninstall   remove everything this installer made
 # Put the ISE tar and Xilinx.lic in ~/panolab-files first, or give the folder: --files DIR
 # This file only drives. The Dockerfiles in docker/ say what is in each container. The Compose files
@@ -152,7 +154,7 @@ install_all() {
   local files="$HOME/panolab-files" recipe=docker/ise14/ise-system-edition.batch ise_tar license batch changed
   local tool missing=0 free state
   if (( $# )); then
-    [[ $1 == --files && $# == 2 ]] || stop "use: bash panolab-install.sh [--files DIR | connect | uninstall]"
+    [[ $1 == --files && $# == 2 ]] || stop "use: bash panolab-install.sh [--files DIR | connect | codex | github | uninstall]"
     files="$(cd "$OLDPWD" && realpath -- "$2")"
   fi
   [[ $(uname -s)/$(uname -m) == Linux/x86_64 ]] || stop "PanoLab needs 64-bit Intel or AMD Linux"
@@ -239,11 +241,47 @@ connect() {
   local tunnel key
   [[ -e $record/system-done ]] || stop "run the install first"
   echo "This connects ChatGPT to this laptop. It needs its own tunnel ID and a runtime API key."
-  read -r -p "Tunnel ID: " tunnel
-  read -r -s -p "API key (not shown): " key
+  read -r -p "Tunnel ID (starts with tunnel_): " tunnel
+  read -r -s -p "API key (starts with sk-, nothing shows while you paste): " key
   echo
   sudo -v
   printf '%s\n%s\n' "$tunnel" "$key" | sudo /bin/bash "$root/host/install-system.sh" connect
+}
+
+# The container signs in and keeps the sign-in in memory only. The saved copy is read at each start.
+codex() {
+  local name=panolab-direct-dev-1 keep="$config/codex-auth"
+  [[ $(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null) == true ]] || stop "the development container is not running"
+  docker exec -it "$name" codex login --device-auth || stop "the sign-in did not finish. Nothing was saved."
+  docker exec "$name" cat /tmp/panolab-codex/auth.json > "$keep/.new" && [[ -s $keep/.new ]] ||
+    stop "the sign-in could not be saved"
+  mv -- "$keep/.new" "$keep/auth.json"
+  docker exec "$name" codex login status
+  echo "CODEX OK: signed in and saved."
+}
+
+# The token stays outside the repo and outside every folder the containers see.
+github() {
+  local token owner place="${XDG_CONFIG_HOME:-$HOME/.config}/panolab-github"
+  owner="$(git remote get-url origin)"
+  [[ $owner == https://github.com/*/* ]] || stop "this folder was not cloned from https://github.com"
+  owner=${owner#https://github.com/}
+  read -r -s -p "GitHub token (starts with github_pat_, nothing shows while you paste): " token
+  echo
+  [[ $token =~ ^github_pat_[A-Za-z0-9_]{20,}$ ]] || stop "that is not a fine-grained GitHub token. Nothing was saved."
+  mkdir -p "$place"
+  printf 'https://%s:%s@github.com\n' "${owner%%/*}" "$token" > "$place/new"
+  # Asks GitHub whether this token may push, without pushing anything.
+  if ! GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c credential.https://github.com.helper= \
+      -c credential.https://github.com.helper="store --file=$place/new" \
+      push --quiet --dry-run origin HEAD:refs/heads/panolab-token-check; then
+    rm -f -- "$place/new"
+    stop "GitHub does not let this token push to this repository. Nothing was saved."
+  fi
+  mv -- "$place/new" "$place/token"
+  printf '[credential "https://github.com"]\n\thelper =\n\thelper = store --file=%s\n' "$place/token" > "$place/gitconfig"
+  git config --global "includeIf.gitdir:${root/#$HOME/\~}/.path" "$place/gitconfig"
+  echo "GITHUB OK: git push works from this folder."
 }
 
 uninstall() {
@@ -294,6 +332,8 @@ main() {
   case "${1:-}" in
     --work) work ;;
     connect) connect ;;
+    codex) codex ;;
+    github) github ;;
     uninstall) uninstall ;;
     *) install_all "$@" ;;
   esac
