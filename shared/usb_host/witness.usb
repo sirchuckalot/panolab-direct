@@ -1,0 +1,10 @@
+start:
+claim
+in
+failed done
+call qualify
+failed done
+escape 1 0xa5
+done:
+publish
+jump start

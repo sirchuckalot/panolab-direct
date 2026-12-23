@@ -1,0 +1,21 @@
+start:
+claim
+kind 1
+matched poll
+kind 2
+matched bulk
+kind 0
+matched check
+jump unsupported
+check:
+empty control
+byte 0 0x80
+matched control
+jump unsupported
+poll:
+call receive
+jump done
+bulk:
+out
+retry bulk
+jump done
