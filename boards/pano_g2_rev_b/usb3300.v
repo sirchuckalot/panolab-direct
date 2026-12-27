@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Pano G2's USB3300 and hub chip: clocks, reset order and pads. No USB logic.
+//
+//   125 MHz board clock -> 24 MHz to both chips -> USB3300 makes 60 MHz -> aligned clk60 for the core
+//
+// Order after reset or a lost clock: 24 MHz on, 60 MHz aligned, USB3300 out of reset, core, hub.
+// Clocks and pins as proven on the board with the register test (platform branch, R1.4).
+module g2_usb3300 (
+    input  wire       ref125, rst,
+    // Chips
+    output wire       ref24_pad, phy_reset, hub_reset_n, stp,
+    input  wire       clkout, dir, nxt,
+    inout  wire [7:0] data,
+    // Core, all in clk60
+    output wire       clk60, rst_n,
+    output wire       core_dir, core_nxt,
+    output wire [7:0] core_di,
+    input  wire       core_stp, core_oe,
+    input  wire [7:0] core_do
+);
+    // ---- 24 MHz for the USB3300 and the hub ----
+    wire fx, lock24, ref24;
+    DCM_CLKGEN #(.CLKFX_MULTIPLY(24), .CLKFX_DIVIDE(125), .CLKIN_PERIOD(8.0), .SPREAD_SPECTRUM("NONE")) gen24 (
+        .CLKIN(ref125), .RST(rst), .FREEZEDCM(1'b0), .PROGCLK(1'b0), .PROGEN(1'b0), .PROGDATA(1'b0),
+        .CLKFX(fx), .LOCKED(lock24));
+    BUFG buf24 (.I(fx), .O(ref24));
+    wire stop = rst || !lock24;
+    ODDR2 #(.DDR_ALIGNMENT("NONE"), .INIT(1'b0), .SRTYPE("ASYNC")) out24 (
+        .C0(ref24), .C1(~ref24), .CE(1'b1), .D0(1'b1), .D1(1'b0), .R(stop), .S(1'b0), .Q(ref24_pad));
+
+    // After the 24 MHz starts: align clk60 at 2.7 ms, release the USB3300 at 5.5 ms
+    reg [17:0] t = 0;
+    always @(posedge ref24 or posedge stop)
+        if (stop)    t <= 0;
+        else if (!(&t[17:16])) t <= t + 1'b1;
+
+    // ---- 60 MHz back from the USB3300, aligned to its pin so data is sampled at the right moment ----
+    wire divclk, clk0, feedback, lock60;
+    BUFIO2 #(.DIVIDE_BYPASS("TRUE"), .DIVIDE(1)) in60 (.I(clkout), .DIVCLK(divclk));
+    DCM_SP #(.CLK_FEEDBACK("1X"), .CLKIN_PERIOD(16.667), .DESKEW_ADJUST("SYSTEM_SYNCHRONOUS"),
+             .CLKOUT_PHASE_SHIFT("NONE"), .PHASE_SHIFT(0)) align60 (
+        .CLKIN(divclk), .CLKFB(feedback), .CLK0(clk0), .RST(!(t[16] || t[17])),
+        .DSSEN(1'b0), .PSCLK(1'b0), .PSEN(1'b0), .PSINCDEC(1'b0), .LOCKED(lock60));
+    BUFG buf60 (.I(clk0), .O(clk60));
+    BUFIO2FB #(.DIVIDE_BYPASS("TRUE")) back60 (.I(clk60), .O(feedback));
+
+    // ---- Reset order, counted in clk60 ----
+    wire hold = !t[17] || !lock60;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] go = 0;
+    reg [16:0] n = 0;
+    always @(posedge clk60 or posedge hold)
+        if (hold) begin
+            go <= 0;
+            n  <= 0;
+        end else begin
+            go <= {go[0], 1'b1};
+            if (go[1] && !n[16]) n <= n + 1'b1;
+        end
+    reg core_on = 0, hub_on = 0;
+    always @(posedge clk60 or posedge hold)
+        if (hold) {core_on, hub_on} <= 0;
+        else begin
+            if (n[4])  core_on <= 1;    // 16 clocks after the USB3300
+            if (n[16]) hub_on  <= 1;    // 1 ms after the core
+        end
+    assign phy_reset   = !go[1];
+    assign rst_n       = core_on;
+    assign hub_reset_n = hub_on;
+
+    // ---- Pads. DIR acts directly on the output enable: the USB3300 takes the bus in that clock ----
+    assign core_dir = dir, core_nxt = nxt, stp = core_stp;
+    genvar i;
+    generate for (i = 0; i < 8; i = i + 1) begin : pads
+        IOBUF pad (.I(core_do[i]), .T(!core_oe), .IO(data[i]), .O(core_di[i]));
+    end endgenerate
+endmodule

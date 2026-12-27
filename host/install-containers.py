@@ -356,9 +356,12 @@ def pmc_source(output, stage, *options, project="prp", entry="qualification.py")
     inits = sorted(p.name for p in (output / "gateware").glob("*.init"))
     for name in ["pmc.v", "pmc.ucf", *inits]:
         shutil.copyfile(str(output / "gateware" / name), str(stage / name))
+    more = sorted(p.name for p in (output / "gateware").glob("*.v") if p.name != "pmc.v")
+    for name in more:
+        shutil.copyfile(str(output / "gateware" / name), str(stage / name))
     (stage / "build.json").write_text(json.dumps(dict(
         {"memory_init": inits} if inits else {}, top="pmc", part="xc6slx150-fgg484-2",
-        verilog=["pmc.v"], ucf="pmc.ucf")))
+        verilog=["pmc.v", *more], ucf="pmc.ucf")))
 
 
 def pmc(config, data):

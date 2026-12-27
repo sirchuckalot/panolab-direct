@@ -9,13 +9,16 @@ from migen import ClockDomain
 from litex.build.generic_platform import IOStandard, Pins, Subsignal
 from litex.gen import LiteXModule
 
-from projects.usb_hid_host.harness import BoardHarness, Harness
+from projects.usb_hid_host.harness import CORE, BoardHarness, Harness, core_files
 from shared.source_registry import ROOT
 
 HERE = Path(__file__).parent
 WINDOW = [("window", 0, *[Subsignal(name, Pins(" ".join(["X"]*width))) for name, width in (
     ("adr", 30), ("dat_w", 32), ("dat_r", 32), ("sel", 4), ("cyc", 1), ("stb", 1), ("ack", 1), ("we", 1),
-    ("err", 1))], IOStandard("LVCMOS33"))]
+    ("err", 1))], IOStandard("LVCMOS33")),
+    ("ulpi", 0, *[Subsignal(name, Pins(" ".join(["X"]*width))) for name, width in (
+    ("dir", 1), ("nxt", 1), ("stp", 1), ("di", 8), ("do", 8), ("oe", 1), ("clk", 1), ("rst_n", 1))],
+    IOStandard("LVCMOS33"))]
 
 
 class SimHarness(Harness):
@@ -30,6 +33,11 @@ class SimHarness(Harness):
             self.comb += getattr(self.window, name).eq(getattr(pads, name))
         for name in ("dat_r", "ack", "err"):
             self.comb += getattr(pads, name).eq(getattr(self.window, name))
+        ulpi = platform.request("ulpi")
+        for name in ("dir", "nxt", "di", "clk", "rst_n"):
+            self.comb += getattr(self.usb.link, name).eq(getattr(ulpi, name))
+        for name in ("stp", "do", "oe"):
+            self.comb += getattr(ulpi, name).eq(getattr(self.usb.link, name))
 
 
 def generate(folder):
@@ -37,6 +45,7 @@ def generate(folder):
     platform = Platform(revision="b")
     platform.add_extension(WINDOW)
     platform.build(SimHarness(platform), build_dir=str(folder), build_name="harness", run=False)
+    core_files(Path(folder))
 
 
 class HarnessTest(unittest.TestCase):
@@ -46,7 +55,8 @@ class HarnessTest(unittest.TestCase):
             # Not Icarus: LiteX's combinational blocks can wake each other there without time moving.
             log = Path(folder)/"log"
             done = subprocess.run(["verilator", "--binary", "--timing", "--top-module", "harness_tb", "-Wno-fatal",
-                                   "--Mdir", "obj_dir", "harness.v", str(HERE/"jtag_model.v"),
+                                   "--Mdir", "obj_dir", "harness.v", "usb.v",
+                                   str(CORE/"sim/usb3300_model.v"), str(HERE/"jtag_model.v"),
                                    str(HERE/"harness_tb.v")], cwd=folder, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True)
             errors = [line for line in done.stdout.splitlines() if "rror" in line]
@@ -64,4 +74,4 @@ class HarnessTest(unittest.TestCase):
         from litex_boards.platforms.pano_logic_g2 import Platform
         soc = BoardHarness(Platform(revision="b"), 0x020000000001)
         soc.finalize()
-        self.assertEqual(sorted(soc.csr_regions), ["ctrl", "identifier_mem"])
+        self.assertEqual(sorted(soc.csr_regions), ["ctrl", "identifier_mem", "usb", "usb_text"])

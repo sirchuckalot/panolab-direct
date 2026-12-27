@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Reads and writes the scratch register over JTAG, bit by bit, and over the PMC's window.
+// Reads and writes the scratch register over JTAG, bit by bit, and over the PMC's window. Then reads the
+// USB core's first line of text, with the simulated USB3300 connected and no USB device.
 `timescale 1ns/1ps
 module harness_tb;
     reg         clk = 0, rst_n = 0;
@@ -9,11 +10,19 @@ module harness_tb;
     wire [31:0] dat_r;
     wire        ack, err;
     integer     fails = 0;
-    always #4 clk = ~clk;
+    always #8 clk = ~clk;   // 62.5 MHz
+
+    reg         clk60 = 0, usb_rst_n = 0;
+    always #8.333 clk60 = ~clk60;
+    wire        dir, nxt, stp, oe;
+    wire [7:0]  di, do_;
+    usb3300_model phy (.clk(clk60), .reset(1'b0), .dir(dir), .nxt(nxt), .stp(stp), .data_i(do_), .data_i_oe(oe),
+                       .data_o(di), .dp_i(1'b0), .dm_i(1'b0), .dp_o(), .dm_o(), .oe(), .cpen());
 
     harness dut (.clk125(clk), .rst_n(rst_n), .window_adr(adr), .window_dat_w(dat_w), .window_dat_r(dat_r),
                  .window_sel(4'hf), .window_cyc(cyc), .window_stb(cyc), .window_ack(ack), .window_we(we),
-                 .window_err(err));
+                 .window_err(err), .ulpi_dir(dir), .ulpi_nxt(nxt), .ulpi_stp(stp), .ulpi_di(di), .ulpi_do(do_),
+                 .ulpi_oe(oe), .ulpi_clk(clk60), .ulpi_rst_n(usb_rst_n));
 
     // ---- JTAG, at 10 MHz ----
     `define TAP dut.BSCAN_SPARTAN6
@@ -71,11 +80,14 @@ module harness_tb;
         $fflush;
     end endtask
 
-    always #20_000 begin $display("  %0d us simulated", $time/1000); $fflush; end
-    initial begin #1_000_000 $display("HARNESS TEST FAILED: too long"); $fatal(1); end
+    always #1_000_000 begin $display("  %0d us simulated", $time/1000); $fflush; end
+    initial begin #30_000_000 $display("HARNESS TEST FAILED: too long"); $fatal(1); end
+    localparam [8*31-1:0] HELLO = "=== usb_hid_host v2 (SERV) ===\n";
+    integer c;
+    reg [8*31-1:0] line = 0;
     initial begin
         $display("simulation started"); $fflush;
-        #100 rst_n = 1; #1000;
+        #100 rst_n = 1; #1000 usb_rst_n = 1;
         repeat (5) tick(1, 0);
         tick(0, 0);
         tick(1, 0); tick(1, 0); tick(0, 0); tick(0, 0);                 // Shift-IR
@@ -94,6 +106,16 @@ module harness_tb;
         jtag_read(32'h00000, 32'hFFFFFFFF);                             // PMC's page: not reachable over JTAG
         jtag_read(32'h10004, 32'd1);                                    // and counted as one bus error
         bus(0, 32'h10000, 0);                    check(" PMC", 32'h10000, got, 32'h0BADF00D);
+        // Debug text: wait for a character, take it. The first is an empty line.
+        for (c = 0; c < 34; c = c + 1) begin
+            got = 1;
+            while (got[0]) begin bus(0, 32'h11008, 0); #2000; end
+            bus(0, 32'h11000, 0);
+            if (got[7:0] != "\r") line = {line[8*30-1:0], got[7:0]};
+        end
+        if (line == HELLO) $display("PASS [USB text]: %s", line[8*31-1:8]);
+        else begin $display("FAIL [USB text]: %s", line); fails = fails + 1; end
+        bus(0, 32'h11800, 0);                    check(" USB", 32'h11800, got, 32'h1000);   // running, nothing attached
         if (fails) begin $display("HARNESS TEST FAILED: %0d", fails); $fatal(1); end
         $display("HARNESS TEST PASSED");
         $finish;
