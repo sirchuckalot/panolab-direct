@@ -226,6 +226,8 @@ def check_profile(pcf, icap, video, terminal=False):
     # Known narrow video preset exception is only identified here, not
     # independently proven to have exactly two mapped consumers.
     tigs = [norm(m) for m in re.findall(r"^[^\n;]*\bTIG\b[^;]*;", pcf, re.M)]
+    # The main clock's lock presets its reset synchronizer the same way, in every design.
+    tigs = [t for t in tigs if not re.match(r'^(PIN|NET) "[A-Za-z0-9_]*g2_sys_async_reset[^"]*" TIG;$', t)]
     allowed = r'^PIN "[A-Za-z0-9_]*g2_video_async_reset1_pins<1>" TIG;$'
     require((len(tigs) == 1 and re.match(allowed, tigs[0])) if video else not tigs,
             "unexpected timing exception; review required")

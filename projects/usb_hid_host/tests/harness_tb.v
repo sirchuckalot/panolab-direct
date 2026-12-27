@@ -84,7 +84,7 @@ module harness_tb;
     always #1_000_000 begin $display("  %0d us simulated", $time/1000); $fflush; end
     initial begin #30_000_000 $display("HARNESS TEST FAILED: too long"); $fatal(1); end
     localparam [8*31-1:0] HELLO = "=== usb_hid_host v2 (SERV) ===\n";
-    integer c;
+    integer c, w_n;
     reg [8*31-1:0] line = 0;
     initial begin
         $display("simulation started"); $fflush;
@@ -93,7 +93,7 @@ module harness_tb;
         // Bits: dir 0, nxt 1, stp 2, oe 3, di 11:4, do 19:12.
         bus(1, 32'h12010, 32'hFF008); bus(1, 32'h12014, 32'h8A008); bus(1, 32'h1200C, 1);
         bus(1, 32'h12030, 4); bus(1, 32'h1202C, 64); bus(1, 32'h12024, 1); bus(1, 32'h12004, 1);
-        #90_000 usb_rst_n = 1;                                          // it clears its memory first
+        #600_000 usb_rst_n = 1;                                         // it clears its memory first
         repeat (5) tick(1, 0);
         tick(0, 0);
         tick(1, 0); tick(1, 0); tick(0, 0); tick(0, 0);                 // Shift-IR
@@ -133,6 +133,33 @@ module harness_tb;
         end
         if (n_got == 3) $display("PASS [LiteScope]: 8a 66 stop");
         else begin $display("FAIL [LiteScope]: got to step %0d of 3", n_got); fails = fails + 1; end
+        // Restart the core: it says hello again. LiteScope's group 1 follows the conversation from there.
+        bus(1, 32'h11804, 1); #2000;
+        bus(1, 32'h12004, 0); #2000; bus(1, 32'h12000, 1); bus(1, 32'h12020, 1);
+        bus(1, 32'h12010, 0); bus(1, 32'h12014, 0); bus(1, 32'h1200C, 1);
+        bus(1, 32'h12030, 0); bus(1, 32'h1202C, 32000);
+        bus(1, 32'h12024, 0); bus(1, 32'h12024, 1); bus(1, 32'h12004, 1);
+        #700_000 bus(1, 32'h11804, 0);
+        line = 0;
+        for (c = 0; c < 34; c = c + 1) begin
+            got = 1;
+            while (got[0]) begin bus(0, 32'h11008, 0); #2000; end
+            bus(0, 32'h11000, 0);
+            if (got[7:0] != "\r") line = {line[8*30-1:0], got[7:0]};
+        end
+        if (line == HELLO) $display("PASS [restart]: %s", line[8*31-1:8]);
+        else begin $display("FAIL [restart]: %s", line); fails = fails + 1; end
+        // End the recording early, as the tool does. In it: the core sends 8A, then 66.
+        bus(1, 32'h1202C, 4); #5000;
+        bus(0, 32'h12028, 0);                    check("SCOP", 32'h12028, got, 32'd1);
+        bus(0, 32'h12034, 0); w_n = got; n_got = 0;
+        for (c = 0; c < w_n; c = c + 1) begin
+            bus(0, 32'h12038, 0);
+            if (!got[26] && !got[8] && n_got == 0 && got[7:0] == 8'h8A) n_got = 1;
+            else if (!got[26] && !got[8] && n_got == 1 && got[7:0] == 8'h66) n_got = 2;
+        end
+        if (n_got == 2 && w_n > 8) $display("PASS [trace]: 8a 66 in %0d words", w_n);
+        else begin $display("FAIL [trace]: step %0d of 2 in %0d words", n_got, w_n); fails = fails + 1; end
         if (fails) begin $display("HARNESS TEST FAILED: %0d", fails); $fatal(1); end
         $display("HARNESS TEST PASSED");
         $finish;

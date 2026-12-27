@@ -83,6 +83,7 @@ class TimingChecks(unittest.TestCase):
 
     def test_profile_members_and_exceptions(self):
         tc.check_profile(pcf(), False, False)
+        tc.check_profile(pcf() + 'NET "g2_sys_async_reset" TIG;\n', False, False)
         for bad in (pcf().replace('BEL "eth_rx_er"', 'BEL "eth_rx_dv"'),
                     pcf() + 'NET "sys" TIG;\n'):
             with self.assertRaises(ValueError):

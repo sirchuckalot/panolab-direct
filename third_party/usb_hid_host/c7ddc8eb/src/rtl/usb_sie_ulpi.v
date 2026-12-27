@@ -111,8 +111,8 @@ module usb_sie_ulpi #(
     reg [1:0]  line_state;      // {D+, D-}
     reg [7:0]  tx_byte;         // Drives the pads
     reg [7:0]  hold;            // Next TX byte, or the RX byte just received
-    reg [7:0]  hold2;           // TX byte after that
-    reg        hold_v, hold2_v;
+    reg [7:0]  hold2, hold3;    // TX bytes after that
+    reg        hold_v, hold2_v, hold3_v;
     reg        rx_rdy;
     reg [15:0] crc;
     reg [6:0]  byte_cnt;        // TX: bytes left to fetch, counts up to 0. RX: length.
@@ -159,18 +159,20 @@ module usb_sie_ulpi #(
                             (mode_req != M_SE0), mode_req};
 
     // =========================================================================
-    // 4. Byte path: BRAM -> hold2 -> hold -> tx_byte -> PHY, and PHY -> hold -> BRAM
+    // 4. Byte path: BRAM -> hold3 -> hold2 -> hold -> tx_byte -> PHY, and PHY -> hold -> BRAM
     //    The PHY may take bytes on consecutive clocks at the start of a packet and the next byte
-    //    must follow NXT at once [ULPI 3.8.2.2], so PID and two bytes are ready before NXT can come.
+    //    must follow NXT at once [ULPI 3.8.2.2]. A USB3300 takes the PID and two bytes that way, so the
+    //    byte after those has to be here too. The command waits until everything before it is.
     // =========================================================================
     wire from_ram = ph[1];                      // PH_TOK, PH_DATA
     wire more     = (byte_cnt != 7'd0);
-    wire load_go  = (st == S_LOAD) && hold_v && (hold2_v || !more);
+    wire load_go  = (st == S_LOAD) && hold_v && (hold3_v ? hold2_v : !more);
     wire pop      = load_go || (accept && hold_v);
     wire shift    = hold2_v && (!hold_v || pop);
+    wire shift3   = hold3_v && (!hold2_v || shift);
 
     wire fetch    = from_ram && (st == S_LOAD || st == S_CMD || st == S_TX) && more &&
-                    (!hold2_v || st == S_LOAD) && !dma_ack;
+                    !hold3_v && !dma_ack;
 
     // Bytes made here once hold is empty: CRC16 (low byte first), SOF frame number 0 with its
     // CRC5 (as upstream), or register data. On LS the SOF PID goes alone: the PHY turns it into
@@ -221,6 +223,7 @@ module usb_sie_ulpi #(
             tx_byte      <= 8'h00;
             hold_v       <= 1'b0;
             hold2_v      <= 1'b0;
+            hold3_v      <= 1'b0;
             rx_rdy       <= 1'b0;
             timer        <= 5'd0;
             byte_cnt     <= 7'd0;        // CPU-visible registers need a defined value
@@ -277,11 +280,16 @@ module usb_sie_ulpi #(
                 hold_v  <= 1'b1;
                 hold2_v <= 1'b0;
             end
+            if (shift3) begin
+                hold2   <= hold3;
+                hold2_v <= 1'b1;
+                hold3_v <= 1'b0;
+            end
             if (dma_ack) begin
                 dma_addr <= dma_addr + 1'b1;
-                hold2    <= dma_rdata;
+                hold3    <= dma_rdata;
                 if (from_ram) begin
-                    hold2_v  <= 1'b1;
+                    hold3_v  <= 1'b1;
                     byte_cnt <= byte_cnt + 7'd1;
                 end
             end
@@ -364,6 +372,7 @@ module usb_sie_ulpi #(
                 S_WAIT: begin
                     hold_v  <= 1'b0;                        // Leftovers of an aborted packet
                     hold2_v <= 1'b0;
+                    hold3_v <= 1'b0;
                     if (line_se0) begin
                         // From SE0. FS: 2 bits SE0 + 2 bits gap. LS: 1.3 us SE0 + gap [ULPI Table 10]
                         timer <= is_fs ? T_GAP_FS : T_GAP_LS;

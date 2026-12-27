@@ -204,12 +204,13 @@ module usb3300_model #(
             1: begin                                          // TX CMD consumed
                 q[0] = {~data_i[3:0], data_i[3:0]}; qn = 1; tx_last = 0;
                 ka = (fc[1:0] == 2'b10) && data_i[3:0] == 4'h5; if (ka) begin n_ka = n_ka + 1; qn = 0; end
-                tx_on = 1; nxt <= BURST; l = 2; end
+                tx_on = 1; nxt <= BURST; acc = 1; l = 2; end
             2: begin
                 if (stp) begin tx_last = 1; nxt <= 0; l = 0; after_rx = 0; end
                 else begin
-                    if (nxt) begin if (ka) err("keep-alive has payload"); q[qn] = data_i; qn = qn + 1; end
-                    nxt <= (qn < 2) && (BURST || (thr % 3 == 2)); thr = thr + 1; end end
+                    if (nxt) begin if (ka) err("keep-alive has payload"); q[qn] = data_i; qn = qn + 1; acc = acc + 1; end
+                    // A real chip takes the PID and two bytes on consecutive clocks, the rest one per byte time
+                    nxt <= (qn < ((BURST && acc < 3) ? 3 : 2)) && (BURST || (thr % 3 == 2)); thr = thr + 1; end end
             4: begin ra = data_i;                              // Register write: address consumed
                 if (INJECT && ($random(seed) & 3) == 0) begin nxt <= 0; dir <= 1; vb = ~vb; l = 0; n_abort = n_abort + 1; end
                 else l = 5; end

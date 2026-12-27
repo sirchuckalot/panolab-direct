@@ -4,6 +4,7 @@ Uses the exact selected upstream LiteX-Boards Rev B platform. Bench qualificatio
 """
 from migen import ClockDomain, Instance, Signal, If
 from migen.genlib.cdc import MultiReg
+from migen.genlib.resetsync import AsyncResetSynchronizer
 from litex.gen import LiteXModule
 from litex.soc.cores.clock import S6PLL
 from litex.soc.interconnect.csr import AutoCSR, CSRStatus
@@ -26,7 +27,15 @@ class RescueClock(LiteXModule):
         reset_n = platform.request("rst_n")
         self.comb += pll.reset.eq(~reset_n | self.rst)
         pll.register_clkin(platform.request("clk125"), 125e6)
-        pll.create_clkout(self.cd_sys, clk_freq)
+        pll.create_clkout(self.cd_sys, clk_freq, with_reset=legacy_pll_false_path)
+        if not legacy_pll_false_path:
+            # The same reset LiteX makes, with its input under a name. The clock's lock presets two registers that
+            # exist to take it at any moment, so no clock edge applies to it. ISE would time it through the PLL.
+            self.async_reset = Signal(name_override="g2_sys_async_reset")
+            self.comb += self.async_reset.eq(~pll.locked)
+            self.specials += AsyncResetSynchronizer(self.cd_sys, self.async_reset)
+            self.async_reset.attr.add("keep")
+            platform.add_platform_command('NET "{reset}" TIG;', reset=self.async_reset)
         if legacy_pll_false_path:
             platform.add_false_path_constraints(self.cd_sys.clk, pll.clkin)
 

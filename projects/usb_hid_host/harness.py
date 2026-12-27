@@ -21,14 +21,14 @@ import sys
 import unittest
 from pathlib import Path
 
-from migen import ClockDomain, Instance, Record, Signal
+from migen import ClockDomain, If, Instance, Record, Signal
 from migen.genlib.cdc import MultiReg
 from litex.gen import LiteXModule
 from litex.soc.cores.uart import RS232PHY, UART
 from litex.soc.integration.export import get_csr_csv
 from litex.soc.integration.soc_core import SoCMini
 from litex.soc.interconnect import wishbone
-from litex.soc.interconnect.csr import CSRField, CSRStatus
+from litex.soc.interconnect.csr import CSRField, CSRStatus, CSRStorage
 from litescope import LiteScopeAnalyzer
 
 from shared.source_registry import ROOT, build_output
@@ -36,7 +36,7 @@ from shared.source_registry import ROOT, build_output
 SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
-CORE = ROOT/"third_party/usb_hid_host/8e9a4e97/src"  # The commit project.toml names
+CORE = ROOT/"third_party/usb_hid_host/c7ddc8eb/src"  # The commit project.toml names
 BAUD = 1_000_000  # Inside the chip only. Faster than a cable, so printing hardly slows the firmware.
 
 
@@ -48,7 +48,22 @@ def core_files(folder):
     shutil.copyfile(str(firmware/"fw.hex"), str(folder/"usb_fw.init"))
     skip = ("serv_synth_wrapper.v", "usb_hid_host_v1.v")
     files = [f for d in ("third_party/serv/rtl", "rtl") for f in sorted((CORE/d).glob("*.v")) if f.name not in skip]
-    text = "`define INIT_BRAM_HEX\n" + "\n".join(f.read_text() for f in files)
+    # Only in this copy: a port that shows the ULPI engine's state to LiteScope. The core itself stays as it is.
+    probe = {"usb_hid_host.v": (("    output wire        ulpi_data_oe\n);", "    output wire        ulpi_data_oe,\n"
+                                 "    output wire [11:0] lab_probe\n);"),
+                                (") u_sie_ulpi (\n", ") u_sie_ulpi (\n                    .lab_probe    (lab_probe),\n")),
+             "usb_sie_ulpi.v": (("    output wire              dev_fs\n);", "    output wire              dev_fs,\n"
+                                 "    output wire [11:0]       lab_probe\n);"),
+                                ("\nendmodule", "\n    assign lab_probe = {mode, stat_res, stat_busy, ph, st};\nendmodule"))}
+    parts = []
+    for f in files:
+        part = f.read_text()
+        for old, new in probe.get(f.name, ()):
+            if part.count(old) != 1:
+                raise ValueError(f"the core changed: {old}")
+            part = part.replace(old, new)
+        parts.append(part)
+    text = "`define INIT_BRAM_HEX\n" + "\n".join(parts)
     # The worker wants the name of the memory file in the text. The unused 12 MHz engine has no memory.
     for old, new in (("$readmemh(INIT_HEX, mem);", '$readmemh("usb_fw.init", mem);'),
                      ("initial $readmemh(ROM_HEX, mem);", "")):
@@ -61,27 +76,64 @@ def core_files(folder):
     (folder/"usb.v").write_text(text)
 
 
+class UsbTrace(LiteXModule):
+    """The USB conversation for LiteScope, without the wiggling of every bit, so one recording holds a whole start.
+
+    It changes only when a byte passes, the USB3300 reports something, or the core's own state changes.
+    Start-of-frame ticks are left out. The raw bus stays available as LiteScope's group 0.
+    """
+    def __init__(self, link, probe):
+        dir_, nxt, oe, dir_d = Signal(), Signal(), Signal(), Signal(reset=1)
+        di, do, state = Signal(8), Signal(8), Signal(12)
+        self.sync.usb += [dir_.eq(link.dir), nxt.eq(link.nxt), oe.eq(link.oe), di.eq(link.di), do.eq(link.do),
+                          state.eq(probe), dir_d.eq(dir_)]
+        st, ph = state[0:3], state[3:6]
+        self.byte, self.device, self.flip = Signal(8), Signal(), Signal()       # Last byte, who sent it, new byte
+        self.rx, self.error, self.stir, self.se0 = Signal(), Signal(), Signal(), Signal()
+        self.st, self.rest = Signal(3), Signal(9)
+        real, sent, status = Signal(), Signal(), Signal()
+        self.comb += [real.eq(ph != 0), sent.eq(oe & nxt & ~dir_ & real), status.eq(dir_ & dir_d & ~nxt)]
+        self.sync.usb += [
+            If(real, self.st.eq(st)).Else(self.st.eq(0)),
+            self.rest.eq(state[3:]),                                            # ph, busy, result, mode
+            If(sent, self.byte.eq(do), self.device.eq(0), self.flip.eq(~self.flip)),
+            If(dir_ & dir_d & nxt, self.byte.eq(di), self.device.eq(1), self.flip.eq(~self.flip)),
+            If(~dir_, self.rx.eq(0)).Elif(status, self.rx.eq(di[4])).Elif(nxt, self.rx.eq(1)),
+            If(status & real, self.se0.eq(di[0:2] == 0)),
+            # Since our last packet: did the USB3300 report an error, did the wires move while we waited?
+            If(sent, self.error.eq(0), self.stir.eq(0)).Elif(status,
+                If(di[4:6] == 3, self.error.eq(1)),
+                If((ph == 5) & (di[0:2] == 2), self.stir.eq(1))),
+        ]
+        self.signals = [self.byte, self.device, self.flip, self.rx, self.error, self.stir, self.se0, self.st, self.rest]
+
+
 class UsbCore(LiteXModule):
-    """usb_hid_host with its ULPI side in link, and its state in one register."""
+    """usb_hid_host with its ULPI side in link, its state in one register, and a restart for watching it start."""
     def __init__(self):
         self.link = link = Record([("dir", 1), ("nxt", 1), ("stp", 1), ("di", 8), ("do", 8), ("oe", 1),
                                    ("clk", 1), ("rst_n", 1)])
         self.text = Signal(reset=1)
+        self.probe = Signal(12)
         fields = (("slots", 4), ("type", 3), ("slot", 2), ("attached", 1), ("full_speed", 1), ("error", 1),
                   ("running", 1))
         self.state = CSRStatus(fields=[CSRField(name, size=size) for name, size in fields])
+        # Restarts the core and its firmware only. The USB3300, the hub and LiteScope keep running.
+        self.restart = CSRStorage()
+        restart = Signal()
+        self.specials += MultiReg(self.restart.storage, restart, "usb")
         raw = {name: Signal(size) for name, size in fields}
         self.comb += raw["running"].eq(link.rst_n)
         for name, _ in fields:
             self.specials += MultiReg(raw[name], getattr(self.state.fields, name))
         self.specials += Instance("usb_hid_host",
             p_PHY_ULPI=1, p_BRAM_KB=8, p_COMPRESSED=1, p_ENABLE_UART_DBG=1, p_DBG_BAUD=BAUD,
-            i_usbclk=link.clk, i_usbrst_n=link.rst_n, i_usb_dp_i=0, i_usb_dm_i=0, i_pad_rumble=0,
+            i_usbclk=link.clk, i_usbrst_n=link.rst_n & ~restart, i_usb_dp_i=0, i_usb_dm_i=0, i_pad_rumble=0,
             i_ulpi_dir=link.dir, i_ulpi_nxt=link.nxt, o_ulpi_stp=link.stp,
             i_ulpi_data_i=link.di, o_ulpi_data_o=link.do, o_ulpi_data_oe=link.oe,
             o_dev_connected=raw["slots"], o_dev_type=raw["type"], o_dev_idx=raw["slot"],
             o_root_attached=raw["attached"], o_dev_fs=raw["full_speed"], o_conerr=raw["error"],
-            o_dbg_uart_tx=self.text)
+            o_dbg_uart_tx=self.text, o_lab_probe=self.probe)
 
 
 class Harness(SoCMini):
@@ -109,9 +161,11 @@ class Harness(SoCMini):
         link = self.usb.link
         self.cd_usb = ClockDomain(reset_less=True)
         self.comb += self.cd_usb.clk.eq(link.clk)
-        self.analyzer = LiteScopeAnalyzer([link.dir, link.nxt, link.stp, link.oe, link.di, link.do], depth=4096,
+        self.trace = UsbTrace(link, self.usb.probe)
+        self.analyzer = LiteScopeAnalyzer({0: [link.dir, link.nxt, link.stp, link.oe, link.di, link.do],
+                                           1: self.trace.signals}, depth=32768,
                                           samplerate=60e6, clock_domain="usb", register=True, with_rle=True,
-                                          rle_length=2**16, csr_csv=None)
+                                          rle_length=2**20, csr_csv=None)
         # JTAG, on LiteX's default USER1.
         self.add_jtagbone()
         platform.add_period_constraint(self.jtagbone_phy.cd_jtag.clk, 50.0)

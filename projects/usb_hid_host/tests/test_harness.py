@@ -63,9 +63,9 @@ class HarnessTest(unittest.TestCase):
             self.assertEqual(done.returncode, 0, "\n".join(errors[:10]))
             with log.open("w") as out:
                 try:
-                    subprocess.run(["./obj_dir/Vharness_tb"], cwd=folder, stdout=out, stderr=out, timeout=120)
+                    subprocess.run(["./obj_dir/Vharness_tb"], cwd=folder, stdout=out, stderr=out, timeout=300)
                 except subprocess.TimeoutExpired:
-                    out.write("HARNESS TEST FAILED: stopped after 120 seconds\n")
+                    out.write("HARNESS TEST FAILED: stopped after 300 seconds\n")
             said = log.read_text()
         print("\n" + said)
         self.assertIn("HARNESS TEST PASSED", said)
