@@ -55,6 +55,9 @@ def core_files(folder):
         if text.count(old) != 1:
             raise ValueError(f"the core changed: {old}")
         text = text.replace(old, new)
+    # ISE rejects $clog2 in a localparam, so the same number is worked out with plain comparisons.
+    log2 = "".join(f"(x) <= {2**n} ? {n} : " for n in range(20))
+    text = f"`define USB_CLOG2(x) ({log2}20)\n" + text.replace("$clog2(", "`USB_CLOG2(")
     (folder/"usb.v").write_text(text)
 
 
