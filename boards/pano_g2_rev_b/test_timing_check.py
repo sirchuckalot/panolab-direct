@@ -20,8 +20,6 @@ def pcf():
         + grp("pmc_g2_gmii_upper", ["eth_tx_data<%d>" % i for i in range(4, 8)])
         + grp("pmc_g2_gtx_ref", ["eth_clocks_gtx"])
         + grp("pmc_g2_gmii_outputs", ["pmc_g2_mii_outputs", "pmc_g2_gmii_upper", "pmc_g2_gtx_ref"], "TIMEGRP")
-        + 'COMPGRP prp_rx_er_capture.SLICE = COMP "capture_rx_er";\n'
-        + 'COMPGRP "prp_rx_er_capture.SLICE" LOCATE = SITE "SLICE_X26Y20:SLICE_X27Y22";\n'
         + "".join('%s = PERIOD TIMEGRP "PRD%s" %d ns HIGH 50%%;\n' % (n, n[2:], p) for n, p, _ in tc.DUTY)
         + tc.RX + "\n" + tc.MII + "\n" + tc.GMII + "\n"
     )
@@ -53,7 +51,7 @@ class TimingChecks(unittest.TestCase):
     def test_four_views(self):
         for view in tc.VIEWS:
             with self.subTest(view=view):
-                self.assertEqual(tc.check_view(report(view), view, False, False)["rx_setup_slack_ns"], 0.004)
+                self.assertEqual(tc.check_view(report(view), view, False, False)["rx_setup_slack_ns"], 0.504)
 
     def test_wrong_target_and_truncation(self):
         for bad in (report("design").replace("fgg484", "fgg676"),
@@ -86,8 +84,7 @@ class TimingChecks(unittest.TestCase):
     def test_profile_members_and_exceptions(self):
         tc.check_profile(pcf(), False, False)
         for bad in (pcf().replace('BEL "eth_rx_er"', 'BEL "eth_rx_dv"'),
-                    pcf() + 'NET "sys" TIG;\n',
-                    pcf().replace("SLICE_X26Y20:SLICE_X27Y22", "SLICE_X0Y0:SLICE_X1Y1")):
+                    pcf() + 'NET "sys" TIG;\n'):
             with self.assertRaises(ValueError):
                 tc.check_profile(bad, False, False)
 

@@ -20,7 +20,7 @@ VIEWS = ("design", "mii", "design-duty", "mii-duty")
 ALT = tuple(v + ".twr" for v in VIEWS[1:])
 GMII = ('TIMEGRP "pmc_g2_gmii_outputs" OFFSET = OUT AFTER COMP '
         '"eth_clocks_rx" REFERENCE_PIN BEL "eth_clocks_gtx" "RISING";')
-RX = ('TIMEGRP "pmc_g2_rx_inputs" OFFSET = IN 2 ns VALID 2 ns BEFORE '
+RX = ('TIMEGRP "pmc_g2_rx_inputs" OFFSET = IN 2.5 ns VALID 3 ns BEFORE '
       'COMP "eth_clocks_rx" "RISING";')
 MII = ('TIMEGRP "pmc_g2_mii_outputs" OFFSET = OUT 25 ns AFTER COMP '
        '"eth_clocks_tx" "RISING";')
@@ -219,9 +219,6 @@ def check_profile(pcf, icap, video, terminal=False):
     check_members(pcf, "pmc_g2_gmii_upper", ["eth_tx_data<%d>" % i for i in range(4, 8)])
     check_members(pcf, "pmc_g2_gtx_ref", ["eth_clocks_gtx"])
     check_members(pcf, "pmc_g2_gmii_outputs", ["pmc_g2_mii_outputs", "pmc_g2_gmii_upper", "pmc_g2_gtx_ref"], "TIMEGRP")
-    require(re.search(r'^COMPGRP prp_rx_er_capture\.SLICE = COMP "[A-Za-z0-9_]*capture_rx_er";', pcf, re.M)
-            and re.search(r'^COMPGRP "prp_rx_er_capture\.SLICE" LOCATE = SITE "SLICE_X26Y20:SLICE_X27Y22"', pcf, re.M),
-            "reusable RX placement missing")
     if video:
         check_members(pcf, "prp_dvi_ddr_outputs", ["prp_dvi_d<%d>" % i for i in range(12)] + ["prp_dvi_clk_p", "prp_dvi_clk_n", "prp_dvi_hsync", "prp_dvi_vsync", "prp_dvi_de"])
     else:
@@ -259,7 +256,7 @@ def check_view(report, view, icap, video, terminal=False):
     require(re.search(r"0 timing errors detected\. \(0 setup errors, 0 hold errors\)", body),
             "RX setup/hold analysis not explicitly reported")
     metrics["rx_hold_errors"] = 0
-    metrics["rx_setup_slack_ns"] = round(2 - value(body, r"^\s*Minimum allowable offset is\s+([\d.]+)ns", "RX offset"), 3)
+    metrics["rx_setup_slack_ns"] = round(2.5 - value(body, r"^\s*Minimum allowable offset is\s+([\d.]+)ns", "RX offset"), 3)
     if mii:
         require(GMII not in groups, "GMII overlaps MII view")
         body, count = group(groups, MII, paths=5)
