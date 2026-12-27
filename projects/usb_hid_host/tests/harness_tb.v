@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reads and writes the scratch register over JTAG, bit by bit, and over the PMC's window. Then reads the
-// USB core's first line of text, with the simulated USB3300 connected and no USB device.
+// USB core's first line of text and LiteScope's recording of its first ULPI command, with the simulated
+// USB3300 connected and no USB device.
 `timescale 1ns/1ps
 module harness_tb;
     reg         clk = 0, rst_n = 0;
@@ -87,7 +88,12 @@ module harness_tb;
     reg [8*31-1:0] line = 0;
     initial begin
         $display("simulation started"); $fflush;
-        #100 rst_n = 1; #1000 usb_rst_n = 1;
+        #100 rst_n = 1; #1000;
+        // LiteScope: 64 samples, 4 of them before the core drives 8A (write OTG Control).
+        // Bits: dir 0, nxt 1, stp 2, oe 3, di 11:4, do 19:12.
+        bus(1, 32'h12010, 32'hFF008); bus(1, 32'h12014, 32'h8A008); bus(1, 32'h1200C, 1);
+        bus(1, 32'h12030, 4); bus(1, 32'h1202C, 64); bus(1, 32'h12024, 1); bus(1, 32'h12004, 1);
+        #90_000 usb_rst_n = 1;                                          // it clears its memory first
         repeat (5) tick(1, 0);
         tick(0, 0);
         tick(1, 0); tick(1, 0); tick(0, 0); tick(0, 0);                 // Shift-IR
@@ -116,6 +122,17 @@ module harness_tb;
         if (line == HELLO) $display("PASS [USB text]: %s", line[8*31-1:8]);
         else begin $display("FAIL [USB text]: %s", line); fails = fails + 1; end
         bus(0, 32'h11800, 0);                    check(" USB", 32'h11800, got, 32'h1000);   // running, nothing attached
+        // The recording: 8A at sample 4, then its data 66, then STP
+        bus(0, 32'h12028, 0);                    check("SCOP", 32'h12028, got, 32'd1);      // done
+        n_got = 0;
+        for (c = 0; c < 64; c = c + 1) begin
+            bus(0, 32'h12038, 0);
+            if (c == 4 && got[3] && got[19:12] == 8'h8A)          n_got = 1;
+            else if (n_got == 1 && got[3] && got[19:12] == 8'h66) n_got = 2;
+            else if (n_got == 2 && got[2])                        n_got = 3;
+        end
+        if (n_got == 3) $display("PASS [LiteScope]: 8a 66 stop");
+        else begin $display("FAIL [LiteScope]: got to step %0d of 3", n_got); fails = fails + 1; end
         if (fails) begin $display("HARNESS TEST FAILED: %0d", fails); $fatal(1); end
         $display("HARNESS TEST PASSED");
         $finish;

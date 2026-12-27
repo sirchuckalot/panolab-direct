@@ -9,6 +9,7 @@ One LiteX bus with two ways in. Both see the same registers at the same addresse
 
 On the bus: LiteX's scratch register and name string, the state of the USB core, and the core's debug
 text in a LiteX UART called usb_text. Read it with litex_term crossover --crossover-name usb_text.
+LiteScope, called analyzer, records the ULPI bus in the USB clock. Use litescope_cli with analyzer.csv.
 """
 import argparse
 import json
@@ -20,7 +21,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from migen import Instance, Record, Signal
+from migen import ClockDomain, Instance, Record, Signal
 from migen.genlib.cdc import MultiReg
 from litex.gen import LiteXModule
 from litex.soc.cores.uart import RS232PHY, UART
@@ -28,6 +29,7 @@ from litex.soc.integration.export import get_csr_csv
 from litex.soc.integration.soc_core import SoCMini
 from litex.soc.interconnect import wishbone
 from litex.soc.interconnect.csr import CSRField, CSRStatus
+from litescope import LiteScopeAnalyzer
 
 from shared.source_registry import ROOT, build_output
 
@@ -80,7 +82,7 @@ class UsbCore(LiteXModule):
 
 
 class Harness(SoCMini):
-    csr_map = {"ctrl": 0, "identifier_mem": 1, "usb_text": 2, "usb": 3}
+    csr_map = {"ctrl": 0, "identifier_mem": 1, "usb_text": 2, "usb": 3, "analyzer": 4}
     mem_map = {"csr": APP_BASE}
 
     def __init__(self, platform):
@@ -100,6 +102,13 @@ class Harness(SoCMini):
         wires = Record([("tx", 1), ("rx", 1)])
         self.comb += wires.rx.eq(self.usb.text)
         self.usb_text = UART(RS232PHY(wires, SYS_CLK, BAUD), rx_fifo_depth=2048, rx_fifo_rx_we=True)
+        # LiteScope on the ULPI bus. With --rle, clocks without a change take almost no memory.
+        link = self.usb.link
+        self.cd_usb = ClockDomain(reset_less=True)
+        self.comb += self.cd_usb.clk.eq(link.clk)
+        self.analyzer = LiteScopeAnalyzer([link.dir, link.nxt, link.stp, link.oe, link.di, link.do], depth=4096,
+                                          samplerate=60e6, clock_domain="usb", register=True, with_rle=True,
+                                          rle_length=2**16, csr_csv=None)
         # JTAG, on LiteX's default USER1.
         self.add_jtagbone()
         platform.add_period_constraint(self.jtagbone_phy.cd_jtag.clk, 50.0)
@@ -143,8 +152,9 @@ def build(out, mac):
     platform = Platform(revision="b")
     soc = BoardHarness(platform, mac)
     # board.py stages the file names of the PMC build, so this build uses the same ones.
-    platform.build(soc, build_dir=str(out/"gateware"), build_name="pmc", run=False)
+    names = platform.build(soc, build_dir=str(out/"gateware"), build_name="pmc", run=False)
     (out/"csr.csv").write_text(soc.map())
+    soc.analyzer.export_csv(names, str(out/"analyzer.csv"))
     core_files(out/"gateware")
     with (out/"gateware/usb.v").open("a") as usb:
         usb.write((ROOT/"boards/pano_g2_rev_b/usb3300.v").read_text())
