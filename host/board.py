@@ -6,6 +6,7 @@
   python3 host/board.py identity   store the address and serial number from the board's label
   python3 host/board.py build      compile the PMC for that board
   python3 host/board.py build usb_hid_host   the same PMC with the USB test harness
+                                   (add t1 to t4 for another placement, after a very close timing miss)
   python3 host/board.py load       run that PMC from the FPGA's memory
 
 Nothing here writes the flash. Switching the board off and on always brings back the design in it.
@@ -214,7 +215,24 @@ def stored():
     return json.loads((PRIVATE / "board.json").read_text())
 
 
-def build(project=None):
+def timing(report):
+    """The worst path of every failing constraint, and by how much the worst of all fails."""
+    worst = 0.0
+    for part in re.split(r"(?m)^Timing constraint: ", report)[1:]:
+        paths = [(float(m[1]), m.start()) for m in re.finditer(r"(?m)^Slack[^:\n]*:\s*(-[\d.]+)ns", part)]
+        if not paths:
+            continue
+        slack, at = min(paths)
+        worst = min(worst, slack)
+        ends = [m[1] for m in re.finditer(r"(?m)^\s+(?:Source|Destination):\s+(\S+)", part[at:])][:2]
+        print(f"  {slack} ns  {' -> '.join(ends)}\n      {part.split(';')[0][:110]}", flush=True)
+    return worst
+
+
+def build(*options):
+    project = "usb_hid_host" if "usb_hid_host" in options else None
+    # Same design, another starting point for the placer. The harness does best with the second.
+    place = options[-1] if options and options[-1] != project else "t2" if project else "t1"
     stored()
     spec = importlib.util.spec_from_file_location("steps", str(ROOT / "host/install-containers.py"))
     steps = importlib.util.module_from_spec(spec)
@@ -230,21 +248,20 @@ def build(project=None):
     source = {"project": project, "entry": "harness.py"} if project else {}
     stage.parent.mkdir(exist_ok=True)
     steps.pmc_source(WORK / "source", stage, "--device-config", "/repo/build/board/board.json", **source)
-    # Same design, another starting point for the placer. The harness just misses with the normal one.
-    for start in ("-t2", "-t3", "-t4", "") if project else ("", "-t2", "-t3", "-t4"):
-        print(f"Compiling it with ISE, about 8 minutes (placement {start[2:] or 1})", flush=True)
-        results = steps.job(*folders, stage.name, "ise14-implementation-litex" + start)
-        report = (results / "design.twr").read_text(errors="replace")
-        errors = re.search(r"^Timing errors: (\d+)", report, re.M)
-        if not errors:
-            raise Stop("ISE did not report the timing. Do not load this design.")
-        if errors[1] == "0":
-            break
-        print(f"{errors[1]} timing errors", flush=True)
-        # Or the next round would pick up this finished job again.
+    # One try only. A real timing problem fails in every placement, so say what fails and stop.
+    print(f"Compiling it with ISE, about 8 minutes (placement {place})", flush=True)
+    results = steps.job(*folders, stage.name, "ise14-implementation-litex" + ("" if place == "t1" else "-" + place))
+    report = (results / "design.twr").read_text(errors="replace")
+    errors = re.search(r"^Timing errors: (\d+)", report, re.M)
+    if not errors:
+        raise Stop("ISE did not report the timing. Do not load this design.")
+    if errors[1] != "0":
+        # Or the next build would pick up this finished job again.
         (steps.RECORD / f"job-{stage.name}").unlink()
-    else:
-        raise Stop("every placement has timing errors. Do not load this design.")
+        print(f"{errors[1]} timing errors. The worst path of each kind:", flush=True)
+        close = -0.1 < timing(report) < 0
+        raise Stop("do not load this design. " + ("It is a very close miss: another placement may do, t1 to t4."
+                                                  if close else "Fix the design, another placement will not help."))
     shutil.copyfile(str(results / "design.bit"), str(WORK / "part"))
     (WORK / "part").rename(WORK / "pmc-memory-only.bit")
     print("BOARD BUILD OK: 0 timing errors. Next: python3 host/board.py load")
@@ -317,8 +334,7 @@ def load():
 
 def main():
     commands = {f.__name__: f for f in (check, copy, identity, build, load)}
-    if len(sys.argv) < 2 or sys.argv[1] not in commands or sys.argv[2:] not in ([], ["usb_hid_host"]) \
-            or (sys.argv[2:] and sys.argv[1] != "build"):
+    if not re.fullmatch(r"check|copy|identity|load|build( usb_hid_host)?( t[1-4])?", " ".join(sys.argv[1:])):
         sys.exit(__doc__)
     if os.getuid() == 0:
         sys.exit("STOP: run this as your own user, not with sudo")

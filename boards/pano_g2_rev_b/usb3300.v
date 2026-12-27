@@ -24,7 +24,7 @@ module g2_usb3300 (
         .CLKIN(ref125), .RST(rst), .FREEZEDCM(1'b0), .PROGCLK(1'b0), .PROGEN(1'b0), .PROGDATA(1'b0),
         .CLKFX(fx), .LOCKED(lock24));
     BUFG buf24 (.I(fx), .O(ref24));
-    wire stop = rst || !lock24;
+    wire stop = !lock24;    // rst drops the lock, so it needs no path of its own into this clock
     ODDR2 #(.DDR_ALIGNMENT("NONE"), .INIT(1'b0), .SRTYPE("ASYNC")) out24 (
         .C0(ref24), .C1(~ref24), .CE(1'b1), .D0(1'b1), .D1(1'b0), .R(stop), .S(1'b0), .Q(ref24_pad));
 
