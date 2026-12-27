@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Reads and writes the scratch register over JTAG, bit by bit, and over the PMC's window.
+`timescale 1ns/1ps
+module harness_tb;
+    reg         clk = 0, rst_n = 0;
+    reg  [29:0] adr = 0;
+    reg  [31:0] dat_w = 0;
+    reg         cyc = 0, we = 0;
+    wire [31:0] dat_r;
+    wire        ack, err;
+    integer     fails = 0;
+    always #4 clk = ~clk;
+
+    harness dut (.clk125(clk), .rst_n(rst_n), .window_adr(adr), .window_dat_w(dat_w), .window_dat_r(dat_r),
+                 .window_sel(4'hf), .window_cyc(cyc), .window_stb(cyc), .window_ack(ack), .window_we(we),
+                 .window_err(err));
+
+    // ---- JTAG, at 10 MHz ----
+    `define TAP dut.BSCAN_SPARTAN6
+    reg last;
+    task tick(input tms, input tdi); begin
+        `TAP.tms = tms; `TAP.tdi = tdi;
+        #50 last = `TAP.tdo; `TAP.tck = 1;
+        #50 `TAP.tck = 0;
+    end endtask
+    integer i;
+    reg [31:0] got = 0;
+    integer    n_got = 0;
+    // One LiteX JTAG word: ready, 8 data bits, valid, padding
+    task word(input valid, input [7:0] b);
+        reg [10:0] out, in;
+        begin
+            out = {1'b0, valid, b, 1'b1};
+            tick(1, 0); tick(0, 0); tick(0, 0);
+            for (i = 0; i < 11; i = i + 1) begin tick(i == 10, out[i]); in[i] = last; end
+            tick(1, 0); tick(0, 0);
+            if (in[9] === 1'b1) begin got = {got[23:0], in[8:1]}; n_got = n_got + 1; end
+            if (valid && in[0] !== 1'b1) begin $display("FAIL: JTAG input not ready"); fails = fails + 1; end
+        end
+    endtask
+    task jtag_head(input [7:0] cmd, input [31:0] a); begin
+        word(1, cmd); word(1, 8'd1);
+        word(1, {2'd0, a[31:26]}); word(1, a[25:18]); word(1, a[17:10]); word(1, a[9:2]);
+    end endtask
+    task jtag_write(input [31:0] a, input [31:0] d); begin
+        jtag_head(8'h01, a);
+        word(1, d[31:24]); word(1, d[23:16]); word(1, d[15:8]); word(1, d[7:0]);
+        word(0, 0); word(0, 0);
+    end endtask
+    integer k;
+    task jtag_read(input [31:0] a, input [31:0] want); begin
+        n_got = 0; got = 32'hx;
+        jtag_head(8'h02, a);
+        for (k = 0; k < 20 && n_got < 4; k = k + 1) word(0, 0);
+        check("JTAG", a, got, want);
+    end endtask
+
+    // ---- The PMC's window: word numbers from the start of the window ----
+    integer w8;
+    task bus(input w, input [31:0] a, input [31:0] d); begin
+        @(posedge clk); #1 adr = (a - 32'h10000) >> 2; dat_w = d; we = w; cyc = 1;
+        w8 = 0;
+        @(posedge clk);
+        while (ack !== 1'b1 && err !== 1'b1 && w8 < 1000) begin @(posedge clk); w8 = w8 + 1; end
+        if (w8 == 1000) begin $display("FAIL: the PMC window got no answer (ack=%b err=%b)", ack, err); fails = fails + 1; end
+        got = dat_r; #1 cyc = 0; we = 0;
+    end endtask
+    task check(input [31:0] path, input [31:0] a, input [31:0] g, input [31:0] want); begin
+        if (g !== want) begin $display("FAIL [%s %h]: %h, expected %h", path, a, g, want); fails = fails + 1; end
+        else $display("PASS [%s %h]: %h", path, a, g);
+        $fflush;
+    end endtask
+
+    always #20_000 begin $display("  %0d us simulated", $time/1000); $fflush; end
+    initial begin #1_000_000 $display("HARNESS TEST FAILED: too long"); $fatal(1); end
+    initial begin
+        $display("simulation started"); $fflush;
+        #100 rst_n = 1; #1000;
+        repeat (5) tick(1, 0);
+        tick(0, 0);
+        tick(1, 0); tick(1, 0); tick(0, 0); tick(0, 0);                 // Shift-IR
+        for (i = 0; i < 6; i = i + 1) tick(i == 5, 6'h02 >> i & 1);     // USER1
+        tick(1, 0); tick(0, 0);
+        word(0, 0);                                                     // first word tells it we listen
+        jtag_read(32'h10000, 32'h12345678);                             // LiteX's start value
+        bus(0, 32'h10000, 0);                    check(" PMC", 32'h10000, got, 32'h12345678);
+        jtag_write(32'h10000, 32'hA5C30F96);
+        bus(0, 32'h10000, 0);                    check(" PMC", 32'h10000, got, 32'hA5C30F96);
+        bus(1, 32'h10000, 32'h0BADF00D);
+        jtag_read(32'h10000, 32'h0BADF00D);
+        jtag_read(32'h10800, "u");                                      // name string: u, s, b
+        jtag_read(32'h10804, "s");
+        bus(0, 32'h10808, 0);                    check(" PMC", 32'h10808, got, "b");
+        jtag_read(32'h00000, 32'hFFFFFFFF);                             // PMC's page: not reachable over JTAG
+        jtag_read(32'h10004, 32'd1);                                    // and counted as one bus error
+        bus(0, 32'h10000, 0);                    check(" PMC", 32'h10000, got, 32'h0BADF00D);
+        if (fails) begin $display("HARNESS TEST FAILED: %0d", fails); $fatal(1); end
+        $display("HARNESS TEST PASSED");
+        $finish;
+    end
+endmodule

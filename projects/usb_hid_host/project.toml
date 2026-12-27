@@ -1,0 +1,27 @@
+schema = "panolab-project-v1"
+name = "usb_hid_host"
+version = "0.1"
+description = "Test harness for the usb_hid_host core on the Pano G2: one LiteX bus, reached over Ethernet (PMC) and JTAG (JTAGBone)"
+board = "pano_g2_rev_b"
+fpga = "xc6slx150-2-fgg484"
+toolchain = "modern-source-build"
+vendor_implementation = "ISE 14.7"
+build_entry = "projects/usb_hid_host/harness.py"
+test_entry = "projects/usb_hid_host/harness.py"
+source_roots = ["projects/usb_hid_host", "shared/pmc", "boards/pano_g2_rev_b"]
+license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
+license_files = ["LICENSE", "LICENSES/README.md"]
+acceptance = "Simulation of both host paths, 0 timing errors in ISE, then the scratch register read and written over Ethernet and JTAG on the board"
+
+[[dependencies]]
+name = "migen"
+revision = "22514969"
+[[dependencies]]
+name = "litex"
+revision = "afed6623-pristine"
+[[dependencies]]
+name = "liteeth"
+revision = "a54c730c-pristine"
+[[dependencies]]
+name = "litex-boards"
+revision = "2ccda127"
