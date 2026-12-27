@@ -332,8 +332,8 @@ def attach_g2_management(top, platform, *, freq, management_mac, board_id,
     """
     from liteeth.phy import LiteEthPHY
     from shared.pmc.core import PanoLabManagementCore
-    if platform.device != "xc6slx150-2-fgg484" or freq != 125_000_000:
-        raise ValueError("G2 Rev B management baseline requires LX150 -2 and 125 MHz")
+    if platform.device != "xc6slx150-2-fgg484" or freq not in (125_000_000, 62_500_000):
+        raise ValueError("G2 Rev B management baseline requires LX150 -2 and 125 or 62.5 MHz")
     if (slots is None) != (spi_read_opcode is None):
         raise ValueError("slot map and read opcode must be supplied together")
     # PLL input and output are related clocks. Do not inherit Rescue's

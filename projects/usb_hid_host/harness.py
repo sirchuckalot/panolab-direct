@@ -25,7 +25,7 @@ from litex.soc.interconnect import wishbone
 
 from shared.source_registry import ROOT, build_output
 
-SYS_CLK = 125_000_000
+SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
 
