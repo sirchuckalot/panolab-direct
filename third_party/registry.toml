@@ -61,6 +61,10 @@ path = "openfpgaloader/ea44bb1beab9057da40815ef34df3e5b05938e76"
 revision = "d2470e5c78bbc638d92ddfe7ff03010e39ce6d47"
 path = "xc3sprog/d2470e5c78bbc638d92ddfe7ff03010e39ce6d47"
 
+[snapshots."usb_hid_host"]
+revision = "8e9a4e97"
+path = "usb_hid_host/8e9a4e97"
+
 [snapshots."litescope"]
 revision = "b28dccce"
 path = "litescope/b28dccce"

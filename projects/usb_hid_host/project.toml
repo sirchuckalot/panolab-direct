@@ -25,3 +25,6 @@ revision = "a54c730c-pristine"
 [[dependencies]]
 name = "litex-boards"
 revision = "2ccda127"
+[[dependencies]]
+name = "usb_hid_host"
+revision = "8e9a4e97"

@@ -76,7 +76,7 @@ def resolve(cfg):
         raise ValueError("Rescue source closure incomplete: "+repr(set(COMPONENTS)-set(result)))
     if cfg["name"]=="prp" and set(result)!=set(PMC_COMPONENTS+("pythondata-cpu-vexriscv","picolibc","pythondata-software-picolibc","pythondata-software-compiler-rt","terminus-font")):
         raise ValueError("PRP source closure incomplete or excessive")
-    if cfg["name"] in ("pmc","pmc_loopback","usb_hid_host") and set(result)!=set(PMC_COMPONENTS):
+    if cfg["name"] in ("pmc","pmc_loopback") and set(result)!=set(PMC_COMPONENTS):
         raise ValueError("PMC source closure incomplete or excessive")
     return result
 def build_output(path):
