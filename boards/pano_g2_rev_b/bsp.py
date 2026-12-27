@@ -2,7 +2,7 @@
 
 Uses the exact selected upstream LiteX-Boards Rev B platform. Bench qualification pending.
 """
-from migen import ClockDomain, Signal, If
+from migen import ClockDomain, Instance, Signal, If
 from migen.genlib.cdc import MultiReg
 from litex.gen import LiteXModule
 from litex.soc.cores.clock import S6PLL
@@ -65,7 +65,12 @@ class RescueButton(LiteXModule, AutoCSR):
 
 
 def add_g2_reference_rx_timing(platform, clocks, pads):
-    """Historical G2 receive pin timing, provisional qualification target.
+    """What the network chip delivers at the ten receive pins: data steady 2.5 ns before its clock edge to 0.5 after.
+
+    That is GMII's rule for the sending chip, and what Tom Verbeure's G2 design uses. GMII's 2 and 0 ns at the
+    receiver cannot be met by a Spartan-6 at gigabit speed. Xilinx says so for its own Ethernet core (DS818, DS297)
+    and asks for board margin and a fitting IODELAY setting instead. The history of the older 2 ns limit:
+
 
     Pano Blocks 09921e09fc7bdf52e131e031690d45629e3e0ce0,
     cores/g2/ethernet_mac/eth_g2.ucf: OFFSET IN 2 ns VALID 2 ns
@@ -83,7 +88,7 @@ def add_g2_reference_rx_timing(platform, clocks, pads):
         platform.add_platform_command(
             'NET "{pin}" TNM = "pmc_g2_rx_inputs";', pin=pin)
     platform.add_platform_command(
-        'TIMEGRP "pmc_g2_rx_inputs" OFFSET = IN 2 ns VALID 2 ns BEFORE "{rx}" RISING;',
+        'TIMEGRP "pmc_g2_rx_inputs" OFFSET = IN 2.5 ns VALID 3 ns BEFORE "{rx}" RISING;',
         rx=clocks.rx)
 
 
@@ -123,25 +128,57 @@ def add_g2_reference_tx_timing(platform, clocks, pads):
 
 
 class PanoG2ReceiveCapture(LiteXModule):
-    """Board pin capture; preserve the native receiver and aligned RX_ER.
+    """The ten GMII receive pins, caught as Xilinx does it on Spartan-6 (gmii_if of the Tri-Mode Ethernet MAC, UG138):
 
-    The original routed source-to-SRL path has negligible setup margin.
-    The IOB capture trial gave +1.983 ns setup but -1.488 ns hold.
-    Keep a distinct aligned fabric register stage, prevent SRL
-    absorption and IOB packing, and retain the original OFFSET window.
-    Both setup and hold must pass in the actual routed implementation.
-    Keep the native PHY's internal pipeline unchanged.
+        clock pin -> BUFIO2 -> IOCLK  -> the flip-flops in the pins
+                            -> DIVCLK -> LiteEth's BUFG -> the rest of the receiver
+        data pin  -> IODELAY2, fixed -> flip-flop in the pin
+
+    No routed wire takes part, so the timing at the pins does not depend on the rest of the design.
+    Simulations leave clocks out and get the same flip-flops without the Xilinx parts.
     """
-    def __init__(self, pads):
+    # IODELAY2 steps, set for this chip and board as Xilinx asks. With 10, ISE found the pins to need 0.954 ns
+    # before the clock edge and 0.742 after it. The network chip delivers 2.5 and 0.5, so the data has to come later.
+    DELAY = 32
+
+    def __init__(self, pads, clocks=None):
         from types import SimpleNamespace
         self.pads = SimpleNamespace(**{entry[0]:getattr(pads,entry[0])
                                        for entry in pads.layout})
+        if clocks is not None:
+            divided = Signal()
+            self.cd_eth_rx_io = ClockDomain(reset_less=True)
+            self.specials += [
+                Instance("BUFIO2", p_DIVIDE=1, p_DIVIDE_BYPASS="TRUE",
+                    i_I=clocks.rx, o_IOCLK=self.cd_eth_rx_io.clk, o_DIVCLK=divided, o_SERDESSTROBE=Signal())]
+            # ISE adds the pin's own input buffer. One added here collides with the period constraint on the pin.
+            self.clocks = clocks
+            self.divided = divided
         for name in ("rx_data", "rx_dv", "rx_er"):
             pin = getattr(pads,name)
             captured = Signal.like(pin, name="capture_"+name, reset_less=True)
-            captured.attr.update({("iob","false"), "no_shreg_extract", "keep"})
+            captured.attr.update({("iob","true"), "no_shreg_extract"})
             setattr(self.pads,name,captured)
-            self.sync.eth_rx += captured.eq(pin)
+            if clocks is None:
+                self.sync.eth_rx += captured.eq(pin)
+                continue
+            delayed = Signal(len(pin))
+            for i in range(len(pin)):
+                buffered = Signal()
+                self.specials += [
+                    Instance("IBUF", i_I=pin[i], o_O=buffered),
+                    Instance("IODELAY2", p_IDELAY_TYPE="FIXED", p_IDELAY_VALUE=self.DELAY, p_DELAY_SRC="IDATAIN",
+                        i_IDATAIN=buffered, o_DATAOUT=delayed[i], i_T=1, i_ODATAIN=0, i_CAL=0, i_CE=0, i_CLK=0,
+                        i_INC=0, i_IOCLK0=0, i_IOCLK1=0, i_RST=0)]
+            self.sync.eth_rx_io += captured.eq(delayed)
+
+    def drive(self, phy):
+        """Feed LiteEth's receive BUFG from the BUFIO2. DIVCLK reaches clock parts only, so nothing else gets it."""
+        found = [item for x in phy.crg._fragment.specials if isinstance(x, Instance) and x.of == "BUFG"
+                 for item in x.items if isinstance(item, Instance.Input) and item.expr is self.clocks.rx]
+        if len(found) != 1:
+            raise ValueError("expected exactly one native receive clock buffer")
+        found[0].expr = self.divided
 
 
 class PanoG2ReceiveError(LiteXModule):
@@ -242,6 +279,10 @@ class Spartan6ICAP(LiteXModule):
                  0x32c1, (spi_read_opcode << 8) | (fallback >> 16),
                  0x30a1, 0x000e, 0x2000]
         count = Signal(max=len(words)+1)
+        # The sequencer works one clock ahead. Registers that only feed the ICAP take over its result, at the
+        # same moment as before: eight sys clocks ahead of the ICAP edge.
+        ce, word, finished = Signal(reset=1), Signal(16, reset=0xffff), Signal()
+        self.sync += [self.ce.eq(ce), self.word.eq(word), self.done.eq(finished)]
         self.fsm = fsm = FSM(reset_state="WAIT")
         fsm.act("WAIT",
             self.ready.eq(1),
@@ -250,17 +291,17 @@ class Spartan6ICAP(LiteXModule):
                 NextValue(count, 0),
                 NextState("WRITE")))
         fsm.act("WRITE",
-            If(phase == 15,
+            If(phase == 14,
                 If(count == len(words),
-                    NextValue(self.ce, 1),
+                    NextValue(ce, 1),
                     NextState("DONE")
                 ).Else(
-                    NextValue(self.ce, 0),
-                    Case(count, {i: NextValue(self.word, w) for i,w in enumerate(words)}),
+                    NextValue(ce, 0),
+                    Case(count, {i: NextValue(word, w) for i,w in enumerate(words)}),
                     NextValue(count, count+1))))
         # IPROG normally destroys this fabric. Never automatically retry or
         # accept another request if configuration did not restart.
-        fsm.act("DONE", self.done.eq(1))
+        fsm.act("DONE", finished.eq(1))
         if not simulation:
             self.specials += Instance("ICAP_SPARTAN6", i_CLK=self.clock,
                 i_CE=self.ce, i_WRITE=0, i_I=self.wire_data,
@@ -276,8 +317,8 @@ class Spartan6ICAP(LiteXModule):
         # input. WRITE is tied low, not a timed fabric signal.
         # This constrains routing, not intrinsic setup/hold or C-to-Q.
         # The sequencer registers data/CE eight sys cycles before sampling.
-        self.word.attr.add("keep")
-        self.ce.attr.add("keep")
+        self.word.attr.update({"keep", "no_shreg_extract"})
+        self.ce.attr.update({"keep", "no_shreg_extract"})
         for i in range(16):
             platform.add_platform_command(
                 'NET "{word}('+str(i)+')" MAXDELAY = 2 ns;', word=self.word)
@@ -301,21 +342,6 @@ class Spartan6ICAP(LiteXModule):
 
 
 
-
-def add_prp_rx_capture_placement(platform, capture):
-    """PRP-3/R4 board-specific RX_ER placement trial.
-
-    Exact LOC at X27Y22 fixed RX setup but perturbed internal 125 MHz
-    UDP timing (job 1796419495501337204). Retain the observed passing
-    neighborhood instead, allowing the placer to choose a site and
-    optimize the complete design. Both setup and hold must pass.
-    No change to capture logic, clock frequencies or timing targets.
-    """
-    platform.add_platform_command(
-        'INST "{rx_er}" AREA_GROUP = "prp_rx_er_capture";',
-        rx_er=capture.pads.rx_er)
-    platform.add_platform_command(
-        'AREA_GROUP "prp_rx_er_capture" RANGE = SLICE_X26Y20:SLICE_X27Y22;')
 
 def attach_g2_management(top, platform, *, freq, management_mac, board_id,
                          image_id, image_slot, qualified_slots,
@@ -342,9 +368,10 @@ def attach_g2_management(top, platform, *, freq, management_mac, board_id,
     platform.add_period_constraint(platform.lookup_request("clk125"), 8.0)
     clocks = platform.request("eth_clocks")
     eth_pads = platform.request("eth")
-    top.rx_capture = PanoG2ReceiveCapture(eth_pads)
-    top.phy = LiteEthPHY(clocks, top.rx_capture.pads, clk_freq=freq,
+    top.rx_capture = PanoG2ReceiveCapture(eth_pads, clocks)
+    top.phy = LiteEthPHY(top.rx_capture.clocks, top.rx_capture.pads, clk_freq=freq,
                          with_hw_init_reset=False)
+    top.rx_capture.drive(top.phy)
     # Rev B physical GMII correction: forward GTX half a cycle from the
     # native data launch edge. In MII both DDR inputs remain high; internal
     # PHY clocks, native MAC logic and the pinned upstream source are unchanged.
@@ -360,7 +387,6 @@ def attach_g2_management(top, platform, *, freq, management_mac, board_id,
     platform.add_period_constraint(clocks.rx, 8.0)
     platform.add_period_constraint(clocks.tx, 40.0)
     add_g2_reference_rx_timing(platform, clocks, eth_pads)
-    add_prp_rx_capture_placement(platform, top.rx_capture)
     add_g2_reference_tx_timing(platform, clocks, eth_pads)
     # The native GMII/MII mux may select the 125 MHz RX clock. Constrain
     # its generated TX domain at the fastest real mode, not just the

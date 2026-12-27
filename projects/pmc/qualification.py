@@ -53,9 +53,10 @@ def build(cfg, paths, out, *, icap_fixture=False, application_hook=None):
     platform.add_period_constraint(platform.lookup_request("clk125"), 8.0)
     clocks = platform.request("eth_clocks")
     eth_pads = platform.request("eth")
-    top.rx_capture = PanoG2ReceiveCapture(eth_pads)
-    top.phy = LiteEthPHY(clocks, top.rx_capture.pads, clk_freq=freq,
+    top.rx_capture = PanoG2ReceiveCapture(eth_pads, clocks)
+    top.phy = LiteEthPHY(top.rx_capture.clocks, top.rx_capture.pads, clk_freq=freq,
                          with_hw_init_reset=False)
+    top.rx_capture.drive(top.phy)
     top.phy_receive = PanoG2ReceiveError(top.phy, top.rx_capture.pads)
     # Physical input clocks; routed reference analysis is documented in README.
     platform.add_period_constraint(clocks.rx, 8.0)
@@ -92,7 +93,7 @@ def build(cfg, paths, out, *, icap_fixture=False, application_hook=None):
     for name,period in (("clk125",8.0),("eth_clocks_rx",8.0),("eth_clocks_tx",40.0),("eth_tx_clk",8.0)):
         if f'PERIOD "PRD{name}" {period} ns' not in ucf:
             raise ValueError(f"missing generated clock period: {name}")
-    if ucf.count('TNM = "pmc_g2_rx_inputs";') != 10 or 'OFFSET = IN 2 ns VALID 2 ns BEFORE "eth_clocks_rx" RISING;' not in ucf:
+    if ucf.count('TNM = "pmc_g2_rx_inputs";') != 10 or 'OFFSET = IN 2.5 ns VALID 3 ns BEFORE "eth_clocks_rx" RISING;' not in ucf:
         raise ValueError("missing G2 reference receive timing constraint")
     for group, count in (("pmc_g2_mii_outputs",5),("pmc_g2_gmii_upper",4),("pmc_g2_gtx_ref",1)):
         if ucf.count(f'TNM = "{group}";') != count:

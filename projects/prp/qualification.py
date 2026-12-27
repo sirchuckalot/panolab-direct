@@ -165,7 +165,7 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None, ic
     for name,period in (("clk125",8.0),("eth_clocks_rx",8.0),("eth_clocks_tx",40.0),("eth_tx_clk",8.0)):
         if f'PERIOD "PRD{name}" {period} ns' not in ucf:
             raise ValueError(f"missing generated clock period: {name}")
-    if ucf.count('TNM = "pmc_g2_rx_inputs";') != 10 or 'OFFSET = IN 2 ns VALID 2 ns BEFORE "eth_clocks_rx" RISING;' not in ucf:
+    if ucf.count('TNM = "pmc_g2_rx_inputs";') != 10 or 'OFFSET = IN 2.5 ns VALID 3 ns BEFORE "eth_clocks_rx" RISING;' not in ucf:
         raise ValueError("missing G2 reference receive timing constraint")
     for group, count in (("pmc_g2_mii_outputs",5),("pmc_g2_gmii_upper",4),("pmc_g2_gtx_ref",1)):
         if ucf.count(f'TNM = "{group}";') != count:
@@ -178,13 +178,7 @@ def build(cfg, paths, out, *, icap_fixture=False, slot=0, device_config=None, ic
             raise ValueError("missing G2 reference transmit timing statement")
     if "crg_clkin_signal" in ucf or 'TIGsys_clk' in ucf:
         raise ValueError("unexpected legacy PLL false-path constraint")
-    import re
-    rx_targets = re.findall(r'^INST "([A-Za-z0-9_]*capture_rx_er)" AREA_GROUP = "prp_rx_er_capture";$', ucf, re.M)
-    if len(rx_targets) != 1 or ucf.count('AREA_GROUP "prp_rx_er_capture" RANGE = SLICE_X26Y20:SLICE_X27Y22;') != 1:
-        raise ValueError("missing RX_ER placement trial constraint")
     rtl = (out/"gateware/pmc.v").read_text()
-    if not re.search(r'\breg\s+' + re.escape(rx_targets[0]) + r'\b', rtl) or not re.search(r'\b' + re.escape(rx_targets[0]) + r'\s*<=\s*eth_rx_er\s*;', rtl):
-        raise ValueError("RX_ER placement does not target the capture register")
     check_icap_source(ucf, rtl, slots is not None)
     if slot == 1:
         check_video_source(ucf, rtl)
