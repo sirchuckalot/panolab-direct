@@ -36,7 +36,7 @@ from shared.source_registry import ROOT, build_output
 SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
-CORE = ROOT/"third_party/usb_hid_host/c7ddc8eb/src"  # The commit project.toml names
+CORE = ROOT/"third_party/usb_hid_host/13dce3e1/src"  # The commit project.toml names
 BAUD = 1_000_000  # Inside the chip only. Faster than a cable, so printing hardly slows the firmware.
 
 
