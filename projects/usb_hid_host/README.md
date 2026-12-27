@@ -8,3 +8,16 @@ receiver while it runs, and 144 of 144 starts. The full list, and what has not b
 
 The board's 24 MHz USB clock comes from a PLL. If the USB3300's 60 MHz is ever lost, the whole USB start-up runs
 again by itself.
+
+## Tools
+
+They talk to the running board over the network. Run them from the top folder of this repository, for example
+`python3 projects/usb_hid_host/tools/usblive.py`.
+
+| Tool | Use |
+|---|---|
+| `usbscope.py` | Reads registers and LiteScope recordings. The others build on it |
+| `usbnow.py` | What the core says and does right now |
+| `usbstart.py`, `usbask.py` | Restart the core many times, record and explain a bad start |
+| `usblive.py` | Keyboard and mouse test, step by step |
+| `usbpad.py`, `usbpad2.py` | Gamepad test, step by step |
