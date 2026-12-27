@@ -345,11 +345,11 @@ def development(config, data):
     print("DEVELOPMENT=PASS")
 
 
-def pmc_source(output, stage, *options):
+def pmc_source(output, stage, *options, project="prp", entry="qualification.py"):
     """Generate the PMC with LiteX and lay it out for ISE."""
     shutil.rmtree(str(output), ignore_errors=True)
     docker("exec", DEV, "python3", "-B", "shared/source_registry.py", "run", "--project",
-           "projects/prp/project.toml", "--", "python3", "projects/prp/qualification.py", "build",
+           f"projects/{project}/project.toml", "--", "python3", f"projects/{project}/{entry}", "build",
            *options, "--output", "/repo/" + output.relative_to(ROOT).as_posix())
     shutil.rmtree(str(stage), ignore_errors=True)
     stage.mkdir()

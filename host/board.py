@@ -5,6 +5,7 @@
   python3 host/board.py copy       save a copy of the whole flash
   python3 host/board.py identity   store the address and serial number from the board's label
   python3 host/board.py build      compile the PMC for that board
+  python3 host/board.py build usb_hid_host   the same PMC with the USB test harness
   python3 host/board.py load       run that PMC from the FPGA's memory
 
 Nothing here writes the flash. Switching the board off and on always brings back the design in it.
@@ -213,7 +214,7 @@ def stored():
     return json.loads((PRIVATE / "board.json").read_text())
 
 
-def build():
+def build(project=None):
     stored()
     spec = importlib.util.spec_from_file_location("steps", str(ROOT / "host/install-containers.py"))
     steps = importlib.util.module_from_spec(spec)
@@ -225,15 +226,25 @@ def build():
     # The generator only takes files under build/.
     shutil.copy2(str(PRIVATE / "board.json"), str(WORK / "board.json"))
     print("Generating the PMC", flush=True)
-    stage = ROOT / "build/ise-staging/board-pmc"
+    stage = ROOT / "build/ise-staging" / ("board-usb-hid" if project else "board-pmc")
+    source = {"project": project, "entry": "harness.py"} if project else {}
     stage.parent.mkdir(exist_ok=True)
-    steps.pmc_source(WORK / "source", stage, "--device-config", "/repo/build/board/board.json")
-    print("Compiling it with ISE, about 8 minutes", flush=True)
-    results = steps.job(*folders, stage.name, "ise14-implementation-litex")
-    report = (results / "design.twr").read_text(errors="replace")
-    errors = re.search(r"^Timing errors: (\d+)", report, re.M)
-    if not errors or errors[1] != "0":
-        raise Stop(f"the design has timing errors: {errors[1] if errors else 'not reported'}. Do not load it.")
+    steps.pmc_source(WORK / "source", stage, "--device-config", "/repo/build/board/board.json", **source)
+    # Same design, another starting point for the placer. The harness just misses with the normal one.
+    for start in ("-t2", "-t3", "-t4", "") if project else ("", "-t2", "-t3", "-t4"):
+        print(f"Compiling it with ISE, about 8 minutes (placement {start[2:] or 1})", flush=True)
+        results = steps.job(*folders, stage.name, "ise14-implementation-litex" + start)
+        report = (results / "design.twr").read_text(errors="replace")
+        errors = re.search(r"^Timing errors: (\d+)", report, re.M)
+        if not errors:
+            raise Stop("ISE did not report the timing. Do not load this design.")
+        if errors[1] == "0":
+            break
+        print(f"{errors[1]} timing errors", flush=True)
+        # Or the next round would pick up this finished job again.
+        (steps.RECORD / f"job-{stage.name}").unlink()
+    else:
+        raise Stop("every placement has timing errors. Do not load this design.")
     shutil.copyfile(str(results / "design.bit"), str(WORK / "part"))
     (WORK / "part").rename(WORK / "pmc-memory-only.bit")
     print("BOARD BUILD OK: 0 timing errors. Next: python3 host/board.py load")
@@ -306,7 +317,8 @@ def load():
 
 def main():
     commands = {f.__name__: f for f in (check, copy, identity, build, load)}
-    if len(sys.argv) != 2 or sys.argv[1] not in commands:
+    if len(sys.argv) < 2 or sys.argv[1] not in commands or sys.argv[2:] not in ([], ["usb_hid_host"]) \
+            or (sys.argv[2:] and sys.argv[1] != "build"):
         sys.exit(__doc__)
     if os.getuid() == 0:
         sys.exit("STOP: run this as your own user, not with sudo")
@@ -315,7 +327,7 @@ def main():
     os.environ["DOCKER_HOST"] = f"unix:///run/user/{os.getuid()}/docker.sock"
     os.environ.pop("DOCKER_CONTEXT", None)
     try:
-        commands[sys.argv[1]]()
+        commands[sys.argv[1]](*sys.argv[2:])
     except (Stop, RuntimeError, OSError, ValueError, KeyError, EOFError, subprocess.SubprocessError) as error:
         sys.exit(f"STOP: {error}")
     except KeyboardInterrupt:
