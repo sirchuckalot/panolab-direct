@@ -5,14 +5,19 @@ ip = board.find(board.stored()["management_mac"])
 link = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); link.settimeout(1)
 head = bytes.fromhex("4e6f1044 00000000")
 word = lambda v: v.to_bytes(4, "big")
-def read(*addresses, tries=5):
+number = 0
+def read(*addresses, tries=25):
+    """The board repeats a question's number in its answer. Over Wi-Fi an answer can be seconds late, so it is matched."""
+    global number
+    number = (number + 4) % (1 << 24)
+    ask = head + bytes([0, 15, 0, len(addresses)]) + word(number) + b"".join(map(word, addresses))
     for _ in range(tries):
-        link.sendto(head + bytes([0, 15, 0, len(addresses)]) + bytes(4) + b"".join(map(word, addresses)), (ip, 1234))
-        try:
-            got = link.recv(1500)[16:]
-            return [int.from_bytes(got[4*i:4*i+4], "big") for i in range(len(addresses))]
-        except socket.timeout:
-            pass
+        link.sendto(ask, (ip, 1234)); end = time.time() + 1
+        while time.time() < end:
+            try: got = link.recv(1500)
+            except (socket.timeout, BlockingIOError): break
+            if got[12:16] == word(number) and len(got) >= 16 + 4*len(addresses):
+                return [int.from_bytes(got[16 + 4*i:20 + 4*i], "big") for i in range(len(addresses))]
     return None
 def write(address, value, check=True):
     for _ in range(5):
