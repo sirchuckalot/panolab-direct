@@ -5,6 +5,7 @@
 #   make fw OPT=bram                                # RV32IC compressed (fits default config in 6 KB = 3 BSRAM!)
 #   make fw OPT=fast                                # QERV W=4 datapath (~3.5x faster polling)
 #   make fw CFG_MIDI=1                              # Add USB-MIDI support
+#   make fw CFG_MSC=1 OPT=bram                      # Add USB drives (SCSI pass-through)
 #   make fw CFG_KBD=0 CFG_MOUSE=0 CFG_GAMEPAD=0 CFG_XINPUT=0 CFG_HUB=0 CFG_MIDI=1  # MIDI-only (auto-sizes to 4 KB!)
 #   make fw CFG_GAMEPAD=0 CFG_XINPUT=0 CFG_HID_RDESC=0                              # KBD+MOUSE+HUB boot-only (4 KB!)
 #   make update-prebuilt                            # Refresh checked-in rtl/usb_hid_host_fw.hex for default config
@@ -37,6 +38,7 @@ CFG_GAMEPAD   ?= 1
 CFG_XINPUT    ?= 1
 CFG_HUB       ?= 1
 CFG_MIDI      ?= 0
+CFG_MSC       ?= 0
 
 # Fine-grained sub-features
 CFG_HID_RDESC ?= $(shell if [ "$(CFG_GAMEPAD)" = "1" ] || [ "$(CFG_MOUSE)" = "1" ]; then echo 1; else echo 0; fi)
@@ -69,7 +71,7 @@ MABI := ilp32
 
 CFG_FLAGS := -DCFG_KBD=$(CFG_KBD) -DCFG_MOUSE=$(CFG_MOUSE) \
              -DCFG_GAMEPAD=$(CFG_GAMEPAD) -DCFG_XINPUT=$(CFG_XINPUT) \
-             -DCFG_HUB=$(CFG_HUB) -DCFG_MIDI=$(CFG_MIDI) \
+             -DCFG_HUB=$(CFG_HUB) -DCFG_MIDI=$(CFG_MIDI) -DCFG_MSC=$(CFG_MSC) \
              -DCFG_HID_RDESC=$(CFG_HID_RDESC) -DCFG_RUMBLE=$(CFG_RUMBLE) \
              -DCFG_UART_DBG=$(CFG_UART_DBG)
 
@@ -90,6 +92,7 @@ FW_SRCS := \
 	fw/usb/usb_hid.c \
 	fw/usb/usb_xinput.c \
 	fw/usb/usb_midi.c \
+	fw/usb/usb_msc.c \
 	fw/usb/usb_hub.c \
 	fw/main.c
 
@@ -119,11 +122,12 @@ CORE_SRCS := \
 	rtl/usb_sie_phy.v \
 	rtl/usb_sie_ulpi.v \
 	rtl/host_out_regs.v \
+	rtl/usb_msc_port.v \
 	rtl/uart_tx_mini.v \
 	rtl/usb_hid_host_min.v \
 	rtl/usb_hid_host.v
 
-.PHONY: all fw fw-sim update-prebuilt sim-phy-sie sim-ulpi-sie sim-soc sim-minimal test-all test-ulpi test-uart test-configs \
+.PHONY: all fw fw-sim update-prebuilt sim-phy-sie sim-ulpi-sie sim-soc sim-hub-slow sim-hub-replug sim-minimal test-all test-ulpi test-msc test-uart test-configs \
         synth-audit bitstream-console60k flash-console60k bitstream-nano20k flash-nano20k \
         clean-fw clean
 
@@ -141,7 +145,7 @@ fw: | $(BUILD)
 	  --cpu-w "$(CPU_W)" --compressed "$(COMPRESSED)" \
 	  --cfg-kbd "$(CFG_KBD)" --cfg-mouse "$(CFG_MOUSE)" \
 	  --cfg-gamepad "$(CFG_GAMEPAD)" --cfg-xinput "$(CFG_XINPUT)" \
-	  --cfg-rumble "$(CFG_RUMBLE)" --cfg-midi "$(CFG_MIDI)" \
+	  --cfg-rumble "$(CFG_RUMBLE)" --cfg-midi "$(CFG_MIDI)" --cfg-msc "$(CFG_MSC)" \
 	  --cfg-hub "$(CFG_HUB)" --cfg-uart-dbg "$(CFG_UART_DBG)"
 
 update-prebuilt:
@@ -157,7 +161,7 @@ fw-sim: | $(BUILD)
 	  --cpu-w "$(CPU_W)" --compressed "$(COMPRESSED)" \
 	  --cfg-kbd "$(CFG_KBD)" --cfg-mouse "$(CFG_MOUSE)" \
 	  --cfg-gamepad "$(CFG_GAMEPAD)" --cfg-xinput "$(CFG_XINPUT)" \
-	  --cfg-rumble "$(CFG_RUMBLE)" --cfg-midi "$(CFG_MIDI)" \
+	  --cfg-rumble "$(CFG_RUMBLE)" --cfg-midi "$(CFG_MIDI)" --cfg-msc "$(CFG_MSC)" \
 	  --cfg-hub "$(CFG_HUB)" --cfg-uart-dbg "$(CFG_UART_DBG)"
 
 sim-phy-sie: | $(BUILD)
@@ -188,6 +192,20 @@ sim-soc: fw-sim
 	  -o $(BUILD)/tb_host.vvp $(CORE_SRCS) sim/usb_phy_gpio.v sim/usb3300_model.v sim/tb_usb_hid_host.v
 	$(VVP) $(BUILD)/tb_host.vvp
 
+# A hub with a device that is not ready in time: the mouse next to it must still work
+sim-hub-slow: fw-sim
+	$(IVERILOG) -g2012 -DINIT_BRAM_HEX -DSERV_CLEAR_RAM -I$(BUILD) \
+	  -o $(BUILD)/tb_hub_slow.vvp $(CORE_SRCS) sim/usb_phy_gpio.v sim/tb_hub_slow_device.v
+	$(VVP) $(BUILD)/tb_hub_slow.vvp
+
+# Same hub: the mouse is pulled out and put back between two looks at the port (1), a device without a driver (2)
+sim-hub-replug: fw-sim
+	for n in 1 2; do \
+	  $(IVERILOG) -g2012 -DINIT_BRAM_HEX -DSERV_CLEAR_RAM -I$(BUILD) -P tb_hub_slow_device.SCENE=$$n -P tb_hub_slow_device.SLOW_MS=0 \
+	    -o $(BUILD)/tb_hub_replug.vvp $(CORE_SRCS) sim/usb_phy_gpio.v sim/tb_hub_slow_device.v && \
+	  $(VVP) $(BUILD)/tb_hub_replug.vvp || exit 1; \
+	done
+
 test-all: sim-phy-sie sim-minimal
 	$(MAKE) sim-soc CFG_MIDI=1 DEV_MODE=0
 	$(MAKE) sim-soc CFG_MIDI=1 DEV_MODE=1
@@ -195,6 +213,8 @@ test-all: sim-phy-sie sim-minimal
 	$(MAKE) sim-soc CFG_MIDI=1 DEV_MODE=3
 	$(MAKE) sim-soc CFG_MIDI=1 DEV_MODE=4
 	$(MAKE) sim-soc CFG_MIDI=1 DEV_MODE=5
+	$(MAKE) sim-hub-slow
+	$(MAKE) sim-hub-replug
 
 # Same six device modes and the same firmware through the ULPI engine
 test-ulpi: sim-ulpi-sie
@@ -204,6 +224,12 @@ test-ulpi: sim-ulpi-sie
 	$(MAKE) sim-soc CFG_MIDI=1 PHY_ULPI=1 DEV_MODE=3
 	$(MAKE) sim-soc CFG_MIDI=1 PHY_ULPI=1 DEV_MODE=4
 	$(MAKE) sim-soc CFG_MIDI=1 PHY_ULPI=1 DEV_MODE=5
+
+# Flash drive and keyboard: one device (6), then behind a hub (7). On D+/D- and on ULPI.
+test-msc:
+	for u in 0 1; do for d in 6 7; do \
+	  $(MAKE) sim-soc OPT=bram CFG_MSC=1 PHY_ULPI=$$u DEV_MODE=$$d || exit 1; \
+	done; done
 
 # Debug UART on: the receiver in the testbench must read clean 115200 baud text on both engines
 test-uart:

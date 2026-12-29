@@ -28,6 +28,7 @@ module usb_hid_host #(
     parameter [0:0]   ENABLE_GAMEPAD  = 1'b1,
     parameter [0:0]   ENABLE_RUMBLE   = 1'b1,
     parameter [0:0]   ENABLE_MIDI     = 1'b0,
+    parameter [0:0]   ENABLE_MSC      = 1'b0,
     parameter [0:0]   ENABLE_HUB_PRE  = 1'b1,
     parameter [0:0]   ENABLE_UART_DBG = 1'b0,
     parameter integer DBG_BAUD        = 115_200,
@@ -75,6 +76,25 @@ module usb_hid_host #(
     // USB-MIDI (opt-in, ENABLE_MIDI=0 by default)
     output wire        midi_valid,
     output wire [31:0] midi_pkt,
+
+    // USB drive: SCSI commands and data (opt-in, ENABLE_MSC=0 by default), all in app_clk, see usb_msc_port.v
+    input  wire        app_clk,
+    output wire        msc_ready,
+    input  wire        msc_req,
+    input  wire [127:0] msc_cdb,
+    input  wire [4:0]  msc_cdb_len,
+    input  wire [3:0]  msc_lun,
+    input  wire        msc_in,
+    input  wire [31:0] msc_len,
+    output wire        msc_done,
+    output wire [1:0]  msc_status,
+    output wire [31:0] msc_residue,
+    output wire [7:0]  msc_rx_data,
+    output wire        msc_rx_valid,
+    input  wire        msc_rx_ready,
+    input  wire [7:0]  msc_tx_data,
+    input  wire        msc_tx_valid,
+    output wire        msc_tx_ready,
 
     // Optional debug UART TX (ENABLE_UART_DBG=0 by default)
     output wire        dbg_uart_tx,
@@ -170,6 +190,7 @@ module usb_hid_host #(
 
             assign midi_valid    = 1'b0;
             assign midi_pkt      = 32'd0;
+            assign {msc_ready, msc_done, msc_status, msc_residue, msc_rx_data, msc_rx_valid, msc_tx_ready} = 46'd0;
             assign dbg_uart_tx   = 1'b1;
             assign ulpi_stp      = 1'b0;
             assign ulpi_data_o   = 8'd0;
@@ -224,7 +245,9 @@ module usb_hid_host #(
 
             wire              dma_req, dma_we, dma_ack;
             wire [ADDR_W-1:0] dma_addr;
-            wire [7:0]        dma_wdata, dma_rdata;
+            wire [7:0]        dma_wdata, dma_rdata, ram_rdata, msc_dma_rdata;
+            wire              msc_hit;
+            assign            dma_rdata = msc_hit ? msc_dma_rdata : ram_rdata;
 
             wire              mmio_sel, mmio_we;
             wire [31:0]       mmio_addr, mmio_wdata;
@@ -233,8 +256,12 @@ module usb_hid_host #(
             wire is_out  = (mmio_addr[29:28] == 2'b10);
             wire is_uart = (mmio_addr[29:28] == 2'b11);
 
+            wire is_msc  = ENABLE_MSC && is_out && mmio_addr[7];
+
+            wire [31:0] msc_reg_rdata;
             wire [31:0] sie_rdata, out_rdata, uart_rdata;
-            wire [31:0] mmio_rdata = (ENABLE_UART_DBG && is_uart)                ? uart_rdata :
+            wire [31:0] mmio_rdata = is_msc                                      ? msc_reg_rdata :
+                                     (ENABLE_UART_DBG && is_uart)                ? uart_rdata :
                                      (ENABLE_GAMEPAD && ENABLE_RUMBLE && is_out) ? out_rdata  :
                                                                                    sie_rdata;
 
@@ -257,10 +284,10 @@ module usb_hid_host #(
                 .dbus_rdt   (dbus_rdt),
                 .dbus_ack   (dbus_ack),
                 .dma_req    (dma_req),
-                .dma_we     (dma_we),
+                .dma_we     (dma_we && !msc_hit),
                 .dma_addr   (dma_addr),
                 .dma_wdata  (dma_wdata),
-                .dma_rdata  (dma_rdata),
+                .dma_rdata  (ram_rdata),
                 .dma_ack    (dma_ack),
                 .mmio_sel   (mmio_sel),
                 .mmio_we    (mmio_we),
@@ -341,7 +368,7 @@ module usb_hid_host #(
             ) u_out (
                 .clk           (usbclk),
                 .rst_n         (usbrst_n),
-                .reg_sel       (mmio_sel && is_out),
+                .reg_sel       (mmio_sel && is_out && !is_msc),
                 .reg_we        (mmio_we),
                 .reg_addr      (mmio_addr[4:2]),
                 .reg_wdata     (mmio_wdata),
@@ -376,6 +403,47 @@ module usb_hid_host #(
                 .midi_valid    (midi_valid),
                 .midi_pkt      (midi_pkt)
             );
+
+            if (ENABLE_MSC) begin : gen_msc
+                usb_msc_port u_msc (
+                    .clk          (usbclk),
+                    .rst_n        (usbrst_n),
+                    .dma_set      (mmio_sel && is_sie && mmio_we && mmio_addr[3:2] == 2'd1),
+                    .dma_req      (dma_req),
+                    .dma_we       (dma_we),
+                    .dma_ack      (dma_ack),
+                    .dma_wdata    (dma_wdata),
+                    .dma_hit      (msc_hit),
+                    .dma_rdata    (msc_dma_rdata),
+                    .reg_sel      (mmio_sel && is_msc),
+                    .reg_we       (mmio_we),
+                    .reg_addr     (mmio_addr[6:2]),
+                    .reg_wdata    (mmio_wdata),
+                    .reg_rdata    (msc_reg_rdata),
+                    .app_clk      (app_clk),
+                    .msc_ready    (msc_ready),
+                    .msc_req      (msc_req),
+                    .msc_cdb      (msc_cdb),
+                    .msc_cdb_len  (msc_cdb_len),
+                    .msc_lun      (msc_lun),
+                    .msc_in       (msc_in),
+                    .msc_len      (msc_len),
+                    .msc_done     (msc_done),
+                    .msc_status   (msc_status),
+                    .msc_residue  (msc_residue),
+                    .msc_rx_data  (msc_rx_data),
+                    .msc_rx_valid (msc_rx_valid),
+                    .msc_rx_ready (msc_rx_ready),
+                    .msc_tx_data  (msc_tx_data),
+                    .msc_tx_valid (msc_tx_valid),
+                    .msc_tx_ready (msc_tx_ready)
+                );
+            end else begin : gen_no_msc
+                assign msc_hit       = 1'b0;
+                assign msc_dma_rdata = 8'd0;
+                assign msc_reg_rdata = 32'd0;
+                assign {msc_ready, msc_done, msc_status, msc_residue, msc_rx_data, msc_rx_valid, msc_tx_ready} = 46'd0;
+            end
 
             if (ENABLE_UART_DBG) begin : gen_uart
                 wire uart_busy;

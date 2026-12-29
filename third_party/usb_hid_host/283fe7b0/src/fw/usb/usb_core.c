@@ -9,6 +9,9 @@
 #if CFG_MIDI
 #include "usb_midi.h"
 #endif
+#if CFG_MSC
+#include "usb_msc.h"
+#endif
 #if CFG_HUB
 #include "usb_hub.h"
 #endif
@@ -92,18 +95,35 @@ uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
     uint16_t d11    = (uint16_t)((desc >> 5) & 0x7FFU);
 
     s_pkt[0] = (!is_tx) ? 0x69U : ((type == 1U) ? 0xE1U : 0x2DU);
-    s_pkt[1] = (uint8_t)(d11 & 0xFFU);
-    s_pkt[2] = (uint8_t)(((d11 >> 8) & 0x07U) | (usb_crc5(d11) << 3));
+#if CFG_MSC
+    static uint16_t s_d11 = 0xFFFFU; /* CRC5 is slow, and a drive uses the same token many times */
+    if (d11 != s_d11)
+#endif
+    {
+        s_pkt[1] = (uint8_t)(d11 & 0xFFU);
+        s_pkt[2] = (uint8_t)(((d11 >> 8) & 0x07U) | (usb_crc5(d11) << 3));
+#if CFG_MSC
+        s_d11 = d11;
+#endif
+    }
 
     if (is_tx) {
         s_pkt[3] = (desc & USB_XFER_DATA1) ? 0x4BU : 0xC3U;
         const uint8_t *src = (const uint8_t *)dma_buf;
+#if CFG_MSC
+        if (src)
+#endif
         for (uint8_t i = 0; i < tx_len; i++) {
             s_pkt[4U + i] = src[i];
         }
     }
 
-    USB_DMA_ADDR = (uint32_t)(uintptr_t)s_pkt;
+    uint32_t dma = (uint32_t)(uintptr_t)s_pkt;
+#if CFG_MSC
+    if (desc & USB_XFER_MSC(0)) /* Header in BRAM, payload in usb_msc_port */
+        dma |= 0x80000000UL | (is_tx ? 0x40000000UL : 0x30000000UL) | ((desc >> 2) & 0x03C00000UL);
+#endif
+    USB_DMA_ADDR = dma;
     USB_XFER     = (uint32_t)is_tx |
                    ((desc >> 2) & 0x06U) |       /* [1]=fs, [2]=pre */
                    ((uint32_t)tx_len << 3);      /* [9:3]=tx_len */
@@ -237,6 +257,9 @@ void usb_clear_port_slots(uint8_t hub_port) {
             uint8_t reg = (dt == DEV_TYPE_KBD)   ? 1U :
                           (dt == DEV_TYPE_MOUSE) ? 3U :
                           (dt == DEV_TYPE_PAD || dt == DEV_TYPE_XINPUT) ? 5U : 0U;
+#if CFG_MSC
+            if (dt == DEV_TYPE_MSC) MSC_STAT = 0;
+#endif
             if (reg) { out[reg] = 0; out[reg + 1U] = 0; }
         }
     }
@@ -360,6 +383,9 @@ int usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8
 #if CFG_MIDI
                 if (icls == 0x01 && isub == 0x03) want = 1;
 #endif
+#if CFG_MSC
+                if (icls == 0x08 && isub == 0x06 && iprot == 0x50) want = 1;
+#endif
                 if (want) {
                     cur = n_cands++;
                     cands[cur].intf_num = g_ep0_buf[off + 2];
@@ -374,6 +400,9 @@ int usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8
         } else if (dtype == 0x05 && dlen >= 7 && cur >= 0) {
             uint8_t ep_addr = g_ep0_buf[off + 2];
             uint8_t attr    = g_ep0_buf[off + 3] & 3U;
+#if CFG_MSC
+            if (cands[cur].cls == 0x08 && g_ep0_buf[off + 4] != 64U) attr = 0; /* 64-byte bulk packets only */
+#endif
             if (attr == 2 || attr == 3) {
                 if (ep_addr & 0x80U) {
                     if (!cands[cur].ep_in) {
@@ -417,6 +446,11 @@ int usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8
             dbg_str("[MIDI] s="); dbg_hex8((uint8_t)si); dbg_str("\n");
         } else
 #endif
+#if CFG_MSC
+        if (cands[i].cls == 0x08) {
+            ok = (usb_msc_bind(s) == 0);
+        } else
+#endif
 #if CFG_KBD || CFG_MOUSE || CFG_GAMEPAD
         if (cands[i].cls == 0x03) {
             ok = (usb_hid_bind(s, cands[i].sub, cands[i].proto, cands[i].hid_rep_len, vidpid) == 0);
@@ -434,7 +468,7 @@ int usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8
         }
     }
 
-    return (bound > 0) ? 0 : -7;
+    return (bound > 0) ? 0 : USB_ENUM_UNBOUND;
 }
 
 void usb_host_poll(void) {
@@ -482,6 +516,9 @@ void usb_host_poll(void) {
         usb_slot_t *s = &g_slots[i];
         if (!(s->flags & SLOT_ACTIVE)) continue;
 
+#if CFG_MSC
+        if (s->dev_type == DEV_TYPE_MSC) { usb_msc_poll(s); continue; }
+#endif
 #if CFG_XINPUT
         if (s->dev_type == DEV_TYPE_XINPUT) {
             usb_xinput_poll_rumble(s);

@@ -5,7 +5,7 @@ set -euo pipefail
 
 YOSYS="${YOSYS:-yosys}"
 SERV_DIR="third_party/serv/rtl"
-SRCS="$SERV_DIR/serv_aligner.v $SERV_DIR/serv_alu.v $SERV_DIR/serv_bufreg.v $SERV_DIR/serv_bufreg2.v $SERV_DIR/serv_compdec.v $SERV_DIR/serv_csr.v $SERV_DIR/serv_ctrl.v $SERV_DIR/serv_debug.v $SERV_DIR/serv_decode.v $SERV_DIR/serv_immdec.v $SERV_DIR/serv_mem_if.v $SERV_DIR/serv_rf_if.v $SERV_DIR/serv_rf_ram.v $SERV_DIR/serv_rf_ram_if.v $SERV_DIR/serv_state.v $SERV_DIR/serv_top.v $SERV_DIR/serv_rf_top.v rtl/serv_8bit_bram.v rtl/usb_sie_phy.v rtl/usb_sie_ulpi.v rtl/host_out_regs.v rtl/uart_tx_mini.v rtl/usb_hid_host_min.v rtl/usb_hid_host.v"
+SRCS="$SERV_DIR/serv_aligner.v $SERV_DIR/serv_alu.v $SERV_DIR/serv_bufreg.v $SERV_DIR/serv_bufreg2.v $SERV_DIR/serv_compdec.v $SERV_DIR/serv_csr.v $SERV_DIR/serv_ctrl.v $SERV_DIR/serv_debug.v $SERV_DIR/serv_decode.v $SERV_DIR/serv_immdec.v $SERV_DIR/serv_mem_if.v $SERV_DIR/serv_rf_if.v $SERV_DIR/serv_rf_ram.v $SERV_DIR/serv_rf_ram_if.v $SERV_DIR/serv_state.v $SERV_DIR/serv_top.v $SERV_DIR/serv_rf_top.v rtl/serv_8bit_bram.v rtl/usb_sie_phy.v rtl/usb_sie_ulpi.v rtl/host_out_regs.v rtl/usb_msc_port.v rtl/uart_tx_mini.v rtl/usb_hid_host_min.v rtl/usb_hid_host.v"
 
 run_case() {
     local name="$1"

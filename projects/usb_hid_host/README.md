@@ -9,6 +9,9 @@ receiver while it runs, and 144 of 144 starts. The full list, and what has not b
 The board's 24 MHz USB clock comes from a PLL. If the USB3300's 60 MHz is ever lost, the whole USB start-up runs
 again by itself.
 
+The core comes from its `usb-drive` branch, with the drive port on (`ENABLE_MSC=1`). Its debug text is off, because the
+firmware has no room for both.
+
 ## Tools
 
 They talk to the running board over the network. Run them from the top folder of this repository, for example
@@ -21,3 +24,4 @@ They talk to the running board over the network. Run them from the top folder of
 | `usbstart.py`, `usbask.py` | Restart the core many times, record and explain a bad start |
 | `usblive.py` | Keyboard and mouse test, step by step |
 | `usbpad.py`, `usbpad2.py` | Gamepad test, step by step |
+| `usbdrive.py` | USB drive: name, size, first sector and speed over the network. It never writes |

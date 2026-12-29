@@ -1,5 +1,5 @@
 // usb3300_model.v : Behavioral USB3300 host-mode model, FS / LS / PRE (simulation only)
-// Register read/write phases match captures of a real USB3300 (panolab-direct R1.4).
+// Register read/write phases match captures of a real USB3300.
 // Bit-accurate D+/D-, ULPI turnaround, RX CMDs, register writes, plus link protocol checks.
 `timescale 1ns/1ps
 `default_nettype none

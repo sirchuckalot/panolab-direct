@@ -74,6 +74,7 @@ void     usb_update_status(uint8_t latest_type, uint8_t latest_idx);
 uint16_t usb_map_bits15(uint32_t raw, const uint8_t *tbl);
 
 /* Enumeration & main poll */
+#define USB_ENUM_UNBOUND (-7) /* Set up, but nothing bound: no driver for it, or no free slot */
 int  usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8_t hub_port);
 void usb_host_poll(void);
 

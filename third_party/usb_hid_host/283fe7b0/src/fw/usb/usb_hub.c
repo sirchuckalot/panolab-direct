@@ -12,7 +12,8 @@
 static uint32_t g_hub_dev     = 0;
 static uint16_t g_hub_last_ms = 0;
 static uint8_t  g_hub_nports  = 0; /* 0 = inactive */
-static uint8_t  g_hub_pconn   = 0;
+static uint8_t  g_hub_pconn   = 0; /* Ports that are set up */
+static uint8_t  g_hub_pidle   = 0; /* Of these: nothing bound, no driver or no free slot */
 
 static void hub_port_feat(uint8_t req, uint8_t feat, uint8_t p) {
     (void)usb_ctrl_xfer(g_hub_dev, USB_REQ(0x23, req), feat, p, 0, NULL);
@@ -21,6 +22,7 @@ static void hub_port_feat(uint8_t req, uint8_t feat, uint8_t p) {
 void usb_hub_reset_state(void) {
     g_hub_nports = 0;
     g_hub_pconn  = 0;
+    g_hub_pidle  = 0;
 }
 
 int usb_hub_init(uint32_t dev) {
@@ -31,8 +33,7 @@ int usb_hub_init(uint32_t dev) {
     if (nports > 4) nports = 4;
 
     g_hub_dev     = dev;
-    g_hub_nports  = nports;
-    g_hub_pconn   = 0;
+    g_hub_nports  = nports; /* The port masks are 0 here, see usb_hub_reset_state */
     g_hub_last_ms = time_ms11();
 
     for (uint8_t p = 1; p <= nports; p++) hub_port_feat(0x03, HUB_FEAT_PORT_POWER, p);
@@ -58,7 +59,16 @@ void usb_hub_poll(void) {
         uint8_t pmask   = (uint8_t)(1U << (p - 1U));
         uint8_t is_conn = st_buf[0] & 1U;
 
-        if (st_buf[2] & 1U) hub_port_feat(0x01, HUB_FEAT_C_PORT_CONN, p);
+        uint8_t changed = st_buf[2] & 1U;
+
+        if (changed) hub_port_feat(0x01, HUB_FEAT_C_PORT_CONN, p);
+
+        /* A change on a port in use means unplugged, even if a device is there again by now */
+        if ((changed || !is_conn) && (g_hub_pconn & pmask)) {
+            g_hub_pconn &= (uint8_t)~(pmask | g_hub_pidle); /* A slot may be free now: idle devices get another try */
+            g_hub_pidle  = 0;
+            usb_clear_port_slots(p);
+        }
 
         if (is_conn && !(g_hub_pconn & pmask)) {
             hub_port_feat(0x03, HUB_FEAT_PORT_RESET, p);
@@ -66,18 +76,16 @@ void usb_hub_poll(void) {
             hub_port_feat(0x01, HUB_FEAT_C_PORT_RESET, p);
 
             if (usb_ctrl_xfer(g_hub_dev, USB_REQ(0xA3, 0x00), 0, p, 4, st_buf) >= 4) {
-                uint8_t is_ls   = (st_buf[1] & 0x02U) ? 1U : 0U;
-                uint8_t hub_fs  = (g_hub_dev & USB_XFER_FS) ? 1U : 0U;
+                uint8_t is_fs = (st_buf[1] & 0x02U) ? 0U : 1U; /* A hub is Full-Speed: Low-Speed behind it needs PRE */
                 delay_ms(10);
-                if (usb_enumerate_device((uint8_t)(p + 1U), is_ls ? 0U : 1U, (hub_fs && is_ls) ? 1U : 0U, p) == 0) {
+                int rc = usb_enumerate_device((uint8_t)(p + 1U), is_fs, is_fs ^ 1U, p);
+                if (rc == 0 || rc == USB_ENUM_UNBOUND) {
                     g_hub_pconn |= pmask;
+                    if (rc != 0) g_hub_pidle |= pmask; /* Leave it alone. Trying again and again stops the others */
                 } else {
                     hub_port_feat(0x01, HUB_FEAT_PORT_ENABLE, p); /* Only one device may wait at address 0 */
                 }
             }
-        } else if (!is_conn && (g_hub_pconn & pmask)) {
-            g_hub_pconn &= (uint8_t)~pmask;
-            usb_clear_port_slots(p);
         }
     }
 }

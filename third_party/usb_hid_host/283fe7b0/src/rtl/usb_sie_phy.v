@@ -645,7 +645,7 @@ module usb_sie_phy #(
 
     // Slim 1-bit MMIO readback mux: 0x00 = STAT+LINE, 0x04 = {ms_cnt[10:0], sof_us[9:0]}
     assign reg_rdata = reg_addr[2] ? {11'd0, ms_cnt, sof_us}
-                                   : {17'd0, attach_fs_r, attach_r, line_state, byte_cnt, stat_res, stat_busy};
+                                   : {16'd0, rx_pid_nib[3], attach_fs_r, attach_r, line_state, byte_cnt, stat_res, stat_busy};
 
 endmodule
 `default_nettype wire

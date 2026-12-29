@@ -1,4 +1,4 @@
-// usb_sie_ulpi.v : USB 2.0 FS/LS/PRE Host SIE for a ULPI PHY (tested in simulation for USB3300)
+// usb_sie_ulpi.v : USB 2.0 FS/LS/PRE Host SIE for a ULPI PHY (runs on hardware with a USB3300)
 //
 // Byte-level counterpart of usb_sie_phy.v. Same registers, same DMA port, same firmware
 // (contract: doc/usb_sie_regs.md). One clock: the PHY's 60 MHz CLKOUT.
@@ -114,6 +114,7 @@ module usb_sie_ulpi #(
     reg [7:0]  hold2, hold3;    // TX bytes after that
     reg        hold_v, hold2_v, hold3_v;
     reg        rx_rdy;
+    reg        rx_data1;        // The last packet received was DATA1
     reg [15:0] crc;
     reg [6:0]  byte_cnt;        // TX: bytes left to fetch, counts up to 0. RX: length.
                                 // The CPU reads the length after busy clears, so SOF, ACK and
@@ -264,6 +265,8 @@ module usb_sie_ulpi #(
                 line_state <= {ulpi_data_i[0], ulpi_data_i[1]};
 
             // The verdict builds up in stat_res while the packet comes in
+            if (rx_first)
+                rx_data1 <= hold[3];
             if (rx_first)
                 stat_res <= (pid_ok && hold[3:0] == NIB_NAK)                  ? RES_NAK   :
                             (pid_ok && hold[3:0] == NIB_STALL)                ? RES_STALL :
@@ -437,7 +440,7 @@ module usb_sie_ulpi #(
 
     // 0x00 = STAT+LINE, 0x04 = {ms_cnt[10:0], sof_us[9:0]}
     assign reg_rdata = reg_addr[2] ? {11'd0, ms_cnt, sof_us}
-                                   : {17'd0, attach_fs_r, attach_r, line_state, byte_cnt, stat_res, stat_busy};
+                                   : {16'd0, rx_data1, attach_fs_r, attach_r, line_state, byte_cnt, stat_res, stat_busy};
 
 endmodule
 `default_nettype wire

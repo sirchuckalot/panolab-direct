@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reads and writes the scratch register over JTAG, bit by bit, and over the PMC's window. Then reads the
-// USB core's first line of text and LiteScope's recording of its first ULPI command, with the simulated
+// drive port, the USB core's state and LiteScope's recording of its first ULPI command, with the simulated
 // USB3300 connected and no USB device.
 `timescale 1ns/1ps
 module harness_tb;
@@ -83,9 +83,7 @@ module harness_tb;
 
     always #1_000_000 begin $display("  %0d us simulated", $time/1000); $fflush; end
     initial begin #30_000_000 $display("HARNESS TEST FAILED: too long"); $fatal(1); end
-    localparam [8*31-1:0] HELLO = "=== usb_hid_host v2 (SERV) ===\n";
     integer c, w_n;
-    reg [8*31-1:0] line = 0;
     initial begin
         $display("simulation started"); $fflush;
         #100 rst_n = 1; #1000;
@@ -112,15 +110,16 @@ module harness_tb;
         jtag_read(32'h00000, 32'hFFFFFFFF);                             // PMC's page: not reachable over JTAG
         jtag_read(32'h10004, 32'd1);                                    // and counted as one bus error
         bus(0, 32'h10000, 0);                    check(" PMC", 32'h10000, got, 32'h0BADF00D);
-        // Debug text: wait for a character, take it. The first is an empty line.
-        for (c = 0; c < 34; c = c + 1) begin
-            got = 1;
-            while (got[0]) begin bus(0, 32'h11008, 0); #2000; end
-            bus(0, 32'h11000, 0);
-            if (got[7:0] != "\r") line = {line[8*30-1:0], got[7:0]};
-        end
-        if (line == HELLO) $display("PASS [USB text]: %s", line[8*31-1:8]);
-        else begin $display("FAIL [USB text]: %s", line); fails = fails + 1; end
+        // The drive's port: no drive, so a command fails at once. Its memory can be written and read.
+        #3_000_000;
+        bus(1, 32'h12814, 32'd512); bus(1, 32'h12810, 32'h100A); bus(1, 32'h12818, 1); #2000;
+        bus(0, 32'h1281C, 0);                    check(" MSC", 32'h1281C, got, 32'hA);          // Done, status 2
+        bus(1, 32'h12818, 0); #2000;
+        bus(0, 32'h1281C, 0);                    check(" MSC", 32'h1281C, got, 32'h8);
+        bus(1, 32'h12808, 32'h24);
+        bus(0, 32'h12808, 0);                    check(" MSC", 32'h12808, got, 32'h24);
+        bus(1, 32'h13004, 32'h04030201);
+        bus(0, 32'h13004, 0);                    check(" MSC", 32'h13004, got, 32'h04030201);
         bus(0, 32'h11800, 0);                    check(" USB", 32'h11800, got, 32'h1000);   // running, nothing attached
         // The recording: 8A at sample 4, then its data 66, then STP
         bus(0, 32'h12028, 0);                    check("SCOP", 32'h12028, got, 32'd1);      // done
@@ -133,22 +132,13 @@ module harness_tb;
         end
         if (n_got == 3) $display("PASS [LiteScope]: 8a 66 stop");
         else begin $display("FAIL [LiteScope]: got to step %0d of 3", n_got); fails = fails + 1; end
-        // Restart the core: it says hello again. LiteScope's group 1 follows the conversation from there.
+        // Restart the core. LiteScope's group 1 follows the conversation from there.
         bus(1, 32'h11804, 1); #2000;
         bus(1, 32'h12004, 0); #2000; bus(1, 32'h12000, 1); bus(1, 32'h12020, 1);
         bus(1, 32'h12010, 0); bus(1, 32'h12014, 0); bus(1, 32'h1200C, 1);
         bus(1, 32'h12030, 0); bus(1, 32'h1202C, 32000);
         bus(1, 32'h12024, 0); bus(1, 32'h12024, 1); bus(1, 32'h12004, 1);
-        #700_000 bus(1, 32'h11804, 0);
-        line = 0;
-        for (c = 0; c < 34; c = c + 1) begin
-            got = 1;
-            while (got[0]) begin bus(0, 32'h11008, 0); #2000; end
-            bus(0, 32'h11000, 0);
-            if (got[7:0] != "\r") line = {line[8*30-1:0], got[7:0]};
-        end
-        if (line == HELLO) $display("PASS [restart]: %s", line[8*31-1:8]);
-        else begin $display("FAIL [restart]: %s", line); fails = fails + 1; end
+        #700_000 bus(1, 32'h11804, 0); #3_000_000;
         // End the recording early, as the tool does. In it: the core sends 8A, then 66.
         bus(1, 32'h1202C, 4); #5000;
         bus(0, 32'h12028, 0);                    check("SCOP", 32'h12028, got, 32'd1);

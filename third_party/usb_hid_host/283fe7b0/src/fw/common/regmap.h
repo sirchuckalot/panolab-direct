@@ -25,6 +25,7 @@
 #define USB_STAT_RX_LEN(v)  (((v) >> 4) & 0x7FU)
 #define USB_STAT_ATTACHED   (1U << 13)
 #define USB_STAT_FS         (1U << 14)
+#define USB_STAT_DATA1      (1U << 15) /* The last IN data packet was DATA1 */
 
 /* Software transaction descriptor bits passed to usb_txn() */
 #define USB_XFER_IN         (0U << 0)
@@ -38,6 +39,9 @@
 #define USB_XFER_ADDR(a)    (((uint32_t)(a) & 0x7FU) << 5)
 #define USB_XFER_ENDP(e)    (((uint32_t)(e) & 0x0FU) << 12)
 #define USB_XFER_LEN(l)     (((uint32_t)(l) & 0x7FU) << 16)
+
+/* The payload goes to / comes from usb_msc_port, n = place in its 1 KB in steps of 64 bytes */
+#define USB_XFER_MSC(n)     (0x80000000UL | (((uint32_t)(n) & 15U) << 24))
 
 #define USB_RES_ACK         0U
 #define USB_RES_NAK         1U
@@ -56,6 +60,19 @@
 #define OUT_PAD1        REG32(0x20000018UL) /* W: pad1 + pulse, R: pad_rumble[15:0] */
 #define OUT_MIDI        REG32(0x2000001CUL)
 
+/* USB drive port, usb_msc_port.v (0x2000_0080, ENABLE_MSC=1) */
+#define MSC_REQ         REG32(0x20000080UL) /* R: see below */
+#define MSC_REQ_START       (1U << 0)       /* A command is waiting */
+#define MSC_REQ_BUF(h)      (4U << (h))     /* Buffer h is ours: empty for IN, full for OUT */
+#define MSC_REQ_CANCEL      (1U << 4)
+#define MSC_CBW(i)      REG32(0x20000080UL + 4U * (i)) /* R: byte 8..30 of the CBW */
+#define MSC_STAT        REG32(0x20000080UL) /* W: [1:0]=result */
+#define MSC_STAT_DONE       (1U << 2)
+#define MSC_STAT_READY      (1U << 3)
+#define MSC_STAT_RUN        (1U << 4)
+#define MSC_BUF         REG32(0x20000084UL) /* W: hand over buffer [16], [9:0]=received bytes */
+#define MSC_RESIDUE     REG32(0x20000088UL) /* W */
+
 /* Device type codes for OUT_STATUS[6:4] */
 #define DEV_TYPE_NONE    0U
 #define DEV_TYPE_KBD     1U
@@ -64,6 +81,7 @@
 #define DEV_TYPE_XINPUT  4U
 #define DEV_TYPE_MIDI    5U
 #define DEV_TYPE_HUB     6U
+#define DEV_TYPE_MSC     7U
 
 /* Optional Debug UART (0x3000_0000) */
 #define DBG_UART        REG32(0x30000000UL) /* W: tx byte, R[0]: tx_busy */

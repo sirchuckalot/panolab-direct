@@ -30,6 +30,10 @@
 #define CFG_MIDI       0
 #endif
 
+#ifndef CFG_MSC
+#define CFG_MSC        0
+#endif
+
 /* Fine-grained sub-features */
 #ifndef CFG_HID_RDESC
 #if CFG_GAMEPAD || CFG_MOUSE
@@ -55,7 +59,7 @@
 #ifndef MAX_SLOTS
 #if CFG_HUB
 #define MAX_SLOTS 4
-#elif (CFG_KBD + CFG_MOUSE + CFG_GAMEPAD + CFG_XINPUT + CFG_MIDI) > 1
+#elif (CFG_KBD + CFG_MOUSE + CFG_GAMEPAD + CFG_XINPUT + CFG_MIDI + CFG_MSC) > 1
 #define MAX_SLOTS 2
 #else
 #define MAX_SLOTS 1

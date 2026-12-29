@@ -12,12 +12,16 @@
 
 module tb_usb_hid_host #(
     parameter integer DEV_MODE = 0,
+    parameter integer CLEAN    = 0,  // DEV_MODE=6, 7: 1 = the drive never says NAK and no handshake gets lost
+    parameter real    APP_NS   = 14.6, // DEV_MODE=6, 7: clock period of the application
     parameter integer PHY_ULPI = 0,
     parameter integer INJECT   = 0,  // PHY_ULPI=1: random RX CMDs that collide with the link
     parameter integer BURST    = 1   // PHY_ULPI=1: 1 = PHY takes first bytes back-to-back, 0 = slow NXT
 );
     reg clk = 0;
     always #10.4166667 clk = ~clk; // 48 MHz (device side)
+    localparam HUB = (DEV_MODE == 4 || DEV_MODE == 7);
+    localparam P1  = (DEV_MODE == 7) ? 7 : 2;   // Device on hub port 1
     reg clk60 = 0;
     always #8.3333333 clk60 = ~clk60;
     wire hclk = PHY_ULPI ? clk60 : clk; // host side
@@ -58,6 +62,19 @@ module tb_usb_hid_host #(
     wire [31:0] midi_pkt;
     wire        dbg_uart_tx;
 
+    // Application side of the drive port, on a clock of its own
+    reg          app_clk = 0;
+    always #(APP_NS / 2.0) app_clk = ~app_clk;
+    reg          msc_req = 0, msc_in = 0, msc_rx_ready = 0, msc_tx_valid = 0;
+    reg  [127:0] msc_cdb = 0;
+    reg  [4:0]   msc_cdb_len = 0;
+    reg  [31:0]  msc_len = 0;
+    reg  [7:0]   msc_tx_data = 0;
+    wire         msc_ready, msc_done, msc_rx_valid, msc_tx_ready;
+    wire [1:0]   msc_status;
+    wire [31:0]  msc_residue;
+    wire [7:0]   msc_rx_data;
+
     wire       gpio_dp_o, gpio_dm_o, gpio_oe;
     wire       u_dir, u_nxt, u_stp, u_oe;
     wire [7:0] u_di, u_do;
@@ -86,6 +103,7 @@ module tb_usb_hid_host #(
         .ENABLE_GAMEPAD  (`USB_HOST_ENABLE_GAMEPAD),
         .ENABLE_RUMBLE   (`USB_HOST_ENABLE_RUMBLE),
         .ENABLE_MIDI     (`USB_HOST_ENABLE_MIDI),
+        .ENABLE_MSC      (`USB_HOST_ENABLE_MSC),
         .ENABLE_HUB_PRE  (`USB_HOST_ENABLE_HUB_PRE),
         .ENABLE_UART_DBG (`USB_HOST_ENABLE_UART_DBG),
         .INIT_HEX        (`USB_HOST_INIT_HEX)
@@ -128,6 +146,10 @@ module tb_usb_hid_host #(
         .pad_rumble    (pad_rumble),
         .midi_valid    (midi_valid),
         .midi_pkt      (midi_pkt),
+        .app_clk (app_clk), .msc_ready (msc_ready), .msc_req (msc_req), .msc_cdb (msc_cdb), .msc_cdb_len (msc_cdb_len),
+        .msc_lun (4'd0), .msc_in (msc_in), .msc_len (msc_len), .msc_done (msc_done), .msc_status (msc_status),
+        .msc_residue (msc_residue), .msc_rx_data (msc_rx_data), .msc_rx_valid (msc_rx_valid), .msc_rx_ready (msc_rx_ready),
+        .msc_tx_data (msc_tx_data), .msc_tx_valid (msc_tx_valid), .msc_tx_ready (msc_tx_ready),
         .dbg_uart_tx   (dbg_uart_tx),
         .ulpi_dir      (u_dir),
         .ulpi_nxt      (u_nxt),
@@ -343,6 +365,16 @@ module tb_usb_hid_host #(
                 ep0_resp[43]=9; ep0_resp[44]=8'h21; ep0_resp[45]=8'h11; ep0_resp[46]=1; ep0_resp[48]=1; ep0_resp[49]=8'h22; ep0_resp[50]=50;
                 ep0_resp[52]=7; ep0_resp[53]=5; ep0_resp[54]=8'h82; ep0_resp[55]=3; ep0_resp[56]=4; ep0_resp[58]=4;
                 ep0_len = 59;
+            end else if (kind == 7) begin
+                // Boot keyboard (EP1 IN) + flash drive (EP2 IN, EP3 OUT) = 57 bytes
+                ep0_resp[0]=9; ep0_resp[1]=2; ep0_resp[2]=57; ep0_resp[4]=2; ep0_resp[5]=1; ep0_resp[7]=8'h80; ep0_resp[8]=50;
+                ep0_resp[9]=9; ep0_resp[10]=4; ep0_resp[11]=0; ep0_resp[13]=1; ep0_resp[14]=3; ep0_resp[15]=1; ep0_resp[16]=1;
+                ep0_resp[18]=9; ep0_resp[19]=8'h21; ep0_resp[20]=8'h11; ep0_resp[21]=1; ep0_resp[23]=1; ep0_resp[24]=8'h22; ep0_resp[25]=63;
+                ep0_resp[27]=7; ep0_resp[28]=5; ep0_resp[29]=8'h81; ep0_resp[30]=3; ep0_resp[31]=8; ep0_resp[33]=4;
+                ep0_resp[34]=9; ep0_resp[35]=4; ep0_resp[36]=1; ep0_resp[38]=2; ep0_resp[39]=8; ep0_resp[40]=6; ep0_resp[41]=8'h50;
+                ep0_resp[43]=7; ep0_resp[44]=5; ep0_resp[45]=8'h82; ep0_resp[46]=2; ep0_resp[47]=64;
+                ep0_resp[50]=7; ep0_resp[51]=5; ep0_resp[52]=8'h03; ep0_resp[53]=2; ep0_resp[54]=64;
+                ep0_len = 57;
             end else if (kind == 1) begin
                 // Generic HID Gamepad (proto=0) with 48-byte Report Descriptor
                 ep0_resp[0]=9; ep0_resp[1]=2; ep0_resp[2]=34; ep0_resp[3]=0; ep0_resp[4]=1; ep0_resp[5]=1; ep0_resp[7]=8'h80; ep0_resp[8]=50;
@@ -435,6 +467,180 @@ module tb_usb_hid_host #(
         end
     endtask
 
+    // ---- Flash drive: 64 sectors, one bad one. NAKs, loses handshakes, is not ready at first ----
+    reg [7:0] disk [0:64*512-1];
+    reg [7:0] cbw [0:30];
+    reg       d_itog = 0, d_otog = 0, d_stall = 0;
+    integer   d_st = 0, d_n = 0, d_stat = 0, d_tur = 0, d_naks = 0, d_cnt = 0, d_rep = 0, d_lba = 0, d_len = 0, d_resets = 0, d_silent = 0, di;
+    reg       p1_gone = 0;
+    reg [1:0] p_chg = 2'b11;                                // DEV_MODE=7: hub ports with a changed connection
+    reg       d_dead = 0;                                   // No answer to the next few packets
+    initial for (di = 0; di < 64*512; di = di + 1) disk[di] = di[7:0] ^ di[15:8] ^ 8'h5A;
+
+    task hs(input [7:0] pid); begin tx_buf[0] = pid; send_fs_pkt(1); end endtask
+
+    task disk_out(input integer plen, input tog);
+        integer k;
+        begin
+            d_cnt = d_cnt + 1;
+            if (tog != d_otog) begin d_rep = d_rep + 1; hs(8'hD2); end        // A repeat: ACK and drop
+            else if (d_cnt % 5 == 0 && !CLEAN) begin d_naks = d_naks + 1; hs(8'h5A); end
+            else begin
+                d_otog = ~d_otog;
+                if (d_st == 0) begin
+                    if (plen != 34) begin $display("FAIL CBW length %0d", plen); $fatal(1); end
+                    for (k = 0; k < 31; k = k + 1) cbw[k] = rx_buf[1 + k];
+                    d_len = {cbw[9], cbw[8]}; d_lba = {cbw[17], cbw[18], cbw[19], cbw[20]};
+                    d_n = 0; d_stat = 0; d_st = (d_len == 0) ? 2 : 1;
+                    if (cbw[15] == 8'h00) begin d_tur = d_tur + 1; d_stat = (d_tur < 3); end
+                    if (cbw[15] == 8'h12) d_len = 36;
+                    if (cbw[15] == 8'h28 && d_lba == 40) begin d_stat = 1; d_stall = 1; d_st = 2; end
+                end else begin
+                    for (k = 0; k < 64; k = k + 1) disk[d_lba * 512 + d_n + k] = rx_buf[1 + k];
+                    d_n = d_n + 64; if (d_n == d_len) d_st = 2;
+                end
+                if (d_cnt % 7 != 0 || CLEAN) hs(8'hD2);                                 // Now and then our ACK gets lost
+            end
+        end
+    endtask
+
+    task disk_in;
+        integer k;
+        begin
+            d_cnt = d_cnt + 1;
+            if (d_stall) hs(8'h1E);
+            else if (d_st == 0 || d_cnt % 5 == 0 && !CLEAN) begin d_naks = d_naks + 1; hs(8'h5A); end
+            else begin
+                if (d_st == 1) begin
+                    k = (d_len - d_n > 64) ? 64 : d_len - d_n;
+                    for (di = 0; di < k; di = di + 1)
+                        tx_buf[1 + di] = (cbw[15] == 8'h28) ? disk[d_lba * 512 + d_n + di] :
+                                         (cbw[15] == 8'h25) ? (di == 3 ? 8'd63 : di == 6 ? 8'd2 : 8'd0) : 8'd0;
+                end else begin
+                    k = 13;
+                    for (di = 0; di < 13; di = di + 1) tx_buf[1 + di] = 0;
+                    tx_buf[1] = "U"; tx_buf[2] = "S"; tx_buf[3] = "B"; tx_buf[4] = "S"; tx_buf[5] = cbw[4]; tx_buf[13] = d_stat;
+                    if (cbw[15] == 8'h12) tx_buf[9] = 60;
+                end
+                send_data_pkt(1'b0, d_itog, k);
+                // Our data arrived but the ACK did not: the same packet comes again
+                if (!CLEAN && d_cnt % 11 == 0 && d_st == 1) d_rep = d_rep + 1;
+                else begin
+                    d_itog = ~d_itog;
+                    if (d_st == 2) d_st = 0;
+                    else begin d_n = d_n + k; if (d_n == d_len) d_st = 2; end
+                end
+            end
+        end
+    endtask
+
+    // ---- The application: plain SCSI, no idea of USB ----
+    real         t0;
+    integer      disk_ok = 0, ai, got, bad, slow = 0;
+    reg  [31:0]  aw;
+    reg  [7:0]   seen [0:4095];
+
+    task scsi(input [79:0] cdb, input [4:0] clen, input dir_in, input [31:0] len, input [1:0] want);
+        integer k;
+        begin
+            @(posedge app_clk);
+            for (k = 0; k < 10; k = k + 1) msc_cdb[8*k +: 8] <= cdb[8*(9-k) +: 8];
+            msc_cdb_len <= clen; msc_in <= dir_in; msc_len <= len; msc_req <= 1; got = 0; t0 = $realtime;
+            fork : xfer
+                forever begin                               // Read, now and then slowly
+                    @(posedge app_clk);
+                    if (msc_rx_valid && msc_rx_ready) begin seen[got] = msc_rx_data; got = got + 1; end
+                    msc_rx_ready <= dir_in && !(slow && ($random & 7) != 0);
+                end
+                if (!dir_in) begin                          // Write
+                    k = 0;
+                    while (k < len) begin
+                        msc_tx_data <= k[7:0] ^ k[15:8] ^ 8'hC3; msc_tx_valid <= !(slow && ($random & 7) != 0);
+                        @(posedge app_clk); #0.1;
+                        if (msc_tx_valid && taken) k = k + 1;
+                    end
+                    msc_tx_valid <= 0;
+                end
+                begin
+                    while (!msc_done) @(posedge app_clk);
+                    while (dir_in && msc_status != 2 && got < len - msc_residue) @(posedge app_clk);
+                    disable xfer;
+                end
+            join
+            msc_tx_valid <= 0; msc_rx_ready <= 0;
+            $display("  op %02x len %0d: status=%0d residue=%0d got=%0d, %0.0f us", cdb[79:72], len, msc_status, msc_residue, got,
+                     ($realtime - t0) / 1000.0);
+            if (msc_status != want) begin $display("FAIL status, wanted %0d", want); $fatal(1); end
+            msc_req <= 0;
+            @(posedge app_clk);
+        end
+    endtask
+    reg taken = 0;                                          // tx handshake as it was at the clock edge
+    always @(posedge app_clk) taken <= msc_tx_valid && msc_tx_ready;
+
+    task rw(input wr, input [31:0] lba, input [15:0] n, input [1:0] want);
+        scsi({wr ? 8'h2A : 8'h28, 8'd0, lba, 8'd0, n, 8'd0}, 10, !wr, n * 512, want);
+    endtask
+    task check(input [31:0] lba, input integer n, input mine);
+        for (ai = 0; ai < n * 512; ai = ai + 1) begin
+            aw = mine ? ai : lba * 512 + ai;
+            if (seen[ai] !== (aw[7:0] ^ aw[15:8] ^ (mine ? 8'hC3 : 8'h5A))) begin
+                $display("FAIL lba %0d byte %0d: %02x", lba, ai, seen[ai]); $fatal(1);
+            end
+        end
+    endtask
+
+    initial if (DEV_MODE >= 6) begin
+        wait (rst_n); #1000;
+        scsi(80'h0, 6, 0, 0, 2);                            // No drive yet: fails at once, does not hang
+        wait (msc_ready);
+        scsi(80'h0, 6, 0, 0, 1);                            // TEST UNIT READY: not yet
+        scsi(80'h03000000120000000000, 6, 1, 18, 0);        // REQUEST SENSE
+        scsi(80'h0, 6, 0, 0, 1);
+        scsi(80'h0, 6, 0, 0, 0);
+        scsi(80'h25000000000000000000, 10, 1, 8, 0);        // READ CAPACITY
+        if ({seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], seen[7]} != 64'h0000003F_00000200) begin
+            $display("FAIL capacity"); $fatal(1); end
+        scsi(80'h12000000600000000000, 6, 1, 96, 0);        // INQUIRY, 96 asked, 36 there: short packet
+        if (got != 36 || msc_residue != 60) begin $display("FAIL short data"); $fatal(1); end
+        rw(0, 3, 1, 0); check(3, 1, 0);
+        rw(0, 10, 5, 0); check(10, 5, 0);                   // More than both buffers, odd number
+        slow = 1;
+        rw(0, 20, 4, 0); check(20, 4, 0);
+        rw(1, 30, 3, 0);
+        slow = 0;
+        rw(0, 30, 3, 0); check(30, 3, 1);
+        rw(0, 33, 1, 0); check(33, 1, 0);                   // Its neighbor is untouched
+        rw(0, 40, 1, 1);                                    // Bad sector: STALL, then status 1
+        rw(0, 63, 1, 0); check(63, 1, 0);
+
+        // Let go in the middle of a read, ask for something else at once
+        @(posedge app_clk);
+        msc_cdb <= 80'h0004_00_05000000_0028; msc_cdb_len <= 10; msc_in <= 1; msc_len <= 2048; msc_req <= 1;
+        wait (d_st == 1 && d_n >= 128); @(posedge app_clk) msc_req <= 0; @(posedge app_clk);
+        rw(0, 7, 2, 0); check(7, 2, 0);
+        if (d_resets != 1) begin $display("FAIL cancel: %0d resets", d_resets); $fatal(1); end
+
+        // The drive dies in the middle of a command: error, recovery, and then it works again
+        d_dead = 1; rw(0, 8, 1, 2);
+        rw(0, 8, 1, 0); check(8, 1, 0);
+
+        if (HUB || !PHY_ULPI) begin                         // Pulled out in the middle of a read
+            msc_cdb <= 80'h0004_00_05000000_0028; msc_len <= 2048; msc_req <= 1;
+            wait (d_st == 1 && d_n >= 128);
+            if (HUB) begin p1_gone = 1; p_chg[0] = 1; end else dev_present <= 0;
+            wait (msc_done); if (msc_status != 2) begin $display("FAIL unplug"); $fatal(1); end
+            $display("  pulled out: status=%0d", msc_status);
+            @(posedge app_clk) msc_req <= 0;
+            wait (!msc_ready);
+            if (HUB) begin                                  // And put back
+                #2000000 p1_gone = 0; p_chg[0] = 1; dev1_addr = 0; d_st = 0; d_itog = 0; d_otog = 0;
+                wait (msc_ready); rw(0, 9, 2, 0); check(9, 2, 0);
+            end
+        end
+        disk_ok = 1;
+    end
+
     // Handle a decoded packet (from either FS PHY or LS PHY after PRE)
     task handle_packet;
         input is_ls;
@@ -444,16 +650,21 @@ module tb_usb_hid_host #(
         reg [15:0] wVal, wIdx, wLen;
         begin
             pid = is_ls ? ls_rx_buf[0] : rx_buf[0];
+            if ((pid == 8'h2D || pid == 8'h69 || pid == 8'hE1) && !is_ls && p1_gone && rx_buf[1][6:0] == dev1_addr) begin
+                cur_tok = 0; pid = 0;                       // Nobody there
+            end
 
             // Determine active device kind for cur_addr
             if (DEV_MODE == 5) begin
                 kind = 6;
-            end else if (DEV_MODE != 4) begin
+            end else if (DEV_MODE == 6) begin
+                kind = 7;
+            end else if (!HUB) begin
                 kind = DEV_MODE;
             end else begin
                 if (is_ls) kind = 5; // LS Keyboard on Hub Port 2
-                else if (cur_addr == 7'd0 && in_hub_port1) kind = 2; // FS Xbox360 on Hub Port 1
-                else if (cur_addr == dev1_addr && dev1_addr != 0) kind = 2;
+                else if (cur_addr == 7'd0 && in_hub_port1) kind = P1; // FS Xbox360 on Hub Port 1
+                else if (cur_addr == dev1_addr && dev1_addr != 0) kind = P1;
                 else kind = 4; // Root Hub
             end
             mps0 = (kind == 5) ? 8 : 16;
@@ -465,17 +676,20 @@ module tb_usb_hid_host #(
 
                 // Recompute kind with updated cur_addr
                 if (DEV_MODE == 5) kind = 6;
-                else if (DEV_MODE != 4) kind = DEV_MODE;
+                else if (DEV_MODE == 6) kind = 7;
+                else if (!HUB) kind = DEV_MODE;
                 else if (is_ls) kind = 5;
-                else if ((cur_addr == 7'd0 && in_hub_port1) || (cur_addr == dev1_addr && dev1_addr != 0)) kind = 2;
+                else if ((cur_addr == 7'd0 && in_hub_port1) || (cur_addr == dev1_addr && dev1_addr != 0)) kind = P1;
                 else kind = 4;
                 mps0 = (kind == 5) ? 8 : 16;
 
-                if (pid == 8'h69) begin // IN
+                if (pid == 8'h69 && kind == 7 && cur_ep == 4'd2 && d_dead) begin
+                    d_silent = d_silent + 1; if (d_silent == 3) begin d_dead = 0; d_silent = 0; end
+                end else if (pid == 8'h69) begin // IN
                     if (cur_ep == 4'd0) begin
                         if (set_addr_pending) begin
                             send_data_pkt(is_ls, 1'b1, 0); // ZLP status
-                            if (DEV_MODE != 4) dev1_addr = pending_addr;
+                            if (!HUB) dev1_addr = pending_addr;
                             else if (is_ls) begin dev2_addr = pending_addr; in_hub_port2 = 0; end
                             else if (in_hub_port1) begin dev1_addr = pending_addr; in_hub_port1 = 0; end
                             else hub_addr = pending_addr;
@@ -491,7 +705,7 @@ module tb_usb_hid_host #(
                             send_data_pkt(is_ls, 1'b1, 0);
                         end
                     end else if (cur_ep == 4'd1) begin
-                        if (kind == 0 || kind == 5) begin
+                        if (kind == 0 || kind == 5 || kind == 7) begin
                             // Keyboard report: modifiers=0x02 (LShift), key1=0x04 ('a'), key2=0x05 ('b')
                             tx_buf[1]=8'h02; tx_buf[2]=0; tx_buf[3]=8'h04; tx_buf[4]=8'h05;
                             tx_buf[5]=0; tx_buf[6]=0; tx_buf[7]=0; tx_buf[8]=0;
@@ -536,6 +750,8 @@ module tb_usb_hid_host #(
                             send_data_pkt(1'b0, ep1_tog, 12);
                             ep1_tog = ~ep1_tog;
                         end
+                    end else if (cur_ep == 4'd2 && kind == 7) begin
+                        disk_in;
                     end else if (cur_ep == 4'd2 && kind == 0) begin
                         // Boot Mouse on intf1 EP2 IN: Left+Right btn=3, dx=+12, dy=-7, wheel=+1
                         tx_buf[1]=8'h03; tx_buf[2]=8'h0C; tx_buf[3]=8'hF9; tx_buf[4]=8'h01;
@@ -551,6 +767,10 @@ module tb_usb_hid_host #(
                     wIdx  = is_ls ? {ls_rx_buf[6], ls_rx_buf[5]} : {rx_buf[6], rx_buf[5]};
                     wLen  = is_ls ? {ls_rx_buf[8], ls_rx_buf[7]} : {rx_buf[8], rx_buf[7]};
                     ep0_off = 0; ep0_len = 0; ep0_tog = 1;
+                    if (kind == 7 && bmReq == 8'h21 && bReq == 8'hFF) begin d_resets = d_resets + 1; d_st = 0; d_stall = 0; end
+                    if (kind == 7 && bmReq == 8'h02 && bReq == 8'h01) begin
+                        if (wIdx[7]) begin d_itog = 0; d_stall = 0; end else d_otog = 0;
+                    end
 
                     if (bmReq == 8'h80 && bReq == 8'h06) begin
                         if (wVal[15:8] == 8'h01) begin
@@ -586,6 +806,8 @@ module tb_usb_hid_host #(
                             if (wIdx == 16'd1) in_hub_port1 = 1'b1;
                             if (wIdx == 16'd2) in_hub_port2 = 1'b1;
                         end
+                    end else if (bmReq == 8'h23 && bReq == 8'h01 && wVal == 16'd16) begin
+                        p_chg[wIdx[1:0] - 1] = 1'b0;
                     end else if (bmReq == 8'hA3 && bReq == 8'h00) begin
                         // Hub GET_PORT_STATUS
                         if (wIdx == 16'd1) begin
@@ -599,11 +821,17 @@ module tb_usb_hid_host #(
                         end else begin
                             ep0_resp[0]=0; ep0_resp[1]=8'h01; ep0_resp[2]=0; ep0_resp[3]=0;
                         end
+                        if (DEV_MODE == 7 && (wIdx == 16'd1 || wIdx == 16'd2)) begin
+                            ep0_resp[2] = p_chg[wIdx[1:0] - 1];
+                            if (wIdx == 16'd1 && p1_gone) begin ep0_resp[0] = 8'h00; ep0_resp[1] = 8'h01; end
+                        end
                         ep0_len = 4;
                     end
                     tx_buf[0] = 8'hD2; // ACK
                     if (is_ls) send_ls_pkt(1);
                     else       send_fs_pkt(1);
+                end else if (cur_tok == 8'hE1 && kind == 7 && cur_ep == 4'd3) begin
+                    disk_out(plen, pid == 8'h4B);
                 end else if (cur_tok == 8'hE1) begin // OUT payload
                     if (cur_ep == 4'd1 && kind == 2) begin
                         if (plen == 6 && rx_buf[1] == 8'h01 && rx_buf[2] == 8'h03 && rx_buf[3] == 8'h06)
@@ -665,7 +893,7 @@ module tb_usb_hid_host #(
         if (kbd_report) begin
             if (kbd_modifiers == 8'h02 && kbd_key1 == 8'h04 && kbd_key2 == 8'h05) begin
                 kbd_ok <= kbd_ok + 1;
-                if (DEV_MODE == 4 && dev_idx == 2'd1) hub_lskbd_ok <= hub_lskbd_ok + 1;
+                if (HUB && dev_idx == (DEV_MODE == 7 ? 2'd2 : 2'd1)) hub_lskbd_ok <= hub_lskbd_ok + 1;
             end
         end
         if (mouse_report) begin
@@ -733,7 +961,7 @@ module tb_usb_hid_host #(
         repeat (16) @(posedge clk);
         rst_n = 1;
 
-        while (cyc < (`USB_HOST_ENABLE_UART_DBG ? 8000000 : 4000000)) begin // debug text takes time
+        while (cyc < (DEV_MODE >= 6 ? 40000000 : `USB_HOST_ENABLE_UART_DBG ? 8000000 : 4000000)) begin // debug text takes time
             @(posedge clk);
             cyc = cyc + 1;
             if (DEV_MODE == 0 && kbd_ok >= 1 && mouse_ok >= 1) begin
@@ -759,6 +987,11 @@ module tb_usb_hid_host #(
             if (DEV_MODE == 4 && hub_xbox_ok >= 1 && hub_lskbd_ok >= 1 && pre_pkt_cnt >= 1) begin
                 $display("PASS [DEV_MODE=4 4-Port Hub + FS Xbox(0x81) + LS Kbd(PRE)]: conn=%b xbox=%0d lskbd=%0d pre=%0d (cycles=%0d)",
                          dev_connected, hub_xbox_ok, hub_lskbd_ok, pre_pkt_cnt, cyc);
+                $finish(0);
+            end
+            if (DEV_MODE >= 6 && disk_ok && kbd_ok >= 1 && (!HUB || hub_lskbd_ok >= 5)) begin
+                $display("PASS [DEV_MODE=%0d Flash drive + %0s]: conn=%b kbd=%0d naks=%0d repeats=%0d (cycles=%0d)",
+                         DEV_MODE, HUB ? "LS kbd, on a hub" : "kbd, one device ", dev_connected, kbd_ok, d_naks, d_rep, cyc);
                 $finish(0);
             end
             if (DEV_MODE == 5 && pad_ok >= 1 && swp_wake_ok >= 1 && rel_ok >= 1) begin

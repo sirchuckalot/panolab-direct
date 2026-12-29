@@ -7,8 +7,8 @@ One LiteX bus with two ways in. Both see the same registers at the same addresse
                                                             +--> LiteX bus -> registers
     JTAG     -> LiteX JTAGBone -----------------------------+
 
-On the bus: LiteX's scratch register and name string, the state of the USB core, and the core's debug
-text in a LiteX UART called usb_text. Read it with litex_term crossover --crossover-name usb_text.
+On the bus: LiteX's scratch register and name string, the state of the USB core, and a USB drive's port (msc,
+msc_data) for tools/usbdrive.py. The core's debug text is off: its firmware has no room for it next to the drive.
 LiteScope, called analyzer, records the ULPI bus in the USB clock. Use litescope_cli with analyzer.csv.
 """
 import argparse
@@ -21,10 +21,9 @@ import sys
 import unittest
 from pathlib import Path
 
-from migen import ClockDomain, If, Instance, Record, Signal
+from migen import Array, Cat, ClockDomain, ClockSignal, If, Instance, Memory, Record, Signal
 from migen.genlib.cdc import MultiReg
 from litex.gen import LiteXModule
-from litex.soc.cores.uart import RS232PHY, UART
 from litex.soc.integration.export import get_csr_csv
 from litex.soc.integration.soc_core import SoCMini
 from litex.soc.interconnect import wishbone
@@ -36,15 +35,14 @@ from shared.source_registry import ROOT, build_output
 SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
-CORE = ROOT/"third_party/usb_hid_host/13dce3e1/src"  # The commit project.toml names
-BAUD = 1_000_000  # Inside the chip only. Faster than a cable, so printing hardly slows the firmware.
+CORE = ROOT/"third_party/usb_hid_host/283fe7b0/src"  # The commit project.toml names
 
 
 def core_files(folder):
     """The core as one Verilog file, with its firmware beside it, as the ISE worker takes them."""
     firmware = ROOT/"build/usb-fw"
     subprocess.run(["make", "-s", "-C", str(CORE), "fw", f"BUILD={firmware}", "OPT=bram", "BRAM_KB=8",
-                    "CFG_UART_DBG=1"], check=True, stdout=subprocess.DEVNULL)
+                    "CFG_MSC=1"], check=True, stdout=subprocess.DEVNULL)
     shutil.copyfile(str(firmware/"fw.hex"), str(folder/"usb_fw.init"))
     skip = ("serv_synth_wrapper.v", "usb_hid_host_v1.v")
     files = [f for d in ("third_party/serv/rtl", "rtl") for f in sorted((CORE/d).glob("*.v")) if f.name not in skip]
@@ -108,12 +106,65 @@ class UsbTrace(LiteXModule):
         self.signals = [self.byte, self.device, self.flip, self.rx, self.error, self.stir, self.se0, self.st, self.rest]
 
 
+class UsbDrive(LiteXModule):
+    """The application side of the core's drive port, for a computer: write a SCSI command, raise go, wait for done.
+
+    Data goes through 2 KB of memory, not a FIFO, so a lost network packet can simply be asked for again. Longer
+    reads run at full speed and only their first 2 KB are kept: enough to measure the speed.
+    """
+    def __init__(self):
+        self.cdb = CSRStorage(128, description="First byte in bits 7:0")
+        self.setup = CSRStorage(fields=[CSRField("cdb_len", size=5), CSRField("lun", size=4, offset=8),
+                                        CSRField("from_drive", size=1, offset=12)])
+        self.length = CSRStorage(32)
+        self.go = CSRStorage()
+        self.state = CSRStatus(fields=[CSRField("ready", size=1), CSRField("done", size=1),
+                                       CSRField("status", size=2)])
+        self.residue = CSRStatus(32)
+        self.clocks = CSRStatus(32, description="System clocks from go to done")
+        self.moved = CSRStatus(32, description="Bytes that passed")
+        self.data = Memory(32, 512, name="data")                                # First byte in bits 7:0
+        self.rx_data, self.rx_valid, self.rx_ready = Signal(8), Signal(), Signal(reset=1)
+        self.tx_data, self.tx_valid, self.tx_ready = Signal(8), Signal(), Signal()
+        port = self.data.get_port(write_capable=True)
+        self.specials += self.data, port
+        go, done, pos, word, fetched = self.go.storage, self.state.fields.done, self.moved.status, Signal(24), Signal()
+        self.comb += [
+            port.adr.eq(pos[2:11]),
+            # Every byte writes its word again, so an odd length needs no end
+            port.dat_w.eq(Array([self.rx_data, Cat(word[:8], self.rx_data), Cat(word[:16], self.rx_data),
+                                 Cat(word, self.rx_data)])[pos[:2]]),
+            port.we.eq(self.rx_valid & (pos[11:] == 0)),
+            self.tx_data.eq(Array([port.dat_r[8*i:8*i+8] for i in range(4)])[pos[:2]]),
+            self.tx_valid.eq(fetched & ~self.setup.fields.from_drive),
+        ]
+        self.sync += [
+            If(self.rx_valid, Array([word[:8], word[8:16], word[16:]])[pos[:2]].eq(self.rx_data)),
+            fetched.eq(~(self.tx_valid & self.tx_ready)),                       # The memory answers a clock later
+            If(self.rx_valid | (self.tx_valid & self.tx_ready), pos.eq(pos + 1)),
+            If(go & ~done, self.clocks.status.eq(self.clocks.status + 1)),
+        ]
+        last = Signal()
+        self.sync += [last.eq(go), If(go & ~last, pos.eq(0), fetched.eq(0), self.clocks.status.eq(0))]
+
+    def pins(self):
+        go = Signal()
+        self.sync += go.eq(self.go.storage)                                     # After pos has started at 0
+        fields = self.setup.fields
+        return dict(p_ENABLE_MSC=1, i_app_clk=ClockSignal("sys"), o_msc_ready=self.state.fields.ready,
+                    i_msc_req=go & self.go.storage, i_msc_cdb=self.cdb.storage, i_msc_cdb_len=fields.cdb_len,
+                    i_msc_lun=fields.lun, i_msc_in=fields.from_drive, i_msc_len=self.length.storage,
+                    o_msc_done=self.state.fields.done, o_msc_status=self.state.fields.status,
+                    o_msc_residue=self.residue.status, o_msc_rx_data=self.rx_data, o_msc_rx_valid=self.rx_valid,
+                    i_msc_rx_ready=self.rx_ready, i_msc_tx_data=self.tx_data, i_msc_tx_valid=self.tx_valid,
+                    o_msc_tx_ready=self.tx_ready)
+
+
 class UsbCore(LiteXModule):
     """usb_hid_host with its ULPI side in link, its state in one register, and a restart for watching it start."""
-    def __init__(self):
+    def __init__(self, drive):
         self.link = link = Record([("dir", 1), ("nxt", 1), ("stp", 1), ("di", 8), ("do", 8), ("oe", 1),
                                    ("clk", 1), ("rst_n", 1)])
-        self.text = Signal(reset=1)
         self.probe = Signal(12)
         fields = (("slots", 4), ("type", 3), ("slot", 2), ("attached", 1), ("full_speed", 1), ("error", 1),
                   ("running", 1))
@@ -127,17 +178,17 @@ class UsbCore(LiteXModule):
         for name, _ in fields:
             self.specials += MultiReg(raw[name], getattr(self.state.fields, name))
         self.specials += Instance("usb_hid_host",
-            p_PHY_ULPI=1, p_BRAM_KB=8, p_COMPRESSED=1, p_ENABLE_UART_DBG=1, p_DBG_BAUD=BAUD,
+            p_PHY_ULPI=1, p_BRAM_KB=8, p_COMPRESSED=1,
             i_usbclk=link.clk, i_usbrst_n=link.rst_n & ~restart, i_usb_dp_i=0, i_usb_dm_i=0, i_pad_rumble=0,
             i_ulpi_dir=link.dir, i_ulpi_nxt=link.nxt, o_ulpi_stp=link.stp,
             i_ulpi_data_i=link.di, o_ulpi_data_o=link.do, o_ulpi_data_oe=link.oe,
             o_dev_connected=raw["slots"], o_dev_type=raw["type"], o_dev_idx=raw["slot"],
             o_root_attached=raw["attached"], o_dev_fs=raw["full_speed"], o_conerr=raw["error"],
-            o_dbg_uart_tx=self.text, o_lab_probe=self.probe)
+            o_lab_probe=self.probe, **drive.pins())
 
 
 class Harness(SoCMini):
-    csr_map = {"ctrl": 0, "identifier_mem": 1, "usb_text": 2, "usb": 3, "analyzer": 4}
+    csr_map = {"ctrl": 0, "identifier_mem": 1, "usb": 3, "analyzer": 4, "msc": 5, "msc_data": 6}
     mem_map = {"csr": APP_BASE}
 
     def __init__(self, platform):
@@ -152,11 +203,9 @@ class Harness(SoCMini):
         self.comb += [self.window.connect(master, omit={"adr"}),
                       master.adr.eq(self.window.adr + APP_BASE//4)]
         self.bus.add_master(name="pmc", master=master)
-        # The core, and its debug text through LiteX's UART. Nothing is sent to the core.
-        self.usb = UsbCore()
-        wires = Record([("tx", 1), ("rx", 1)])
-        self.comb += wires.rx.eq(self.usb.text)
-        self.usb_text = UART(RS232PHY(wires, SYS_CLK, BAUD), rx_fifo_depth=2048, rx_fifo_rx_we=True)
+        # The core, and a USB drive's commands and data.
+        self.msc = UsbDrive()
+        self.usb = UsbCore(self.msc)
         # LiteScope on the ULPI bus. With --rle, clocks without a change take almost no memory.
         link = self.usb.link
         self.cd_usb = ClockDomain(reset_less=True)
