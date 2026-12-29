@@ -60,6 +60,9 @@ extern usb_slot_t g_slots[MAX_SLOTS];
 extern uint8_t    g_conerr;
 
 /* Low-level atomic SIE transaction helpers (<=6 args -> zero RISC-V stack spills) */
+#if CFG_MSC
+extern uint8_t usb_run; /* Packets for the next usb_txn() with USB_XFER_MSC */
+#endif
 uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out);
 int      usb_txn_retry(uint32_t desc, void *dma_buf, uint8_t *rx_len_out, uint16_t timeout_ms);
 int      usb_slot_out(usb_slot_t *s, const void *buf, uint8_t len, uint16_t timeout_ms);

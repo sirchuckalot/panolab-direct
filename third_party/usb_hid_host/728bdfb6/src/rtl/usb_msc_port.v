@@ -11,6 +11,9 @@
 // Data:    valid/ready in either direction, two buffers of 512 bytes inside. Received bytes show up only after
 //          their packets passed CRC. Bytes to send stay in the buffer until the drive has accepted them.
 //
+// Packets: the firmware starts the first one, then this module starts the next as the firmware would: DMA_ADDR, XFER.
+//          The engine cannot tell the difference, and the firmware sees one long transfer.
+//
 // app_clk may be any clock. msc_* are in app_clk, except that msc_status and msc_residue are valid with msc_done.
 
 `default_nettype none
@@ -19,12 +22,23 @@ module usb_msc_port (
     input  wire         clk,            // usbclk
     input  wire         rst_n,
 
-    // DMA port of the USB engine
-    input  wire         dma_set,        // CPU writes DMA_ADDR: [31]=payload here, [30:28]=header bytes in BRAM, [25:16]=offset
+    // Engine registers, between CPU and engine. Extra bits in the CPU's writes:
+    //   DMA_ADDR  [31]=payload here, [30:28]=header bytes in BRAM, [25:22]=place in the buffers in 64 bytes
+    //   XFER      [21:16]=number of packets, [22]=DATA0/1 of the first
+    input  wire         cpu_sel, cpu_we,
+    input  wire [3:2]   cpu_addr,
+    input  wire [31:0]  cpu_wdata,
+    output wire [31:0]  cpu_rdata,
+    output wire         sie_sel, sie_we,
+    output wire [3:2]   sie_addr,
+    output wire [31:0]  sie_wdata,
+    input  wire [31:0]  sie_rdata,
+
+    // DMA port of the engine
     input  wire         dma_req, dma_we, dma_ack,
     input  wire [7:0]   dma_wdata,
     output wire         dma_hit,        // This byte is payload
-    output reg  [7:0]   dma_rdata,
+    output wire [7:0]   dma_rdata,
 
     // MMIO (0x2000_0080 .. 0x2000_00FF), see fw/common/regmap.h
     input  wire         reg_sel, reg_we,
@@ -78,30 +92,105 @@ module usb_msc_port (
     reg [9:0] ptr;
     reg       running;                  // The firmware works on a command
     reg       cancel;                   // ... and the application has let go of it
-    assign dma_hit = on && (hdr == 3'd0);
+
+    // The run of packets
+    reg        run;
+    reg [1:0]  phase;                   // 0 = packet under way, 1 = gap and decision, 2 = DMA_ADDR, 3 = XFER
+    reg [12:0] head;                    // DMA_ADDR of the header
+    reg [9:0]  xfer;
+    reg [3:0]  place;                   // 64-byte place of the current packet
+    reg        tog, part;               // part = the last packet was not full
+    reg [5:0]  todo, moved;             // Packets
+    reg [5:0]  tries;                   // Also counts NAKs, so a busy drive cannot hold up the keyboard
+    reg [3:0]  gap;                     // Bus turnaround, more than 2 bit times
+
+    wire       dma_pay = on && (hdr == 3'd0);
+    wire       dma_pid = on && (hdr == 3'd1) && xfer[0];    // OUT: DATA0/1 changes with every packet
+    reg  [7:0] mem_q;
+    assign dma_hit   = dma_pay || dma_pid;
+    assign dma_rdata = dma_pid ? (tog ? 8'h4B : 8'hC3) : mem_q;
+
+    wire       cpu_wr   = cpu_sel && cpu_we;
+    wire       st_ack   = (sie_rdata[3:1] == 3'd0);
+    wire       st_nak   = (sie_rdata[3:1] == 3'd1);
+    wire       st_full  = xfer[0] ? xfer[9] : sie_rdata[10];                // 64 bytes
+    wire       st_new   = st_ack && (xfer[0] || sie_rdata[15] == tog);      // Not a repeat of the last packet
+    wire       buf_ours = u_full[place[3]] ^ msc_in;
+
+    assign sie_sel   = run ? phase[1] : cpu_sel;
+    assign sie_we    = run ? phase[1] : cpu_we;
+    assign sie_addr  = run ? (phase[1] ? {phase[0], !phase[0]} : 2'd0) : cpu_addr;     // STAT while waiting
+    assign sie_wdata = run ? (phase[0] ? {22'd0, xfer} : {19'd0, head}) : cpu_wdata;
+    assign cpu_rdata = {sie_rdata[31:1], sie_rdata[0] | run};
 
     always @(posedge clk)
-        if (dma_req && !dma_ack && dma_hit) begin
-            if (!dma_we)                         dma_rdata <= mem[ptr];
+        if (dma_req && !dma_ack && dma_pay) begin
+            if (!dma_we)                         mem_q <= mem[ptr];
             else if (running && u_act && !cancel) mem[ptr] <= dma_wdata;
         end
 
-    // Read: 0 = state, 8..30 = that byte of the CBW, so the firmware only copies
-    wire [255:0] cbw = {8'd0, msc_cdb, 3'd0, msc_cdb_len, 4'd0, msc_lun, msc_in, 7'd0, msc_len, 59'd0,
-                        cancel, msc_in ? ~u_full : u_full, msc_in, u_act && !done && !cancel};
+    // Read: 0 = state, 1 = result of the run, 8..30 = that byte of the CBW, so the firmware only copies
+    wire [255:0] cbw = {8'd0, msc_cdb, 3'd0, msc_cdb_len, 4'd0, msc_lun, msc_in, 7'd0, msc_len, 48'd0,
+                        tog, part, moved, 3'd0, cancel, msc_in ? ~u_full : u_full, msc_in, u_act && !done && !cancel};
     assign reg_rdata = {24'd0, cbw[{reg_addr, 3'd0} +: 8]};
 
     always @(posedge clk) begin
         echo <= u_act;
         if (!rst_n) begin
-            {on, ready, done, running, cancel, t_usb, echo} <= 8'd0;
+            {on, ready, done, running, cancel, t_usb, echo, run} <= 9'd0;
         end else begin
-            if (dma_set)
-                {on, hdr, ptr} <= {reg_wdata[31:28], reg_wdata[25:16]};
-            else if (dma_ack) begin
-                if (dma_hit) ptr <= ptr + 10'd1;
+            if (dma_ack) begin
+                if (dma_pay) ptr <= ptr + 10'd1;
                 else         hdr <= hdr - 3'd1;
             end
+
+            // First packet: the CPU's writes pass through to the engine
+            if (cpu_wr && cpu_addr == 2'd1) begin
+                {on, hdr, place} <= {cpu_wdata[31:28], cpu_wdata[25:22]};
+                ptr  <= {cpu_wdata[25:22], 6'd0};
+                head <= cpu_wdata[12:0];
+            end
+            if (cpu_wr && cpu_addr == 2'd2) begin
+                xfer <= cpu_wdata[9:0];
+                {tog, todo}    <= cpu_wdata[22:16];
+                {part, moved} <= 7'd0;
+                tries <= 6'd40;
+                phase  <= 2'd0;
+                run   <= on;
+            end
+            // Then one after the other
+            if (run) case (phase)
+                2'd0: if (!sie_rdata[0]) begin
+                    gap  <= 4'd0;
+                    phase <= 2'd1;
+                    if (st_new) begin
+                        tog   <= ~tog;
+                        todo  <= todo - 6'd1;
+                        moved <= moved + 6'd1;
+                        part <= !st_full;
+                        place <= place + 4'd1;
+                        if (st_full && (&place[2:0])) begin                 // Buffer complete
+                            t_usb <= t_usb ^ {place[3], ~place[3]};
+                            if (place[3]) cnt1 <= 10'd512; else cnt0 <= 10'd512;
+                        end
+                    end
+                end
+                2'd1: begin
+                    gap <= gap + 4'd1;
+                    if (&gap) begin
+                        phase  <= 2'd2;
+                        tries <= tries - 6'd1;
+                        if (part || todo == 6'd0 || tries == 6'd0 || !buf_ours || !(st_ack || st_nak) || cancel)
+                            run <= 1'b0;
+                    end
+                end
+                2'd2: begin
+                    phase <= 2'd3;
+                    hdr  <= xfer[0] ? 3'd4 : 3'd3;
+                    ptr  <= {place, 6'd0};
+                end
+                2'd3: phase <= 2'd0;
+            endcase
 
             if (reg_sel && reg_we) case (reg_addr[3:2])
                 2'd0: begin             // Status

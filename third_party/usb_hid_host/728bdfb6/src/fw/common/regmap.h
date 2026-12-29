@@ -40,7 +40,7 @@
 #define USB_XFER_ENDP(e)    (((uint32_t)(e) & 0x0FU) << 12)
 #define USB_XFER_LEN(l)     (((uint32_t)(l) & 0x7FU) << 16)
 
-/* The payload goes to / comes from usb_msc_port, n = place in its 1 KB in steps of 64 bytes */
+/* The payload goes to / comes from usb_msc_port, n = place in its 1 KB in steps of 64 bytes. usb_run = packets */
 #define USB_XFER_MSC(n)     (0x80000000UL | (((uint32_t)(n) & 15U) << 24))
 
 #define USB_RES_ACK         0U
@@ -65,6 +65,9 @@
 #define MSC_REQ_START       (1U << 0)       /* A command is waiting */
 #define MSC_REQ_BUF(h)      (4U << (h))     /* Buffer h is ours: empty for IN, full for OUT */
 #define MSC_REQ_CANCEL      (1U << 4)
+#define MSC_RUN         REG32(0x20000084UL) /* R: [5:0]=packets moved, the last one was not full, next DATA0/1 */
+#define MSC_RUN_SHORT       (1U << 6)
+#define MSC_RUN_DATA1       (1U << 7)
 #define MSC_CBW(i)      REG32(0x20000080UL + 4U * (i)) /* R: byte 8..30 of the CBW */
 #define MSC_STAT        REG32(0x20000080UL) /* W: [1:0]=result */
 #define MSC_STAT_DONE       (1U << 2)

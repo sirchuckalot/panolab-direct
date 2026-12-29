@@ -549,7 +549,7 @@ module tb_usb_hid_host #(
             fork : xfer
                 forever begin                               // Read, now and then slowly
                     @(posedge app_clk);
-                    if (msc_rx_valid && msc_rx_ready) begin seen[got] = msc_rx_data; got = got + 1; end
+                    if (msc_rx_valid && msc_rx_ready) begin if (got < 4096) seen[got] = msc_rx_data; got = got + 1; end
                     msc_rx_ready <= dir_in && !(slow && ($random & 7) != 0);
                 end
                 if (!dir_in) begin                          // Write
@@ -605,6 +605,12 @@ module tb_usb_hid_host #(
         if (got != 36 || msc_residue != 60) begin $display("FAIL short data"); $fatal(1); end
         rw(0, 3, 1, 0); check(3, 1, 0);
         rw(0, 10, 5, 0); check(10, 5, 0);                   // More than both buffers, odd number
+        rw(0, 0, 64, 0);                                    // 32 KB, for the speed
+        if (got != 32768) begin $display("FAIL 32 KB: %0d", got); $fatal(1); end
+        rw(1, 0, 64, 0);
+        for (ai = 0; ai < 32768; ai = ai + 1) if (disk[ai] !== (ai[7:0] ^ ai[15:8] ^ 8'hC3)) begin
+            $display("FAIL 32 KB written, byte %0d", ai); $fatal(1); end
+        for (ai = 0; ai < 32768; ai = ai + 1) disk[ai] = ai[7:0] ^ ai[15:8] ^ 8'h5A;
         slow = 1;
         rw(0, 20, 4, 0); check(20, 4, 0);
         rw(1, 30, 3, 0);

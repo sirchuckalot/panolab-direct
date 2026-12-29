@@ -260,6 +260,12 @@ module usb_hid_host #(
 
             wire [31:0] msc_reg_rdata;
             wire [31:0] sie_rdata, out_rdata, uart_rdata;
+
+            // Registers of the USB engine. With ENABLE_MSC=1 the drive port sits in between and repeats packets.
+            wire        sie_sel, sie_we;
+            wire [3:2]  sie_addr;
+            wire [31:0] sie_wdata, sie_reg_rdata;
+
             wire [31:0] mmio_rdata = is_msc                                      ? msc_reg_rdata :
                                      (ENABLE_UART_DBG && is_uart)                ? uart_rdata :
                                      (ENABLE_GAMEPAD && ENABLE_RUMBLE && is_out) ? out_rdata  :
@@ -311,11 +317,11 @@ module usb_hid_host #(
                     .ulpi_data_i  (ulpi_data_i),
                     .ulpi_data_o  (ulpi_data_o),
                     .ulpi_data_oe (ulpi_data_oe),
-                    .reg_sel      (mmio_sel && is_sie),
-                    .reg_we       (mmio_we),
-                    .reg_addr     (mmio_addr[3:2]),
-                    .reg_wdata    (mmio_wdata),
-                    .reg_rdata    (sie_rdata),
+                    .reg_sel      (sie_sel),
+                    .reg_we       (sie_we),
+                    .reg_addr     (sie_addr),
+                    .reg_wdata    (sie_wdata),
+                    .reg_rdata    (sie_reg_rdata),
                     .dma_req      (dma_req),
                     .dma_we       (dma_we),
                     .dma_addr     (dma_addr),
@@ -340,11 +346,11 @@ module usb_hid_host #(
                     .usb_dp_o     (usb_dp_o),
                     .usb_dm_o     (usb_dm_o),
                     .usb_oe       (usb_oe),
-                    .reg_sel      (mmio_sel && is_sie),
-                    .reg_we       (mmio_we),
-                    .reg_addr     (mmio_addr[3:2]),
-                    .reg_wdata    (mmio_wdata),
-                    .reg_rdata    (sie_rdata),
+                    .reg_sel      (sie_sel),
+                    .reg_we       (sie_we),
+                    .reg_addr     (sie_addr),
+                    .reg_wdata    (sie_wdata),
+                    .reg_rdata    (sie_reg_rdata),
                     .dma_req      (dma_req),
                     .dma_we       (dma_we),
                     .dma_addr     (dma_addr),
@@ -408,7 +414,16 @@ module usb_hid_host #(
                 usb_msc_port u_msc (
                     .clk          (usbclk),
                     .rst_n        (usbrst_n),
-                    .dma_set      (mmio_sel && is_sie && mmio_we && mmio_addr[3:2] == 2'd1),
+                    .cpu_sel      (mmio_sel && is_sie),
+                    .cpu_we       (mmio_we),
+                    .cpu_addr     (mmio_addr[3:2]),
+                    .cpu_wdata    (mmio_wdata),
+                    .cpu_rdata    (sie_rdata),
+                    .sie_sel      (sie_sel),
+                    .sie_we       (sie_we),
+                    .sie_addr     (sie_addr),
+                    .sie_wdata    (sie_wdata),
+                    .sie_rdata    (sie_reg_rdata),
                     .dma_req      (dma_req),
                     .dma_we       (dma_we),
                     .dma_ack      (dma_ack),
@@ -440,6 +455,11 @@ module usb_hid_host #(
                 );
             end else begin : gen_no_msc
                 assign msc_hit       = 1'b0;
+                assign sie_sel       = mmio_sel && is_sie;
+                assign sie_we        = mmio_we;
+                assign sie_addr      = mmio_addr[3:2];
+                assign sie_wdata     = mmio_wdata;
+                assign sie_rdata     = sie_reg_rdata;
                 assign msc_dma_rdata = 8'd0;
                 assign msc_reg_rdata = 32'd0;
                 assign {msc_ready, msc_done, msc_status, msc_residue, msc_rx_data, msc_rx_valid, msc_tx_ready} = 46'd0;

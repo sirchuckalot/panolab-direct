@@ -88,6 +88,10 @@ static uint8_t usb_crc5(uint16_t d) {
     return (uint8_t)(c ^ 0x1FU);
 }
 
+#if CFG_MSC
+uint8_t usb_run;
+#endif
+
 uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
     uint8_t  type   = (uint8_t)(desc & 3U);
     uint8_t  is_tx  = (type != 0U);
@@ -125,6 +129,10 @@ uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
 #endif
     USB_DMA_ADDR = dma;
     USB_XFER     = (uint32_t)is_tx |
+#if CFG_MSC
+                   ((uint32_t)usb_run << 16) |   /* Only looked at with USB_XFER_MSC: packets, DATA0/1 */
+                   ((desc & USB_XFER_DATA1) ? (1UL << 22) : 0U) |
+#endif
                    ((desc >> 2) & 0x06U) |       /* [1]=fs, [2]=pre */
                    ((uint32_t)tx_len << 3);      /* [9:3]=tx_len */
 

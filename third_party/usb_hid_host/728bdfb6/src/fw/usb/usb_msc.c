@@ -2,10 +2,12 @@
  *
  * The application sends SCSI commands through usb_msc_port.v. Here they get their USB envelope: CBW out, data, CSW in,
  * stalls and recovery. We never look at what a command means, and data bytes never pass through this CPU.
- * A few packets per poll, and none while the drive or the application is busy, so keyboard and mouse keep going. */
+ * One run of packets per poll, and none while the application is busy, so keyboard and mouse keep going. */
 #include "usb_msc.h"
 
 #if CFG_MSC
+
+#define MSC_RUN_MAX 32U /* Packets in one go: 2 KB, less than 2 ms at Full-Speed */
 
 enum { PH_IDLE, PH_CBW, PH_DATA, PH_CSW };
 enum { ST_GOOD = 0, ST_REFUSED = 1, ST_USB = 2, WAIT = 3, MORE = 4 };
@@ -43,69 +45,68 @@ static void msc_start(void) {
     g_ph   = PH_CBW;
 }
 
-/* One transaction */
+/* One command, one status, or a run of data packets */
 static uint8_t msc_step(usb_slot_t *s) {
     uint8_t  dir_in = g_cbw[12] != 0;
     uint8_t  in     = (g_ph == PH_CSW) || (g_ph == PH_DATA && dir_in);
     uint8_t  n      = (g_ph == PH_CBW) ? 31U : (g_left > 64U) ? 64U : (uint8_t)g_left;
     uint8_t  buf    = (uint8_t)(g_pos >> 9) & 1U;
     uint8_t  rx     = 0;
+    uint8_t  ph     = g_ph;
     void    *p      = in ? g_csw : g_cbw;
     uint32_t desc   = USB_DEV_BASE(s->dev);
 
     if (in) desc |= USB_XFER_IN  | USB_XFER_ENDP(s->ep_in)  | ((s->flags & SLOT_TOG_IN)  ? USB_XFER_DATA1 : 0U);
     else    desc |= USB_XFER_OUT | USB_XFER_ENDP(s->ep_out) | ((s->flags & SLOT_TOG_OUT) ? USB_XFER_DATA1 : 0U) |
                     USB_XFER_LEN(n);
-    if (g_ph == PH_DATA) {
+    if (ph == PH_DATA) {
         if (!(MSC_REQ & MSC_REQ_BUF(buf))) return WAIT; /* The application is not that far yet */
-        desc |= USB_XFER_MSC(g_pos >> 6);
-        p = NULL;
+        desc   |= USB_XFER_MSC(g_pos >> 6);
+        usb_run = (g_left < 64U) ? 1U : (g_left >= 64U * MSC_RUN_MAX) ? MSC_RUN_MAX : (uint8_t)(g_left >> 6);
+        p       = NULL;
     }
 
     uint32_t res = usb_txn(desc, p, &rx);
 
+    if (ph == PH_DATA) {
+        /* usb_msc_port has sent the packets, kept DATA0/1 and handed over full buffers */
+        uint32_t run  = MSC_RUN;
+        uint16_t done = (uint16_t)((run & 63U) << 6);
+        uint8_t  tog  = in ? SLOT_TOG_IN : SLOT_TOG_OUT;
+        if (run & MSC_RUN_SHORT) done -= (uint16_t)(64U - (in ? rx : n));
+        if (done > g_left) return ST_USB;
+        s->flags = (uint8_t)((s->flags & ~tog) | ((run & MSC_RUN_DATA1) ? tog : 0U));
+        g_left  -= done;
+        g_pos   += done;
+        if (run & 63U) g_err = 0;
+        if (g_left == 0 || (run & MSC_RUN_SHORT) || res == USB_RES_STALL) {
+            g_ph = PH_CSW;
+            if (g_pos & 511U) MSC_BUF = ((uint32_t)((g_pos >> 9) & 1U) << 16) | (g_pos & 511U);
+        }
+        if (res == USB_RES_ACK) return (g_ph == PH_CSW) ? MORE : WAIT; /* Let the others have a turn */
+    }
+
     if (res == USB_RES_NAK) return WAIT;
-    if (res == USB_RES_STALL && g_ph != PH_CBW && g_err < 2U) {
+    if (res == USB_RES_STALL && ph != PH_CBW && g_err < 2U) {
         msc_unhalt(s, in);
-        if (g_ph == PH_DATA) { g_ph = PH_CSW; goto flush; }
-        g_err = 2; /* Only one more try for the CSW */
+        if (ph == PH_CSW) g_err = 2; /* Only one more try for the CSW */
         return MORE;
     }
     if (res != USB_RES_ACK) return (res == USB_RES_STALL || ++g_err > 2U) ? ST_USB : MORE;
 
     g_err = 0;
-    if (in) {
-        /* If our ACK got lost, the drive sends the last packet again: same DATA0/1, not new */
-        if (!(USB_STAT & USB_STAT_DATA1) != !(s->flags & SLOT_TOG_IN)) return MORE;
-        s->flags ^= SLOT_TOG_IN;
-    } else {
+    if (!in) {
         s->flags ^= SLOT_TOG_OUT;
-    }
-
-    if (g_ph == PH_CSW) {
-        if (rx != 13U || g_csw[0] != 'U' || g_csw[3] != 'S' || g_csw[4] != g_cbw[4] || g_csw[12] > 1U) return ST_USB;
-        uint32_t r = le32(&g_csw[8]);
-        MSC_RESIDUE = (r > g_left) ? r : g_left; /* Some drives report less than they left out, some send padding */
-        return g_csw[12];
-    }
-    if (g_ph == PH_CBW) {
         g_ph = g_left ? PH_DATA : PH_CSW;
         return MORE;
     }
-
-    if (in) {
-        if (rx > n) return ST_USB;
-        if (rx < 64U) g_ph = PH_CSW; /* A short packet ends the data */
-        n = rx;
-    }
-    g_left -= n;
-    g_pos  += n;
-    if (g_left == 0) g_ph = PH_CSW;
-flush:
-    /* Hand the buffer over when it is complete, or when nothing more will come */
-    if ((g_pos & 511U) ? (g_ph == PH_CSW) : (n && res == USB_RES_ACK))
-        MSC_BUF = ((uint32_t)buf << 16) | (((g_pos - 1U) & 511U) + 1U);
-    return MORE;
+    /* If our ACK got lost, the drive sends the last packet again: same DATA0/1, not new */
+    if (!(USB_STAT & USB_STAT_DATA1) != !(s->flags & SLOT_TOG_IN)) return MORE;
+    s->flags ^= SLOT_TOG_IN;
+    if (rx != 13U || g_csw[0] != 'U' || g_csw[3] != 'S' || g_csw[4] != g_cbw[4] || g_csw[12] > 1U) return ST_USB;
+    uint32_t r = le32(&g_csw[8]);
+    MSC_RESIDUE = (r > g_left) ? r : g_left; /* Some drives report less than they left out, some send padding */
+    return g_csw[12];
 }
 
 int usb_msc_bind(usb_slot_t *s) {
