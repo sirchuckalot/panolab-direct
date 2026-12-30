@@ -25,8 +25,8 @@ def fill(data):
     words = [int.from_bytes(data[i:i + 4], "little") for i in range(0, 2048, 4)]
     for i in range(0, 512, 4):
         for _ in range(20):
-            for k in range(i, i + 4): u.write(d.DATA + 4*k, words[k], check=False)
-            if get(*(d.DATA + 4*k for k in range(i, i + 4))) == words[i:i + 4]: break
+            for k in range(i, i + 4): u.write(d.SEND + 4*k, words[k], check=False)
+            if get(*(d.SEND + 4*k for k in range(i, i + 4))) == words[i:i + 4]: break
         else: raise RuntimeError("the board's memory does not take the data")
 def cdb(op, lba, sectors): return bytes([op, 0]) + lba.to_bytes(4, "big") + b"\0" + sectors.to_bytes(2, "big") + b"\0"
 def write(lba, sectors): return d.scsi(cdb(0x2a, lba, sectors), sectors*512, wait=30, write=True)
@@ -39,6 +39,7 @@ def writing(middle):
     good = sum(read(middle + 4*n)[1] == part for n, part in enumerate(parts))
     say(f"  6 different pieces of 2 KB written, {good} of 6 read back exactly")
     status, _, count, seconds = write(middle + 100, 128)                        # 64 KB: the last piece, 32 times
+    say(f"  last four bytes handed to the USB core: {get(d.M + 0x2c)[0]:08x}, meant: {parts[-1][-4:].hex()}")
     if status != 0: say(f"  64 KB write failed: {status}, {d.sense()}"); return False
     say(f"  64 KB in one go at {count/seconds/1000:.0f} KB/s")
     spots = (0, 4, 8, 36, 64, 92, 120, 124)

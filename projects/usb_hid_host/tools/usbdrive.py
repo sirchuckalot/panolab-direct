@@ -1,7 +1,7 @@
 """Ask a USB drive on the Pano for its name, size and first sector, and measure its speed. Never writes to it."""
 import sys, time; sys.path.insert(0, "projects/usb_hid_host/tools")
 import usbscope as u
-M, DATA, MHZ = 0x12800, 0x13000, 62.5
+M, DATA, SEND, MHZ = 0x12800, 0x13000, 0x13800, 62.5         # DATA from the drive, SEND to it
 SETUP, LENGTH, GO, STATE, RESIDUE = (M + 4*i for i in range(4, 9))
 def get(*addresses):
     got = u.read(*addresses)

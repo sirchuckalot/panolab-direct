@@ -118,8 +118,8 @@ module harness_tb;
         bus(0, 32'h1281C, 0);                    check(" MSC", 32'h1281C, got, 32'h8);
         bus(1, 32'h12808, 32'h24);
         bus(0, 32'h12808, 0);                    check(" MSC", 32'h12808, got, 32'h24);
-        bus(1, 32'h13004, 32'h04030201);
-        bus(0, 32'h13004, 0);                    check(" MSC", 32'h13004, got, 32'h04030201);
+        bus(1, 32'h13804, 32'h04030201);
+        bus(0, 32'h13804, 0);                    check(" MSC", 32'h13804, got, 32'h04030201);
         bus(0, 32'h11800, 0);                    check(" USB", 32'h11800, got, 32'h1000);   // running, nothing attached
         // The recording: 8A at sample 4, then its data 66, then STP
         bus(0, 32'h12028, 0);                    check("SCOP", 32'h12028, got, 32'd1);      // done

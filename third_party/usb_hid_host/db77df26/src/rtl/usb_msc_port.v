@@ -65,7 +65,9 @@ module usb_msc_port (
     input  wire         msc_tx_valid,
     output wire         msc_tx_ready
 );
-    reg [7:0] mem [0:1023];
+    // One memory per direction: one side writes, the other reads. Every tool builds that right.
+    reg [7:0] rx_mem [0:1023];
+    reg [7:0] tx_mem [0:1023];
 
     // =========================================================================
     // 1. Crossing. Buffer i is full while its two toggles differ. Everything wider than a bit is held still.
@@ -123,11 +125,9 @@ module usb_msc_port (
     assign sie_wdata = run ? (phase[0] ? {22'd0, xfer} : {19'd0, head}) : cpu_wdata;
     assign cpu_rdata = {sie_rdata[31:1], sie_rdata[0] | run};
 
-    always @(posedge clk)
-        if (dma_req && !dma_ack && dma_pay) begin
-            if (!dma_we)                         mem_q <= mem[ptr];
-            else if (running && u_act && !cancel) mem[ptr] <= dma_wdata;
-        end
+    wire rx_put = dma_req && dma_we && !dma_ack && dma_pay && running && u_act && !cancel;
+    always @(posedge clk) if (rx_put) rx_mem[ptr] <= dma_wdata;
+    always @(posedge clk) mem_q <= tx_mem[ptr];
 
     // Read: 0 = state, 1 = result of the run, 8..30 = that byte of the CBW, so the firmware only copies
     wire [255:0] cbw = {8'd0, msc_cdb, 3'd0, msc_cdb_len, 4'd0, msc_lun, msc_in, 7'd0, msc_len, 48'd0,
@@ -245,10 +245,8 @@ module usb_msc_port (
         pos   = 9'd0;
     end
 
-    always @(posedge app_clk) begin
-        if (tx_put)      mem[{half, pos}] <= msc_tx_data;
-        else if (rx_get) msc_rx_data      <= mem[{half, pos}];
-    end
+    always @(posedge app_clk) if (tx_put) tx_mem[{half, pos}] <= msc_tx_data;
+    always @(posedge app_clk) if (rx_get) msc_rx_data <= rx_mem[{half, pos}];
 
     always @(posedge app_clk) begin
         act <= msc_req && (act || !a1[4]);

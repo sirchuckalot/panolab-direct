@@ -74,4 +74,4 @@ class HarnessTest(unittest.TestCase):
         from litex_boards.platforms.pano_logic_g2 import Platform
         soc = BoardHarness(Platform(revision="b"), 0x020000000001)
         soc.finalize()
-        self.assertEqual(sorted(soc.csr_regions), ["analyzer", "ctrl", "identifier_mem", "msc", "msc_data", "usb"])
+        self.assertEqual(sorted(soc.csr_regions), ["analyzer", "ctrl", "identifier_mem", "msc", "msc_data", "msc_send", "usb"])

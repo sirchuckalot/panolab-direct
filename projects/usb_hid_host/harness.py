@@ -8,7 +8,7 @@ One LiteX bus with two ways in. Both see the same registers at the same addresse
     JTAG     -> LiteX JTAGBone -----------------------------+
 
 On the bus: LiteX's scratch register and name string, the state of the USB core, and a USB drive's port (msc,
-msc_data) for tools/usbdrive.py. The core's debug text is off: its firmware has no room for it next to the drive.
+msc_data, msc_send) for tools/usbdrive.py. The core's debug text is off: its firmware has no room for it next to the drive.
 LiteScope, called analyzer, records the ULPI bus in the USB clock. Use litescope_cli with analyzer.csv.
 """
 import argparse
@@ -35,7 +35,7 @@ from shared.source_registry import ROOT, build_output
 SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
-CORE = ROOT/"third_party/usb_hid_host/b204a396/src"  # The commit project.toml names
+CORE = ROOT/"third_party/usb_hid_host/db77df26/src"  # The commit project.toml names
 
 
 def core_files(folder):
@@ -109,7 +109,7 @@ class UsbTrace(LiteXModule):
 class UsbDrive(LiteXModule):
     """The application side of the core's drive port, for a computer: write a SCSI command, raise go, wait for done.
 
-    Data goes through 2 KB of memory, not a FIFO, so a lost network packet can simply be asked for again. Longer
+    Data goes through 2 KB of memory for each direction, not a FIFO, so a lost network packet can simply be asked for again. Longer
     reads run at full speed and only their first 2 KB are kept: enough to measure the speed.
     """
     def __init__(self):
@@ -123,25 +123,29 @@ class UsbDrive(LiteXModule):
         self.residue = CSRStatus(32)
         self.clocks = CSRStatus(32, description="System clocks from go to done")
         self.moved = CSRStatus(32, description="Bytes that passed")
-        self.data = Memory(32, 512, name="data")                                # First byte in bits 7:0
+        self.sent = CSRStatus(32, description="The last four bytes handed to the core, newest in bits 7:0")
+        # One memory per direction, each written from one side only. First byte in bits 7:0.
+        self.data, self.send = Memory(32, 512, name="data"), Memory(32, 512, name="send")
+        self.data.bus_read_only = True
         self.rx_data, self.rx_valid, self.rx_ready = Signal(8), Signal(), Signal(reset=1)
         self.tx_data, self.tx_valid, self.tx_ready = Signal(8), Signal(), Signal()
-        port = self.data.get_port(write_capable=True)
-        self.specials += self.data, port
+        port, send = self.data.get_port(write_capable=True), self.send.get_port()
+        self.specials += self.data, self.send, port, send
         go, done, pos, word, fetched = self.go.storage, self.state.fields.done, self.moved.status, Signal(24), Signal()
         self.comb += [
-            port.adr.eq(pos[2:11]),
+            port.adr.eq(pos[2:11]), send.adr.eq(pos[2:11]),
             # Every byte writes its word again, so an odd length needs no end
             port.dat_w.eq(Array([self.rx_data, Cat(word[:8], self.rx_data), Cat(word[:16], self.rx_data),
                                  Cat(word, self.rx_data)])[pos[:2]]),
             port.we.eq(self.rx_valid & (pos[11:] == 0)),
-            self.tx_data.eq(Array([port.dat_r[8*i:8*i+8] for i in range(4)])[pos[:2]]),
+            self.tx_data.eq(Array([send.dat_r[8*i:8*i+8] for i in range(4)])[pos[:2]]),
             self.tx_valid.eq(fetched & ~self.setup.fields.from_drive),
         ]
         self.sync += [
             If(self.rx_valid, Array([word[:8], word[8:16], word[16:]])[pos[:2]].eq(self.rx_data)),
             fetched.eq(~(self.tx_valid & self.tx_ready)),                       # The memory answers a clock later
             If(self.rx_valid | (self.tx_valid & self.tx_ready), pos.eq(pos + 1)),
+            If(self.tx_valid & self.tx_ready, self.sent.status.eq(Cat(self.tx_data, self.sent.status[:24]))),
             If(go & ~done, self.clocks.status.eq(self.clocks.status + 1)),
         ]
         last = Signal()
@@ -188,7 +192,7 @@ class UsbCore(LiteXModule):
 
 
 class Harness(SoCMini):
-    csr_map = {"ctrl": 0, "identifier_mem": 1, "usb": 3, "analyzer": 4, "msc": 5, "msc_data": 6}
+    csr_map = {"ctrl": 0, "identifier_mem": 1, "usb": 3, "analyzer": 4, "msc": 5, "msc_data": 6, "msc_send": 7}
     mem_map = {"csr": APP_BASE}
 
     def __init__(self, platform):
