@@ -13,6 +13,7 @@
 module serv_8bit_bram #(
     parameter integer BRAM_KB  = 8,              // 4, 6, or 8 KB
     parameter integer ADDR_W   = 13,             // $clog2(BRAM_KB * 1024)
+    parameter [0:0]   DMA_FAST = 1'b0,           // 1 = every clock of dma_req is a byte of its own (High-Speed)
     parameter         INIT_HEX = "build/fw.hex"
 ) (
     input  wire              clk,
@@ -74,7 +75,7 @@ module serv_8bit_bram #(
 
     wire              is_dbus_ram = (dbus_adr[29:28] == 2'b00);
     wire              any_ack     = ibus_ack | dbus_ack;
-    wire              dma_grant   = dma_req && !dma_ack;
+    wire              dma_grant   = dma_req && (DMA_FAST || !dma_ack);
     wire [ADDR_W-1:2] word_addr   = cur_is_dbus ? dbus_adr[ADDR_W-1:2] : ibus_adr[ADDR_W-1:2];
 
     wire              bram_en    = dma_grant || (st == ST_WR) || (st == ST_RD_ISS);

@@ -1,4 +1,4 @@
-/* usb_hub.c : Compact 1-level 4-port USB 2.0 FS Hub driver (class 0x09) */
+/* usb_hub.c : Compact 1-level 4-port USB 2.0 Hub driver (class 0x09) */
 #include "usb_hub.h"
 
 #if CFG_HUB
@@ -76,6 +76,14 @@ void usb_hub_poll(void) {
             hub_port_feat(0x01, HUB_FEAT_C_PORT_RESET, p);
 
             if (usb_ctrl_xfer(g_hub_dev, USB_REQ(0xA3, 0x00), 0, p, 4, st_buf) >= 4) {
+#if CFG_HS
+                if ((USB_STAT & USB_STAT_HS) && !(st_buf[1] & 0x04U)) {
+                    /* Slower device behind a High-Speed hub: needs splits, which we do not have yet */
+                    hub_port_feat(0x01, HUB_FEAT_PORT_ENABLE, p);
+                    g_hub_pconn |= pmask;
+                    continue;
+                }
+#endif
                 uint8_t is_fs = (st_buf[1] & 0x02U) ? 0U : 1U; /* A hub is Full-Speed: Low-Speed behind it needs PRE */
                 delay_ms(10);
                 int rc = usb_enumerate_device((uint8_t)(p + 1U), is_fs, is_fs ^ 1U, p);

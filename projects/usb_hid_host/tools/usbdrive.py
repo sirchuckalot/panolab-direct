@@ -7,6 +7,7 @@ def get(*addresses):
     got = u.read(*addresses)
     if got is None: raise SystemExit("the board does not answer")
     return got
+def speed(): return "High-Speed" if get(0x11800)[0] >> 13 & 1 else "Full-Speed"
 def start(cdb, length=0, write=False):
     u.write(GO, 0)
     cdb = bytes(cdb); words = cdb.ljust(16, b"\0")
@@ -37,7 +38,7 @@ def main():
     while not get(STATE)[0] & 1:
         if time.time() > end: raise SystemExit(f"NO DRIVE after a minute. USB state {get(0x11800)[0]:#x}")
         time.sleep(0.2)
-    print(f"DRIVE FOUND. USB state {get(0x11800)[0]:#x}")
+    print(f"DRIVE FOUND. USB state {get(0x11800)[0]:#x}, {speed()}")
     status, data, count, _ = scsi([0x12, 0, 0, 0, 36, 0], 36)
     if status != 0: raise SystemExit(f"INQUIRY failed: {status}, {sense()}")
     print("NAME     ", " ".join(data[8:36].decode("ascii", "replace").split()))
@@ -60,8 +61,8 @@ def main():
         status, again, _, _ = read10(0, 4, size)
         same += status == 0 and again[:512] == first[:512]
     print(f"AGAIN     {same} of 10 reads gave the same sector")
-    for sectors in (1, 8, 128):
+    for sectors in (1, 8, 128, 8192):
         status, _, count, seconds = read10(0, sectors, size)
-        print(f"SPEED     {sectors:3} sectors at once: " + (f"{count/seconds/1000:.0f} KB/s" if status == 0 else f"failed: {status}, {sense()}"))
+        print(f"SPEED     {sectors:4} sectors at once: " + (f"{count/seconds/1000:.0f} KB/s" if status == 0 else f"failed: {status}, {sense()}"))
     print("USB DRIVE TEST " + ("OK" if same == 10 and status == 0 else "FAILED"))
 if __name__ == "__main__": main()

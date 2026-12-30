@@ -61,6 +61,13 @@ extern uint8_t    g_conerr;
 
 /* Low-level atomic SIE transaction helpers (<=6 args -> zero RISC-V stack spills) */
 #if CFG_MSC
+/* Bytes in a full bulk packet: the only sizes the drive port knows */
+static inline uint16_t usb_bulk_size(void) {
+#if CFG_HS
+    if (USB_STAT & USB_STAT_HS) return 512U;
+#endif
+    return 64U;
+}
 extern uint8_t usb_run; /* Packets for the next usb_txn() with USB_XFER_MSC */
 #endif
 uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out);

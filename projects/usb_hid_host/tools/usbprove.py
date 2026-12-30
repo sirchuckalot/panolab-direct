@@ -87,13 +87,14 @@ def sharing():
 def pulling():
     before = get(0x11800)[0] & 15
     say("\n\a>>> PULL THE USB DRIVE OUT NOW. The test waits for you, up to 5 minutes.")
-    for _ in range(6):                                                          # 32 MB each, until it is pulled
+    limit = time.time() + 300
+    while time.time() < limit:                                                  # 32 MB each, until it is pulled
         d.start(cdb(0x28, 0, 65535), 65535*512); end = time.time() + 120
         while not get(d.STATE)[0] & 2:
             if time.time() > end: u.write(d.GO, 0); say("  the command never ended"); return False
             time.sleep(0.1)
         if get(d.STATE)[0] >> 2 & 3: break
-        say("    still in, reading on")
+        if d.speed() == "Full-Speed": say("    still in, reading on")
     status = get(d.STATE)[0] >> 2 & 3; u.write(d.GO, 0)
     if status == 0: say("  the drive was not pulled"); return False
     end = time.time() + 5
@@ -111,11 +112,12 @@ def main():
     if not get(d.STATE)[0] & 1: say("\a>>> PLUG THE USB DRIVE INTO THE PANO NOW. The test waits for you, up to 5 minutes.")
     sectors = ready(300)
     if not sectors: raise SystemExit("no drive that answers")
-    say(f"drive with {sectors} sectors, USB state {get(0x11800)[0]:#x}")
+    say(f"drive with {sectors} sectors, USB state {get(0x11800)[0]:#x}, {d.speed()}")
     if "--erase" not in sys.argv: raise SystemExit("This test overwrites part of the drive. Add --erase if that is fine.")
     result = []
     for name, test in (("WRITING", lambda: writing(sectors // 2)), ("SHARING THE BUS", sharing), ("PULLING IT OUT", pulling)):
         say(f"\n===== {name}")
+        if test is sharing and d.speed() == "High-Speed": say("  left out: mouse and keyboard need splits to work behind a High-Speed hub"); continue
         try: ok = test()
         except Exception as e: say(f"  stopped: {type(e).__name__} {e}"); ok = False
         result.append((name, ok))

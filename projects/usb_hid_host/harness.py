@@ -35,24 +35,24 @@ from shared.source_registry import ROOT, build_output
 SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
-CORE = ROOT/"third_party/usb_hid_host/ced56d18/src"  # The commit project.toml names
+CORE = ROOT/"third_party/usb_hid_host/dc4bf9e8/src"  # The commit project.toml names
 
 
 def core_files(folder):
     """The core as one Verilog file, with its firmware beside it, as the ISE worker takes them."""
     firmware = ROOT/"build/usb-fw"
     subprocess.run(["make", "-s", "-C", str(CORE), "fw", f"BUILD={firmware}", "OPT=bram", "BRAM_KB=8",
-                    "CFG_MSC=1"], check=True, stdout=subprocess.DEVNULL)
+                    "CFG_MSC=1", "CFG_HS=1"], check=True, stdout=subprocess.DEVNULL)
     shutil.copyfile(str(firmware/"fw.hex"), str(folder/"usb_fw.init"))
     skip = ("serv_synth_wrapper.v", "usb_hid_host_v1.v")
     files = [f for d in ("third_party/serv/rtl", "rtl") for f in sorted((CORE/d).glob("*.v")) if f.name not in skip]
     # Only in this copy: a port that shows the ULPI engine's state to LiteScope. The core itself stays as it is.
     probe = {"usb_hid_host.v": (("    output wire        ulpi_data_oe\n);", "    output wire        ulpi_data_oe,\n"
-                                 "    output wire [11:0] lab_probe\n);"),
+                                 "    output wire [12:0] lab_probe\n);"),
                                 (") u_sie_ulpi (\n", ") u_sie_ulpi (\n                    .lab_probe    (lab_probe),\n")),
              "usb_sie_ulpi.v": (("    output wire              dev_fs\n);", "    output wire              dev_fs,\n"
-                                 "    output wire [11:0]       lab_probe\n);"),
-                                ("\nendmodule", "\n    assign lab_probe = {mode, stat_res, stat_busy, ph, st};\nendmodule"))}
+                                 "    output wire [12:0]       lab_probe\n);"),
+                                ("\nendmodule", "\n    assign lab_probe = {hs, mode[1:0], stat_res, stat_busy, ph, st};\nendmodule"))}
     parts = []
     for f in files:
         part = f.read_text()
@@ -84,7 +84,7 @@ class UsbTrace(LiteXModule):
         dir_, nxt, oe, dir_d = Signal(), Signal(), Signal(), Signal(reset=1)
         di, do, state = Signal(8), Signal(8), Signal(12)
         self.sync.usb += [dir_.eq(link.dir), nxt.eq(link.nxt), oe.eq(link.oe), di.eq(link.di), do.eq(link.do),
-                          state.eq(probe), dir_d.eq(dir_)]
+                          state.eq(probe[:12]), dir_d.eq(dir_)]
         st, ph = state[0:3], state[3:6]
         self.byte, self.device, self.flip = Signal(8), Signal(), Signal()       # Last byte, who sent it, new byte
         self.rx, self.error, self.stir, self.se0 = Signal(), Signal(), Signal(), Signal()
@@ -169,20 +169,20 @@ class UsbCore(LiteXModule):
     def __init__(self, drive):
         self.link = link = Record([("dir", 1), ("nxt", 1), ("stp", 1), ("di", 8), ("do", 8), ("oe", 1),
                                    ("clk", 1), ("rst_n", 1)])
-        self.probe = Signal(12)
+        self.probe = Signal(13)                                                 # Top bit: High-Speed
         fields = (("slots", 4), ("type", 3), ("slot", 2), ("attached", 1), ("full_speed", 1), ("error", 1),
-                  ("running", 1))
+                  ("running", 1), ("high_speed", 1))
         self.state = CSRStatus(fields=[CSRField(name, size=size) for name, size in fields])
         # Restarts the core and its firmware only. The USB3300, the hub and LiteScope keep running.
         self.restart = CSRStorage()
         restart = Signal()
         self.specials += MultiReg(self.restart.storage, restart, "usb")
         raw = {name: Signal(size) for name, size in fields}
-        self.comb += raw["running"].eq(link.rst_n)
+        self.comb += [raw["running"].eq(link.rst_n), raw["high_speed"].eq(self.probe[12])]
         for name, _ in fields:
             self.specials += MultiReg(raw[name], getattr(self.state.fields, name))
         self.specials += Instance("usb_hid_host",
-            p_PHY_ULPI=1, p_BRAM_KB=8, p_COMPRESSED=1,
+            p_PHY_ULPI=1, p_ENABLE_HS=1, p_BRAM_KB=8, p_COMPRESSED=1,
             i_usbclk=link.clk, i_usbrst_n=link.rst_n & ~restart, i_usb_dp_i=0, i_usb_dm_i=0, i_pad_rumble=0,
             i_ulpi_dir=link.dir, i_ulpi_nxt=link.nxt, o_ulpi_stp=link.stp,
             i_ulpi_data_i=link.di, o_ulpi_data_o=link.do, o_ulpi_data_oe=link.oe,

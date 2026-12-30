@@ -34,6 +34,11 @@
 #define CFG_MSC        0
 #endif
 
+/* High-Speed (ULPI engine only, ENABLE_HS=1) */
+#ifndef CFG_HS
+#define CFG_HS         0
+#endif
+
 /* Fine-grained sub-features */
 #ifndef CFG_HID_RDESC
 #if CFG_GAMEPAD || CFG_MOUSE

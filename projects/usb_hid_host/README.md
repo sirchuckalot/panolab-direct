@@ -9,7 +9,8 @@ receiver while it runs, and 144 of 144 starts. The full list, and what has not b
 The board's 24 MHz USB clock comes from a PLL. If the USB3300's 60 MHz is ever lost, the whole USB start-up runs
 again by itself.
 
-The core comes from its `main` branch, with the drive port on (`ENABLE_MSC=1`). Its debug text is off, because the
+The core comes from its `high-speed` branch, with the drive port and High-Speed on (`ENABLE_MSC=1`, `ENABLE_HS=1`). At
+High-Speed, mouse, keyboard and gamepad do not work yet: behind a High-Speed hub they need split transactions. Its debug text is off, because the
 firmware has no room for both.
 
 ## Tools

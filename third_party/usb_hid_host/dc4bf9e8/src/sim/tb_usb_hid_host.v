@@ -1,6 +1,7 @@
 // tb_usb_hid_host.v : Full-system verification of usb_hid_host v2 (SERV + 8-bit BRAM + fused usb_sie_phy)
 //
 // PHY_ULPI=0 : D+/D- pins at 48 MHz    PHY_ULPI=1 : ULPI through usb3300_model at 60 MHz (same firmware image)
+// HS=1       : High-Speed through usb3300_hs_model, only with DEV_MODE=6 and 7
 // DEV_MODE=0 : FS Composite HID Keyboard + Mouse (intf=0 Kbd, intf=1 Mouse)
 // DEV_MODE=1 : FS Generic HID Gamepad with custom HID Report Descriptor (Report ID + Hat + Axes + Buttons)
 // DEV_MODE=2 : FS Wired Xbox 360 / XInput (4 intfs, 153B config, LED init OUT, 20B report IN, Rumble OUT)
@@ -15,6 +16,7 @@ module tb_usb_hid_host #(
     parameter integer CLEAN    = 0,  // DEV_MODE=6, 7: 1 = the drive never says NAK and no handshake gets lost
     parameter real    APP_NS   = 14.6, // DEV_MODE=6, 7: clock period of the application
     parameter integer PHY_ULPI = 0,
+    parameter integer HS       = 0,
     parameter integer INJECT   = 0,  // PHY_ULPI=1: random RX CMDs that collide with the link
     parameter integer BURST    = 1   // PHY_ULPI=1: 1 = PHY takes first bytes back-to-back, 0 = slow NXT
 );
@@ -22,6 +24,7 @@ module tb_usb_hid_host #(
     always #10.4166667 clk = ~clk; // 48 MHz (device side)
     localparam HUB = (DEV_MODE == 4 || DEV_MODE == 7);
     localparam P1  = (DEV_MODE == 7) ? 7 : 2;   // Device on hub port 1
+    localparam BULK = HS ? 512 : 64;
     reg clk60 = 0;
     always #8.3333333 clk60 = ~clk60;
     wire hclk = PHY_ULPI ? clk60 : clk; // host side
@@ -79,7 +82,20 @@ module tb_usb_hid_host #(
     wire       u_dir, u_nxt, u_stp, u_oe;
     wire [7:0] u_di, u_do;
 
-    generate if (PHY_ULPI) begin : gen_ulpi
+    generate if (HS) begin : gen_hs
+        usb3300_hs_model u_phy (.clk(hclk), .dir(u_dir), .nxt(u_nxt), .stp(u_stp), .data_i(u_do), .data_i_oe(u_oe),
+                                .data_o(u_di), .present(dev_present));
+        assign {host_dp_o, host_dm_o, host_oe} = 3'd0;
+        integer q;
+        task send(input integer len); begin
+            for (q = 0; q < len; q = q + 1) u_phy.tx[q] = tx_buf[q];
+            u_phy.tx_n = len; u_phy.go = ~u_phy.go; #1 wait (!u_phy.busy);
+        end endtask
+        always @(u_phy.got) begin
+            for (q = 0; q < u_phy.rx_n; q = q + 1) rx_buf[q] = u_phy.rx[q];
+            handle_packet(1'b0, u_phy.rx_n);
+        end
+    end else if (PHY_ULPI) begin : gen_ulpi
         usb3300_model #(.INJECT(INJECT), .BURST(BURST)) u_phy (
             .clk(hclk), .reset(1'b0),
             .dir(u_dir), .nxt(u_nxt), .stp(u_stp),
@@ -105,6 +121,7 @@ module tb_usb_hid_host #(
         .ENABLE_MIDI     (`USB_HOST_ENABLE_MIDI),
         .ENABLE_MSC      (`USB_HOST_ENABLE_MSC),
         .ENABLE_HUB_PRE  (`USB_HOST_ENABLE_HUB_PRE),
+        .ENABLE_HS       (`USB_HOST_ENABLE_HS),
         .ENABLE_UART_DBG (`USB_HOST_ENABLE_UART_DBG),
         .INIT_HEX        (`USB_HOST_INIT_HEX)
     ) u_dut (
@@ -225,12 +242,12 @@ module tb_usb_hid_host #(
         end
     endfunction
 
-    reg [7:0] rx_buf [0:127];
+    reg [7:0] rx_buf [0:1023];
     integer   rx_len = 0;
     reg [7:0] ls_rx_buf [0:127];
     integer   ls_rx_len = 0;
 
-    reg [7:0] tx_buf [0:127];
+    reg [7:0] tx_buf [0:1023];
     reg [7:0] ep0_resp [0:255];
     integer   ep0_len = 0, ep0_off = 0;
     reg       ep0_tog = 1;
@@ -258,10 +275,14 @@ module tb_usb_hid_host #(
     integer   pre_pkt_cnt    = 0;
     reg       swp_empty_done = 0;
 
+    generate if (HS) begin : gen_send task go(input integer len); gen_hs.send(len); endtask end
+    else begin : gen_send task go(input integer len); begin end endtask end endgenerate
+    task hs_send(input integer len); gen_send.go(len); endtask
+
     task send_fs_pkt;
         input integer len;
         integer j;
-        begin
+        if (HS) hs_send(len); else begin
             repeat (12) @(posedge clk);
             dev_tx_data  <= tx_buf[0];
             dev_tx_valid <= 1'b1;
@@ -335,7 +356,7 @@ module tb_usb_hid_host #(
             ep0_resp[0] = 8'h12; ep0_resp[1] = 8'h01; // Device
             ep0_resp[2] = 8'h00; ep0_resp[3] = 8'h02; // USB 2.0
             ep0_resp[4] = (kind == 4) ? 8'h09 : ((kind == 2) ? 8'hFF : 8'h00);
-            ep0_resp[7] = (kind == 5) ? 8'd8  : 8'd16; // bMaxPacketSize0
+            ep0_resp[7] = (kind == 5) ? 8'd8  : HS ? 8'd64 : 8'd16; // bMaxPacketSize0
             if (kind == 0) begin ep0_resp[8]=8'h6D; ep0_resp[9]=8'h04; ep0_resp[10]=8'h34; ep0_resp[11]=8'hC5; end
             else if (kind == 1) begin ep0_resp[8]=8'h34; ep0_resp[9]=8'h12; ep0_resp[10]=8'h78; ep0_resp[11]=8'h56; end
             else if (kind == 2) begin ep0_resp[8]=8'h5E; ep0_resp[9]=8'h04; ep0_resp[10]=8'h8E; ep0_resp[11]=8'h02; end
@@ -372,8 +393,8 @@ module tb_usb_hid_host #(
                 ep0_resp[18]=9; ep0_resp[19]=8'h21; ep0_resp[20]=8'h11; ep0_resp[21]=1; ep0_resp[23]=1; ep0_resp[24]=8'h22; ep0_resp[25]=63;
                 ep0_resp[27]=7; ep0_resp[28]=5; ep0_resp[29]=8'h81; ep0_resp[30]=3; ep0_resp[31]=8; ep0_resp[33]=4;
                 ep0_resp[34]=9; ep0_resp[35]=4; ep0_resp[36]=1; ep0_resp[38]=2; ep0_resp[39]=8; ep0_resp[40]=6; ep0_resp[41]=8'h50;
-                ep0_resp[43]=7; ep0_resp[44]=5; ep0_resp[45]=8'h82; ep0_resp[46]=2; ep0_resp[47]=64;
-                ep0_resp[50]=7; ep0_resp[51]=5; ep0_resp[52]=8'h03; ep0_resp[53]=2; ep0_resp[54]=64;
+                ep0_resp[43]=7; ep0_resp[44]=5; ep0_resp[45]=8'h82; ep0_resp[46]=2; {ep0_resp[48], ep0_resp[47]}=BULK[15:0];
+                ep0_resp[50]=7; ep0_resp[51]=5; ep0_resp[52]=8'h03; ep0_resp[53]=2; {ep0_resp[55], ep0_resp[54]}=BULK[15:0];
                 ep0_len = 57;
             end else if (kind == 1) begin
                 // Generic HID Gamepad (proto=0) with 48-byte Report Descriptor
@@ -496,10 +517,11 @@ module tb_usb_hid_host #(
                     if (cbw[15] == 8'h12) d_len = 36;
                     if (cbw[15] == 8'h28 && d_lba == 40) begin d_stat = 1; d_stall = 1; d_st = 2; end
                 end else begin
-                    for (k = 0; k < 64; k = k + 1) disk[d_lba * 512 + d_n + k] = rx_buf[1 + k];
-                    d_n = d_n + 64; if (d_n == d_len) d_st = 2;
+                    for (k = 0; k < BULK; k = k + 1) disk[d_lba * 512 + d_n + k] = rx_buf[1 + k];
+                    d_n = d_n + BULK; if (d_n == d_len) d_st = 2;
                 end
-                if (d_cnt % 7 != 0 || CLEAN) hs(8'hD2);                                 // Now and then our ACK gets lost
+                if (HS && d_cnt % 3 == 0) hs(8'h96);                    // NYET: taken, but the next one has to wait
+                else if (d_cnt % 7 != 0 || CLEAN) hs(8'hD2);                                 // Now and then our ACK gets lost
             end
         end
     endtask
@@ -512,7 +534,7 @@ module tb_usb_hid_host #(
             else if (d_st == 0 || d_cnt % 5 == 0 && !CLEAN) begin d_naks = d_naks + 1; hs(8'h5A); end
             else begin
                 if (d_st == 1) begin
-                    k = (d_len - d_n > 64) ? 64 : d_len - d_n;
+                    k = (d_len - d_n > BULK) ? BULK : d_len - d_n;
                     for (di = 0; di < k; di = di + 1)
                         tx_buf[1 + di] = (cbw[15] == 8'h28) ? disk[d_lba * 512 + d_n + di] :
                                          (cbw[15] == 8'h25) ? (di == 3 ? 8'd63 : di == 6 ? 8'd2 : 8'd0) : 8'd0;
@@ -673,7 +695,7 @@ module tb_usb_hid_host #(
                 else if (cur_addr == dev1_addr && dev1_addr != 0) kind = P1;
                 else kind = 4; // Root Hub
             end
-            mps0 = (kind == 5) ? 8 : 16;
+            mps0 = (kind == 5) ? 8 : HS ? 64 : 16;
 
             if (pid == 8'h2D || pid == 8'h69 || pid == 8'hE1) begin
                 cur_tok  = pid;
@@ -687,7 +709,7 @@ module tb_usb_hid_host #(
                 else if (is_ls) kind = 5;
                 else if ((cur_addr == 7'd0 && in_hub_port1) || (cur_addr == dev1_addr && dev1_addr != 0)) kind = P1;
                 else kind = 4;
-                mps0 = (kind == 5) ? 8 : 16;
+                mps0 = (kind == 5) ? 8 : HS ? 64 : 16;
 
                 if (pid == 8'h69 && kind == 7 && cur_ep == 4'd2 && d_dead) begin
                     d_silent = d_silent + 1; if (d_silent == 3) begin d_dead = 0; d_silent = 0; end
@@ -829,6 +851,7 @@ module tb_usb_hid_host #(
                         end
                         if (DEV_MODE == 7 && (wIdx == 16'd1 || wIdx == 16'd2)) begin
                             ep0_resp[2] = p_chg[wIdx[1:0] - 1];
+                            if (HS && wIdx == 16'd1) ep0_resp[1] = 8'h05;       // High-Speed
                             if (wIdx == 16'd1 && p1_gone) begin ep0_resp[0] = 8'h00; ep0_resp[1] = 8'h01; end
                         end
                         ep0_len = 4;
@@ -995,9 +1018,9 @@ module tb_usb_hid_host #(
                          dev_connected, hub_xbox_ok, hub_lskbd_ok, pre_pkt_cnt, cyc);
                 $finish(0);
             end
-            if (DEV_MODE >= 6 && disk_ok && kbd_ok >= 1 && (!HUB || hub_lskbd_ok >= 5)) begin
-                $display("PASS [DEV_MODE=%0d Flash drive + %0s]: conn=%b kbd=%0d naks=%0d repeats=%0d (cycles=%0d)",
-                         DEV_MODE, HUB ? "LS kbd, on a hub" : "kbd, one device ", dev_connected, kbd_ok, d_naks, d_rep, cyc);
+            if (DEV_MODE >= 6 && disk_ok && (kbd_ok >= 1 || HS && HUB) && (!HUB || hub_lskbd_ok >= 5 || HS)) begin
+                $display("PASS [DEV_MODE=%0d%0s Flash drive + %0s]: conn=%b kbd=%0d naks=%0d repeats=%0d (cycles=%0d)",
+                         DEV_MODE, HS ? " HS" : "", HUB ? "LS kbd, on a hub" : "kbd, one device ", dev_connected, kbd_ok, d_naks, d_rep, cyc);
                 $finish(0);
             end
             if (DEV_MODE == 5 && pad_ok >= 1 && swp_wake_ok >= 1 && rel_ok >= 1) begin

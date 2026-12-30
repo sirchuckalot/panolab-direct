@@ -9,10 +9,10 @@
 
 /* Fused USB SIE+PHY Registers (0x1000_0000: 2 reads, 3 writes) */
 #define USB_CTRL        REG32(0x10000000UL) /* W: [0]=reset, [1]=sof_en, [2]=root_fs */
-#define USB_STAT        REG32(0x10000000UL) /* R: [0]=busy, [3:1]=res, [10:4]=rx_len, [12:11]=line, [13]=att, [14]=fs */
+#define USB_STAT        REG32(0x10000000UL) /* R: [0]=busy, [3:1]=res, [10:4]=rx_len, [12:11]=line, [13]=att, [14]=fs, [15]=data1, [18:16]=rx_len[9:7], [19]=hs */
 #define USB_DMA_ADDR    REG32(0x10000004UL) /* W: [12:0] BRAM byte address */
 #define USB_TIMER       REG32(0x10000004UL) /* R: [9:0]=sof_us(0..999), [20:10]=ms_cnt(0..2047) */
-#define USB_XFER        REG32(0x10000008UL) /* W: [0]=is_tx, [1]=fs, [2]=pre, [9:3]=tx_len */
+#define USB_XFER        REG32(0x10000008UL) /* W: [0]=is_tx, [1]=fs, [2]=pre, [12:3]=tx_len */
 
 /* USB_CTRL bits */
 #define USB_CTRL_RESET      (1U << 0)
@@ -26,6 +26,8 @@
 #define USB_STAT_ATTACHED   (1U << 13)
 #define USB_STAT_FS         (1U << 14)
 #define USB_STAT_DATA1      (1U << 15) /* The last IN data packet was DATA1 */
+#define USB_STAT_HS         (1U << 19) /* The bus runs at High-Speed */
+#define USB_STAT_LEN512(v)  ((uint16_t)(USB_STAT_RX_LEN(v) | (((v) >> 9) & 0x380U))) /* rx_len, all 10 bits */
 
 /* Software transaction descriptor bits passed to usb_txn() */
 #define USB_XFER_IN         (0U << 0)
@@ -38,10 +40,14 @@
 #define USB_XFER_PRE        (1U << 4)
 #define USB_XFER_ADDR(a)    (((uint32_t)(a) & 0x7FU) << 5)
 #define USB_XFER_ENDP(e)    (((uint32_t)(e) & 0x0FU) << 12)
+#if defined(CFG_HS) && CFG_HS
+#define USB_XFER_LEN(l)     (((uint32_t)(l) & 0x3FFU) << 16)
+#else
 #define USB_XFER_LEN(l)     (((uint32_t)(l) & 0x7FU) << 16)
+#endif
 
 /* The payload goes to / comes from usb_msc_port, n = place in its 1 KB in steps of 64 bytes. usb_run = packets */
-#define USB_XFER_MSC(n)     (0x80000000UL | (((uint32_t)(n) & 15U) << 24))
+#define USB_XFER_MSC(n)     (0x80000000UL | (((uint32_t)(n) & 15U) << 26))
 
 #define USB_RES_ACK         0U
 #define USB_RES_NAK         1U

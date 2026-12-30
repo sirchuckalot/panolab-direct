@@ -95,7 +95,11 @@ uint8_t usb_run;
 uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
     uint8_t  type   = (uint8_t)(desc & 3U);
     uint8_t  is_tx  = (type != 0U);
+#if CFG_HS
+    uint16_t tx_len = (uint16_t)((desc >> 16) & 0x3FFU);
+#else
     uint8_t  tx_len = (uint8_t)((desc >> 16) & 0x7FU);
+#endif
     uint16_t d11    = (uint16_t)((desc >> 5) & 0x7FFU);
 
     s_pkt[0] = (!is_tx) ? 0x69U : ((type == 1U) ? 0xE1U : 0x2DU);
@@ -125,7 +129,7 @@ uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
     uint32_t dma = (uint32_t)(uintptr_t)s_pkt;
 #if CFG_MSC
     if (desc & USB_XFER_MSC(0)) /* Header in BRAM, payload in usb_msc_port */
-        dma |= 0x80000000UL | (is_tx ? 0x40000000UL : 0x30000000UL) | ((desc >> 2) & 0x03C00000UL);
+        dma |= 0x80000000UL | (is_tx ? 0x40000000UL : 0x30000000UL) | ((desc >> 4) & 0x03C00000UL);
 #endif
     USB_DMA_ADDR = dma;
     USB_XFER     = (uint32_t)is_tx |
@@ -134,7 +138,7 @@ uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
                    ((desc & USB_XFER_DATA1) ? (1UL << 22) : 0U) |
 #endif
                    ((desc >> 2) & 0x06U) |       /* [1]=fs, [2]=pre */
-                   ((uint32_t)tx_len << 3);      /* [9:3]=tx_len */
+                   ((uint32_t)tx_len << 3);      /* [12:3]=tx_len */
 
     uint32_t st;
     do {
@@ -409,7 +413,8 @@ int usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8
             uint8_t ep_addr = g_ep0_buf[off + 2];
             uint8_t attr    = g_ep0_buf[off + 3] & 3U;
 #if CFG_MSC
-            if (cands[cur].cls == 0x08 && g_ep0_buf[off + 4] != 64U) attr = 0; /* 64-byte bulk packets only */
+            if (cands[cur].cls == 0x08 && usb_bulk_size() != ((uint16_t)g_ep0_buf[off + 4] | ((uint16_t)g_ep0_buf[off + 5] << 8)))
+                attr = 0;
 #endif
             if (attr == 2 || attr == 3) {
                 if (ep_addr & 0x80U) {

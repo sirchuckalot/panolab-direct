@@ -13,12 +13,15 @@
 //
 // Packets: the firmware starts the first one, then this module starts the next as the firmware would: DMA_ADDR, XFER.
 //          The engine cannot tell the difference, and the firmware sees one long transfer.
+//          64 bytes each, or 512 in High-Speed: then a packet is exactly one buffer.
 //
 // app_clk may be any clock. msc_* are in app_clk, except that msc_status and msc_residue are valid with msc_done.
 
 `default_nettype none
 
-module usb_msc_port (
+module usb_msc_port #(
+    parameter [0:0] DMA_FAST = 1'b0     // As in serv_8bit_bram.v
+) (
     input  wire         clk,            // usbclk
     input  wire         rst_n,
 
@@ -37,7 +40,8 @@ module usb_msc_port (
     // DMA port of the engine
     input  wire         dma_req, dma_we, dma_ack,
     input  wire [7:0]   dma_wdata,
-    output wire         dma_hit,        // This byte is payload
+    output wire         dma_hit,        // The byte asked for is ours
+    output reg          dma_ours,       // The byte in dma_rdata is, one clock later
     output wire [7:0]   dma_rdata,
 
     // MMIO (0x2000_0080 .. 0x2000_00FF), see fw/common/regmap.h
@@ -99,7 +103,7 @@ module usb_msc_port (
     reg        run;
     reg [1:0]  phase;                   // 0 = packet under way, 1 = gap and decision, 2 = DMA_ADDR, 3 = XFER
     reg [12:0] head;                    // DMA_ADDR of the header
-    reg [9:0]  xfer;
+    reg [12:0] xfer;
     reg [3:0]  place;                   // 64-byte place of the current packet
     reg        tog, part;               // part = the last packet was not full
     reg [5:0]  todo, moved;             // Packets
@@ -108,24 +112,29 @@ module usb_msc_port (
 
     wire       dma_pay = on && (hdr == 3'd0);
     wire       dma_pid = on && (hdr == 3'd1) && xfer[0];    // OUT: DATA0/1 changes with every packet
+    wire       dma_next = dma_req && (DMA_FAST || !dma_ack);
     reg  [7:0] mem_q;
+    reg        pid_q;
     assign dma_hit   = dma_pay || dma_pid;
-    assign dma_rdata = dma_pid ? (tog ? 8'h4B : 8'hC3) : mem_q;
+    always @(posedge clk) {dma_ours, pid_q} <= {dma_hit, dma_pid};
+    assign dma_rdata = pid_q ? (tog ? 8'h4B : 8'hC3) : mem_q;
 
     wire       cpu_wr   = cpu_sel && cpu_we;
     wire       st_ack   = (sie_rdata[3:1] == 3'd0);
     wire       st_nak   = (sie_rdata[3:1] == 3'd1);
-    wire       st_full  = xfer[0] ? xfer[9] : sie_rdata[10];                // 64 bytes
+    wire       hs       = sie_rdata[19];                                    // High-Speed, while STAT is read
+    wire       st_full  = hs ? (xfer[0] ? xfer[12] : sie_rdata[18])         // 512 bytes
+                             : (xfer[0] ? xfer[9]  : sie_rdata[10]);        // 64 bytes
     wire       st_new   = st_ack && (xfer[0] || sie_rdata[15] == tog);      // Not a repeat of the last packet
     wire       buf_ours = u_full[place[3]] ^ msc_in;
 
     assign sie_sel   = run ? phase[1] : cpu_sel;
     assign sie_we    = run ? phase[1] : cpu_we;
     assign sie_addr  = run ? (phase[1] ? {phase[0], !phase[0]} : 2'd0) : cpu_addr;     // STAT while waiting
-    assign sie_wdata = run ? (phase[0] ? {22'd0, xfer} : {19'd0, head}) : cpu_wdata;
+    assign sie_wdata = run ? (phase[0] ? {19'd0, xfer} : {19'd0, head}) : cpu_wdata;
     assign cpu_rdata = {sie_rdata[31:1], sie_rdata[0] | run};
 
-    wire rx_put = dma_req && dma_we && !dma_ack && dma_pay && running && u_act && !cancel;
+    wire rx_put = dma_next && dma_we && dma_pay && running && u_act && !cancel;
     always @(posedge clk) if (rx_put) rx_mem[ptr] <= dma_wdata;
     always @(posedge clk) mem_q <= tx_mem[ptr];
 
@@ -139,7 +148,7 @@ module usb_msc_port (
         if (!rst_n) begin
             {on, ready, done, running, cancel, t_usb, echo, run} <= 9'd0;
         end else begin
-            if (dma_ack) begin
+            if (dma_next) begin
                 if (dma_pay) ptr <= ptr + 10'd1;
                 else         hdr <= hdr - 3'd1;
             end
@@ -151,7 +160,7 @@ module usb_msc_port (
                 head <= cpu_wdata[12:0];
             end
             if (cpu_wr && cpu_addr == 2'd2) begin
-                xfer <= cpu_wdata[9:0];
+                xfer <= cpu_wdata[12:0];
                 {tog, todo}    <= cpu_wdata[22:16];
                 {part, moved} <= 7'd0;
                 tries <= 6'd40;
@@ -168,8 +177,8 @@ module usb_msc_port (
                         todo  <= todo - 6'd1;
                         moved <= moved + 6'd1;
                         part <= !st_full;
-                        place <= place + 4'd1;
-                        if (st_full && (&place[2:0])) begin                 // Buffer complete
+                        place <= place + (hs ? 4'd8 : 4'd1);
+                        if (st_full && (hs || (&place[2:0]))) begin                 // Buffer complete
                             t_usb <= t_usb ^ {place[3], ~place[3]};
                             if (place[3]) cnt1 <= 10'd512; else cnt0 <= 10'd512;
                         end

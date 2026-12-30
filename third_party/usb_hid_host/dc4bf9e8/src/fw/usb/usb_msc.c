@@ -7,7 +7,7 @@
 
 #if CFG_MSC
 
-#define MSC_RUN_MAX 32U /* Packets in one go: 2 KB, less than 2 ms at Full-Speed */
+#define MSC_RUN_MAX 32U /* Packets in one go: 2 KB, less than 2 ms at Full-Speed. High-Speed: 16 KB, less than 1 ms */
 
 enum { PH_IDLE, PH_CBW, PH_DATA, PH_CSW };
 enum { ST_GOOD = 0, ST_REFUSED = 1, ST_USB = 2, WAIT = 3, MORE = 4 };
@@ -49,7 +49,13 @@ static void msc_start(void) {
 static uint8_t msc_step(usb_slot_t *s) {
     uint8_t  dir_in = g_cbw[12] != 0;
     uint8_t  in     = (g_ph == PH_CSW) || (g_ph == PH_DATA && dir_in);
-    uint8_t  n      = (g_ph == PH_CBW) ? 31U : (g_left > 64U) ? 64U : (uint8_t)g_left;
+#if CFG_HS
+    uint8_t  sh     = (USB_STAT & USB_STAT_HS) ? 9U : 6U; /* Packets of 512 or 64 bytes */
+#else
+    const uint8_t sh = 6U;
+#endif
+    uint16_t full   = (uint16_t)(1U << sh);
+    uint16_t n      = (g_ph == PH_CBW) ? 31U : (g_left > full) ? full : (uint16_t)g_left;
     uint8_t  buf    = (uint8_t)(g_pos >> 9) & 1U;
     uint8_t  rx     = 0;
     uint8_t  ph     = g_ph;
@@ -62,8 +68,9 @@ static uint8_t msc_step(usb_slot_t *s) {
     if (ph == PH_DATA) {
         if (!(MSC_REQ & MSC_REQ_BUF(buf))) return WAIT; /* The application is not that far yet */
         desc   |= USB_XFER_MSC(g_pos >> 6);
-        usb_run = (g_left < 64U) ? 1U : (g_left >= 64U * MSC_RUN_MAX) ? MSC_RUN_MAX : (uint8_t)(g_left >> 6);
+        usb_run = (g_left < full) ? 1U : ((g_left >> sh) >= MSC_RUN_MAX) ? MSC_RUN_MAX : (uint8_t)(g_left >> sh);
         p       = NULL;
+        if (in && CFG_HS) desc |= USB_XFER_LEN(full); /* Tells the engine that 512 bytes are fine */
     }
 
     uint32_t res = usb_txn(desc, p, &rx);
@@ -71,9 +78,9 @@ static uint8_t msc_step(usb_slot_t *s) {
     if (ph == PH_DATA) {
         /* usb_msc_port has sent the packets, kept DATA0/1 and handed over full buffers */
         uint32_t run  = MSC_RUN;
-        uint16_t done = (uint16_t)((run & 63U) << 6);
+        uint16_t done = (uint16_t)((run & 63U) << sh);
         uint8_t  tog  = in ? SLOT_TOG_IN : SLOT_TOG_OUT;
-        if (run & MSC_RUN_SHORT) done -= (uint16_t)(64U - (in ? rx : n));
+        if (run & MSC_RUN_SHORT) done -= (uint16_t)(full - (in ? USB_STAT_LEN512(USB_STAT) : n));
         if (done > g_left) return ST_USB;
         s->flags = (uint8_t)((s->flags & ~tog) | ((run & MSC_RUN_DATA1) ? tog : 0U));
         g_left  -= done;

@@ -30,6 +30,7 @@ module usb_hid_host #(
     parameter [0:0]   ENABLE_MIDI     = 1'b0,
     parameter [0:0]   ENABLE_MSC      = 1'b0,
     parameter [0:0]   ENABLE_HUB_PRE  = 1'b1,
+    parameter [0:0]   ENABLE_HS       = 1'b0,          // High-Speed, PHY_ULPI=1 only. Behind a High-Speed hub no slower devices yet
     parameter [0:0]   ENABLE_UART_DBG = 1'b0,
     parameter integer DBG_BAUD        = 115_200,
     parameter         INIT_HEX        = "rtl/usb_hid_host_fw.hex",
@@ -246,8 +247,8 @@ module usb_hid_host #(
             wire              dma_req, dma_we, dma_ack;
             wire [ADDR_W-1:0] dma_addr;
             wire [7:0]        dma_wdata, dma_rdata, ram_rdata, msc_dma_rdata;
-            wire              msc_hit;
-            assign            dma_rdata = msc_hit ? msc_dma_rdata : ram_rdata;
+            wire              msc_hit, msc_ours;
+            assign            dma_rdata = msc_ours ? msc_dma_rdata : ram_rdata;
 
             wire              mmio_sel, mmio_we;
             wire [31:0]       mmio_addr, mmio_wdata;
@@ -274,6 +275,7 @@ module usb_hid_host #(
             serv_8bit_bram #(
                 .BRAM_KB  (BRAM_KB),
                 .ADDR_W   (ADDR_W),
+                .DMA_FAST (PHY_ULPI && ENABLE_HS),
                 .INIT_HEX (INIT_HEX)
             ) u_bram (
                 .clk        (usbclk),
@@ -307,6 +309,7 @@ module usb_hid_host #(
                 usb_sie_ulpi #(
                     .ADDR_W         (ADDR_W),
                     .ENABLE_HUB_PRE (ENABLE_HUB_PRE),
+                    .ENABLE_HS      (ENABLE_HS),
                     .OTG_CTRL       (ULPI_OTG_CTRL)
                 ) u_sie_ulpi (
                     .clk          (usbclk),
@@ -411,7 +414,9 @@ module usb_hid_host #(
             );
 
             if (ENABLE_MSC) begin : gen_msc
-                usb_msc_port u_msc (
+                usb_msc_port #(
+                    .DMA_FAST (PHY_ULPI && ENABLE_HS)
+                ) u_msc (
                     .clk          (usbclk),
                     .rst_n        (usbrst_n),
                     .cpu_sel      (mmio_sel && is_sie),
@@ -429,6 +434,7 @@ module usb_hid_host #(
                     .dma_ack      (dma_ack),
                     .dma_wdata    (dma_wdata),
                     .dma_hit      (msc_hit),
+                    .dma_ours     (msc_ours),
                     .dma_rdata    (msc_dma_rdata),
                     .reg_sel      (mmio_sel && is_msc),
                     .reg_we       (mmio_we),
@@ -455,6 +461,7 @@ module usb_hid_host #(
                 );
             end else begin : gen_no_msc
                 assign msc_hit       = 1'b0;
+                assign msc_ours      = 1'b0;
                 assign sie_sel       = mmio_sel && is_sie;
                 assign sie_we        = mmio_we;
                 assign sie_addr      = mmio_addr[3:2];
