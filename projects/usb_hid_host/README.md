@@ -28,3 +28,4 @@ They talk to the running board over the network. Run them from the top folder of
 | `usbpad.py`, `usbpad2.py` | Gamepad test, step by step |
 | `usbdrive.py` | USB drive: name, size, first sector and speed over the network. It never writes |
 | `usbprove.py --erase` | USB drive: writing, sharing the bus with mouse and keyboard, being pulled out. Overwrites part of the drive |
+| `usbapp.py` | An application with everything at once: keyboard, mouse and gamepad live in a browser, while the drive gets a FAT32 workout in its folder PANOTEST. Every byte is checked, other files are only read |

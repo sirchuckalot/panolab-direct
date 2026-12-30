@@ -8,7 +8,8 @@ One LiteX bus with two ways in. Both see the same registers at the same addresse
     JTAG     -> LiteX JTAGBone -----------------------------+
 
 On the bus: LiteX's scratch register and name string, the state of the USB core, and a USB drive's port (msc,
-msc_data, msc_send) for tools/usbdrive.py. The core's debug text is off: its firmware has no room for it next to the drive.
+msc_data, msc_send) for tools/usbdrive.py. For tools/usbapp.py: events holds every report from the core's own outputs,
+and the drive port can make and check long data by itself. The core's debug text is off: its firmware has no room for it next to the drive.
 LiteScope, called analyzer, records the ULPI bus in the USB clock. Use litescope_cli with analyzer.csv.
 """
 import argparse
@@ -21,10 +22,13 @@ import sys
 import unittest
 from pathlib import Path
 
-from migen import Array, Cat, ClockDomain, ClockSignal, If, Instance, Memory, Record, Signal
+from migen import (Array, Cat, ClockDomain, ClockDomainsRenamer, ClockSignal, Constant, If, Instance, Memory, Mux, Record,
+                   Replicate, Signal)
 from migen.genlib.cdc import MultiReg, PulseSynchronizer
+from migen.genlib.fifo import AsyncFIFO
 from litex.gen import LiteXModule
 from litex.soc.integration.export import get_csr_csv
+from litex.soc.integration.soc import SoCRegion
 from litex.soc.integration.soc_core import SoCMini
 from litex.soc.interconnect import wishbone
 from litex.soc.interconnect.csr import CSRField, CSRStatus, CSRStorage
@@ -35,6 +39,7 @@ from shared.source_registry import ROOT, build_output
 SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
+EVENTS = 0x100000  # The ring of input events. In the PMC's window it takes the upper half, 0x18000 on
 CORE = ROOT/"third_party/usb_hid_host/447a36c7/src"  # The commit project.toml names
 
 
@@ -112,10 +117,12 @@ class UsbDrive(LiteXModule):
     Data goes through 2 KB of memory for each direction, not a FIFO, so a lost network packet can simply be asked for again. Longer
     reads run at full speed and only their first 2 KB are kept: enough to measure the speed.
     """
+    STEP = 0x9E3779B1
     def __init__(self):
         self.cdb = CSRStorage(128, description="First byte in bits 7:0")
         self.setup = CSRStorage(fields=[CSRField("cdb_len", size=5), CSRField("lun", size=4, offset=8),
-                                        CSRField("from_drive", size=1, offset=12)])
+                                        CSRField("from_drive", size=1, offset=12),
+                                        CSRField("pattern", size=1, offset=13)])
         self.length = CSRStorage(32)
         self.go = CSRStorage()
         self.state = CSRStatus(fields=[CSRField("ready", size=1), CSRField("done", size=1),
@@ -124,6 +131,12 @@ class UsbDrive(LiteXModule):
         self.clocks = CSRStatus(32, description="System clocks from go to done")
         self.moved = CSRStatus(32, description="Bytes that passed")
         self.sent = CSRStatus(32, description="The last four bytes handed to the core, newest in bits 7:0")
+        # Long data without the network. With pattern = 1 the bytes to the drive are made here: 32-bit words, low byte
+        # first, start, start + STEP, start + 2*STEP... Bytes from the drive are always compared with the same words.
+        self.start = CSRStorage(32)
+        self.wrong = CSRStatus(32, description="Bytes from the drive that differ from the pattern")
+        self.first = CSRStatus(32, description="Place of the first of them")
+        self.crc = CSRStatus(32, description="CRC32 of all bytes that passed, as zlib has it")
         # One memory per direction, each written from one side only. First byte in bits 7:0.
         self.data, self.send = Memory(32, 512, name="data"), Memory(32, 512, name="send")
         self.data.bus_read_only = True
@@ -131,6 +144,7 @@ class UsbDrive(LiteXModule):
         self.tx_data, self.tx_valid, self.tx_ready = Signal(8), Signal(), Signal()
         port, send = self.data.get_port(write_capable=True), self.send.get_port()
         self.specials += self.data, self.send, port, send
+        pattern, made, crc, passed = Signal(32), Signal(8), Signal(32), Signal()
         go, done, pos, word, fetched = self.go.storage, self.state.fields.done, self.moved.status, Signal(24), Signal()
         self.comb += [
             port.adr.eq(pos[2:11]), send.adr.eq(pos[2:11]),
@@ -138,18 +152,27 @@ class UsbDrive(LiteXModule):
             port.dat_w.eq(Array([self.rx_data, Cat(word[:8], self.rx_data), Cat(word[:16], self.rx_data),
                                  Cat(word, self.rx_data)])[pos[:2]]),
             port.we.eq(self.rx_valid & (pos[11:] == 0)),
-            self.tx_data.eq(Array([send.dat_r[8*i:8*i+8] for i in range(4)])[pos[:2]]),
+            made.eq(Array([pattern[8*i:8*i+8] for i in range(4)])[pos[:2]]),
+            self.tx_data.eq(Mux(self.setup.fields.pattern, made, Array([send.dat_r[8*i:8*i+8] for i in range(4)])[pos[:2]])),
             self.tx_valid.eq(fetched & ~self.setup.fields.from_drive),
+            passed.eq(self.rx_valid | (self.tx_valid & self.tx_ready)),
+            self.crc.status.eq(~crc),
         ]
+        shift = crc ^ Mux(self.rx_valid, self.rx_data, self.tx_data)
+        for _ in range(8):
+            shift = Cat(shift[1:], 0) ^ Mux(shift[0], 0xedb88320, 0)
         self.sync += [
             If(self.rx_valid, Array([word[:8], word[8:16], word[16:]])[pos[:2]].eq(self.rx_data)),
             fetched.eq(~(self.tx_valid & self.tx_ready)),                       # The memory answers a clock later
-            If(self.rx_valid | (self.tx_valid & self.tx_ready), pos.eq(pos + 1)),
+            If(passed, pos.eq(pos + 1), crc.eq(shift), If(pos[:2] == 3, pattern.eq(pattern + self.STEP))),
+            If(self.rx_valid & (self.rx_data != made),
+                self.wrong.status.eq(self.wrong.status + 1), If(self.wrong.status == 0, self.first.status.eq(pos))),
             If(self.tx_valid & self.tx_ready, self.sent.status.eq(Cat(self.tx_data, self.sent.status[:24]))),
             If(go & ~done, self.clocks.status.eq(self.clocks.status + 1)),
         ]
         last = Signal()
-        self.sync += [last.eq(go), If(go & ~last, pos.eq(0), fetched.eq(0), self.clocks.status.eq(0))]
+        self.sync += [last.eq(go), If(go & ~last, pos.eq(0), fetched.eq(0), self.clocks.status.eq(0),
+            pattern.eq(self.start.storage), crc.eq(2**32 - 1), self.wrong.status.eq(0), self.first.status.eq(0))]
 
     def pins(self):
         go = Signal()
@@ -162,6 +185,59 @@ class UsbDrive(LiteXModule):
                     o_msc_residue=self.residue.status, o_msc_rx_data=self.rx_data, o_msc_rx_valid=self.rx_valid,
                     i_msc_rx_ready=self.rx_ready, i_msc_tx_data=self.tx_data, i_msc_tx_valid=self.tx_valid,
                     o_msc_tx_ready=self.tx_ready)
+
+
+class InputEvents(LiteXModule):
+    """Every report of the core's keyboard, mouse and gamepad outputs, taken with their strobes as an application would.
+
+    A ring of 1024 events of four words, so a late network packet loses nothing and can be asked for again:
+        0  number of the event << 16 | slot << 4 | kind: 1 keyboard, 2 mouse, 3 gamepad
+        1  microseconds
+        2  keyboard: modifiers, key 1, 2, 3    mouse: buttons, wheel, 0, 0   gamepad: lx, ly, rx, ry   (first in bits 7:0)
+        3  keyboard: key 4, 5, 6, 0            mouse: dx[15:0], dy[31:16]    gamepad: lt, rt, buttons[27:16], dpad[31:28]
+    A gamepad says the same thing all the time. That is only counted, in same.
+    """
+    autocsr_exclude = {"bus"}
+
+    def __init__(self):
+        self.written = CSRStatus(32, description="Events since the board started")
+        self.same = CSRStatus(32, description="Gamepad reports equal to the one before")
+        self.lost = CSRStatus(16, description="Events that found no room on their way here. Has to stay 0")
+        self.now = CSRStatus(32, description="Microseconds")
+        self.kind, self.slot, self.data = Signal(2), Signal(2), Signal(64)      # In the USB clock
+        memory = Memory(32, 4096, name="events")
+        self.bus = wishbone.SRAM(memory, read_only=True)                        # It owns the memory
+        port = memory.get_port(write_capable=True)
+        self.specials += port
+        fifo = ClockDomainsRenamer({"write": "usb", "read": "sys"})(AsyncFIFO(68, 16))
+        self.submodules += fifo
+        before, seen = Signal(66), Signal()
+        this = Cat(self.slot, self.data)
+        again = seen & (self.kind == 3) & (this == before)
+        same, lost = PulseSynchronizer("usb", "sys"), PulseSynchronizer("usb", "sys")
+        self.submodules += same, lost
+        self.comb += [
+            fifo.din.eq(Cat(self.kind, self.slot, self.data)),
+            fifo.we.eq((self.kind != 0) & ~again),
+            same.i.eq(again), lost.i.eq(fifo.we & ~fifo.writable),
+        ]
+        self.sync.usb += If(self.kind == 3, before.eq(this), seen.eq(1))
+        part, tick, time = Signal(2), Signal(max=125), Signal(32)
+        number = self.written.status
+        self.comb += [
+            port.adr.eq(Cat(part, number[:10])),
+            port.dat_w.eq(Array([Cat(fifo.dout[:2], Constant(0, 2), fifo.dout[2:4], Constant(0, 10), number[:16]),
+                                 time, fifo.dout[4:36], fifo.dout[36:]])[part]),
+            port.we.eq(fifo.readable),
+            fifo.re.eq(fifo.readable & (part == 3)),
+            self.now.status.eq(time),
+        ]
+        self.sync += [
+            If(fifo.readable, part.eq(part + 1), If(part == 3, number.eq(number + 1))),
+            If(same.o, self.same.status.eq(self.same.status + 1)),
+            If(lost.o, self.lost.status.eq(self.lost.status + 1)),
+            If(tick >= 123, tick.eq(tick - 123), time.eq(time + 1)).Else(tick.eq(tick + 2)),     # 62.5 clocks each
+        ]
 
 
 class UsbCore(LiteXModule):
@@ -189,7 +265,21 @@ class UsbCore(LiteXModule):
             count = getattr(self.reports.fields, name)
             self.sync += If(pulse.o, count.eq(count + 1))
             setattr(self, name, pulse.i)
+        # What an application sees of keyboard, mouse and gamepad
+        self.inputs = events = InputEvents()
+        pad_report, keys, mouse = Signal(), [Signal(8) for _ in range(7)], [Signal(8), Signal(12), Signal(12), Signal(8)]
+        pad = [Signal(4), Signal(12), *[Signal(8) for _ in range(6)]]
+        wide = lambda x: Cat(x, Replicate(x[11], 4))
+        self.comb += [
+            events.slot.eq(raw["slot"]),
+            If(self.keyboard, events.kind.eq(1), events.data.eq(Cat(*keys)))
+            .Elif(self.mouse, events.kind.eq(2), events.data.eq(Cat(mouse[0], mouse[3], Constant(0, 16), wide(mouse[1]), wide(mouse[2]))))
+            .Elif(pad_report, events.kind.eq(3), events.data.eq(Cat(*pad[2:8], pad[1], pad[0]))),
+        ]
         self.specials += Instance("usb_hid_host",
+            o_kbd_modifiers=keys[0], **{f"o_kbd_key{i}": keys[i] for i in range(1, 7)},
+            o_mouse_btn=mouse[0], o_mouse_dx=mouse[1], o_mouse_dy=mouse[2], o_mouse_wheel=mouse[3],
+            o_pad_report=pad_report, **{f"o_pad_{name}": pad[i] for i, name in enumerate(("dpad", "btns", "lx", "ly", "rx", "ry", "lt", "rt"))},
             o_kbd_report=self.keyboard, o_mouse_report=self.mouse,
             p_PHY_ULPI=1, p_ENABLE_HS=1, p_BRAM_KB=8, p_COMPRESSED=1,
             i_usbclk=link.clk, i_usbrst_n=link.rst_n & ~restart, i_usb_dp_i=0, i_usb_dm_i=0, i_pad_rumble=0,
@@ -214,11 +304,14 @@ class Harness(SoCMini):
         self.window = wishbone.Interface(data_width=32, address_width=32, addressing="word")
         master = wishbone.Interface(data_width=32, address_width=32, addressing="word")
         self.comb += [self.window.connect(master, omit={"adr"}),
-                      master.adr.eq(self.window.adr + APP_BASE//4)]
+                      master.adr.eq(self.window.adr + APP_BASE//4),
+                      If(self.window.adr[13], master.adr.eq(self.window.adr[:13] + EVENTS//4))]
         self.bus.add_master(name="pmc", master=master)
         # The core, and a USB drive's commands and data.
         self.msc = UsbDrive()
         self.usb = UsbCore(self.msc)
+        self.bus.add_slave("events", self.usb.inputs.bus.bus,
+                           SoCRegion(origin=EVENTS, size=4*4096, mode="r", cached=False))
         # LiteScope on the ULPI bus. With --rle, clocks without a change take almost no memory.
         link = self.usb.link
         self.cd_usb = ClockDomain(reset_less=True)
