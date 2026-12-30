@@ -71,6 +71,12 @@ void usb_hub_poll(void) {
         }
 
         if (is_conn && !(g_hub_pconn & pmask)) {
+#if CFG_HS
+            /* Reset too soon after plugging in, a High-Speed device comes up at Full-Speed: let it settle, reset twice */
+            delay_ms(100);
+            hub_port_feat(0x03, HUB_FEAT_PORT_RESET, p);
+            delay_ms(100);
+#endif
             hub_port_feat(0x03, HUB_FEAT_PORT_RESET, p);
             delay_ms(30);
             hub_port_feat(0x01, HUB_FEAT_C_PORT_RESET, p);

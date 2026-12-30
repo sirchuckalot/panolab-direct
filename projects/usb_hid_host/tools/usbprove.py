@@ -111,16 +111,16 @@ def pulling():
             time.sleep(0.1)
         if get(d.STATE)[0] >> 2 & 3: break
         if d.speed() == "Full-Speed": say("    still in, reading on")
-    status = get(d.STATE)[0] >> 2 & 3; u.write(d.GO, 0)
+    status = get(d.STATE)[0] >> 2 & 3; u.write(d.GO, 0); was = d.speed()
     if status == 0: say("  the drive was not pulled"); return False
     end = time.time() + 5
     while get(d.STATE)[0] & 1 and time.time() < end: time.sleep(0.1)
     after = get(0x11800)[0] & 15; gone = not get(d.STATE)[0] & 1
     say(f"  the read ended with status {status} (2 = USB failure), drive gone: {gone}")
     say(f"  other devices working: {bin(before).count('1')} before, {bin(after).count('1')} after")
-    say("\n\a>>> PLUG THE SAME DRIVE BACK IN NOW. The test waits for you, up to 5 minutes.")
-    if not ready(300): say("  the drive did not come back"); return False
-    say(f"  the drive is back, other devices working: {bin(get(0x11800)[0] & 15).count('1')}")
+    say("\n\a>>> PLUG THE SAME DRIVE BACK IN NOW. The test waits for you, up to 2 minutes.")
+    if not ready(120): say("  the drive did not come back"); return False
+    say(f"  the drive is back, {was}, other devices working: {bin(get(0x11800)[0] & 15).count('1')}")
     same = "kept" in globals() and read(kept[0])[1] == kept[1]
     say(f"  what we wrote before is still on it: {same}")
     return bool(status == 2 and gone and same)
@@ -131,7 +131,7 @@ def main():
     say(f"drive with {sectors} sectors, USB state {get(0x11800)[0]:#x}, {d.speed()}")
     if "--erase" not in sys.argv: raise SystemExit("This test overwrites part of the drive. Add --erase if that is fine.")
     result = []
-    for name, test in (("WRITING", lambda: writing(sectors // 2)), ("SHARING THE BUS", sharing), ("PULLING IT OUT", pulling)):
+    for name, test in (("WRITING", lambda: writing(sectors // 2)), ("SHARING THE BUS", sharing), ("PULLING IT OUT", pulling), ("PULLING IT OUT AGAIN", pulling)):
         say(f"\n===== {name}")
         if test is sharing and d.speed() == "High-Speed": test = sharing_fast
         try: ok = test()

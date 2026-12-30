@@ -62,8 +62,8 @@ revision = "d2470e5c78bbc638d92ddfe7ff03010e39ce6d47"
 path = "xc3sprog/d2470e5c78bbc638d92ddfe7ff03010e39ce6d47"
 
 [snapshots."usb_hid_host"]
-revision = "1878ffe3"
-path = "usb_hid_host/1878ffe3"
+revision = "84be55e9"
+path = "usb_hid_host/84be55e9"
 
 [snapshots."litescope"]
 revision = "b28dccce"

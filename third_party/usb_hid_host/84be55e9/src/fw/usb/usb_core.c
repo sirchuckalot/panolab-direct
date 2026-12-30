@@ -595,9 +595,19 @@ void usb_host_poll(void) {
     usb_hub_poll();
 #endif
 
+#if CFG_HS && CFG_MSC
+    /* A High-Speed drive is quicker than we are: while it works, one of the others gets its turn per round */
+    static uint8_t s_turn;
+    s_turn = (uint8_t)((s_turn + 1U) & 3U);
+    uint8_t busy = (uint8_t)(MSC_REQ & MSC_REQ_START);
+#endif
+
     for (uint8_t i = 0; i < ALL_SLOTS; i++) {
         usb_slot_t *s = &g_slots[i];
         if (!(s->flags & SLOT_ACTIVE)) continue;
+#if CFG_HS && CFG_MSC
+        if (busy && i != s_turn && i != MAX_SLOTS) continue;
+#endif
 
 #if CFG_MSC
         if (s->dev_type == DEV_TYPE_MSC) { usb_msc_poll(s); continue; }

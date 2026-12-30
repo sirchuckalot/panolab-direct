@@ -78,8 +78,8 @@ CFG_FLAGS := -DCFG_KBD=$(CFG_KBD) -DCFG_MOUSE=$(CFG_MOUSE) \
 
 B_FLAG := $(if $(RISCV_TOOLBIN),-B$(RISCV_TOOLBIN),)
 
-# High-Speed: this makes the firmware about 100 bytes smaller, and it needs them
-HS_FLAGS := $(if $(filter 1,$(CFG_HS)),-fno-move-loop-invariants,)
+# High-Speed: these make the firmware about 200 bytes smaller, and it needs them
+HS_FLAGS := $(if $(filter 1,$(CFG_HS)),-fno-move-loop-invariants -fno-caller-saves,)
 
 CFLAGS := $(B_FLAG) -march=$(MARCH) -mabi=$(MABI) $(HS_FLAGS) \
           -Os -flto -msave-restore -ffreestanding -fno-builtin -fno-pic -fno-pie \
