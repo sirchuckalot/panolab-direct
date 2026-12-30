@@ -84,6 +84,22 @@ def sharing():
     moved = sum(judge(e)[0] == "data" for es in others.values() for e in es)
     say(f"  {moved} mouse or keyboard reports came through in the middle of the drive's data")
     return bool(ok and during and others)
+def sharing_fast():
+    """High-Speed: the bus is too fast for a recording, so the board counts the reports of mouse and keyboard."""
+    reports = lambda: (lambda n: (n & 0xffff, n >> 16))(get(0x11808)[0])
+    say(f"  other devices working: {bin(get(0x11800)[0] & 15).count('1')}")
+    say("\n\a>>> GET READY: in 10 seconds, move the mouse and type at the same time."); time.sleep(10)
+    say("\a>>> NOW: MOVE THE MOUSE in circles and TYPE, without stopping, until I say stop."); time.sleep(3)
+    before = reports(); total = good = 0; seconds = 0.0
+    for _ in range(6):                                                          # 16 MB each
+        status, _, count, took = d.scsi(cdb(0x28, 0, 32768), 32768*512, wait=60)
+        good += status == 0 and count == 32768*512; total += count; seconds += took
+    after = reports(); keys, moves = ((b - a) & 0xffff for a, b in zip(before, after))
+    say("\a>>> STOP, you can let go.")
+    if not seconds: say("  every read failed"); return False
+    say(f"  {good} of 6 reads of 16 MB were good, {total/seconds/1000:.0f} KB/s with everything in use, {seconds:.0f} seconds")
+    say(f"  meanwhile {keys} reports from the keyboard and {moves} from the mouse")
+    return bool(good == 6 and keys and moves)
 def pulling():
     before = get(0x11800)[0] & 15
     say("\n\a>>> PULL THE USB DRIVE OUT NOW. The test waits for you, up to 5 minutes.")
@@ -117,7 +133,7 @@ def main():
     result = []
     for name, test in (("WRITING", lambda: writing(sectors // 2)), ("SHARING THE BUS", sharing), ("PULLING IT OUT", pulling)):
         say(f"\n===== {name}")
-        if test is sharing and d.speed() == "High-Speed": say("  left out: mouse and keyboard need splits to work behind a High-Speed hub"); continue
+        if test is sharing and d.speed() == "High-Speed": test = sharing_fast
         try: ok = test()
         except Exception as e: say(f"  stopped: {type(e).__name__} {e}"); ok = False
         result.append((name, ok))

@@ -1,5 +1,5 @@
 // usb_sie_ulpi.v : USB 2.0 FS/LS/PRE Host SIE for a ULPI PHY (runs on hardware with a USB3300)
-//                   ENABLE_HS=1 adds High-Speed. Slower devices behind a High-Speed hub need splits: not yet.
+//                   ENABLE_HS=1 adds High-Speed, and splits for slower devices behind a High-Speed hub.
 //
 // Byte-level counterpart of usb_sie_phy.v. Same registers, same DMA port, same firmware
 // (contract: doc/usb_sie_regs.md). One clock: the PHY's 60 MHz CLKOUT.
@@ -68,7 +68,8 @@ module usb_sie_ulpi #(
         RES_STALL   = 3'd2,
         RES_TIMEOUT = 3'd3,
         RES_CRC_ERR = 3'd4,
-        RES_PID_ERR = 3'd5;
+        RES_PID_ERR = 3'd5,
+        RES_NYET    = 3'd6;     // Splits only: the hub is not done yet
 
     localparam [2:0]
         S_IDLE = 3'd0,
@@ -85,6 +86,7 @@ module usb_sie_ulpi #(
         PH_DATA = 3'd3,
         PH_ACK  = 3'd4,
         PH_RX   = 3'd5, // Device response
+        PH_SPL  = 3'd7, // SPLIT token in front of the token
         PH_CHP  = 3'd6; // Not a packet: our answer to the device's chirp, K and J in turns until reset ends
 
     // PHY mode: [1:0] = XcvrSelect. 01 = FS, 10 = LS, 11 = LS behind an FS hub (PHY adds PRE)
@@ -141,8 +143,11 @@ module usb_sie_ulpi #(
     reg        chirp_k;         // The device has sent its chirp K
     reg        chirp_j;         // We are sending J
     reg        rx_act_r;        // RxActive
+    reg        xfer_split;      // This transfer starts with a SPLIT token
     reg [6:0]  uframe;          // us, 0..124
     wire       hs = ENABLE_HS & hs_r;
+    wire       split    = hs & xfer_split;
+    wire       tok_only = split & !xfer_mode[1];    // No data after the token, a handshake is all there is
 
     assign dev_attached = attach_r;
     assign dev_fs       = attach_fs_r;
@@ -197,15 +202,15 @@ module usb_sie_ulpi #(
     wire fetch    = from_ram && (st == S_LOAD || st == S_CMD || st == S_TX) && more &&
                     !hold3_v && !(dma_ack && (hold2_v || !ENABLE_HS));
 
-    // Bytes made here once hold is empty: CRC16 (low byte first), SOF frame number 0 with its
-    // CRC5 (as upstream), or register data. On LS the SOF PID goes alone: the PHY turns it into
+    // Bytes made here once hold is empty: CRC16 (low byte first), SOF frame number with its CRC5
+    // (always 0 as upstream, but High-Speed hubs find the start of a frame by it), or register data. On LS the SOF PID goes alone: the PHY turns it into
     // a keep-alive [DS 6.1.7.2].
     wire       chirping = ENABLE_HS && (ph == PH_CHP);
     wire       own_left = chirping ? ctrl_reset :
                           (ph == PH_DATA || (ph == PH_SOF && is_fs)) ? !timer[1] :
                           (ph == PH_REG) && !timer[0];
     wire [7:0] own_byte = (ph == PH_DATA) ? ~crc[7:0] :
-                          (ph == PH_SOF)  ? {3'd0, timer[0], 4'd0} :
+                          (ph == PH_SOF)  ? (ENABLE_HS ? (timer[0] ? {sof_crc5, ms_cnt[10:8]} : ms_cnt[7:0]) : {3'd0, timer[0], 4'd0}) :
                           chirping        ? {8{chirp_j}} :
                           boot            ? OTG_CTRL : func_ctrl;
 
@@ -225,6 +230,16 @@ module usb_sie_ulpi #(
     assign dma_req   = fetch | rx_wr;
     assign dma_we    = rx_wr;
     assign dma_wdata = hold;
+
+    wire [4:0]  sof_crc5 = ~crc5_frame(ms_cnt);
+    function [4:0] crc5_frame(input [10:0] d);
+        integer i;
+        begin
+            crc5_frame = 5'h1F;
+            for (i = 0; i < 11; i = i + 1)
+                crc5_frame = {1'b0, crc5_frame[4:1]} ^ ((crc5_frame[0] ^ d[i]) ? 5'h14 : 5'h00);
+        end
+    endfunction
 
     // CRC16, one byte per step. x = 0 turns the step into a plain 8-bit shift, which brings up
     // the second CRC byte while sending.
@@ -281,6 +296,7 @@ module usb_sie_ulpi #(
             sof_pending  <= 1'b0;
             attach_r     <= 1'b0;
             hs_r         <= 1'b0;
+            xfer_split   <= 1'b0;
             chirp_k      <= 1'b0;
             chirp_j      <= 1'b0;
             rx_act_r     <= 1'b0;
@@ -298,8 +314,8 @@ module usb_sie_ulpi #(
                 end
                 uframe <= uframe + 7'd1;
             end
-            if (ENABLE_HS && ((us_tick && uframe == 7'd124) || ctrl_reset)) begin
-                uframe <= 7'd0;                 // The first SOF comes 125 us after our chirps
+            if (ENABLE_HS && us_tick && uframe == 7'd124) begin
+                uframe <= 7'd0;                 // In step with sof_us, so ms_cnt can be the frame number
                 if (hs) sof_pending <= 1'b1;
             end
             if (!ctrl_sof_en || ctrl_reset)
@@ -318,6 +334,7 @@ module usb_sie_ulpi #(
                 rx_data1 <= hold[3];
             if (rx_first)
                 stat_res <= (pid_ok && hold[3:0] == NIB_NAK)                  ? RES_NAK   :
+                            (split && pid_ok && hold[3:0] == NIB_NYET)        ? RES_NYET  :
                             (hs && pid_ok && xfer_is_tx && hold[3:0] == NIB_NYET) ? RES_ACK :
                             (pid_ok && hold[3:0] == NIB_STALL)                ? RES_STALL :
                             (pid_ok && (xfer_is_tx ? hold[3:0] == NIB_ACK
@@ -383,9 +400,9 @@ module usb_sie_ulpi #(
                         tx_byte     <= 8'h45;
                         st          <= S_CMD;
                     end else if (xfer_go) begin
-                        ph       <= PH_TOK;
+                        ph       <= split ? PH_SPL : PH_TOK;
                         stat_res <= RES_TIMEOUT;
-                        byte_cnt <= ~{{(LW-2){1'b0}}, 2'd2};    // -3: PID, b0, b1
+                        byte_cnt <= ~{{(LW-2){1'b0}}, 1'b1, split};     // -3: PID, b0, b1. SPLIT has one more
                         st       <= S_LOAD;
                     end
                 end
@@ -434,7 +451,7 @@ module usb_sie_ulpi #(
                             if (hs && ph != PH_REG && !chirping) begin
                                 timer <= T_GAP_HS;
                                 st    <= S_GAP;
-                                if (ph == PH_DATA || (ph == PH_TOK && !xfer_is_tx)) begin
+                                if (ph == PH_DATA || (ph == PH_TOK && (!xfer_is_tx || tok_only))) begin
                                     ph       <= PH_RX;
                                     byte_cnt <= ~{{(LW-1){1'b0}}, 1'b1};    // -2
                                     timer    <= T_WAIT_HS;
@@ -468,6 +485,11 @@ module usb_sie_ulpi #(
                     st    <= S_IDLE;
                     if (!ctrl_reset) case (ph)
                         PH_SOF: ;
+                        PH_SPL: if (ENABLE_HS) begin
+                            ph       <= PH_TOK;
+                            byte_cnt <= ~{{(LW-2){1'b0}}, 2'd2};
+                            st       <= S_LOAD;
+                        end
                         PH_TOK, PH_DATA: begin
                             if (ph == PH_TOK && xfer_is_tx) begin
                                 ph       <= PH_DATA;
@@ -484,7 +506,9 @@ module usb_sie_ulpi #(
                             else if (!rx_len_ok || crc != 16'hB001) begin
                                 stat_res  <= rx_len_ok ? RES_CRC_ERR : RES_PID_ERR;
                                 stat_busy <= 1'b0;
-                            end else begin                    // Good data: ACK it first
+                            end else if (split)               // The hub has sent the ACK already
+                                stat_busy <= 1'b0;
+                            else begin                        // Good data: ACK it first
                                 ph        <= PH_ACK;
                                 tx_byte   <= {4'b0100, NIB_ACK};
                                 st        <= S_CMD;
@@ -504,6 +528,7 @@ module usb_sie_ulpi #(
                         xfer_is_tx  <= reg_wdata[0];
                         xfer_mode   <= {!reg_wdata[1], reg_wdata[1] | (ENABLE_HUB_PRE & reg_wdata[2])};
                         xfer_tx_len <= reg_wdata[LW+2:3];
+                        xfer_split  <= reg_wdata[2];
                         stat_busy   <= 1'b1;
                     end
                     default: ;

@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 
 from migen import Array, Cat, ClockDomain, ClockSignal, If, Instance, Memory, Record, Signal
-from migen.genlib.cdc import MultiReg
+from migen.genlib.cdc import MultiReg, PulseSynchronizer
 from litex.gen import LiteXModule
 from litex.soc.integration.export import get_csr_csv
 from litex.soc.integration.soc_core import SoCMini
@@ -35,7 +35,7 @@ from shared.source_registry import ROOT, build_output
 SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
-CORE = ROOT/"third_party/usb_hid_host/dc4bf9e8/src"  # The commit project.toml names
+CORE = ROOT/"third_party/usb_hid_host/1878ffe3/src"  # The commit project.toml names
 
 
 def core_files(folder):
@@ -175,13 +175,22 @@ class UsbCore(LiteXModule):
         self.state = CSRStatus(fields=[CSRField(name, size=size) for name, size in fields])
         # Restarts the core and its firmware only. The USB3300, the hub and LiteScope keep running.
         self.restart = CSRStorage()
+        self.reports = CSRStatus(fields=[CSRField("keyboard", size=16), CSRField("mouse", size=16)],
+                                 description="Reports from the core since the board started")
         restart = Signal()
         self.specials += MultiReg(self.restart.storage, restart, "usb")
         raw = {name: Signal(size) for name, size in fields}
         self.comb += [raw["running"].eq(link.rst_n), raw["high_speed"].eq(self.probe[12])]
         for name, _ in fields:
             self.specials += MultiReg(raw[name], getattr(self.state.fields, name))
+        for name in ("keyboard", "mouse"):
+            pulse = PulseSynchronizer("usb", "sys")
+            self.submodules += pulse
+            count = getattr(self.reports.fields, name)
+            self.sync += If(pulse.o, count.eq(count + 1))
+            setattr(self, name, pulse.i)
         self.specials += Instance("usb_hid_host",
+            o_kbd_report=self.keyboard, o_mouse_report=self.mouse,
             p_PHY_ULPI=1, p_ENABLE_HS=1, p_BRAM_KB=8, p_COMPRESSED=1,
             i_usbclk=link.clk, i_usbrst_n=link.rst_n & ~restart, i_usb_dp_i=0, i_usb_dm_i=0, i_pad_rumble=0,
             i_ulpi_dir=link.dir, i_ulpi_nxt=link.nxt, o_ulpi_stp=link.stp,

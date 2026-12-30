@@ -61,10 +61,10 @@ extern uint8_t    g_conerr;
 
 /* Low-level atomic SIE transaction helpers (<=6 args -> zero RISC-V stack spills) */
 #if CFG_MSC
-/* Bytes in a full bulk packet: the only sizes the drive port knows */
-static inline uint16_t usb_bulk_size(void) {
+/* Size of a full bulk packet, both bytes of wMaxPacketSize ORed: the only sizes the drive port knows */
+static inline uint8_t usb_bulk_bytes(void) {
 #if CFG_HS
-    if (USB_STAT & USB_STAT_HS) return 512U;
+    if (USB_STAT & USB_STAT_HS) return 2U;
 #endif
     return 64U;
 }
@@ -75,6 +75,10 @@ int      usb_txn_retry(uint32_t desc, void *dma_buf, uint8_t *rx_len_out, uint16
 int      usb_slot_out(usb_slot_t *s, const void *buf, uint8_t len, uint16_t timeout_ms);
 int      usb_ctrl_xfer(uint32_t dev, uint16_t req, uint16_t wVal, uint16_t wIdx,
                        uint16_t wLen, uint8_t *data_buf);
+
+#if CFG_HS
+extern uint8_t usb_split_port;
+#endif
 
 /* Slot & status management */
 void     usb_clear_all_slots(void);

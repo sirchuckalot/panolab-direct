@@ -78,7 +78,10 @@ CFG_FLAGS := -DCFG_KBD=$(CFG_KBD) -DCFG_MOUSE=$(CFG_MOUSE) \
 
 B_FLAG := $(if $(RISCV_TOOLBIN),-B$(RISCV_TOOLBIN),)
 
-CFLAGS := $(B_FLAG) -march=$(MARCH) -mabi=$(MABI) \
+# High-Speed: this makes the firmware about 100 bytes smaller, and it needs them
+HS_FLAGS := $(if $(filter 1,$(CFG_HS)),-fno-move-loop-invariants,)
+
+CFLAGS := $(B_FLAG) -march=$(MARCH) -mabi=$(MABI) $(HS_FLAGS) \
           -Os -flto -msave-restore -ffreestanding -fno-builtin -fno-pic -fno-pie \
           -fno-stack-protector -ffunction-sections -fdata-sections \
           -Wall -Wextra -Wno-unused-parameter \
@@ -232,9 +235,9 @@ test-msc:
 	  $(MAKE) sim-soc OPT=bram CFG_MSC=1 PHY_ULPI=$$u DEV_MODE=$$d || exit 1; \
 	done; done
 
-# Flash drive at High-Speed: alone, then on a hub
+# High-Speed: flash drive alone, on a hub next to a slow keyboard, and slower devices only (splits)
 test-hs:
-	for d in 6 7; do $(MAKE) sim-soc OPT=bram CFG_MSC=1 CFG_HS=1 PHY_ULPI=1 DEV_MODE=$$d || exit 1; done
+	for d in 6 7 4; do $(MAKE) sim-soc OPT=bram CFG_MSC=1 CFG_HS=1 PHY_ULPI=1 DEV_MODE=$$d || exit 1; done
 
 # Debug UART on: the receiver in the testbench must read clean 115200 baud text on both engines
 test-uart:

@@ -1,7 +1,7 @@
 // tb_usb_hid_host.v : Full-system verification of usb_hid_host v2 (SERV + 8-bit BRAM + fused usb_sie_phy)
 //
 // PHY_ULPI=0 : D+/D- pins at 48 MHz    PHY_ULPI=1 : ULPI through usb3300_model at 60 MHz (same firmware image)
-// HS=1       : High-Speed through usb3300_hs_model, only with DEV_MODE=6 and 7
+// HS=1       : High-Speed through usb3300_hs_model, only with DEV_MODE=4, 6 and 7. Slower devices on the hub need splits
 // DEV_MODE=0 : FS Composite HID Keyboard + Mouse (intf=0 Kbd, intf=1 Mouse)
 // DEV_MODE=1 : FS Generic HID Gamepad with custom HID Report Descriptor (Report ID + Hat + Axes + Buttons)
 // DEV_MODE=2 : FS Wired Xbox 360 / XInput (4 intfs, 153B config, LED init OUT, 20B report IN, Rumble OUT)
@@ -87,13 +87,57 @@ module tb_usb_hid_host #(
                                 .data_o(u_di), .present(dev_present));
         assign {host_dp_o, host_dm_o, host_oe} = 3'd0;
         integer q;
-        task send(input integer len); begin
+        // The hub's transaction translator: takes a transaction for a slower device, has the result 60 us later
+        reg       tt = 0, tt_go = 0, tt_ls = 0;     // tt: a SPLIT came just before. tt_go: the device is answering the hub
+        integer   tt_n = -1, tt_want = 0, tt_nyet = 0, sc = 0;
+        real      tt_t = 0;
+        reg [7:0] tt_buf [0:127];
+        reg [7:0] tok [0:2];
+        reg [18:0] sp;
+        reg [4:0]  c5;
+        task send(input integer len); if (tt_go) begin
+            for (q = 0; q < len; q = q + 1) tt_buf[q] = tx_buf[q];
+            tt_n = len;
+        end else begin
             for (q = 0; q < len; q = q + 1) u_phy.tx[q] = tx_buf[q];
             u_phy.tx_n = len; u_phy.go = ~u_phy.go; #1 wait (!u_phy.busy);
         end endtask
         always @(u_phy.got) begin
             for (q = 0; q < u_phy.rx_n; q = q + 1) rx_buf[q] = u_phy.rx[q];
-            handle_packet(1'b0, u_phy.rx_n);
+            if (rx_buf[0] == 8'h78) begin
+                sp = {rx_buf[3][2:0], rx_buf[2], rx_buf[1]}; c5 = 5'h1F;
+                for (q = 0; q < 19; q = q + 1) c5 = {1'b0, c5[4:1]} ^ ((c5[0] ^ sp[q]) ? 5'h14 : 5'h00);
+                if (u_phy.rx_n != 4 || rx_buf[3][7:3] != ~c5 || sp[6:0] != hub_addr || sp[18:16] != 0) begin
+                    $display("FAIL [SPLIT] bad token %02x %02x %02x", rx_buf[1], rx_buf[2], rx_buf[3]); $fatal(1); end
+                tt = 1; tt_want = 0;
+            end else if (!tt) begin
+                if (rx_buf[0] == 8'hD2 && tt_want == 9) begin $display("FAIL [SPLIT] ACK after a split IN"); $fatal(1); end
+                tt_want = 0;
+                handle_packet(1'b0, u_phy.rx_n);
+            end else if (sp[7]) begin                                           // Complete: the result
+                tt = 0;
+                if (tt_n < 0) begin $display("FAIL [SPLIT] nothing to complete"); $fatal(1); end
+                if ($realtime < tt_t) begin tt_nyet = tt_nyet + 1; tx_buf[0] = 8'h96; send(1); end
+                else begin
+                    for (q = 0; q < tt_n; q = q + 1) tx_buf[q] = tt_buf[q];
+                    if (tt_n == 0) begin tx_buf[0] = 8'h1E; tt_n = 1; end       // The device never answered
+                    sc = tt_n; tt_n = -1; tt_want = 9; send(sc);
+                end
+            end else begin                                                      // Start
+                if (rx_buf[0] == 8'h69 || tt_want == 1) begin
+                    if (tt_want == 0) for (q = 0; q < 3; q = q + 1) tok[q] = rx_buf[q];
+                    tt = 0; tt_n = 0; tt_go = 1; tt_ls = sp[15];
+                    if (tt_ls != (sp[14:8] == 2)) begin $display("FAIL [SPLIT] port %0d ls %b", sp[14:8], sp[15]); $fatal(1); end
+                    sc = u_phy.rx_n;
+                    for (q = 0; q < 3; q = q + 1) if (tt_ls) ls_rx_buf[q] = tok[q]; else rx_buf[q] = tok[q];
+                    handle_packet(tt_ls, 3);
+                    if (tt_want == 1) begin
+                        for (q = 0; q < sc; q = q + 1) if (tt_ls) ls_rx_buf[q] = u_phy.rx[q]; else rx_buf[q] = u_phy.rx[q];
+                        handle_packet(tt_ls, sc);
+                    end
+                    tt_go = 0; tt_t = $realtime + 60000; tx_buf[0] = 8'hD2; send(1);
+                end else begin for (q = 0; q < 3; q = q + 1) tok[q] = rx_buf[q]; tt_want = 1; end
+            end
         end
     end else if (PHY_ULPI) begin : gen_ulpi
         usb3300_model #(.INJECT(INJECT), .BURST(BURST)) u_phy (
@@ -306,7 +350,7 @@ module tb_usb_hid_host #(
     task send_ls_pkt;
         input integer len;
         integer j;
-        begin
+        if (HS) hs_send(len); else begin
             repeat (96) @(posedge clk);
             ls_tx_data  <= tx_buf[0];
             ls_tx_valid <= 1'b1;
@@ -356,7 +400,7 @@ module tb_usb_hid_host #(
             ep0_resp[0] = 8'h12; ep0_resp[1] = 8'h01; // Device
             ep0_resp[2] = 8'h00; ep0_resp[3] = 8'h02; // USB 2.0
             ep0_resp[4] = (kind == 4) ? 8'h09 : ((kind == 2) ? 8'hFF : 8'h00);
-            ep0_resp[7] = (kind == 5) ? 8'd8  : HS ? 8'd64 : 8'd16; // bMaxPacketSize0
+            ep0_resp[7] = (kind == 5) ? 8'd8  : (HS && kind != 2) ? 8'd64 : 8'd16; // bMaxPacketSize0
             if (kind == 0) begin ep0_resp[8]=8'h6D; ep0_resp[9]=8'h04; ep0_resp[10]=8'h34; ep0_resp[11]=8'hC5; end
             else if (kind == 1) begin ep0_resp[8]=8'h34; ep0_resp[9]=8'h12; ep0_resp[10]=8'h78; ep0_resp[11]=8'h56; end
             else if (kind == 2) begin ep0_resp[8]=8'h5E; ep0_resp[9]=8'h04; ep0_resp[10]=8'h8E; ep0_resp[11]=8'h02; end
@@ -695,7 +739,7 @@ module tb_usb_hid_host #(
                 else if (cur_addr == dev1_addr && dev1_addr != 0) kind = P1;
                 else kind = 4; // Root Hub
             end
-            mps0 = (kind == 5) ? 8 : HS ? 64 : 16;
+            mps0 = (kind == 5) ? 8 : (HS && kind != 2) ? 64 : 16;
 
             if (pid == 8'h2D || pid == 8'h69 || pid == 8'hE1) begin
                 cur_tok  = pid;
@@ -709,7 +753,7 @@ module tb_usb_hid_host #(
                 else if (is_ls) kind = 5;
                 else if ((cur_addr == 7'd0 && in_hub_port1) || (cur_addr == dev1_addr && dev1_addr != 0)) kind = P1;
                 else kind = 4;
-                mps0 = (kind == 5) ? 8 : HS ? 64 : 16;
+                mps0 = (kind == 5) ? 8 : (HS && kind != 2) ? 64 : 16;
 
                 if (pid == 8'h69 && kind == 7 && cur_ep == 4'd2 && d_dead) begin
                     d_silent = d_silent + 1; if (d_silent == 3) begin d_dead = 0; d_silent = 0; end
@@ -1013,12 +1057,12 @@ module tb_usb_hid_host #(
                          dev_connected, midi_on_ok, midi_off_ok, cyc);
                 $finish(0);
             end
-            if (DEV_MODE == 4 && hub_xbox_ok >= 1 && hub_lskbd_ok >= 1 && pre_pkt_cnt >= 1) begin
+            if (DEV_MODE == 4 && hub_xbox_ok >= 1 && hub_lskbd_ok >= 1 && (pre_pkt_cnt >= 1 || HS)) begin
                 $display("PASS [DEV_MODE=4 4-Port Hub + FS Xbox(0x81) + LS Kbd(PRE)]: conn=%b xbox=%0d lskbd=%0d pre=%0d (cycles=%0d)",
                          dev_connected, hub_xbox_ok, hub_lskbd_ok, pre_pkt_cnt, cyc);
                 $finish(0);
             end
-            if (DEV_MODE >= 6 && disk_ok && (kbd_ok >= 1 || HS && HUB) && (!HUB || hub_lskbd_ok >= 5 || HS)) begin
+            if (DEV_MODE >= 6 && disk_ok && kbd_ok >= 1 && (!HUB || hub_lskbd_ok >= 5)) begin
                 $display("PASS [DEV_MODE=%0d%0s Flash drive + %0s]: conn=%b kbd=%0d naks=%0d repeats=%0d (cycles=%0d)",
                          DEV_MODE, HS ? " HS" : "", HUB ? "LS kbd, on a hub" : "kbd, one device ", dev_connected, kbd_ok, d_naks, d_rep, cyc);
                 $finish(0);

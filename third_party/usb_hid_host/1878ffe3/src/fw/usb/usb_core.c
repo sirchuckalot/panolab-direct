@@ -25,7 +25,13 @@ uint8_t    g_conerr = 0;
  *   OUT/SETUP: [3] = DATA0/1 PID, [4..67] = payload (0..64B; HW shifts ~CRC16)
  *   IN:        [3..66] = received DATA0/1 payload written directly by HW DMA!
  */
+#if CFG_HS
+static uint8_t s_buf[72]; /* 4 bytes in front for a SPLIT token */
+#define s_pkt (s_buf + 4)
+uint8_t usb_split_port;   /* Hub port of the device at address 0. The others have address port + 1 */
+#else
 static uint8_t s_pkt[68];
+#endif
 
 static uint8_t g_root_attached = 0;
 
@@ -92,6 +98,54 @@ static uint8_t usb_crc5(uint16_t d) {
 uint8_t usb_run;
 #endif
 
+#if CFG_HS
+static uint32_t usb_start(uint32_t dma, uint32_t xfer) {
+    uint32_t st;
+    USB_DMA_ADDR = dma;
+    USB_XFER     = xfer;
+    do {
+        st = USB_STAT;
+    } while (st & USB_STAT_BUSY);
+    return st;
+}
+
+/* A slower device behind a High-Speed hub: hand the hub the transaction, then ask until it has the result.
+ * All of them go as control transfers, also the interrupt endpoints: then the hub wants no exact timing from us. */
+static uint32_t usb_split(uint32_t desc, uint32_t xfer) {
+    uint32_t dma  = (uint32_t)(uintptr_t)s_buf;
+    uint8_t  port = (uint8_t)((desc >> 5) & 0x7FU);
+    port = port ? (uint8_t)(port - 1U) : usb_split_port;
+    if (!(desc & USB_XFER_FS)) port |= 0x80U; /* Low-Speed */
+    s_buf[0] = 0x78U;
+    s_buf[1] = 1U; /* The hub's address */
+    s_buf[2] = port;
+    static const uint8_t crc[5] = { 0x18U, 0xE0U, 0xA0U, 0x58U, 0x20U }; /* Hub address 1, port 0 to 4, CRC5 in place */
+    s_buf[3] = (uint8_t)(crc[port & 7U] ^ ((port & 0x80U) ? 0xB0U : 0U));
+
+    uint32_t st, res, next = (xfer & 1U) ? (xfer | 4U) : 7U; /* [2]=split, [1]=no data stage, [0]=handshake wanted */
+    int      left = 255;                               /* Tries, about 20 ms. An error costs 64 */
+    uint8_t  done = 0;
+    while (1) {
+        st  = usb_start(dma, next);
+        res = USB_STAT_RES(st);
+        if (!done) {
+            if (res == USB_RES_ACK) {                  /* The hub has it: from now on ask for the result */
+                done     = 1;
+                next     = (xfer & 1U) ? 7U : 4U;
+                s_buf[1] = 0x81U;
+                s_buf[3] ^= 0xD8U;                     /* What that bit changes in the CRC5 */
+                continue;
+            }
+            if (res < USB_RES_TIMEOUT) res = USB_RES_NYET; /* The hub is busy */
+        }
+        if (res < USB_RES_TIMEOUT) break;
+        left -= (res == USB_RES_NYET) ? 1 : 64;
+        if (left < 0) return USB_RES_TIMEOUT << 1;
+    }
+    return st;
+}
+#endif
+
 uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
     uint8_t  type   = (uint8_t)(desc & 3U);
     uint8_t  is_tx  = (type != 0U);
@@ -131,8 +185,12 @@ uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
     if (desc & USB_XFER_MSC(0)) /* Header in BRAM, payload in usb_msc_port */
         dma |= 0x80000000UL | (is_tx ? 0x40000000UL : 0x30000000UL) | ((desc >> 4) & 0x03C00000UL);
 #endif
+#if CFG_HS
+    uint32_t xfer = (uint32_t)is_tx |
+#else
     USB_DMA_ADDR = dma;
     USB_XFER     = (uint32_t)is_tx |
+#endif
 #if CFG_MSC
                    ((uint32_t)usb_run << 16) |   /* Only looked at with USB_XFER_MSC: packets, DATA0/1 */
                    ((desc & USB_XFER_DATA1) ? (1UL << 22) : 0U) |
@@ -141,9 +199,14 @@ uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
                    ((uint32_t)tx_len << 3);      /* [12:3]=tx_len */
 
     uint32_t st;
+#if CFG_HS
+    if ((desc & USB_XFER_PRE) && (USB_STAT & USB_STAT_HS)) st = usb_split(desc, xfer & ~6UL);
+    else st = usb_start(dma, xfer);
+#else
     do {
         st = USB_STAT;
     } while (st & USB_STAT_BUSY);
+#endif
 
     uint8_t rxlen = (uint8_t)USB_STAT_RX_LEN(st);
     uint32_t res  = USB_STAT_RES(st);
@@ -413,8 +476,8 @@ int usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8
             uint8_t ep_addr = g_ep0_buf[off + 2];
             uint8_t attr    = g_ep0_buf[off + 3] & 3U;
 #if CFG_MSC
-            if (cands[cur].cls == 0x08 && usb_bulk_size() != ((uint16_t)g_ep0_buf[off + 4] | ((uint16_t)g_ep0_buf[off + 5] << 8)))
-                attr = 0;
+            /* 64-byte bulk packets only, or 512 = 0x0200 at High-Speed */
+            if (cands[cur].cls == 0x08 && (g_ep0_buf[off + 4] | g_ep0_buf[off + 5]) != usb_bulk_bytes()) attr = 0;
 #endif
             if (attr == 2 || attr == 3) {
                 if (ep_addr & 0x80U) {

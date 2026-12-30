@@ -32,6 +32,9 @@ module usb3300_hs_model (
     reg  [1:0] ls;                      // {D-, D+} as in the RX CMD
     reg        gone_ev = 0, dir_d = 1, act = 0;
     reg [15:0] c;
+    reg [4:0]  c5;
+    reg [10:0] fr, last_fr = 0;
+    integer    same = 0;            // SOFs with this frame number
     integer    st = 0;                  // 0 idle 1 cmd taken 2 TX bytes 4 reg data 5 reg stp 6 RX turnaround 7 RX bytes 8 end
     integer    por = 40, b;
     wire       own = !dir && !dir_d;
@@ -96,10 +99,15 @@ module usb3300_hs_model (
                     if (data_i != 0) err("data not 00 with STP");
                     nxt <= 0; st = 0; since_stp = 0;
                     if (cb == 8'h40) since_chirp = 0;
-                    else if (!hs_mode) err("packet while not in High-Speed");
+                    else if (!hs_mode) begin if (present) err("packet while not in High-Speed"); end   // Nobody there: harmless
                     else if (dev_hs) begin
                         if (cb[3:0] == 4'h5) begin
-                            if (rx_n != 3 || rx[1] != 0 || rx[2] != 8'h10) err("bad SOF");
+                            c5 = 5'h1F; fr = {rx[2][2:0], rx[1]};
+                            for (i = 0; i < 11; i = i + 1) c5 = {1'b0, c5[4:1]} ^ ((c5[0] ^ fr[i]) ? 5'h14 : 5'h00);
+                            if (rx_n != 3 || rx[2][7:3] != ~c5) err("bad SOF");
+                            if (n_sof > 0 && fr != last_fr && (fr != last_fr + 11'd1 || (n_sof > 8 && same != 8))) err("frame number");
+                            if (n_sof > 0 && fr == last_fr && same >= 8) err("frame number stands still");
+                            same = (fr == last_fr && n_sof > 0) ? same + 1 : 1; last_fr = fr;
                             if (since_sof >= 0 && (since_sof < 6900 || since_sof > 7600)) begin $display("%0d", since_sof); err("SOF not every 125 us"); end
                             since_sof = 0; n_sof = n_sof + 1;
                         end else begin

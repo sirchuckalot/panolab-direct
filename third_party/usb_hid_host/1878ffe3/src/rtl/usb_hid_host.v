@@ -30,7 +30,7 @@ module usb_hid_host #(
     parameter [0:0]   ENABLE_MIDI     = 1'b0,
     parameter [0:0]   ENABLE_MSC      = 1'b0,
     parameter [0:0]   ENABLE_HUB_PRE  = 1'b1,
-    parameter [0:0]   ENABLE_HS       = 1'b0,          // High-Speed, PHY_ULPI=1 only. Behind a High-Speed hub no slower devices yet
+    parameter [0:0]   ENABLE_HS       = 1'b0,          // High-Speed, PHY_ULPI=1 only
     parameter [0:0]   ENABLE_UART_DBG = 1'b0,
     parameter integer DBG_BAUD        = 115_200,
     parameter         INIT_HEX        = "rtl/usb_hid_host_fw.hex",

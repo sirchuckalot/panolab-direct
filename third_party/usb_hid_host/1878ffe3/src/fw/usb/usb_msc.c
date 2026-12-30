@@ -12,7 +12,8 @@
 enum { PH_IDLE, PH_CBW, PH_DATA, PH_CSW };
 enum { ST_GOOD = 0, ST_REFUSED = 1, ST_USB = 2, WAIT = 3, MORE = 4 };
 
-static uint8_t  g_cbw[31], g_csw[64];
+#define g_csw g_ep0_buf /* Looked at right after it came in */
+static uint8_t  g_cbw[31];
 static uint8_t  g_ph, g_err;
 static uint32_t g_left; /* Data bytes still to go */
 static uint16_t g_pos;  /* Data bytes so far, only the low bits matter: place in the 2 x 512 byte buffer */

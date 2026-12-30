@@ -12,7 +12,7 @@
 #define USB_STAT        REG32(0x10000000UL) /* R: [0]=busy, [3:1]=res, [10:4]=rx_len, [12:11]=line, [13]=att, [14]=fs, [15]=data1, [18:16]=rx_len[9:7], [19]=hs */
 #define USB_DMA_ADDR    REG32(0x10000004UL) /* W: [12:0] BRAM byte address */
 #define USB_TIMER       REG32(0x10000004UL) /* R: [9:0]=sof_us(0..999), [20:10]=ms_cnt(0..2047) */
-#define USB_XFER        REG32(0x10000008UL) /* W: [0]=is_tx, [1]=fs, [2]=pre, [12:3]=tx_len */
+#define USB_XFER        REG32(0x10000008UL) /* W: [0]=is_tx, [1]=fs, [2]=pre or split, [12:3]=tx_len */
 
 /* USB_CTRL bits */
 #define USB_CTRL_RESET      (1U << 0)
@@ -55,6 +55,7 @@
 #define USB_RES_TIMEOUT     3U
 #define USB_RES_CRC_ERR     4U
 #define USB_RES_PID_ERR     5U
+#define USB_RES_NYET        6U /* Splits only: the hub is not done yet */
 
 /* FPGA Output Registers (0x2000_0000) */
 #define OUT_STATUS      REG32(0x20000000UL)

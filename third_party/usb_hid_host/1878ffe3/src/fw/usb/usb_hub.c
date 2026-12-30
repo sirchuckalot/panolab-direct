@@ -76,17 +76,14 @@ void usb_hub_poll(void) {
             hub_port_feat(0x01, HUB_FEAT_C_PORT_RESET, p);
 
             if (usb_ctrl_xfer(g_hub_dev, USB_REQ(0xA3, 0x00), 0, p, 4, st_buf) >= 4) {
-#if CFG_HS
-                if ((USB_STAT & USB_STAT_HS) && !(st_buf[1] & 0x04U)) {
-                    /* Slower device behind a High-Speed hub: needs splits, which we do not have yet */
-                    hub_port_feat(0x01, HUB_FEAT_PORT_ENABLE, p);
-                    g_hub_pconn |= pmask;
-                    continue;
-                }
-#endif
                 uint8_t is_fs = (st_buf[1] & 0x02U) ? 0U : 1U; /* A hub is Full-Speed: Low-Speed behind it needs PRE */
+                uint8_t pre   = is_fs ^ 1U;
+#if CFG_HS
+                usb_split_port = p;
+                if ((USB_STAT & USB_STAT_HS) && !(st_buf[1] & 0x04U)) pre = 1; /* Not High-Speed: needs splits */
+#endif
                 delay_ms(10);
-                int rc = usb_enumerate_device((uint8_t)(p + 1U), is_fs, is_fs ^ 1U, p);
+                int rc = usb_enumerate_device((uint8_t)(p + 1U), is_fs, pre, p);
                 if (rc == 0 || rc == USB_ENUM_UNBOUND) {
                     g_hub_pconn |= pmask;
                     if (rc != 0) g_hub_pidle |= pmask; /* Leave it alone. Trying again and again stops the others */
