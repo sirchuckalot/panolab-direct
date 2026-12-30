@@ -72,16 +72,23 @@ void usb_hub_poll(void) {
 
         if (is_conn && !(g_hub_pconn & pmask)) {
 #if CFG_HS
-            /* Reset too soon after plugging in, a High-Speed device comes up at Full-Speed: let it settle, reset twice */
-            delay_ms(100);
-            hub_port_feat(0x03, HUB_FEAT_PORT_RESET, p);
-            delay_ms(100);
+            delay_ms(100); /* Let the plug settle */
+            uint8_t again = 1;
+reset:
 #endif
             hub_port_feat(0x03, HUB_FEAT_PORT_RESET, p);
             delay_ms(30);
             hub_port_feat(0x01, HUB_FEAT_C_PORT_RESET, p);
 
             if (usb_ctrl_xfer(g_hub_dev, USB_REQ(0xA3, 0x00), 0, p, 4, st_buf) >= 4) {
+#if CFG_HS
+                /* Full-Speed: a High-Speed drive that was not awake yet comes up like that, so ask it once more */
+                if (!(st_buf[1] & 0x06U) && again) {
+                    again = 0;
+                    delay_ms(100);
+                    goto reset;
+                }
+#endif
                 uint8_t is_fs = (st_buf[1] & 0x02U) ? 0U : 1U; /* A hub is Full-Speed: Low-Speed behind it needs PRE */
                 uint8_t pre   = is_fs ^ 1U;
 #if CFG_HS

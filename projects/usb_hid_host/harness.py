@@ -35,7 +35,7 @@ from shared.source_registry import ROOT, build_output
 SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 at 32 bits, and timing gets room.
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
-CORE = ROOT/"third_party/usb_hid_host/84be55e9/src"  # The commit project.toml names
+CORE = ROOT/"third_party/usb_hid_host/447a36c7/src"  # The commit project.toml names
 
 
 def core_files(folder):

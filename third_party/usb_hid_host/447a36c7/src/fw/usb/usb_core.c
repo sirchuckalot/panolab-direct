@@ -158,14 +158,16 @@ uint32_t usb_txn(uint32_t desc, void *dma_buf, uint8_t *rx_len_out) {
 
     s_pkt[0] = (!is_tx) ? 0x69U : ((type == 1U) ? 0xE1U : 0x2DU);
 #if CFG_MSC
-    static uint16_t s_d11 = 0xFFFFU; /* CRC5 is slow, and a drive uses the same token many times */
-    if (d11 != s_d11)
+    /* CRC5 is slow, and a drive uses the same token many times. Bit 15: valid. No start value other than 0:
+     * a restart clears .bss, but does not load .data again */
+    static uint16_t s_d11;
+    if ((d11 | 0x8000U) != s_d11)
 #endif
     {
         s_pkt[1] = (uint8_t)(d11 & 0xFFU);
         s_pkt[2] = (uint8_t)(((d11 >> 8) & 0x07U) | (usb_crc5(d11) << 3));
 #if CFG_MSC
-        s_d11 = d11;
+        s_d11 = d11 | 0x8000U;
 #endif
     }
 
@@ -275,6 +277,8 @@ int usb_ctrl_xfer(uint32_t dev, uint16_t req, uint16_t wVal, uint16_t wIdx,
     uint16_t to_ms =
 #ifdef SIM_FAST
         20U;
+#elif CFG_MSC
+        1000U; /* Some drives need a while after a reset before they answer */
 #else
         200U;
 #endif

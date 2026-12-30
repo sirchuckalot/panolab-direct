@@ -124,6 +124,15 @@ def pulling():
     same = "kept" in globals() and read(kept[0])[1] == kept[1]
     say(f"  what we wrote before is still on it: {same}")
     return bool(status == 2 and gone and same)
+def restarting():
+    """Only the core starts again, the drive stays in: every start has to find it."""
+    good, times = 0, []
+    for _ in range(5):
+        u.write(0x11804, 1); time.sleep(0.5); u.write(0x11804, 0); start = time.time()
+        while time.time() < start + 15 and not get(d.STATE)[0] & 1: time.sleep(0.05)
+        if get(d.STATE)[0] & 1: good += 1; times.append(f"{time.time() - start:.1f}")
+    say(f"  {good} of 5 starts found the drive, after {', '.join(times) or 'no'} seconds")
+    return good == 5
 def main():
     if not get(d.STATE)[0] & 1: say("\a>>> PLUG THE USB DRIVE INTO THE PANO NOW. The test waits for you, up to 5 minutes.")
     sectors = ready(300)
@@ -131,7 +140,7 @@ def main():
     say(f"drive with {sectors} sectors, USB state {get(0x11800)[0]:#x}, {d.speed()}")
     if "--erase" not in sys.argv: raise SystemExit("This test overwrites part of the drive. Add --erase if that is fine.")
     result = []
-    for name, test in (("WRITING", lambda: writing(sectors // 2)), ("SHARING THE BUS", sharing), ("PULLING IT OUT", pulling), ("PULLING IT OUT AGAIN", pulling)):
+    for name, test in (("WRITING", lambda: writing(sectors // 2)), ("SHARING THE BUS", sharing), ("PULLING IT OUT", pulling), ("PULLING IT OUT AGAIN", pulling), ("RESTARTING THE CORE", restarting)):
         say(f"\n===== {name}")
         if test is sharing and d.speed() == "High-Speed": test = sharing_fast
         try: ok = test()
