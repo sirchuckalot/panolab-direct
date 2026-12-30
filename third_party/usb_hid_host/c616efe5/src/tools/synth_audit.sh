@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # synth_audit.sh : Multi-vendor synthesis audit for usb_hid_host v2 (0 vendor primitives in rtl/)
-# Vendors: Gowin GW2A, Lattice ECP5, Xilinx 7-series (Artix-7), Altera/Intel Cyclone IV E
+# Vendors: Gowin GW2A, Lattice ECP5, Xilinx 7-series (Artix-7) and Spartan-6, Altera/Intel Cyclone IV E
 set -euo pipefail
 
 YOSYS="${YOSYS:-yosys}"
@@ -15,7 +15,8 @@ run_case() {
 
     local out stat_blk
     out=$($YOSYS -p "read_verilog $SRCS; chparam $chparam_args usb_hid_host; $synth_cmd -top usb_hid_host; stat" 2>&1)
-    stat_blk=$(echo "$out" | awk '/Printing statistics\./ {p=1; buf=""} p {buf=buf $0 "\n"} END {printf "%s", buf}')
+    stat_blk=$(echo "$out" | awk '/Printing statistics\./ {p=1; buf=""} p {buf=buf $0 "\n"} END {printf "%s", buf}' |
+               awk '$2 ~ /^[0-9]+$/ && $1 !~ /^[0-9]+$/ {print $2, $1; next} {print}')   # Older Yosys: name first
 
     local luts=0 ffs=0 brams=0 alus=0 rams=0
     case "$vendor" in
@@ -39,6 +40,13 @@ run_case() {
             rams=$(echo "$stat_blk"  | awk '$2 == "RAM64M" {s+=$1} END {print s+0}')
             printf "%-30s | %-12s | %4d LUT6 (+%2d R64) | %4d FF | %2d RAMB36\n" "$name" "Xilinx 7-ser" "$luts" "$rams" "$ffs" "$brams"
             ;;
+        spartan6)
+            luts=$(echo "$stat_blk"  | awk '$2 ~ /^LUT[1-6]$/ {s+=$1} END {print s+0}')
+            ffs=$(echo "$stat_blk"   | awk '$2 ~ /^FD/ {s+=$1} END {print s+0}')
+            brams=$(echo "$stat_blk" | awk '$2 == "RAMB16BWER" {s+=$1} $2 == "RAMB8BWER" {s+=$1/2} END {print s+0}')
+            rams=$(echo "$stat_blk"  | awk '$2 == "RAM64M" {s+=$1} END {print s+0}')
+            printf "%-30s | %-12s | %4d LUT6 (+%2d R64) | %4d FF | %2d RAMB16\n" "$name" "Xilinx Sp-6" "$luts" "$rams" "$ffs" "$brams"
+            ;;
         intel)
             luts=$(echo "$stat_blk"  | awk '$2 == "cycloneive_lcell_comb" {s+=$1} END {print s+0}')
             ffs=$(echo "$stat_blk"   | awk '$2 == "dffeas" {s+=$1} END {print s+0}')
@@ -49,6 +57,8 @@ run_case() {
 }
 
 echo "=== usb_hid_host v2 Multi-Vendor & Configuration Synthesis Audit ==="
+$YOSYS -V
+echo "Synthesis only: no place and route, no bitstream. Other Yosys versions give other numbers."
 echo "Config                         | Vendor       | Logic               | Regs    | Block RAM"
 echo "-------------------------------+--------------+---------------------+---------+------------"
 
@@ -65,16 +75,30 @@ DEF_LUT="-set MINIMAL 0 -set BRAM_KB 8 -set CPU_W 1 -set COMPRESSED 0 -set ENABL
 run_case "Default (8KB, OPT=lut)"        gowin  "synth_gowin -family gw2a -nolutram -nowidelut -noalu" "$DEF_LUT"
 run_case "Default (8KB, OPT=lut)"        ecp5   "synth_ecp5"                                           "$DEF_LUT"
 run_case "Default (8KB, OPT=lut)"        xilinx "synth_xilinx -family xc7 -flatten"                    "$DEF_LUT"
+run_case "Default (8KB, OPT=lut)"        spartan6 "synth_xilinx -family xc6s -flatten"                 "$DEF_LUT"
 run_case "Default (8KB, OPT=lut)"        intel  "synth_intel -family cycloneive"                       "$DEF_LUT"
 
 echo "-------------------------------+--------------+---------------------+---------+------------"
 # Default config with an external ULPI PHY instead of D+/D- pins
+run_case "PHY_ULPI=1 (8KB, OPT=lut)"     gowin  "synth_gowin -family gw2a -nolutram -nowidelut -noalu" "$DEF_LUT -set PHY_ULPI 1"
 run_case "PHY_ULPI=1 (8KB, OPT=lut)"     ecp5   "synth_ecp5"                                           "$DEF_LUT -set PHY_ULPI 1"
 run_case "PHY_ULPI=1 (8KB, OPT=lut)"     xilinx "synth_xilinx -family xc7 -flatten"                    "$DEF_LUT -set PHY_ULPI 1"
+run_case "PHY_ULPI=1 (8KB, OPT=lut)"     spartan6 "synth_xilinx -family xc6s -flatten"                 "$DEF_LUT -set PHY_ULPI 1"
+run_case "PHY_ULPI=1 (8KB, OPT=lut)"     intel  "synth_intel -family cycloneive"                       "$DEF_LUT -set PHY_ULPI 1"
+
+echo "-------------------------------+--------------+---------------------+---------+------------"
+# USB drives, then High-Speed as well (8KB, OPT=bram)
+DRIVES="${DEF_LUT/-set COMPRESSED 0/-set COMPRESSED 1} -set ENABLE_MSC 1"
+for v in "gowin:synth_gowin -family gw2a -nolutram -nowidelut -noalu" "ecp5:synth_ecp5" "xilinx:synth_xilinx -family xc7 -flatten" "spartan6:synth_xilinx -family xc6s -flatten" "intel:synth_intel -family cycloneive"; do
+    run_case "Drives"                          "${v%%:*}" "${v#*:}" "$DRIVES"
+    run_case "PHY_ULPI=1, drives"              "${v%%:*}" "${v#*:}" "$DRIVES -set PHY_ULPI 1"
+    run_case "PHY_ULPI=1, drives, High-Speed"  "${v%%:*}" "${v#*:}" "$DRIVES -set PHY_ULPI 1 -set ENABLE_HS 1"
+done
 
 echo "-------------------------------+--------------+---------------------+---------+------------"
 # 3. All 4 FPGA vendors on MINIMAL=1 (UKP, 12 MHz)
 run_case "MINIMAL=1 (UKP, 12 MHz)"       gowin  "synth_gowin -family gw2a -nolutram -nowidelut -noalu" "-set MINIMAL 1"
 run_case "MINIMAL=1 (UKP, 12 MHz)"       ecp5   "synth_ecp5"                                           "-set MINIMAL 1"
 run_case "MINIMAL=1 (UKP, 12 MHz)"       xilinx "synth_xilinx -family xc7 -flatten"                    "-set MINIMAL 1"
+run_case "MINIMAL=1 (UKP, 12 MHz)"       spartan6 "synth_xilinx -family xc6s -flatten"                 "-set MINIMAL 1"
 run_case "MINIMAL=1 (UKP, 12 MHz)"       intel  "synth_intel -family cycloneive -nobram"               "-set MINIMAL 1"

@@ -25,8 +25,7 @@ enum { HF_X = 0, HF_Y = 1, HF_RX = 2, HF_RY = 3, HF_WHEEL = 4, HF_HAT = 5 };
 
 typedef struct {
     hid_field_t f[6];
-    uint16_t    btn_bit_off;
-    uint8_t     btn_count;
+    hid_field_t btn;
     uint8_t     report_id;
     uint8_t     parsed;
 } hid_map_t;

@@ -40,7 +40,7 @@ SYS_CLK = 62_500_000  # Half the board's 125 MHz. Gigabit Ethernet needs 31.25 a
 APP_BASE = 0x10000  # Registers start here on both paths. Below is the PMC's own page, Ethernet only.
 APP_SIZE = 0x10000
 EVENTS = 0x100000  # The ring of input events. In the PMC's window it takes the upper half, 0x18000 on
-CORE = ROOT/"third_party/usb_hid_host/447a36c7/src"  # The commit project.toml names
+CORE = ROOT/"third_party/usb_hid_host/c616efe5/src"  # The commit project.toml names
 
 
 def core_files(folder):

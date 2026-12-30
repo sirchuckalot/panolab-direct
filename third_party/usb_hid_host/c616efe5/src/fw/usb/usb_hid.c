@@ -4,19 +4,17 @@
 #if CFG_KBD || CFG_MOUSE || CFG_GAMEPAD
 
 #if CFG_HID_RDESC && (CFG_GAMEPAD || CFG_MOUSE)
-static int32_t hid_extract_bits(const uint8_t *buf, uint8_t len, uint16_t bit_off, uint8_t bit_size, uint8_t is_signed) {
+static int32_t hid_extract_bits(const uint8_t *buf, uint8_t len, hid_field_t f, uint8_t is_signed) {
+    uint16_t bit_off = HID_F_OFF(f);
+    uint8_t  bit_size = HID_F_SZ(f);
     if (bit_size == 0 || bit_size > 16) return 0;
     uint32_t raw = 0;
-    for (uint8_t i = 0; i < bit_size; i++) {
-        uint16_t b = (uint16_t)(bit_off + i);
-        uint8_t  byte_i = (uint8_t)(b >> 3);
-        if (byte_i < len && ((buf[byte_i] >> (b & 7U)) & 1U)) {
-            raw |= (1UL << i);
-        }
+    for (uint32_t i = bit_size; i--; ) {
+        uint32_t b = bit_off + i;
+        raw <<= 1;
+        if ((b >> 3) < len) raw |= (buf[b >> 3] >> (b & 7U)) & 1U;
     }
-    if (is_signed && (raw & (1UL << (bit_size - 1U)))) {
-        raw |= (~0UL << bit_size);
-    }
+    if (is_signed) raw = (uint32_t)((int32_t)(raw << (32U - bit_size)) >> (32U - bit_size));
     return (int32_t)raw;
 }
 
@@ -24,10 +22,8 @@ static int8_t hid_axis_to_s8(const uint8_t *buf, uint8_t len, hid_field_t f) {
     uint8_t sz = HID_F_SZ(f);
     if (sz == 0) return 0;
     uint8_t sgn = HID_F_SGN(f);
-    int32_t v = hid_extract_bits(buf, len, HID_F_OFF(f), sz, sgn);
-    if (sz > 8) v >>= (sz - 8);
-    else if (sz < 8) v <<= (8 - sz);
-    if (!sgn) v -= 128;
+    uint32_t v = ((uint32_t)hid_extract_bits(buf, len, f, 0) << 8) >> sz; /* The top 8 bits */
+    if (!sgn) v ^= 0x80U;
     return (int8_t)v;
 }
 
@@ -74,9 +70,8 @@ static uint8_t hid_parse_report_desc(const uint8_t *rd, uint16_t rlen, hid_map_t
         else if (tag == 0x80) {
             uint16_t cur_bit = bit_pos;
             if (!(uval & 1U)) {
-                if (usage_page == 0x09 && m->btn_count == 0) {
-                    m->btn_bit_off = bit_pos;
-                    m->btn_count   = (rep_count > 12) ? 12 : rep_count;
+                if (usage_page == 0x09 && !m->btn) {
+                    m->btn = HID_FIELD(bit_pos, (rep_count > 15) ? 15 : rep_count, 0);
                 } else if (usage_page == 0x01) {
                     static const uint8_t u_slot[10] = { 0, 1, 2, 2, 3, 3, 6, 6, 4, 5 };
                     for (uint8_t c = 0; c < rep_count; c++) {
@@ -99,7 +94,7 @@ static uint8_t hid_parse_report_desc(const uint8_t *rd, uint16_t rlen, hid_map_t
         }
     }
 
-    if (m->btn_count || m->f[HF_X] || m->f[HF_HAT]) m->parsed = 1;
+    if (m->btn || m->f[HF_X] || m->f[HF_HAT]) m->parsed = 1;
     return top_usage;
 }
 #endif
@@ -176,6 +171,14 @@ int usb_hid_bind(usb_slot_t *s, uint8_t subclass, uint8_t protocol, uint16_t rep
 
 void usb_hid_handle_report(uint8_t slot_idx, usb_slot_t *s, const uint8_t *buf, uint8_t len) {
     (void)slot_idx;
+    uint8_t full = len;
+#if CFG_HID_RDESC && (CFG_GAMEPAD || CFG_MOUSE)
+    if (s->hmap.report_id) {
+        if (buf[0] != s->hmap.report_id) return;
+        buf++;
+        len--;
+    }
+#endif
 
 #if CFG_KBD
     if (s->dev_type == DEV_TYPE_KBD && len >= 8) {
@@ -187,19 +190,17 @@ void usb_hid_handle_report(uint8_t slot_idx, usb_slot_t *s, const uint8_t *buf, 
 #endif
 
 #if CFG_MOUSE
-    if (s->dev_type == DEV_TYPE_MOUSE && len >= 3) {
+    if (s->dev_type == DEV_TYPE_MOUSE && full >= 3) {
         uint8_t btn;
         int16_t dx, dy;
         int8_t  wh = 0;
 
 #if CFG_HID_RDESC
         if (s->hmap.parsed) {
-            if (s->hmap.report_id) { if (buf[0] != s->hmap.report_id) return; buf++; len--; }
-            btn = (uint8_t)hid_extract_bits(buf, len, s->hmap.btn_bit_off, s->hmap.btn_count, 0);
-            dx  = (int16_t)hid_extract_bits(buf, len, HID_F_OFF(s->hmap.f[HF_X]), HID_F_SZ(s->hmap.f[HF_X]), 1);
-            dy  = (int16_t)hid_extract_bits(buf, len, HID_F_OFF(s->hmap.f[HF_Y]), HID_F_SZ(s->hmap.f[HF_Y]), 1);
-            if (s->hmap.f[HF_WHEEL])
-                wh = (int8_t)hid_extract_bits(buf, len, HID_F_OFF(s->hmap.f[HF_WHEEL]), HID_F_SZ(s->hmap.f[HF_WHEEL]), 1);
+            btn = (uint8_t)hid_extract_bits(buf, len, s->hmap.btn, 0);
+            dx  = (int16_t)hid_extract_bits(buf, len, s->hmap.f[HF_X], 1);
+            dy  = (int16_t)hid_extract_bits(buf, len, s->hmap.f[HF_Y], 1);
+            wh  = (int8_t)hid_extract_bits(buf, len, s->hmap.f[HF_WHEEL], 1);
         } else
 #endif
         {
@@ -218,7 +219,7 @@ void usb_hid_handle_report(uint8_t slot_idx, usb_slot_t *s, const uint8_t *buf, 
 #endif
 
 #if CFG_GAMEPAD
-    if (s->dev_type == DEV_TYPE_PAD && len >= 4) {
+    if (s->dev_type == DEV_TYPE_PAD && full >= 4) {
         int8_t   lx = 0, ly = 0, rx = 0, ry = 0;
         uint8_t  dpad = 0, lt = 0, rt = 0;
         uint16_t btns = 0;
@@ -243,16 +244,22 @@ void usb_hid_handle_report(uint8_t slot_idx, usb_slot_t *s, const uint8_t *buf, 
         } else
 #if CFG_HID_RDESC
         if (s->hmap.parsed) {
-            if (s->hmap.report_id) { if (buf[0] != s->hmap.report_id) return; buf++; len--; }
             lx   = hid_axis_to_s8(buf, len, s->hmap.f[HF_X]);
             ly   = hid_axis_to_s8(buf, len, s->hmap.f[HF_Y]);
             rx   = hid_axis_to_s8(buf, len, s->hmap.f[HF_RX]);
             ry   = hid_axis_to_s8(buf, len, s->hmap.f[HF_RY]);
-            btns = (uint16_t)hid_extract_bits(buf, len, s->hmap.btn_bit_off, s->hmap.btn_count, 0);
+            uint32_t raw = (uint32_t)hid_extract_bits(buf, len, s->hmap.btn, 0);
+            /* 15 buttons come as A B C X Y Z L1 R1 L2 R2 Select Start Home L3 R3 (8BitDo and others) */
+            if ((s->hmap.btn >> 10) == 15) {
+                if (raw & 0x100U) lt = 255U;
+                if (raw & 0x200U) rt = 255U;
+                raw = ((raw & 0x3U) << 1) | (raw & 0x18U) | ((raw >> 1) & 0x60U) | ((raw >> 10) << 7);
+            }
+            btns = (uint16_t)raw;
 
             if (s->hmap.f[HF_HAT]) {
                 has_hat = 1;
-                uint8_t hat = (uint8_t)hid_extract_bits(buf, len, HID_F_OFF(s->hmap.f[HF_HAT]), HID_F_SZ(s->hmap.f[HF_HAT]), 0);
+                uint8_t hat = (uint8_t)hid_extract_bits(buf, len, s->hmap.f[HF_HAT], 0);
                 static const uint8_t hat_lut[8] = { 0x8, 0x9, 0x1, 0x5, 0x4, 0x6, 0x2, 0xA };
                 if (hat < 8) dpad = hat_lut[hat];
             }
