@@ -25,3 +25,4 @@ They talk to the running board over the network. Run them from the top folder of
 | `usblive.py` | Keyboard and mouse test, step by step |
 | `usbpad.py`, `usbpad2.py` | Gamepad test, step by step |
 | `usbdrive.py` | USB drive: name, size, first sector and speed over the network. It never writes |
+| `usbprove.py --erase` | USB drive: writing, sharing the bus with mouse and keyboard, being pulled out. Overwrites part of the drive |

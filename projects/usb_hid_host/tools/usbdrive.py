@@ -7,12 +7,14 @@ def get(*addresses):
     got = u.read(*addresses)
     if got is None: raise SystemExit("the board does not answer")
     return got
-def scsi(cdb, length=0, wait=10):
-    """One command that reads. Returns status (0 good, 1 refused, 2 USB failure), its data (2 KB at most), bytes, seconds."""
+def start(cdb, length=0, write=False):
     u.write(GO, 0)
     cdb = bytes(cdb); words = cdb.ljust(16, b"\0")
     for i in range(4): u.write(M + 4*i, int.from_bytes(words[12 - 4*i:16 - 4*i], "little"))  # LiteX: top word first
-    u.write(SETUP, len(cdb) | 1 << 12); u.write(LENGTH, length); u.write(GO, 1)
+    u.write(SETUP, len(cdb) | (0 if write else 1 << 12)); u.write(LENGTH, length); u.write(GO, 1)
+def scsi(cdb, length=0, wait=10, write=False):
+    """One command. A write sends what is in the board's 2 KB, again and again if it is longer. Returns status (0 good, 1 refused, 2 USB failure), its data (2 KB at most), bytes, seconds."""
+    start(cdb, length, write)
     end = time.time() + wait
     while not get(STATE)[0] & 2:
         if time.time() > end:
@@ -21,7 +23,7 @@ def scsi(cdb, length=0, wait=10):
     state, residue, clocks, moved = get(STATE, RESIDUE, RESIDUE + 4, RESIDUE + 8)
     status = state >> 2 & 3
     count = 0 if status == 2 else length - residue
-    want, data = [DATA + i for i in range(0, min(count, 2048), 4)], b""
+    want, data = [DATA + i for i in range(0, 0 if write else min(count, 2048), 4)], b""
     for i in range(0, len(want), 4): data += b"".join(w.to_bytes(4, "little") for w in get(*want[i:i + 4]))
     u.write(GO, 0)
     return status, data[:count], count, clocks/MHZ/1e6
