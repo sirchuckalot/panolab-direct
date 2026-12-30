@@ -66,6 +66,9 @@
 #endif
 #endif
 
+/* A drive has a slot of its own after these, so it never competes with keyboard, mouse and gamepad */
+#define ALL_SLOTS (MAX_SLOTS + CFG_MSC)
+
 /* Shared EP0 / descriptor / report DMA buffer size */
 #ifndef EP0_BUF_SIZE
 #define EP0_BUF_SIZE 192

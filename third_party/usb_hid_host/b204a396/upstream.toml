@@ -1,10 +1,10 @@
 name = "usb_hid_host"
 origin = "https://github.com/sirchuckalot/usb_hid_host.git"
-revision = "728bdfb6851ff2ebea3c0da7542b0d9ac0eb2914"
-snapshot = "728bdfb6"
+revision = "b204a39660c7e875018f8369d9bb321bb2f905f7"
+snapshot = "b204a396"
 license = "Apache-2.0"
 license_file = "LICENSE"
 file_count = 60
-file_manifest_sha256 = "3206388f81cb3168e148fd11c5b272c6c3a6170a90d32fd9d1c4ccb23d041755"
+file_manifest_sha256 = "c5109db5da295eac1e1b3ed54037c8d58f41b417c4f261f74c666239d95ff326"
 paths = ["LICENSE", "Makefile", "rtl", "fw", "tools", "sim", "third_party"]
 license_sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"

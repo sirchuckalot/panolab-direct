@@ -899,7 +899,7 @@ module tb_usb_hid_host #(
         if (kbd_report) begin
             if (kbd_modifiers == 8'h02 && kbd_key1 == 8'h04 && kbd_key2 == 8'h05) begin
                 kbd_ok <= kbd_ok + 1;
-                if (HUB && dev_idx == (DEV_MODE == 7 ? 2'd2 : 2'd1)) hub_lskbd_ok <= hub_lskbd_ok + 1;
+                if (HUB && dev_idx == 2'd1) hub_lskbd_ok <= hub_lskbd_ok + 1;
             end
         end
         if (mouse_report) begin

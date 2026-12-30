@@ -9,8 +9,9 @@ from usbstart import follow, judge
 u, get, say = d.u, d.get, lambda *x: print(*x, flush=True)
 def ready(seconds):
     """Waits for a drive that answers. Returns its number of sectors."""
-    end = time.time() + seconds
+    end = time.time() + seconds; remind = time.time() + 15
     while time.time() < end:
+        if time.time() > remind: say("    still waiting for the drive, take your time"); remind += 15
         if get(d.STATE)[0] & 1:
             if d.scsi([0]*6)[0] == 0:
                 status, data, count, _ = d.scsi([0x25] + [0]*9, 8)
@@ -50,8 +51,8 @@ def writing(middle):
     return good == 6 and big == len(spots) and again == 6
 def sharing():
     S = u.S
-    say("\n>>> MOVE THE MOUSE in circles and TYPE on the keyboard, without stopping, for the next 10 seconds.")
-    time.sleep(3)
+    say("\n\a>>> GET READY: in 10 seconds, move the mouse and type at the same time."); time.sleep(10)
+    say("\a>>> NOW: MOVE THE MOUSE in circles and TYPE, without stopping, until I say stop."); time.sleep(3)
     d.start(cdb(0x28, 0, 8192), 8192*512)                                       # 4 MB, about 6 seconds
     u.write(S + 0x04, 0)
     for r, v in ((0x00, 1), (0x20, 1), (0x10, 0), (0x14, 0), (0x30, 0), (0x2c, 32000)): u.write(S + r, v)
@@ -61,7 +62,7 @@ def sharing():
     while not get(d.STATE)[0] & 2 and time.time() < end: time.sleep(0.1)
     state, residue, clocks = get(d.STATE, d.RESIDUE, d.RESIDUE + 4); u.write(d.GO, 0)
     ok = state >> 2 & 3 == 0 and state & 2 and residue == 0
-    say(">>> You can stop. Fetching the recording, one to three minutes.")
+    say("\a>>> STOP, you can let go. Fetching the recording, one to three minutes.")
     say(f"  4 MB read with everything in use: " + (f"good, {8192*512/(clocks/d.MHZ/1e6)/1000:.0f} KB/s" if ok else f"FAILED, state {state:x}"))
     if get(S + 0x28) != [1]: u.write(S + 0x2c, 4); time.sleep(0.1)
     level, words = get(S + 0x34)[0], []
@@ -84,28 +85,30 @@ def sharing():
     return bool(ok and during and others)
 def pulling():
     before = get(0x11800)[0] & 15
-    d.start(cdb(0x28, 0, 65535), 65535*512)                                     # 32 MB, about 50 seconds
-    say("\n>>> PULL THE USB DRIVE OUT NOW.")
-    end = time.time() + 70
-    while not get(d.STATE)[0] & 2:
-        if time.time() > end: u.write(d.GO, 0); say("  the command never ended"); return False
-        time.sleep(0.1)
+    say("\n\a>>> PULL THE USB DRIVE OUT NOW. The test waits for you, up to 5 minutes.")
+    for _ in range(6):                                                          # 32 MB each, until it is pulled
+        d.start(cdb(0x28, 0, 65535), 65535*512); end = time.time() + 120
+        while not get(d.STATE)[0] & 2:
+            if time.time() > end: u.write(d.GO, 0); say("  the command never ended"); return False
+            time.sleep(0.1)
+        if get(d.STATE)[0] >> 2 & 3: break
+        say("    still in, reading on")
     status = get(d.STATE)[0] >> 2 & 3; u.write(d.GO, 0)
-    if status == 0: say("  the read finished first, so the drive was not pulled"); return False
+    if status == 0: say("  the drive was not pulled"); return False
     end = time.time() + 5
     while get(d.STATE)[0] & 1 and time.time() < end: time.sleep(0.1)
     after = get(0x11800)[0] & 15; gone = not get(d.STATE)[0] & 1
     say(f"  the read ended with status {status} (2 = USB failure), drive gone: {gone}")
-    say(f"  devices working: {bin(before).count('1')} before, {bin(after).count('1')} after")
-    say("\n>>> PLUG THE SAME DRIVE BACK IN NOW. You have a minute.")
-    if not ready(60): say("  the drive did not come back"); return False
-    say(f"  the drive is back, devices working: {bin(get(0x11800)[0] & 15).count('1')}")
+    say(f"  other devices working: {bin(before).count('1')} before, {bin(after).count('1')} after")
+    say("\n\a>>> PLUG THE SAME DRIVE BACK IN NOW. The test waits for you, up to 5 minutes.")
+    if not ready(300): say("  the drive did not come back"); return False
+    say(f"  the drive is back, other devices working: {bin(get(0x11800)[0] & 15).count('1')}")
     same = "kept" in globals() and read(kept[0])[1] == kept[1]
     say(f"  what we wrote before is still on it: {same}")
     return bool(status == 2 and gone and same)
 def main():
-    if not get(d.STATE)[0] & 1: say(">>> PLUG THE USB DRIVE INTO THE PANO NOW. You have a minute.")
-    sectors = ready(60)
+    if not get(d.STATE)[0] & 1: say("\a>>> PLUG THE USB DRIVE INTO THE PANO NOW. The test waits for you, up to 5 minutes.")
+    sectors = ready(300)
     if not sectors: raise SystemExit("no drive that answers")
     say(f"drive with {sectors} sectors, USB state {get(0x11800)[0]:#x}")
     if "--erase" not in sys.argv: raise SystemExit("This test overwrites part of the drive. Add --erase if that is fine.")

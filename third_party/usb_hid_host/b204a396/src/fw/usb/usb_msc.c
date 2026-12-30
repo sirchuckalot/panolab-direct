@@ -111,8 +111,6 @@ static uint8_t msc_step(usb_slot_t *s) {
 
 int usb_msc_bind(usb_slot_t *s) {
     if (!s->ep_out) return -1;
-    for (uint8_t i = 0; i < MAX_SLOTS; i++) /* One drive at a time */
-        if ((g_slots[i].flags & SLOT_ACTIVE) && g_slots[i].dev_type == DEV_TYPE_MSC) return -1;
     s->dev_type = DEV_TYPE_MSC;
     g_ph     = PH_IDLE;
     MSC_STAT = MSC_STAT_READY;

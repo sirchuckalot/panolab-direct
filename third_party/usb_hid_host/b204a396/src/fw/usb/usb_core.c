@@ -17,7 +17,7 @@
 #endif
 
 uint8_t    g_ep0_buf[EP0_BUF_SIZE];
-usb_slot_t g_slots[MAX_SLOTS];
+usb_slot_t g_slots[ALL_SLOTS];
 uint8_t    g_conerr = 0;
 
 /* 68-byte zero-copy SIE DMA buffer:
@@ -256,18 +256,18 @@ void usb_update_status(uint8_t latest_type, uint8_t latest_idx) {
 
 void usb_clear_port_slots(uint8_t hub_port) {
     volatile uint32_t *out = (volatile uint32_t *)0x20000000UL;
-    for (uint8_t i = 0; i < MAX_SLOTS; i++) {
+    for (uint8_t i = 0; i < ALL_SLOTS; i++) {
         usb_slot_t *s = &g_slots[i];
         if ((s->flags & SLOT_ACTIVE) && (hub_port == 0xFFU || SLOT_PORT(s) == hub_port)) {
             uint8_t dt = s->dev_type;
             mem_zero(s, sizeof(*s));
+#if CFG_MSC
+            if (dt == DEV_TYPE_MSC) { MSC_STAT = 0; continue; }
+#endif
             usb_update_status(dt, i);
             uint8_t reg = (dt == DEV_TYPE_KBD)   ? 1U :
                           (dt == DEV_TYPE_MOUSE) ? 3U :
                           (dt == DEV_TYPE_PAD || dt == DEV_TYPE_XINPUT) ? 5U : 0U;
-#if CFG_MSC
-            if (dt == DEV_TYPE_MSC) MSC_STAT = 0;
-#endif
             if (reg) { out[reg] = 0; out[reg + 1U] = 0; }
         }
     }
@@ -429,6 +429,10 @@ int usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8
     for (uint8_t i = 0; i < n_cands; i++) {
         if (!cands[i].ep_in) continue;
         int si = usb_alloc_slot();
+#if CFG_MSC
+        if (cands[i].cls == 0x08) si = (g_slots[MAX_SLOTS].flags & SLOT_ACTIVE) ? -1 : MAX_SLOTS; /* One drive */
+        if (si < 0) continue;
+#endif
         if (si < 0) break;
 
         usb_slot_t *s = &g_slots[si];
@@ -472,6 +476,9 @@ int usb_enumerate_device(uint8_t new_addr, uint8_t is_fs, uint8_t use_pre, uint8
         if (ok) {
             s->flags |= SLOT_ACTIVE;
             bound++;
+#if CFG_MSC
+            if (si == MAX_SLOTS) continue; /* msc_ready says it */
+#endif
             usb_update_status(s->dev_type, (uint8_t)si);
         }
     }
@@ -520,7 +527,7 @@ void usb_host_poll(void) {
     usb_hub_poll();
 #endif
 
-    for (uint8_t i = 0; i < MAX_SLOTS; i++) {
+    for (uint8_t i = 0; i < ALL_SLOTS; i++) {
         usb_slot_t *s = &g_slots[i];
         if (!(s->flags & SLOT_ACTIVE)) continue;
 

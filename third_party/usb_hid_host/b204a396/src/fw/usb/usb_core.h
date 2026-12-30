@@ -56,7 +56,7 @@ typedef struct {
 
 /* Shared DMA buffers */
 extern uint8_t    g_ep0_buf[EP0_BUF_SIZE];
-extern usb_slot_t g_slots[MAX_SLOTS];
+extern usb_slot_t g_slots[ALL_SLOTS];
 extern uint8_t    g_conerr;
 
 /* Low-level atomic SIE transaction helpers (<=6 args -> zero RISC-V stack spills) */
