@@ -27,7 +27,7 @@ name = "litex-boards"
 revision = "2ccda127"
 [[dependencies]]
 name = "usb_hid_host"
-revision = "db77df26"
+revision = "ced56d18"
 
 [[dependencies]]
 name = "litescope"

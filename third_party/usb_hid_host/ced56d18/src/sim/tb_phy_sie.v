@@ -577,7 +577,17 @@ module tb_phy_sie #(
             end else $display("PASS [ULPI_RX_ERROR]: rejected, no ACK");
         end
 
+        // Pulled out just before a transfer: the line already rests at SE0 when our packets start
         dev_present = 1'b0;
+        repeat (100) @(posedge clk);
+        bus_wr(32'h1000_0004, 32'h0000_0240, 4'hF);
+        bus_wr(32'h1000_0008, 32'h0000_0043, 4'hF); // 8B OUT
+        wait_xfer_done(st);
+        if (st[3:1] !== 3'd3) begin
+            $display("FAIL [UNPLUG_OUT]: st=%08x", st);
+            fail_cnt = fail_cnt + 1;
+        end else $display("PASS [UNPLUG_OUT]: no answer, packets do not overlap");
+
         repeat (2000) @(posedge clk);
         bus_rd(32'h1000_0000, v);
         if (v[13]) begin

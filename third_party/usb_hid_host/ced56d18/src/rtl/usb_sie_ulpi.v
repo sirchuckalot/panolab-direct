@@ -109,6 +109,7 @@ module usb_sie_ulpi #(
     reg        boot;            // OTG Control not written yet
     reg        dir_q;
     reg [1:0]  line_state;      // {D+, D-}
+    reg        line_live;       // Not SE0 at some time since S_CMD, so an SE0 now ends a packet
     reg [7:0]  tx_byte;         // Drives the pads
     reg [7:0]  hold;            // Next TX byte, or the RX byte just received
     reg [7:0]  hold2, hold3;    // TX bytes after that
@@ -221,6 +222,7 @@ module usb_sie_ulpi #(
             ulpi_stp     <= 1'b1;   // Interface protection until the PHY offers the bus [DS 6.1.9.3]
             dir_q        <= 1'b1;
             line_state   <= 2'b00;
+            line_live    <= 1'b0;
             tx_byte      <= 8'h00;
             hold_v       <= 1'b0;
             hold2_v      <= 1'b0;
@@ -263,6 +265,7 @@ module usb_sie_ulpi #(
             rx_rdy <= phy_own & ulpi_nxt;
             if (rx_cmd)
                 line_state <= {ulpi_data_i[0], ulpi_data_i[1]};
+            line_live <= !line_se0 | (line_live & (st != S_CMD));
 
             // The verdict builds up in stat_res while the packet comes in
             if (rx_first)
@@ -376,7 +379,7 @@ module usb_sie_ulpi #(
                     hold_v  <= 1'b0;                        // Leftovers of an aborted packet
                     hold2_v <= 1'b0;
                     hold3_v <= 1'b0;
-                    if (line_se0) begin
+                    if (line_se0 && line_live) begin    // With nothing plugged in it is SE0 before, too
                         // From SE0. FS: 2 bits SE0 + 2 bits gap. LS: 1.3 us SE0 + gap [ULPI Table 10]
                         timer <= is_fs ? T_GAP_FS : T_GAP_LS;
                         st    <= S_GAP;

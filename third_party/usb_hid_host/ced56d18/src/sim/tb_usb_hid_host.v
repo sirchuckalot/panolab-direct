@@ -631,7 +631,7 @@ module tb_usb_hid_host #(
         d_dead = 1; rw(0, 8, 1, 2);
         rw(0, 8, 1, 0); check(8, 1, 0);
 
-        if (HUB || !PHY_ULPI) begin                         // Pulled out in the middle of a read
+        begin                                               // Pulled out in the middle of a read
             msc_cdb <= 80'h0004_00_05000000_0028; msc_len <= 2048; msc_req <= 1;
             wait (d_st == 1 && d_n >= 128);
             if (HUB) begin p1_gone = 1; p_chg[0] = 1; end else dev_present <= 0;
