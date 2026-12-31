@@ -98,7 +98,7 @@ def launch(cfg,paths,cmd):
     binpath=prefix/"venv/bin"
     if not site.is_dir() or not binpath.is_dir():
         raise ValueError("pinned development image unavailable")
-    if cfg["name"] in ("pmc","pmc_loopback","prp","usb_hid_host"):
+    if cfg["name"] in ("pmc","pmc_loopback","prp","usb_hid_host","misteward"):
         # No firmware, overlay, compiler or Rescue dependency.
         allowed=[["python3",cfg["build_entry"]],["python3",cfg["test_entry"]]]
         if not any(cmd[:2]==entry for entry in allowed):

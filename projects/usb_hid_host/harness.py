@@ -293,6 +293,7 @@ class UsbCore(LiteXModule):
 class Harness(SoCMini):
     csr_map = {"ctrl": 0, "identifier_mem": 1, "usb": 3, "analyzer": 4, "msc": 5, "msc_data": 6, "msc_send": 7}
     mem_map = {"csr": APP_BASE}
+    drive = UsbDrive                    # What uses the drive port. projects/misteward puts something else here
 
     def __init__(self, platform):
         # A stuck register must end long before the PMC's 1024 cycles, or the PMC closes the window.
@@ -308,7 +309,7 @@ class Harness(SoCMini):
                       If(self.window.adr[13], master.adr.eq(self.window.adr[:13] + EVENTS//4))]
         self.bus.add_master(name="pmc", master=master)
         # The core, and a USB drive's commands and data.
-        self.msc = UsbDrive()
+        self.msc = self.drive()
         self.usb = UsbCore(self.msc)
         self.bus.add_slave("events", self.usb.inputs.bus.bus,
                            SoCRegion(origin=EVENTS, size=4*4096, mode="r", cached=False))
@@ -357,17 +358,19 @@ def identity(path):
     return int(board["management_mac"].replace(":", ""), 16)
 
 
-def build(out, mac):
+def build(out, mac, harness=BoardHarness, more_files=None):
     from litex_boards.platforms.pano_logic_g2 import Platform
     out = build_output(out)
     out.mkdir(parents=True, exist_ok=False)
     platform = Platform(revision="b")
-    soc = BoardHarness(platform, mac)
+    soc = harness(platform, mac)
     # board.py stages the file names of the PMC build, so this build uses the same ones.
     names = platform.build(soc, build_dir=str(out/"gateware"), build_name="pmc", run=False)
     (out/"csr.csv").write_text(soc.map())
     soc.analyzer.export_csv(names, str(out/"analyzer.csv"))
     core_files(out/"gateware")
+    if more_files:
+        more_files(out/"gateware")
     with (out/"gateware/usb.v").open("a") as usb:
         usb.write((ROOT/"boards/pano_g2_rev_b/usb3300.v").read_text())
     ucf, rtl = (out/"gateware/pmc.ucf").read_text(), (out/"gateware/pmc.v").read_text()

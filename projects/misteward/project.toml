@@ -1,16 +1,17 @@
 schema = "panolab-project-v1"
 name = "misteward"
 version = "0.1"
-description = "MiSTeward, the service core, joined to usb_hid_host. Simulation only so far"
+description = "MiSTeward, the service core, joined to usb_hid_host, on the Pano G2 with the PMC"
 board = "pano_g2_rev_b"
 fpga = "xc6slx150-2-fgg484"
 toolchain = "modern-source-build"
-build_entry = "projects/misteward/joint.py"
+vendor_implementation = "ISE 14.7"
+build_entry = "projects/misteward/harness.py"
 test_entry = "projects/misteward/joint.py"
-source_roots = ["projects/misteward"]
+source_roots = ["projects/misteward", "projects/usb_hid_host", "shared/pmc", "boards/pano_g2_rev_b"]
 license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
 license_files = ["LICENSE", "LICENSES/README.md"]
-acceptance = "Files of a FAT32 and an exFAT drive listed through the real USB core, in simulation"
+acceptance = "Files of a FAT32 and an exFAT drive listed through the real USB core, in simulation. 0 timing errors in ISE, then the files of a real drive read over the network"
 
 [[dependencies]]
 name = "usb_hid_host"
@@ -18,3 +19,18 @@ revision = "c616efe5"
 [[dependencies]]
 name = "misteward"
 revision = "fd459749"
+[[dependencies]]
+name = "migen"
+revision = "22514969"
+[[dependencies]]
+name = "litex"
+revision = "afed6623-pristine"
+[[dependencies]]
+name = "liteeth"
+revision = "a54c730c-pristine"
+[[dependencies]]
+name = "litex-boards"
+revision = "2ccda127"
+[[dependencies]]
+name = "litescope"
+revision = "b28dccce"

@@ -6,6 +6,7 @@
   python3 host/board.py identity   store the address and serial number from the board's label
   python3 host/board.py build      compile the PMC for that board
   python3 host/board.py build usb_hid_host   the same PMC with the USB test harness
+  python3 host/board.py build misteward      the same, with MiSTeward on the USB drive
                                    (add t1 to t4 for another placement, after a very close timing miss)
   python3 host/board.py load       run that PMC from the FPGA's memory
 
@@ -230,7 +231,7 @@ def timing(report):
 
 
 def build(*options):
-    project = "usb_hid_host" if "usb_hid_host" in options else None
+    project = next((name for name in ("usb_hid_host", "misteward") if name in options), None)
     # Same design, another starting point for the placer. The harness does best with the second.
     place = options[-1] if options and options[-1] != project else "t2" if project else "t1"
     stored()
@@ -244,7 +245,7 @@ def build(*options):
     # The generator only takes files under build/.
     shutil.copy2(str(PRIVATE / "board.json"), str(WORK / "board.json"))
     print("Generating the PMC", flush=True)
-    stage = ROOT / "build/ise-staging" / ("board-usb-hid" if project else "board-pmc")
+    stage = ROOT / "build/ise-staging" / {"usb_hid_host": "board-usb-hid", "misteward": "board-misteward", None: "board-pmc"}[project]
     source = {"project": project, "entry": "harness.py"} if project else {}
     stage.parent.mkdir(exist_ok=True)
     steps.pmc_source(WORK / "source", stage, "--device-config", "/repo/build/board/board.json", **source)
@@ -334,7 +335,7 @@ def load():
 
 def main():
     commands = {f.__name__: f for f in (check, copy, identity, build, load)}
-    if not re.fullmatch(r"check|copy|identity|load|build( usb_hid_host)?( t[1-4])?", " ".join(sys.argv[1:])):
+    if not re.fullmatch(r"check|copy|identity|load|build( usb_hid_host| misteward)?( t[1-4])?", " ".join(sys.argv[1:])):
         sys.exit(__doc__)
     if os.getuid() == 0:
         sys.exit("STOP: run this as your own user, not with sudo")
