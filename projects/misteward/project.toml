@@ -1,0 +1,20 @@
+schema = "panolab-project-v1"
+name = "misteward"
+version = "0.1"
+description = "MiSTeward, the service core, joined to usb_hid_host. Simulation only so far"
+board = "pano_g2_rev_b"
+fpga = "xc6slx150-2-fgg484"
+toolchain = "modern-source-build"
+build_entry = "projects/misteward/joint.py"
+test_entry = "projects/misteward/joint.py"
+source_roots = ["projects/misteward"]
+license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
+license_files = ["LICENSE", "LICENSES/README.md"]
+acceptance = "Files of a FAT32 and an exFAT drive listed through the real USB core, in simulation"
+
+[[dependencies]]
+name = "usb_hid_host"
+revision = "c616efe5"
+[[dependencies]]
+name = "misteward"
+revision = "fd459749"
