@@ -76,3 +76,7 @@ path = "arcade-pacman/6b5ccb08"
 [snapshots."misteward"]
 revision = "fd459749"
 path = "misteward/fd459749"
+
+[additional_snapshots."misteward"."2d414dd7"]
+revision = "2d414dd7"
+path = "misteward/2d414dd7"

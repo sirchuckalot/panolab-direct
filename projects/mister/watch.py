@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A MiSTer core in simulation, in a window: python3 host/window.py python3 projects/mister/watch.py pacman
 
+--drive lets MiSTeward load it from a USB drive and pass on the gamepad, as on a real board
 --test  runs our own small test program instead of the game
 --big   doubles the window. That is four times as much to send"""
 import argparse
+import importlib.util
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -21,30 +25,84 @@ from shared.video.simulation import Count, Platform, watch
 import arm
 import rom
 import testrom
+import thumbdrive
 from convert import convert, recipe
 
 
 class Watch(Module):
-    def __init__(self, platform, plan, big):
+    def __init__(self, platform, plan, big, steward):
         self.clock_domains.cd_sys = ClockDomain(reset_less=True)
         self.comb += self.cd_sys.clk.eq(platform.request("sys_clk"))
         pads, picture = platform.request("vga"), plan["picture"]
         hold = Signal(6, reset=63)
         self.sync += If(hold != 0, hold.eq(hold - 1))
         s = {name: Signal(size, name="core_" + name) for name, size in dict(
-            wait=1, dout=16, strobe=1, select=3, ce=1, de=1, vs=1, r=8, g=8, b=8).items()}
-        self.specials += Instance("core", i_clk=self.cd_sys.clk, i_reset=hold != 0, o_core_wait=s["wait"], i_dout=s["dout"],
+            wait=1, dout=16, din=16, strobe=1, select=3, ce=1, de=1, vs=1, r=8, g=8, b=8).items()}
+        self.specials += Instance("core", i_clk=self.cd_sys.clk, i_reset=hold != 0, o_core_wait=s["wait"], i_dout=s["dout"], o_din=s["din"],
                                   i_strobe=s["strobe"], i_select=s["select"], **{"o_" + n: s[n] for n in ("ce", "de", "vs", "r", "g", "b")})
-        self.specials += Instance("arm", i_clk=self.cd_sys.clk, i_vsync=s["vs"], i_core_wait=s["wait"] | (hold != 0),
-                                  o_dout=s["dout"], o_strobe=s["strobe"], o_select=s["select"])
+        if steward:
+            self.steward(s, hold != 0)
+        else:
+            self.specials += Instance("arm", i_clk=self.cd_sys.clk, i_vsync=s["vs"], i_core_wait=s["wait"] | (hold != 0),
+                                      o_dout=s["dout"], o_strobe=s["strobe"], o_select=s["select"])
         self.submodules.screen = Screen(pads, *(s[n] for n in ("ce", "de", "vs", "r", "g", "b")), picture["width"],
                                         picture["height"], picture["turned"], 2 if big else 1)
         self.submodules.count = Count(pads.vsync)
+
+    def steward(self, s, reset):
+        """MiSTeward between a model of a USB drive and the core. A gamepad stands in for the USB core"""
+        clk = self.cd_sys.clk
+        port = {name: Signal(size, name="msc_" + name) for name, size in dict(
+            ready=1, req=1, cdb=128, cdb_len=5, len=32, done=1, status=2, residue=32, rx_data=8, rx_valid=1, rx_ready=1).items()}
+        port["in"] = Signal(name="msc_in")
+        ours = ("req", "cdb", "cdb_len", "in", "len", "rx_ready")
+        text, valid, plugged = Signal(8), Signal(), Signal(16)
+        self.sync += If(~plugged[15], plugged.eq(plugged + 1))
+        pad = {name: Signal(size, name="pad_" + name) for name, size in dict(report=1, dpad=4, btns=12).items()}
+        quiet = ("dev_idx", "kbd_report", "kbd_modifiers", *(f"kbd_key{i}" for i in range(1, 7)), "mouse_report", "mouse_btn",
+                 "mouse_dx", "mouse_dy", "mouse_wheel", "pad_lx", "pad_ly", "pad_rx", "pad_ry", "pad_lt", "pad_rt",
+                 "console_rx_data", "console_rx_valid")
+        self.specials += Instance("misteward", i_clk=clk, i_rst=reset, i_usbclk=clk, i_dev_type=3,
+                                  **{f"o_msc_{n}" if n in ours else f"i_msc_{n}": p for n, p in port.items()},
+                                  i_hps_clk=clk, i_hps_wide=0, i_hps_wait=s["wait"], i_hps_din=s["din"], o_hps_dout=s["dout"],
+                                  o_hps_strobe=s["strobe"], o_hps_select=s["select"],
+                                  **{f"i_pad_{n}": p for n, p in pad.items()}, **{"i_" + n: 0 for n in quiet},
+                                  o_console_tx_data=text, o_console_tx_valid=valid, i_console_tx_ready=1)
+        self.specials += Instance("drive_model", i_clk=clk, i_plugged=plugged[15],
+                                  **{f"i_msc_{n}" if n in ours else f"o_msc_{n}": p for n, p in port.items()})
+        self.specials += Instance("console", i_clk=clk, i_valid=valid & ~reset, i_data=text)
+        self.specials += Instance("gamepad", i_clk=clk, i_vsync=s["vs"], **{f"o_pad_{n}": p for n, p in pad.items()})
+
+
+def make_steward(out):
+    """Builds MiSTeward with its firmware. Returns its Verilog files. It needs a copy, because it compiles in its folder"""
+    source, place = SOURCES["misteward"], out/"steward"
+    shutil.rmtree(place, ignore_errors=True)
+    shutil.copytree(source, place/"src")
+    with (out/"steward.log").open("w") as log:
+        if subprocess.run([sys.executable, "-B", "-m", "misteward.gen", "--output-dir", str(place), "--clk-freq", "25e6"],
+                          cwd=place/"src", stdout=log, stderr=log).returncode:
+            sys.exit(f"STOPPED: MiSTeward does not build. See {log.name}")
+    for file in place.glob("*.init"):
+        shutil.copy(file, out/"sim")
+    return [*sorted(place.glob("*.v")), source/"sim/drive_model.v", HERE/"console.v", HERE/"gamepad.v"]
+
+
+def make_drive(out, plan, data):
+    spec = importlib.util.spec_from_file_location("image", SOURCES["misteward"]/"sim/image.py")
+    image = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(image)
+    folder = f"games/{plan['load']['name']}/"
+    drive = out/"sim/drive.img"
+    sectors = thumbdrive.make(drive, {folder + "boot.rom": data, folder + "switches.dip": bytes(plan["load"]["switches"]),
+                                      "README.txt": b"A drive for MiSTeward\n"}, image)
+    return [f"+image={drive}", f"+sectors={sectors}"]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("core")
+    parser.add_argument("--drive", action="store_true")
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--big", action="store_true")
     args = parser.parse_args()
@@ -59,11 +117,19 @@ def main():
     print(f"Converting {args.core} to Verilog", flush=True)
     files = convert(args.core, source, out/"core")
     (out/"sim").mkdir(exist_ok=True)
-    arm.start(plan, data.read_bytes(), out/"sim/arm.hex")
+    options = []
+    if args.drive:
+        print("Building MiSTeward with its firmware", flush=True)
+        files += make_steward(out)
+        options = make_drive(out, plan, data.read_bytes())
+        arm.play(plan, data.name != "boot.rom", out/"sim/gamepad.hex")
+    else:
+        files.append(HERE/"arm.v")
+        arm.start(plan, data.read_bytes(), out/"sim/arm.hex")
     platform = Platform()
-    for file in [*files, HERE/"arm.v", HERE/"core.v"]:
+    for file in [*files, HERE/"core.v"]:
         platform.add_source(str(file))
-    watch(Watch(platform, plan, args.big), platform, out/"sim", 25e6)
+    watch(Watch(platform, plan, args.big, args.drive), platform, out/"sim", 25e6, options)
     print("MISTER CORE OK" + (" with the game" if data.name == "boot.rom" else " with the test program"))
 
 

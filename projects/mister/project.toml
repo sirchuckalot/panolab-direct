@@ -21,3 +21,6 @@ revision = "afed6623-pristine"
 [[dependencies]]
 name = "arcade-pacman"
 revision = "6b5ccb08"
+[[dependencies]]
+name = "misteward"
+revision = "2d414dd7"

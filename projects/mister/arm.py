@@ -39,6 +39,37 @@ class Arm:
         path.write_text("".join(f"{kind << 16 | value:05x}\n" for kind, value in self.list + [(END, 0)]))
 
 
+class Gamepad(Arm):
+    """The same kind of list for gamepad.v: what the USB core reports. pad_dpad in bits 0 to 3, pad_btns from bit 4 on"""
+    def press(self, state, name, pictures=8):
+        self.say(f"--- gamepad: {name}")
+        self.list.append((WORD, state))
+        self.wait(pictures)
+        self.list.append((WORD, 0))
+
+
+def play(plan, test, path):
+    """A player with a gamepad. The test program is ready at once, the game needs its time"""
+    pad = Gamepad()
+    pad.wait(12 if test else 340)
+    if test:
+        for _ in range(20):
+            for state, name in (*((1 << b, n) for b, n in enumerate(("right", "left", "down", "up"))), (1 << 10, "R, a coin")):
+                pad.press(state, name, 4)
+                pad.wait(3)
+    else:
+        for _ in range(3):
+            pad.press(1 << 10, "R, a coin")
+            pad.wait(40)
+            pad.press(1 << 12, "Start")
+            pad.wait(60)
+        pad.wait(200)
+        for turn in range(400):
+            bit, name = ((1, "left"), (2, "down"), (0, "right"), (3, "up"))[(turn*7 + turn//3) % 4]
+            pad.press(1 << bit, name, 35)
+    pad.write(path)
+
+
 def start(plan, rom, path):
     """The way MiSTer starts an arcade core. Then coins, Start, and a player who turns at every corner"""
     load, arm = plan["load"], Arm()

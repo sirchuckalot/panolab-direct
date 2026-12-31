@@ -106,6 +106,12 @@ def convert(core, source, out):
         lambda m: "`default_nettype wire\n/* verilator lint_off PROCASSWIRE */\n/* verilator lint_off IMPLICIT */\n" + m[0]
         + "\n/* verilator lint_on PROCASSWIRE */\n/* verilator lint_on IMPLICIT */\n`default_nettype none",
         (out/"from_sv.v").read_text(), flags=re.M | re.S) + "`default_nettype wire\n"
+    # hps_io asks for the length of the core's menu text. sv2v takes the parameter for a number of 4 bytes, so we count
+    menu = re.search(r"localparam (?:\[[^\]]*\] )?CONF_STR = \{(.*)\};", text)
+    length = sum(len(part) for part in re.findall(r'"((?:[^"\\]|\\.)*)"', menu[1])) if menu else 0
+    text, found = re.subn(r"parameter STRLEN = 4;", f"parameter STRLEN = {length};", text)
+    if not length or found != 1:
+        raise SystemExit(f"STOPPED: cannot find the menu text of {core}")
     (out/"from_sv.v").write_text(text)
     files.append(out/"from_sv.v")
     return files

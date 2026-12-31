@@ -1,0 +1,10 @@
+name = "misteward"
+origin = "https://github.com/sirchuckalot/misteward.git"
+revision = "2d414dd7627ae1f415b98d9a21cee2cb44667c20"
+snapshot = "2d414dd7"
+license = "GPL-3.0-or-later"
+license_file = "LICENSE"
+file_count = 24
+file_manifest_sha256 = "d86505d37c6588a0e1440b37bc97fcd71ee10b093498e339c142d5bf28adccbb"
+paths = ["LICENSE", "README.md", "misteward", "sim"]
+license_sha256 = "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"

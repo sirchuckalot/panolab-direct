@@ -53,8 +53,9 @@ def window_there():
     sdl.SDL_Quit()
 
 
-def watch(design, platform, out, freq):
-    """freq: the clock that the design believes in, with a period of an even number of picoseconds, as LiteX wants it"""
+def watch(design, platform, out, freq, options=()):
+    """freq: the clock that the design believes in, with a period of an even number of picoseconds, as LiteX wants it.
+    options: for the simulation, like +name=value"""
     window_there()
     print("Compiling. This stays silent.", flush=True)
     begin = time.time()
@@ -70,7 +71,7 @@ def watch(design, platform, out, freq):
     print("To stop: click in the window and press Escape, or press Ctrl+C here.", flush=True)
 
     signal.signal(signal.SIGINT, lambda *_: None)       # Ctrl+C is for the simulation, we still report
-    sim = subprocess.Popen(["stdbuf", "-oL", "obj_dir/Vsim"], cwd=out, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    sim = subprocess.Popen(["stdbuf", "-oL", "obj_dir/Vsim", *options], cwd=out, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            stdin=subprocess.DEVNULL)
     pictures = count = 0
     begin = since = time.time()
