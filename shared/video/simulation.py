@@ -53,10 +53,11 @@ def window_there():
     sdl.SDL_Quit()
 
 
-def watch(design, platform, out, freq, options=()):
+def watch(design, platform, out, freq, options=(), run=True):
     """freq: the clock that the design believes in, with a period of an even number of picoseconds, as LiteX wants it.
-    options: for the simulation, like +name=value"""
-    window_there()
+    options: for the simulation, like +name=value. run=False only compiles"""
+    if run:
+        window_there()
     print("Compiling. This stays silent.", flush=True)
     begin = time.time()
     config = SimConfig()
@@ -67,7 +68,9 @@ def watch(design, platform, out, freq, options=()):
         if subprocess.run(["bash", "build_sim.sh"], cwd=out, stdout=log, stderr=log, stdin=subprocess.DEVNULL).returncode:
             print("\n".join(Path(log.name).read_text(errors="replace").splitlines()[-30:]))
             sys.exit(f"STOPPED: it does not compile. See {log.name}")
-    print(f"Compiled in {time.time() - begin:.0f} s. The simulation runs now.")
+    print(f"Compiled in {time.time() - begin:.0f} s." + (" The simulation runs now." if run else ""), flush=True)
+    if not run:
+        return
     print("To stop: click in the window and press Escape, or press Ctrl+C here.", flush=True)
 
     signal.signal(signal.SIGINT, lambda *_: None)       # Ctrl+C is for the simulation, we still report

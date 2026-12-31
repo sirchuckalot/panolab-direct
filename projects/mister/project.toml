@@ -24,3 +24,6 @@ revision = "6b5ccb08"
 [[dependencies]]
 name = "misteward"
 revision = "2d414dd7"
+[[dependencies]]
+name = "usb_hid_host"
+revision = "c616efe5"

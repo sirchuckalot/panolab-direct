@@ -10,6 +10,9 @@ python3 host/window.py python3 projects/mister/watch.py pacman --big
 With `--drive` MiSTeward does the work: it finds `boot.rom` on a simulated USB drive, loads it and passes on a gamepad. Without
 it a prepared list of words does that, which is quicker.
 
+With `--usb` the real USB core and its firmware sit between the drive and MiSTeward, and the drive talks in USB packets.
+Everything has one clock there, the different clocks were proven in `projects/misteward`. The gamepad stays a model.
+
 Log in with `ssh -X` for the window. Escape in the window or Ctrl+C in the terminal stops it. `--test` runs a small program
 of our own instead of the game. The simulation is much slower than the machine, and the game needs a few seconds of its own
 time before it shows anything useful, so give it some minutes.
@@ -28,6 +31,7 @@ their checksums and put together as `build/mister-roms/A.PACMAN/boot.rom`, the f
 | `intel/` | Intel's memory for any FPGA |
 | `clock.v` | In place of the core's PLL, for the simulation |
 | `arm.py`, `arm.v` | What MiSTer's ARM says to the core, played into its `hps_io`. With `--drive` MiSTeward takes this place |
+| `usb_side.v` | For `--usb`: the real USB core, the USB3300 and the drive |
 | `thumbdrive.py`, `gamepad.v`, `console.v` | For `--drive`: the USB drive, the gamepad, and what MiSTeward prints |
 | `core.v`, `watch.py` | The core, the picture and LiteX's window joined together |
 | `../../shared/video/screen.py` | Turns the picture upright and makes it larger |

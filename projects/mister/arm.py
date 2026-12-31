@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What MiSTer's ARM would say to a core: load the files, set the switches, let it go, press buttons. As a list of words
 for arm.v. MiSTeward takes this place later."""
+import random
+
 SELECT, WORD, WAIT, SAY, END = range(5)
 FILES, COMMANDS = 1, 2
 
@@ -48,25 +50,29 @@ class Gamepad(Arm):
         self.list.append((WORD, 0))
 
 
-def play(plan, test, path):
-    """A player with a gamepad. The test program is ready at once, the game needs its time"""
-    pad = Gamepad()
-    pad.wait(12 if test else 340)
+def play(plan, test, path, late=0):
+    """A player with a gamepad. The test program is ready at once, the game needs its time. late: pictures until the drive
+    is there. In the game he takes a new way every time, and a new coin now and then, so that it goes on all day"""
+    pad, dice = Gamepad(), random.Random(1980)
+    pad.wait(late + (12 if test else 340))
     if test:
-        for _ in range(20):
+        for _ in range(200):
             for state, name in (*((1 << b, n) for b, n in enumerate(("right", "left", "down", "up"))), (1 << 10, "R, a coin")):
                 pad.press(state, name, 4)
                 pad.wait(3)
-    else:
-        for _ in range(3):
+        pad.write(path)
+        return
+    names, last = ("right", "left", "down", "up"), 1
+    for game in range(30):
+        for _ in range(3 if game == 0 else 1):
             pad.press(1 << 10, "R, a coin")
             pad.wait(40)
             pad.press(1 << 12, "Start")
             pad.wait(60)
-        pad.wait(200)
-        for turn in range(400):
-            bit, name = ((1, "left"), (2, "down"), (0, "right"), (3, "up"))[(turn*7 + turn//3) % 4]
-            pad.press(1 << bit, name, 35)
+        pad.wait(150)
+        for _ in range(60):
+            last = dice.choice([d for d in range(4) if d not in (last, last ^ 1)] * 3 + [last ^ 1])     # Seldom straight back
+            pad.press(1 << last, names[last], dice.randrange(12, 60))
     pad.write(path)
 
 
