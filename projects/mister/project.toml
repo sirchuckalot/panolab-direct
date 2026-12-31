@@ -1,0 +1,23 @@
+schema = "panolab-project-v1"
+name = "mister"
+version = "0.1"
+description = "MiSTer cores, unchanged, joined to the lab. In simulation so far"
+board = "simulation"
+fpga = "none"
+toolchain = "modern-source-build"
+build_entry = "projects/mister/watch.py"
+test_entry = "projects/mister/watch.py"
+source_roots = ["projects/mister", "shared/video"]
+license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
+license_files = ["LICENSE", "LICENSES/README.md"]
+acceptance = "Pac-Man runs in a window with its own ROM"
+
+[[dependencies]]
+name = "migen"
+revision = "22514969"
+[[dependencies]]
+name = "litex"
+revision = "afed6623-pristine"
+[[dependencies]]
+name = "arcade-pacman"
+revision = "6b5ccb08"

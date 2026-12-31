@@ -1,0 +1,36 @@
+# MiSTer cores in the lab
+
+A core comes from MiSTer's own repository, as a snapshot in `third_party`, and is never changed. What it needs to run
+somewhere else is here. So far Pac-Man, **in simulation only**.
+
+```sh
+python3 host/window.py python3 projects/mister/watch.py pacman --big
+```
+
+Log in with `ssh -X` for the window. Escape in the window or Ctrl+C in the terminal stops it. `--test` runs a small program
+of our own instead of the game. The simulation is much slower than the machine, and the game needs a few seconds of its own
+time before it shows anything useful, so give it some minutes.
+
+## ROMs
+
+They are yours and stay out of this repository. Put `puckman.zip` or `pacman.zip` into `build/mister-roms`. The parts are found by
+their checksums and put together as `build/mister-roms/A.PACMAN/boot.rom`, the file that MiSTeward will load from a USB drive.
+
+## Parts
+
+| File | What it does |
+|---|---|
+| `cores/pacman.toml` | The recipe: files, picture, ROMs, switches, buttons |
+| `convert.py` | VHDL and SystemVerilog to plain Verilog, with GHDL and sv2v |
+| `intel/` | Intel's memory for any FPGA |
+| `clock.v` | In place of the core's PLL, for the simulation |
+| `arm.py`, `arm.v` | What MiSTer's ARM says to the core, played into its `hps_io`. MiSTeward takes this place next |
+| `core.v`, `watch.py` | The core, the picture and LiteX's window joined together |
+| `../../shared/video/screen.py` | Turns the picture upright and makes it larger |
+
+## What the converter has to know
+
+- `reg x = 0` at the beginning of an `always` block counts once, at power-up. sv2v would do it in every clock.
+- GHDL can give an instance's output the name of another signal. The instances get names of their own, and a name that is used
+  twice stops the build.
+- Quartus accepts names that are not visible in that place. Such a name stops the build, `QUARTUS_ONLY` corrects the known one.

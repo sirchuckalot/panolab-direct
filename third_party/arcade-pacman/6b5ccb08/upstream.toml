@@ -1,0 +1,10 @@
+name = "arcade-pacman"
+origin = "https://github.com/MiSTer-devel/Arcade-Pacman_MiSTer.git"
+revision = "6b5ccb08145eadb31912b43d53a93ed522ab34b2"
+snapshot = "6b5ccb08"
+license = "GPL-2.0-or-later"
+license_file = "LICENSE"
+file_count = 39
+file_manifest_sha256 = "3b7423ba67f5b171f212e78288d0834e623087aad21968c1b83ec5baa0417a47"
+paths = ["Arcade-Pacman.sv", "README.txt", "files.qip", "releases/Pac-Man - Puck Man (JP, Set 1).mra", "rtl", "sys"]
+license_sha256 = "dcc100d4161cc0b7177545ab6e47216f84857cda3843847c792a25289852dcaa"

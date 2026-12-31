@@ -1,0 +1,42 @@
+# How MiSTer's Pac-Man is built. The files are in third_party/arcade-pacman, unchanged.
+snapshot = "arcade-pacman"
+vhdl_top = "pacman"
+vhdl = [
+    "rtl/dpram.vhd",
+    "rtl/cpu/T80_Pack.vhd", "rtl/cpu/T80_MCode.vhd", "rtl/cpu/T80_ALU.vhd", "rtl/cpu/T80_Reg.vhd", "rtl/cpu/T80.vhd",
+    "rtl/cpu/T80sed.vhd",
+    "rtl/sn76489/sn76489_attenuator.vhd", "rtl/sn76489/sn76489_clock_div.vhd", "rtl/sn76489/sn76489_latch_ctrl.vhd",
+    "rtl/sn76489/sn76489_noise.vhd", "rtl/sn76489/sn76489_tone.vhd", "rtl/sn76489/sn76489_top.vhd",
+    "rtl/pacman_rom_descrambler.vhd", "rtl/pacman_vram_addr.vhd", "rtl/pacman_video.vhd", "rtl/pacman_audio.vhd",
+    "rtl/pacman.vhd",
+]
+verilog = [
+    "Arcade-Pacman.sv", "rtl/ym2149.sv", "rtl/hiscore.v", "rtl/pause.v",
+    "sys/hps_io.sv", "sys/arcade_video.v", "sys/video_mixer.sv", "sys/scandoubler.v", "sys/hq2x.sv", "sys/gamma_corr.sv",
+    "sys/video_freezer.sv",
+]
+# Single modules out of MiSTer's frame for the DE10-Nano
+modules = {"sys/sys_top.v" = ["sync_fix"]}
+
+[picture]                       # As the core sends it. The monitor in the machine stands on its side
+width = 288
+height = 224
+turned = true
+
+[load]                          # What MiSTer sends at the start, from its .mra file
+name = "A.PACMAN"
+switches = [0xff, 0xff, 0xc9]
+buttons = {fire = 4, start = 5, coin = 7}
+
+# Two sets of ROMs that make the same game. The first that is complete is taken. A part is found by its checksum, so names
+# and folders inside a zip do not matter.
+[[rom]]
+title = "Puck Man, Japan (puckman.zip)"
+mra = "releases/Pac-Man - Puck Man (JP, Set 1).mra"
+
+[[rom]]
+title = "Pac-Man, Midway (pacman.zip)"
+parts = [
+    "c1e6ab10", "1a6fb2d4", "bcdd1beb", "817d94e3", "c1e6ab10", "1a6fb2d4", "bcdd1beb", "817d94e3",
+    "0c944964", "958fedf9", "958fedf9", "958fedf9", "958fedf9", "a9cc86bf", "3eb3a8e4", "77245b66", "2fc650bd",
+]

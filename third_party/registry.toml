@@ -69,6 +69,10 @@ path = "usb_hid_host/c616efe5"
 revision = "b28dccce"
 path = "litescope/b28dccce"
 
+[snapshots."arcade-pacman"]
+revision = "6b5ccb08"
+path = "arcade-pacman/6b5ccb08"
+
 [snapshots."misteward"]
 revision = "fd459749"
 path = "misteward/fd459749"
