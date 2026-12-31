@@ -328,9 +328,24 @@ ln -s /opt/panolab/mermaid/panolab-mermaid /usr/local/bin/panolab-mermaid
 SH
 # END Mermaid CLI
 
+# [07b] Pictures from a simulation (SDL2, for LiteX's video window), and VHDL and
+#       SystemVerilog to Verilog (GHDL, sv2v). Late on purpose: the steps above stay cached.
+ARG SV2V_VERSION=0.0.13
+ARG SV2V_ARCHIVE_SHA256=552799a1d76cd177b9b4cc63a3e77823a3d2a6eb4ec006569288abeff28e1ff8
+RUN set -eux; \
+    apt-get update; apt-get install -y --no-install-recommends libsdl2-dev ghdl-mcode; \
+    rm -rf /var/lib/apt/lists/*; \
+    curl -fLsS --retry 3 -o /tmp/sv2v.zip \
+      "https://github.com/zachjs/sv2v/releases/download/v${SV2V_VERSION}/sv2v-Linux.zip"; \
+    echo "${SV2V_ARCHIVE_SHA256}  /tmp/sv2v.zip" | sha256sum -c -; \
+    python3 -m zipfile -e /tmp/sv2v.zip /tmp/sv2v; \
+    install -m 0755 /tmp/sv2v/sv2v-Linux/sv2v /usr/local/bin/sv2v; \
+    rm -r /tmp/sv2v /tmp/sv2v.zip; \
+    sv2v --version; ghdl --version | head -1
+
 
 # [08] Versioned single-image acceptance contract. Update on tool recipe changes.
-LABEL org.panolab.litex.recipe="modern-unified-dev-20261213-native-ofl-mermaid"
+LABEL org.panolab.litex.recipe="modern-unified-dev-20261231-sdl-ghdl-sv2v"
 # A deterministic CLI environment is at /opt/panolab/litex/env.sh.
 # Codex credentials are passed as an owner-private mount, never COPY-ed.
 WORKDIR /workspace

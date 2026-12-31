@@ -1,0 +1,20 @@
+schema = "panolab-project-v1"
+name = "video"
+version = "0.1"
+description = "A picture out of a simulation, in a window on the computer you log in from"
+board = "simulation"
+fpga = "none"
+toolchain = "modern-source-build"
+build_entry = "projects/video/bars.py"
+test_entry = "projects/video/bars.py"
+source_roots = ["projects/video", "shared/video"]
+license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
+license_files = ["LICENSE", "LICENSES/README.md"]
+acceptance = "LiteX's color bars with a moving square, seen in a window through SSH"
+
+[[dependencies]]
+name = "migen"
+revision = "22514969"
+[[dependencies]]
+name = "litex"
+revision = "afed6623-pristine"
