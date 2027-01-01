@@ -273,7 +273,8 @@ def build(*options):
     stage.parent.mkdir(exist_ok=True)
     steps.pmc_source(WORK / "source", stage, "--device-config", "/repo/build/board/board.json", *more, **source)
     # One try only. A real timing problem fails in every placement, so say what fails and stop.
-    print(f"Compiling it with ISE, about {20 if what == "pacman" else 8} minutes (placement {place})", flush=True)
+    minutes = 20 if what == "pacman" else 8
+    print(f"Compiling it with ISE, about {minutes} minutes (placement {place})", flush=True)
     results = steps.job(*folders, stage.name, "ise14-implementation-litex" + ("" if place == "t1" else "-" + place))
     report = (results / "design.twr").read_text(errors="replace")
     errors = re.search(r"^Timing errors: (\d+)", report, re.M)
