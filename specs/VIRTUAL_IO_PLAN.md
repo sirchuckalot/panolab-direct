@@ -1,0 +1,133 @@
+# Virtual I/O: plan
+
+**Status, January 1, 2027:** agreed, nothing built yet. This is the current work on the [roadmap](../ROADMAP.md).
+
+**Goal:** see and play a core from a laptop, over the network, with nothing else plugged in. It makes no difference whether
+the core runs in a simulation or on an FPGA, apart from speed.
+
+It carries out the [Virtual I/O specification](PANOLAB_VIRTUAL_IO_MINIMAL_PERIPHERAL_INTEGRATION_ARCHITECTURE_V1_0_FINAL.txt).
+
+## Words
+
+| Word | Meaning |
+|---|---|
+| **Core** | The RTL that does the job: color bars, Pac-Man, a 486. MiSTer's word |
+| **Target** | Where the core runs: a simulation or an FPGA board |
+| **Viewer** | The window program on the laptop |
+| **Relay** | The small program near the target that joins it to the viewer over SSH |
+
+"Application" stays only in fixed names, such as the PMC's application port.
+
+## Scope
+
+**In:** video to the viewer, keyboard, mouse and gamepad back, later a virtual drive. Three small blocks in the target, one
+viewer, one relay.
+
+**Not in:** a frame buffer, scaling or compression in the FPGA, a new network stack, changes to the PMC, to usb_hid_host or
+to a core, and sound.
+
+**Reused as it is:** LiteX, LiteEth, the PMC, usb_hid_host, MiSTeward, the cores, SDL.
+
+## The rule
+
+The target only talks plain UDP to a computer near it. Distance, encryption and compression are handled by software outside
+the target.
+
+```
+Same network:  target <── UDP ──> viewer
+Elsewhere:     target <── UDP ──> relay <══ SSH ══> viewer
+```
+
+- The viewer starts the relay over SSH. The packets inside are the same.
+- The relay throws away old pictures, so delay does not build up. Compression would go here later.
+- The target has no password, so it is never put on the internet. SSH guards it.
+- Simulations are reached over SSH. Direct UDP is the short path to a board on the same network.
+
+## In the target
+
+```
+core ──video──┬────────────────> DVI on the board
+              └─> capture ──┐
+                            app network <──> PMC application port, or simulated Ethernet
+MiSTeward <──── input <─────┘
+    ^
+    └── USB core (real keyboard, mouse, gamepad)
+```
+
+The path is 32 bits wide up to the PMC's application port, as its
+[implementation contract](PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) says. Older specifications say 8 bits. Only LiteX's simulated
+Ethernet is 8 bits wide, and it is never in the FPGA.
+
+1. **Capture.** Takes LiteX's `video_data_layout`, before any scaling or rotation.
+   - Marks the start of a picture, measures its size, numbers the lines. About 4 KB of buffer.
+   - Sends RFC 4175, the open standard for uncompressed video: RTP over UDP, 24 bits per dot, 20 bytes of header per packet.
+     Long lines are split so a packet also fits through a tunnel.
+   - If the network is too slow, whole lines are dropped. The core's video is never stopped.
+   - Holds nothing specific to PanoLab, so it can go upstream to LiteX.
+2. **App network.** LiteEth's ARP, IP and UDP, with a MAC address of its own. The PMC's `DHCPAddress` gets its IP address.
+3. **Input.** Turns a UDP message into the HID reports that usb_hid_host gives MiSTeward.
+   - Real USB and the laptop work at the same time. The laptop uses the last of the four device slots.
+   - The viewer repeats the state of all keys several times a second. If that stops, only the laptop's keys are released.
+   - One viewer at a time.
+
+The DVI output always runs and does not know about the network. The viewer turns its own stream on, off, or down to every
+second picture. Input does not depend on that.
+
+## Viewer
+
+SDL does the window, scaling, rotation, keyboard, mouse and gamepad. Plain network code does the packets. Their layout is
+written once, in a file that hardware, relay and viewer all use.
+
+A key press is held until two new pictures have arrived. Otherwise a quick tap would be lost in a slow simulation. The rule
+is the same for every target.
+
+## Choosing a core
+
+A build option. Every core connects at the same points: a video stream, and MiSTeward if it needs input or files.
+
+## Virtual drive
+
+Read-only at first. Writing and eject follow MiSTeward's
+[drive rules](https://github.com/sirchuckalot/misteward/blob/main/docs/DRIVE_RULES.md). They are kept there and only there.
+
+## Steps
+
+| Step | Done when | Main risk |
+|---|---|---|
+| 1. Connection | The viewer reaches the simulated target over SSH and shows its address and status. No picture yet | The container's network permission |
+| 2. Video | Bars, then Pac-Man, in the viewer. Every complete picture matches its checksum | Lost lines, speed |
+| 3. Input | Pac-Man is played from the laptop, in simulation | Short key presses |
+| 4. Pano G2 | The same viewer plays Pac-Man on the board. Size and timing come first | Whether all parts fit. Never built as one |
+| 5. Virtual drive, reading | Pac-Man loads its ROM from an image on the laptop | Lost packets |
+
+**Later, when needed:** compression in the relay, writing and eject, a line doubler for the DVI monitor, 8-bit color to save
+bandwidth.
+
+The simulation gets its network permission in a container of its own that lives only while it runs. The development container
+stays as it is. Step 1 has to prove this.
+
+## How a step is done
+
+- One paste-in block: it writes the files, commits and pushes, compiles silently, then runs with live output. Escape or
+  Ctrl+C stops it.
+- Before handing it over, Claude compiles the same files and runs them for at most 10 seconds, until the first expected output.
+- Simulations run on the owner's laptop or a server.
+
+So that nobody has to simulate twice, a run reports:
+
+- One line for each stage reached: address received, viewer connected, picture size, first complete picture, first key,
+  first sector. The last line shows where it stopped.
+- Every few pictures: pictures sent and received, lines dropped, requests open, speed.
+- In simulation, a checksum of each picture at the source, compared by the viewer.
+- On a failure, the last packets and what was expected.
+- All of it in one report file, with the versions used.
+
+## Numbers
+
+| Picture | On the wire |
+|---|---|
+| Pac-Man, 288x224 at 60.6 Hz, 24 bits | about 103 Mbit/s |
+| Pac-Man with 8 bits, all the color its core has | about 41 Mbit/s |
+| 640x480 at 60 Hz, 24 bits | about 480 Mbit/s |
+
+Calculated, not measured. Measured with X11 over SSH on the owner's Wi-Fi: about 108 Mbit/s.

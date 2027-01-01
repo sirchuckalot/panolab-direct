@@ -16,6 +16,7 @@ a replacement for those owners or an independent authorization to execute work.
 
 | Document | Role and applicability |
 | --- | --- |
+| [Virtual I/O plan](VIRTUAL_IO_PLAN.md) | Current work on the [roadmap](../ROADMAP.md). |
 | [PanoLab Direct v1.0 — original owner input](PANOLAB_DIRECT_owner_input_v1_0.txt) | Original platform direction; retain unchanged. |
 | [PanoLab Direct v1.0 — system specification](PANOLAB_DIRECT_v1_0.txt) | Concise CPU-less laboratory baseline, distinct from the original owner input. |
 | [Source and project architecture](PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md) | Existing normative source ownership, dependencies, provenance and licensing standard. |
@@ -28,7 +29,10 @@ a replacement for those owners or an independent authorization to execute work.
 | [PRP minimal physical integration architecture v1.0](PANOLAB_REFERENCE_PLATFORM_V1_0.txt) | Owner-directed PRP implementation and acceptance specification. |
 | [Boot and recovery standard](PANOLAB_RESCUE_V1.md) | Normative specification for Anchor; Rescue remains frozen historical engineering. |
 
-## Engineering directives and execution plans
+## Historical roadmaps and plans
+
+**History, not direction.** These are kept unchanged to look things up. They no longer decide what is worked on. The only
+roadmap is [ROADMAP.md](../ROADMAP.md). Where a status below says "governing", "latest" or "active", it means at that time.
 
 | Document | Status / scope |
 | --- | --- |

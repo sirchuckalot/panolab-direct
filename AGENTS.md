@@ -6,6 +6,8 @@ PanoLab provides a minimal, reusable FPGA development and management foundation.
 
 The owner directs the project and may revise any previous owner-defined decision. A new explicit direction supersedes conflicting prior direction within its scope. Explain material consequences once, then execute the decision. Do not use the owner's earlier words to resist an informed new decision. Agents may not independently change this policy, project requirements or access controls. Actual tool permissions and external service restrictions still apply.
 
+`ROADMAP.md` is the only roadmap. Execution plans and directives in `specs/` are history unless it names them. Work that is not on it is added there first, with the owner's agreement.
+
 ## Engineering relationship
 
 - **Owner:** vision, priorities, architecture trade-offs and decisions reserved to the owner.

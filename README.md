@@ -24,6 +24,7 @@ review and unified-image installation; the currently installed loader remains st
 
 | Start here | Purpose |
 | --- | --- |
+| [Roadmap](ROADMAP.md) | Where PanoLab and MiSTeward are going. The only roadmap |
 | [Architecture](docs/ARCHITECTURE.md) | Operating baseline, ownership, trust boundaries and open qualifications |
 | [Installation and operations](docs/GETTING_STARTED.md) | Installation, development, verification, maintenance and recovery |
 | [Engineering sessions](AGENTS.md) | Binding session, repository ownership and commit rules for ChatGPT and Codex |
@@ -43,7 +44,7 @@ consumes the PMC without becoming a dependency of it.
 The [PRP qualification project](projects/prp/README.md) is the canonical source, build and regression entry point for recovered PRP checkpoints; generated fixtures remain private outputs, not source trees.
 
 The [PRP gate and revision execution plan](specs/PANOLAB_PRP_GATE_AND_REVISION_EXECUTION_PLAN_V1_0.txt)
-is the owner-adopted roadmap for all nine PRP engineering gates.
+was the roadmap for the nine PRP engineering gates. It is history now, see the [roadmap](ROADMAP.md).
 The [PRP v1.0 specification](specs/PANOLAB_REFERENCE_PLATFORM_V1_0.txt) is the
 owner-directed implementation and acceptance authority for the `prp` branch,
 which inherits PMC revision `c1216032cc4bbb9a7807cdfcb8cb871548cd61d6`.
