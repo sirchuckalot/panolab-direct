@@ -39,6 +39,7 @@ review and unified-image installation; the currently installed loader remains st
 
 | Start here | Purpose |
 | --- | --- |
+| [How the Pano G2's pins were fixed](boards/pano_g2_rev_b/PINS.md) | The timing problems of its Ethernet and USB pins, and what solved them |
 | [Roadmap](ROADMAP.md) | Where PanoLab and MiSTeward are going. The only roadmap |
 | [Architecture](docs/ARCHITECTURE.md) | Operating baseline, ownership, trust boundaries and open qualifications |
 | [Installation and operations](docs/GETTING_STARTED.md) | Installation, development, verification, maintenance and recovery |

@@ -15,7 +15,7 @@ module g2_usb3300 (
     output wire       clk60, rst_n, watch24,    // watch24: the 24 MHz is locked, for a recorder
     output wire       core_dir, core_nxt,
     output wire [7:0] core_di,
-    input  wire       core_stp, core_oe,
+    input  wire       core_stp,
     input  wire [7:0] core_do
 );
     // ---- 24 MHz for the USB3300 and the hub ----
@@ -53,10 +53,12 @@ module g2_usb3300 (
         end
 
     // ---- 60 MHz back from the USB3300, aligned to its pin so data is sampled at the right moment ----
+    // And 9/256 of a clock earlier, 0.586 ns. In 28 builds the pins had 1.175 ns to spare on the way in and 0.050 on the way out.
+    // This shares it evenly, 0.589 and 0.636, without touching the core or its place.
     wire divclk, clk0, feedback;
     BUFIO2 #(.DIVIDE_BYPASS("TRUE"), .DIVIDE(1)) in60 (.I(clkout), .DIVCLK(divclk));
     DCM_SP #(.CLK_FEEDBACK("1X"), .CLKIN_PERIOD(16.667), .DESKEW_ADJUST("SYSTEM_SYNCHRONOUS"),
-             .CLKOUT_PHASE_SHIFT("NONE"), .PHASE_SHIFT(0)) align60 (
+             .CLKOUT_PHASE_SHIFT("FIXED"), .PHASE_SHIFT(-9)) align60 (
         .CLKIN(divclk), .CLKFB(feedback), .CLK0(clk0), .RST(align_rst),
         .DSSEN(1'b0), .PSCLK(1'b0), .PSEN(1'b0), .PSINCDEC(1'b0), .LOCKED(lock60));
     BUFG buf60 (.I(clk0), .O(clk60));
@@ -85,10 +87,13 @@ module g2_usb3300 (
     assign rst_n       = core_on;
     assign hub_reset_n = hub_on;
 
-    // ---- Pads. DIR acts directly on the output enable: the USB3300 takes the bus in that clock ----
+    // ---- Pads. DIR says who owns the bus (USB3300 datasheet, 6.1.2), and we have to let go within the same clock ----
+    // So the DIR pin goes straight to the data pins. With a LUT in between, its place decided: 9.0 to 9.1 ns next to the pins,
+    // 10.5 and more when ISE put it elsewhere, and 9.158 is the limit. Both ends are pins now, and nothing in between can move.
+    // The core's own ulpi_data_oe waits one clock longer after DIR falls. In that clock nobody looks at the data.
     assign core_dir = dir, core_nxt = nxt, stp = core_stp;
     genvar i;
     generate for (i = 0; i < 8; i = i + 1) begin : pads
-        IOBUF pad (.I(core_do[i]), .T(!core_oe), .IO(data[i]), .O(core_di[i]));
+        IOBUF pad (.I(core_do[i]), .T(dir), .IO(data[i]), .O(core_di[i]));
     end endgenerate
 endmodule

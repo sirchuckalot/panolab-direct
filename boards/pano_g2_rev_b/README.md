@@ -18,6 +18,8 @@ verified routed reference baseline. Physical startup, link transitions,
 external electrical margins, flash and recovery are not qualified. The
 frozen [Rescue project](../../projects/rescue/README.md) remains unchanged.
 
+**[How the pins were fixed](PINS.md)**: the timing problems of the Ethernet and USB pins, how they were found and what solved them.
+
 ## Reusable board engineering baseline
 
 The owner-directed [reusable BSP policy](../../AGENTS.md#owner-directed-reusable-board-engineering-baseline-2026-12-04)

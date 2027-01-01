@@ -18,7 +18,7 @@ def attach_usb3300(top, platform, link, sys_clk, watch=None):
         o_watch24=seen["lock24"], o_stp=pads["stp"],
         i_clkout=pads["clkout"], i_dir=pads["dir"], i_nxt=pads["nxt"], io_data=pads["data"],
         o_clk60=link.clk, o_rst_n=link.rst_n, o_core_dir=link.dir, o_core_nxt=link.nxt, o_core_di=link.di,
-        i_core_stp=link.stp, i_core_oe=link.oe, i_core_do=link.do)
+        i_core_stp=link.stp, i_core_do=link.do)
     top.comb += [pads["phy_reset"].eq(seen["phy_reset"]), pads["hub_n"].eq(seen["hub_n"])]
     link.clk.attr.add("keep")
     platform.add_period_constraint(pads["clkout"], 16.658)

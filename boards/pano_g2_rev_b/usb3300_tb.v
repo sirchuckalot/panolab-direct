@@ -39,7 +39,7 @@ module usb3300_tb;
         .rst(1'b0),
 `endif
         .ref24_pad(), .phy_reset(phy_reset), .hub_reset_n(hub_n), .stp(), .clkout(clkout), .dir(1'b0), .nxt(1'b0),
-        .data(data), .clk60(), .rst_n(rst_n), .core_dir(), .core_nxt(), .core_di(), .core_stp(1'b0), .core_oe(1'b0),
+        .data(data), .clk60(), .rst_n(rst_n), .core_dir(), .core_nxt(), .core_di(), .core_stp(1'b0),
         .core_do(8'd0));
     initial begin
         #8_000_000;
