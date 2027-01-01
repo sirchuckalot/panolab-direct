@@ -4,6 +4,10 @@ MINIMAL PERIPHERAL INTEGRATION ARCHITECTURE
 VERSION 1.0 FINAL
 ================================================================
 
+CORRECTED JANUARY 1, 2027, BY THE OWNER: the application
+Ethernet stream is 32 bits wide, not 8. Nothing else changed.
+The original text is in Git, commit 69f21bd.
+
 
 ================================================================
 1. PURPOSE
@@ -584,9 +588,9 @@ The existing PMC interface remains:
 
     app_rx
 
-    Native 8-bit LiteEth Ethernet frame streams.
+    Native 32-bit LiteEth Ethernet frame streams.
 
-Use the native stream.Endpoint(eth_phy_description(8))
+Use the native stream.Endpoint(eth_phy_description(32))
 contract in the PMC system clock domain.
 
 Application transmit connects to PMC app_tx.

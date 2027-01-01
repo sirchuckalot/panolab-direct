@@ -4,6 +4,10 @@ MINIMAL INTEGRATION ARCHITECTURE
 VERSION 1.0 FINAL
 ================================================================
 
+CORRECTED JANUARY 1, 2027, BY THE OWNER: the application
+Ethernet stream is 32 bits wide, not 8. Nothing else changed.
+The original text is in Git, commit 69f21bd.
+
 
 ================================================================
 1. PURPOSE
@@ -455,7 +459,7 @@ Reuse:
 
 Interface width:
 
-    8 bits.
+    32 bits.
 
 Interface clock domain:
 
@@ -491,11 +495,11 @@ A conceptual application endpoint definition is:
     from liteeth.common import eth_phy_description
 
     self.eth_tx = stream.Endpoint(
-        eth_phy_description(8)
+        eth_phy_description(32)
     )
 
     self.eth_rx = stream.Endpoint(
-        eth_phy_description(8)
+        eth_phy_description(32)
     )
 
 

@@ -55,7 +55,7 @@ MiSTeward <──── input <─────┘
 ```
 
 The path is 32 bits wide up to the PMC's application port, as its
-[implementation contract](PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) says. Older specifications say 8 bits. Only LiteX's simulated
+[implementation contract](PANOLAB_PMC_IMPLEMENTATION_CONTRACT.md) and the specifications say. Only LiteX's simulated
 Ethernet is 8 bits wide, and it is never in the FPGA.
 
 1. **Capture.** Takes LiteX's `video_data_layout`, before any scaling or rotation.

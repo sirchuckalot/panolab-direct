@@ -12,7 +12,9 @@ architecture is an application-side consumer; Anchor is a separate paused
 application, not part of PMC. The PanoLab Direct platform is the engineering
 environment, not a mandatory subsystem. Repository ownership is governed by
 [the source standard](PANOLAB_SOURCE_AND_PROJECT_ARCHITECTURE.md).
-Input document SHA-256 fingerprints (owner-provided text originals):
+Input document SHA-256 fingerprints (owner-provided text originals). On January 1, 2027, the
+stream width in the PMC, Application and Virtual I/O documents was corrected to 32 bits. Their
+fingerprints below belong to the originals, in Git at commit 69f21bd:
 - PMC: `fa09a23001ff7dfd3ca38ae2c48f102c788a511bc8ae221b70bae42876c58d97`
 - Application: `968d91166a5475656ca7d5196a3a6774bb9cef9be7c91785957dd2b54d7c59d4`
 - Host: `fc66124525a55cd7e7926ec66f705261acf34ea4ef6782bf37d2fcac5bc2f842`

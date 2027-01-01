@@ -4,6 +4,8 @@ This directory is the canonical repository home for preserved owner-supplied
 requirements, architecture specifications, and engineering execution directives.
 The original text documents are retained verbatim under stable repository
 filenames; filename changes do not change their contents or authority.
+One correction by the owner, January 1, 2027: the application Ethernet stream is 32 bits wide in
+the PMC, Application and Virtual I/O specifications, not 8. Each of them carries a note.
 
 Read [AGENTS.md](../AGENTS.md) for the binding engineering process,
 [architecture](../docs/ARCHITECTURE.md) for the actual system structure,

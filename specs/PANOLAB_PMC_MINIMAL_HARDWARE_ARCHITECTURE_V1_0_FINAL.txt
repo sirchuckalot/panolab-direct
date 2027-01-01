@@ -4,6 +4,10 @@ MINIMAL HARDWARE ARCHITECTURE
 VERSION 1.0 FINAL
 ================================================================
 
+CORRECTED JANUARY 1, 2027, BY THE OWNER: the application
+Ethernet stream is 32 bits wide, not 8. Nothing else changed.
+The original text is in Git, commit 69f21bd.
+
 1. PURPOSE
 ================================================================
 
@@ -779,7 +783,7 @@ Application receive endpoint:
 
     app_rx
 
-The standardized boundary SHALL use an 8-bit Ethernet frame
+The standardized boundary SHALL use a 32-bit Ethernet frame
 stream in the PMC system clock domain.
 
 Reuse the native LiteEth endpoint definitions, including:
