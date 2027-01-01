@@ -1,6 +1,7 @@
 # Virtual I/O: plan
 
-**Status, January 1, 2027:** agreed, nothing built yet. This is the current work on the [roadmap](../ROADMAP.md).
+**Status, January 1, 2027:** step 1 is written, and counts as done once the owner has
+run it. This is the current work on the [roadmap](../ROADMAP.md).
 
 **Goal:** see and play a core from a laptop, over the network, with nothing else plugged in. It makes no difference whether
 the core runs in a simulation or on an FPGA, apart from speed.
@@ -81,6 +82,8 @@ written once, in a file that hardware, relay and viewer all use.
 A key press is held until two new pictures have arrived. Otherwise a quick tap would be lost in a slow simulation. The rule
 is the same for every target.
 
+The first viewer, in step 1, is plain text in a terminal and needs only Python and ssh. SDL comes in with step 2.
+
 ## Choosing a core
 
 A build option. Every core connects at the same points: a video stream, and MiSTeward if it needs input or files.
@@ -104,10 +107,12 @@ Read-only at first. Writing and eject follow MiSTeward's
 bandwidth.
 
 The simulation gets its network permission in a container of its own that lives only while it runs. The development container
-stays as it is. Step 1 has to prove this.
+stays as it is. Step 1 has to prove this. How to run it: [projects/virtual_io](../projects/virtual_io/README.md).
 
 ## How a step is done
 
+- GitHub is the truth, not a chat. What was agreed goes into this plan in the same commit as the code.
+- A finished step is marked here with its commit. A change of the plan itself needs the owner's yes first.
 - One paste-in block: it writes the files, commits and pushes, compiles silently, then runs with live output. Escape or
   Ctrl+C stops it.
 - Before handing it over, Claude compiles the same files and runs them for at most 10 seconds, until the first expected output.

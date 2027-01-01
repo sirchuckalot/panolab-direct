@@ -1,0 +1,23 @@
+schema = "panolab-project-v1"
+name = "virtual_io"
+version = "0.1"
+description = "A target that a viewer reaches over the network. In simulation so far"
+board = "simulation"
+fpga = "none"
+toolchain = "modern-source-build"
+build_entry = "projects/virtual_io/target.py"
+test_entry = "projects/virtual_io/target.py"
+source_roots = ["projects/virtual_io", "shared/virtual_io", "shared/pmc"]
+license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
+license_files = ["LICENSE", "LICENSES/README.md"]
+acceptance = "The viewer on another computer shows the address and status of the simulated target, over SSH"
+
+[[dependencies]]
+name = "migen"
+revision = "22514969"
+[[dependencies]]
+name = "litex"
+revision = "afed6623-pristine"
+[[dependencies]]
+name = "liteeth"
+revision = "a54c730c-pristine"
