@@ -252,6 +252,12 @@ def sizes(results):
         gives = re.search(r"(?m)^\s+Requirement:\s+([\d.]+)ns", part)
         if needs:
             print(f"  {part.split(' = ')[0][:40]:42}{gives[1] if gives else '?':>8}{needs[1]:>9}")
+    print("At the pins, in ns: the limit, and what the design needs:")
+    for part in re.split(r"(?m)^Timing constraint: ", rest)[1:]:
+        needs = re.search(r"(?:Maximum delay|Minimum allowable offset) is\s+([\d.]+)ns", part)
+        limit = re.search(r"([\d.]+) ns", part)
+        if needs and limit:
+            print(f"  {' '.join(part.split(limit[0])[0].split())[:58]:60}{limit[1]:>8}{needs[1]:>9}")
 
 
 # What can be built: the project, its options, the name for ISE
