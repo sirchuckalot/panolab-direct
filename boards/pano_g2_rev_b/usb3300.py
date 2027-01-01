@@ -35,3 +35,8 @@ TIMEGRP "usb_inputs" OFFSET = IN 10.658 ns VALID 11.658 ns BEFORE "usb_clkout" R
 TIMEGRP "usb_data_pads" OFFSET = OUT 8.158 ns AFTER "usb_clkout" RISING;
 TIMEGRP "usb_stop_pad" OFFSET = OUT 8.158 ns AFTER "usb_clkout" RISING;
 TIMESPEC "TS_usb_veto" = FROM "usb_takeover" TO "usb_data_pads" 9.158 ns;''')
+    # The ULPI engine of usb_hid_host answers the USB3300 within one clock, so it stays near these pins. Left alone, ISE once
+    # spread it over 76 columns. It needs about a quarter of this region, and ISE is free inside of it. See PINS.md.
+    platform.add_platform_command('''
+INST "usb_hid_host/gen_advanced.gen_phy_ulpi.u_sie_ulpi/*" AREA_GROUP = "usb_engine";
+AREA_GROUP "usb_engine" RANGE = SLICE_X0Y168:SLICE_X23Y189;''')

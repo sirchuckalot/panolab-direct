@@ -54,7 +54,7 @@ module g2_usb3300 (
 
     // ---- 60 MHz back from the USB3300, aligned to its pin so data is sampled at the right moment ----
     // And 9/256 of a clock earlier, 0.586 ns. In 28 builds the pins had 1.175 ns to spare on the way in and 0.050 on the way out.
-    // This shares it evenly, 0.589 and 0.636, without touching the core or its place.
+    // This takes from the one and gives to the other. PINS.md has the numbers.
     wire divclk, clk0, feedback;
     BUFIO2 #(.DIVIDE_BYPASS("TRUE"), .DIVIDE(1)) in60 (.I(clkout), .DIVCLK(divclk));
     DCM_SP #(.CLK_FEEDBACK("1X"), .CLKIN_PERIOD(16.667), .DESKEW_ADJUST("SYSTEM_SYNCHRONOUS"),
