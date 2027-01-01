@@ -270,6 +270,11 @@ class UsbCore(LiteXModule):
         pad_report, keys, mouse = Signal(), [Signal(8) for _ in range(7)], [Signal(8), Signal(12), Signal(12), Signal(8)]
         pad = [Signal(4), Signal(12), *[Signal(8) for _ in range(6)]]
         wide = lambda x: Cat(x, Replicate(x[11], 4))
+        # The same by the names of the core, for whoever needs it in the USB clock
+        self.outputs = dict(dev_type=raw["type"], dev_idx=raw["slot"], kbd_report=self.keyboard, mouse_report=self.mouse,
+            pad_report=pad_report, kbd_modifiers=keys[0], **{f"kbd_key{i}": keys[i] for i in range(1, 7)},
+            mouse_btn=mouse[0], mouse_dx=mouse[1], mouse_dy=mouse[2], mouse_wheel=mouse[3],
+            **{f"pad_{name}": pad[i] for i, name in enumerate(("dpad", "btns", "lx", "ly", "rx", "ry", "lt", "rt"))})
         self.comb += [
             events.slot.eq(raw["slot"]),
             If(self.keyboard, events.kind.eq(1), events.data.eq(Cat(*keys)))
@@ -294,6 +299,7 @@ class Harness(SoCMini):
     csr_map = {"ctrl": 0, "identifier_mem": 1, "usb": 3, "analyzer": 4, "msc": 5, "msc_data": 6, "msc_send": 7}
     mem_map = {"csr": APP_BASE}
     drive = UsbDrive                    # What uses the drive port. projects/misteward puts something else here
+    scope = True                        # LiteScope, which takes a quarter of the block RAM
 
     def __init__(self, platform):
         # A stuck register must end long before the PMC's 1024 cycles, or the PMC closes the window.
@@ -317,11 +323,12 @@ class Harness(SoCMini):
         link = self.usb.link
         self.cd_usb = ClockDomain(reset_less=True)
         self.comb += self.cd_usb.clk.eq(link.clk)
-        self.trace = UsbTrace(link, self.usb.probe)
-        self.analyzer = LiteScopeAnalyzer({0: [link.dir, link.nxt, link.stp, link.oe, link.di, link.do],
-                                           1: self.trace.signals}, depth=32768,
-                                          samplerate=60e6, clock_domain="usb", register=True, with_rle=True,
-                                          rle_length=2**20, csr_csv=None)
+        if self.scope:
+            self.trace = UsbTrace(link, self.usb.probe)
+            self.analyzer = LiteScopeAnalyzer({0: [link.dir, link.nxt, link.stp, link.oe, link.di, link.do],
+                                               1: self.trace.signals}, depth=32768,
+                                              samplerate=60e6, clock_domain="usb", register=True, with_rle=True,
+                                              rle_length=2**20, csr_csv=None)
         # JTAG, on LiteX's default USER1.
         self.add_jtagbone()
         platform.add_period_constraint(self.jtagbone_phy.cd_jtag.clk, 50.0)
@@ -337,12 +344,12 @@ class Board(LiteXModule):
 
 
 class BoardHarness(Harness):
-    def __init__(self, platform, mac):
+    def __init__(self, platform, mac, application_mac=None):
         from boards.pano_g2_rev_b.bsp import attach_g2_management
         from boards.pano_g2_rev_b.usb3300 import attach_usb3300
         Harness.__init__(self, platform)
         self.board = board = Board()
-        attach_g2_management(board, platform, freq=SYS_CLK, management_mac=mac, board_id=0x08010000,
+        attach_g2_management(board, platform, freq=SYS_CLK, management_mac=mac, application_mac=application_mac, board_id=0x08010000,
                              image_id=0, image_slot=0, qualified_slots=(0, 1, 2),
                              app_bus=self.window, app_base=APP_BASE, app_size=APP_SIZE)
         attach_usb3300(self, platform, self.usb.link, board.crg.cd_sys.clk)
@@ -350,12 +357,12 @@ class BoardHarness(Harness):
         platform.add_false_path_constraints(board.crg.cd_sys.clk, self.jtagbone_phy.cd_jtag.clk)
 
 
-def identity(path):
-    """The network address that host/board.py stored for this board."""
+def identity(path, which="management_mac"):
+    """A network address that host/board.py stored for this board."""
     board = json.loads(build_output(path).read_text())
     if board["schema"] != 1 or board["target"] != "pano_g2_rev_b":
         raise ValueError("not a Pano G2 Rev B identity")
-    return int(board["management_mac"].replace(":", ""), 16)
+    return int(board[which].replace(":", ""), 16)
 
 
 def build(out, mac, harness=BoardHarness, more_files=None):
@@ -367,7 +374,8 @@ def build(out, mac, harness=BoardHarness, more_files=None):
     # board.py stages the file names of the PMC build, so this build uses the same ones.
     names = platform.build(soc, build_dir=str(out/"gateware"), build_name="pmc", run=False)
     (out/"csr.csv").write_text(soc.map())
-    soc.analyzer.export_csv(names, str(out/"analyzer.csv"))
+    if soc.scope:
+        soc.analyzer.export_csv(names, str(out/"analyzer.csv"))
     core_files(out/"gateware")
     if more_files:
         more_files(out/"gateware")

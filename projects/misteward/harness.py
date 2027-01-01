@@ -47,12 +47,16 @@ class Steward(LiteXModule):
             If(self.restart.storage, pos.eq(0)),
         ]
         out = ("req", "cdb", "cdb_len", "len", "rx_ready")
-        self.specials += Instance("misteward",
+        self.specials += Instance("misteward", **self.more(),
             i_clk=ClockSignal("sys"), i_rst=ResetSignal("sys") | self.restart.storage,
             **{("o_msc_" if name in out else "i_msc_") + name: w[name] for name in SIGNALS}, o_msc_in=reading,
             o_console_tx_data=text, o_console_tx_valid=valid, i_console_tx_ready=ready,
             i_console_rx_data=0, i_console_rx_valid=0)
         self.reading = reading
+
+    def more(self):
+        """Further pins, for a newer MiSTeward"""
+        return {}
 
     def pins(self):
         w = self.wires
@@ -66,10 +70,10 @@ class StewardHarness(BoardHarness):
     drive = Steward
 
 
-def steward_files(folder):
+def steward_files(folder, source=STEWARD):
     """MiSTeward as Verilog with its firmware, made by its own generator with the container's LiteX."""
     work = folder.parent/"misteward"
-    shutil.copytree(str(STEWARD), str(work/"src"))
+    shutil.copytree(str(source), str(work/"src"))
     env = dict(os.environ)
     upstream = env.get("PANOLAB_RESCUE_UPSTREAM")       # The generator also needs picolibc, which the harness does not
     if upstream:

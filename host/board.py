@@ -7,6 +7,7 @@
   python3 host/board.py build      compile the PMC for that board
   python3 host/board.py build usb_hid_host   the same PMC with the USB test harness
   python3 host/board.py build misteward      the same, with MiSTeward on the USB drive
+  python3 host/board.py build pacman         the same, with Pac-Man and virtual I/O for the viewer
                                    (add t1 to t4 for another placement, after a very close timing miss)
   python3 host/board.py load       run that PMC from the FPGA's memory
 
@@ -230,10 +231,32 @@ def timing(report):
     return worst
 
 
+def sizes(results):
+    """How full the FPGA is, and what each clock needs"""
+    full, rest = (results / "map.log").read_text(errors="replace"), (results / "design.twr").read_text(errors="replace")
+    print("How full the FPGA is:", flush=True)
+    for name, title in (("Slice LUTs", "LUTs"), ("Slice Registers", "registers"), ("occupied Slices", "slices"),
+                        ("RAMB16BWERs", "16 Kbit memories"), ("RAMB8BWERs", "8 Kbit memories"), ("BUFG/BUFGMUXs", "global clocks")):
+        found = re.search(rf"Number of {name}:\s+([\d,]+) out of\s+([\d,]+)\s+(\d+)%", full)
+        print(f"  {title:18}{found[1]:>8} of {found[2]:>8}  {found[3]:>3}%" if found else f"  {title:18}not in the report")
+    print("Clocks, in ns: what one period gives, and what the design needs:")
+    for part in re.split(r"(?m)^Timing constraint: ", rest)[1:]:
+        needs = re.search(r"Minimum period is\s+([\d.]+)ns", part)
+        gives = re.search(r"(?m)^\s+Requirement:\s+([\d.]+)ns", part)
+        if needs:
+            print(f"  {part.split(' = ')[0][:40]:42}{gives[1] if gives else '?':>8}{needs[1]:>9}")
+
+
+# What can be built: the project, its options, the name for ISE
+BUILDS = {None: (None, (), "board-pmc"), "usb_hid_host": ("usb_hid_host", (), "board-usb-hid"),
+          "misteward": ("misteward", (), "board-misteward"), "pacman": ("mister", ("--core", "pacman"), "board-pacman")}
+
+
 def build(*options):
-    project = next((name for name in ("usb_hid_host", "misteward") if name in options), None)
+    what = next((name for name in BUILDS if name in options), None)
+    project, more, name = BUILDS[what]
     # Same design, another starting point for the placer. The harness does best with the second.
-    place = options[-1] if options and options[-1] != project else "t2" if project else "t1"
+    place = options[-1] if options and options[-1] != what else "t2" if project else "t1"
     stored()
     spec = importlib.util.spec_from_file_location("steps", str(ROOT / "host/install-containers.py"))
     steps = importlib.util.module_from_spec(spec)
@@ -244,18 +267,19 @@ def build(*options):
     WORK.mkdir(parents=True)
     # The generator only takes files under build/.
     shutil.copy2(str(PRIVATE / "board.json"), str(WORK / "board.json"))
-    print("Generating the PMC", flush=True)
-    stage = ROOT / "build/ise-staging" / {"usb_hid_host": "board-usb-hid", "misteward": "board-misteward", None: "board-pmc"}[project]
+    print("Generating the design" + (", about 3 minutes" if what == "pacman" else ""), flush=True)
+    stage = ROOT / "build/ise-staging" / name
     source = {"project": project, "entry": "harness.py"} if project else {}
     stage.parent.mkdir(exist_ok=True)
-    steps.pmc_source(WORK / "source", stage, "--device-config", "/repo/build/board/board.json", **source)
+    steps.pmc_source(WORK / "source", stage, "--device-config", "/repo/build/board/board.json", *more, **source)
     # One try only. A real timing problem fails in every placement, so say what fails and stop.
-    print(f"Compiling it with ISE, about 8 minutes (placement {place})", flush=True)
+    print(f"Compiling it with ISE, about {20 if what == "pacman" else 8} minutes (placement {place})", flush=True)
     results = steps.job(*folders, stage.name, "ise14-implementation-litex" + ("" if place == "t1" else "-" + place))
     report = (results / "design.twr").read_text(errors="replace")
     errors = re.search(r"^Timing errors: (\d+)", report, re.M)
     if not errors:
         raise Stop("ISE did not report the timing. Do not load this design.")
+    sizes(results)
     if errors[1] != "0":
         # Or the next build would pick up this finished job again.
         (steps.RECORD / f"job-{stage.name}").unlink()
@@ -265,7 +289,7 @@ def build(*options):
                                                   if close else "Fix the design, another placement will not help."))
     shutil.copyfile(str(results / "design.bit"), str(WORK / "part"))
     (WORK / "part").rename(WORK / "pmc-memory-only.bit")
-    print("BOARD BUILD OK: 0 timing errors. Next: python3 host/board.py load")
+    print("BOARD BUILD OK: 0 timing errors. " + ("Nothing was loaded." if what == "pacman" else "Next: python3 host/board.py load"))
 
 
 def find(address):
@@ -335,7 +359,7 @@ def load():
 
 def main():
     commands = {f.__name__: f for f in (check, copy, identity, build, load)}
-    if not re.fullmatch(r"check|copy|identity|load|build( usb_hid_host| misteward)?( t[1-4])?", " ".join(sys.argv[1:])):
+    if not re.fullmatch(r"check|copy|identity|load|build( usb_hid_host| misteward| pacman)?( t[1-4])?", " ".join(sys.argv[1:])):
         sys.exit(__doc__)
     if os.getuid() == 0:
         sys.exit("STOP: run this as your own user, not with sudo")

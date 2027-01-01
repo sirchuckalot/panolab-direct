@@ -1,6 +1,7 @@
 # Virtual I/O: plan
 
-**Status, January 1, 2027:** steps 1 to 3 are done. Next is step 4, the Pano G2. This is the current work on the [roadmap](../ROADMAP.md).
+**Status, January 1, 2027:** steps 1 to 3 are done. Step 4a, the first complete build for the Pano G2, is written and
+counts as done when ISE has reported its size and no timing errors. This is the current work on the [roadmap](../ROADMAP.md).
 
 **Goal:** see and play a core from a laptop, over the network, with nothing else plugged in. It makes no difference whether
 the core runs in a simulation or on an FPGA, apart from speed.
@@ -97,6 +98,16 @@ A build option. Every core connects at the same points: a video stream, and MiST
 Read-only at first. Writing and eject follow MiSTeward's
 [drive rules](https://github.com/sirchuckalot/misteward/blob/main/docs/DRIVE_RULES.md). They are kept there and only there.
 
+## On the Pano G2
+
+`projects/mister/harness.py` joins the parts. It starts from the board harness of MiSTeward, which is proven.
+
+- Four clocks: 62.5 MHz for the PMC, MiSTeward and the network, 60 MHz for USB, and the core's two, 48.611 and 24.306 MHz. The
+  core asks for 48.648 and 24.324. The Pano comes within 0.08 %.
+- Yosys turns the core into a netlist, because ISE's Verilog reader is too old for the converted files.
+- LiteScope stays out, for its memory.
+- No picture on the DVI output yet. Monitors do not take the core's own picture, that needs the line doubler.
+
 ## Steps
 
 | Step | Done when | Main risk |
@@ -104,7 +115,8 @@ Read-only at first. Writing and eject follow MiSTeward's
 | 1. Connection. **Done**, `4e36bc0` | The viewer reaches the simulated target over SSH and shows its address and status. No picture yet | The container's network permission |
 | 2. Video. **Done**, `dd910c6` | Bars, then Pac-Man, in the viewer. Every complete picture matches its checksum | Lost lines, speed |
 | 3. Input. **Done**, `bbeb1a6` | Pac-Man is played from the laptop, in simulation | Short key presses |
-| 4. Pano G2 | The same viewer plays Pac-Man on the board. Size and timing come first | Whether all parts fit. Never built as one |
+| 4a. Pano G2, building. Written | ISE builds PMC, USB core, MiSTeward, Pac-Man and virtual I/O as one, with 0 timing errors. Nothing is loaded | Size, timing. Never built as one |
+| 4b. Pano G2, playing | The same viewer plays Pac-Man on the board. MiSTeward loads it from a real USB drive | Everything that only a board shows |
 | 5. Virtual drive, reading | Pac-Man loads its ROM from an image on the laptop | Lost packets |
 
 **Later, when needed:** compression in the relay, writing and eject, a line doubler for the DVI monitor, 8-bit color to save

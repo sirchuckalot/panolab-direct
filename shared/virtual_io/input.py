@@ -80,4 +80,3 @@ class Input(LiteXModule):
                 hid.dev_type.eq(ours.type), hid.dev_idx.eq(SLOT),
                 hid.kbd_report.eq(ours.type == KEYBOARD), hid.mouse_report.eq(ours.type == MOUSE), hid.pad_report.eq(ours.type == GAMEPAD),
                 *(Cat(*(getattr(hid, n) for n in names)).eq(ours.data) for names in parts.values()))]
-

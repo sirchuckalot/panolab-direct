@@ -25,7 +25,7 @@ simulator, and tests it. PanoLab uses MiSTeward, never the other way around.
 ## Now
 
 **Virtual I/O:** one viewer on the laptop, for a simulation and for the board. Five steps, in the
-[plan](specs/VIRTUAL_IO_PLAN.md). Step 4 puts Pac-Man on the Pano.
+[plan](specs/VIRTUAL_IO_PLAN.md). Step 4 puts Pac-Man on the Pano: 4a builds it, 4b plays it.
 
 ## Next
 

@@ -1,13 +1,13 @@
 schema = "panolab-project-v1"
 name = "mister"
 version = "0.1"
-description = "MiSTer cores, unchanged, joined to the lab. In simulation so far"
+description = "MiSTer cores, unchanged, joined to the lab. In simulation with watch.py, for the Pano G2 with harness.py"
 board = "simulation"
 fpga = "none"
 toolchain = "modern-source-build"
-build_entry = "projects/mister/watch.py"
+build_entry = "projects/mister/harness.py"
 test_entry = "projects/mister/watch.py"
-source_roots = ["projects/mister", "shared/video", "shared/virtual_io", "shared/pmc"]
+source_roots = ["projects/mister", "shared/video", "shared/virtual_io", "shared/pmc", "projects/misteward", "projects/usb_hid_host", "boards/pano_g2_rev_b"]
 license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
 license_files = ["LICENSE", "LICENSES/README.md"]
 acceptance = "Pac-Man runs in a window with its own ROM"
@@ -30,3 +30,9 @@ revision = "2d414dd7"
 [[dependencies]]
 name = "usb_hid_host"
 revision = "c616efe5"
+[[dependencies]]
+name = "litex-boards"
+revision = "2ccda127"
+[[dependencies]]
+name = "litescope"
+revision = "b28dccce"

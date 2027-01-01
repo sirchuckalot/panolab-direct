@@ -2,6 +2,7 @@
 snapshot = "arcade-pacman"
 title = "Pac-Man"
 keys = "gamepad"                # It has no keyboard, so some keys of the viewer work as a gamepad
+video_clock = 0                 # Which of the clocks it asks for belongs to the picture
 vhdl_top = "pacman"
 vhdl = [
     "rtl/dpram.vhd",
