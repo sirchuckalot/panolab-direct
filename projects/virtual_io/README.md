@@ -37,4 +37,4 @@ Each picture comes with its checksum. `right` counts the ones that arrived compl
 ARP, IP, UDP, checksum and the buffer that drops whole packets are LiteEth's. The address comes through the PMC's
 `DHCPAddress`. Video is RTP with the payload of RFC 4175. Not tried with the PMC or on a board yet.
 
-What a run prints is also in `report.txt`, in `build/target-bars` or `build/mister-pacman/sim`.
+What a run prints is also in `report.txt`, in `build/target-bars` or `build/mister-pacman-viewer/sim`.

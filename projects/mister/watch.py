@@ -144,7 +144,8 @@ def main():
     parser.add_argument("--big", action="store_true")
     parser.add_argument("--viewer", action="store_true")
     args = parser.parse_args()
-    plan, out = recipe(args.core), ROOT/f"build/mister-{args.core}"
+    # A folder for each kind. LiteX's simulator loads every module that it finds, also the window of an earlier build
+    plan, out = recipe(args.core), ROOT/f"build/mister-{args.core}{'-viewer' if args.viewer else ''}"
     source = SOURCES[plan["snapshot"]]
     out.mkdir(parents=True, exist_ok=True)
     data = None if args.test else rom.make(plan, source)
