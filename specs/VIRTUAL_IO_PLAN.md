@@ -1,7 +1,6 @@
 # Virtual I/O: plan
 
-**Status, January 1, 2027:** steps 1 and 2 are done. Step 3 is written, and counts as done
-once the owner has played. This is the current work on the [roadmap](../ROADMAP.md).
+**Status, January 1, 2027:** steps 1 to 3 are done. Next is step 4, the Pano G2. This is the current work on the [roadmap](../ROADMAP.md).
 
 **Goal:** see and play a core from a laptop, over the network, with nothing else plugged in. It makes no difference whether
 the core runs in a simulation or on an FPGA, apart from speed.
@@ -104,7 +103,7 @@ Read-only at first. Writing and eject follow MiSTeward's
 |---|---|---|
 | 1. Connection. **Done**, `4e36bc0` | The viewer reaches the simulated target over SSH and shows its address and status. No picture yet | The container's network permission |
 | 2. Video. **Done**, `dd910c6` | Bars, then Pac-Man, in the viewer. Every complete picture matches its checksum | Lost lines, speed |
-| 3. Input. Written | Pac-Man is played from the laptop, in simulation | Short key presses |
+| 3. Input. **Done**, `bbeb1a6` | Pac-Man is played from the laptop, in simulation | Short key presses |
 | 4. Pano G2 | The same viewer plays Pac-Man on the board. Size and timing come first | Whether all parts fit. Never built as one |
 | 5. Virtual drive, reading | Pac-Man loads its ROM from an image on the laptop | Lost packets |
 

@@ -20,6 +20,7 @@ simulator, and tests it. PanoLab uses MiSTeward, never the other way around.
 | MiSTeward loads Pac-Man from a drive through the real USB core | Simulation | PanoLab `69f21bd` |
 | A viewer reaches a target over SSH, Virtual I/O step 1 | Simulation | PanoLab `4e36bc0` |
 | Pac-Man's picture in the viewer, every one proven, Virtual I/O step 2 | Simulation | PanoLab `dd910c6` |
+| Pac-Man played from the viewer's keyboard, Virtual I/O step 3 | Simulation | PanoLab `bbeb1a6` |
 
 ## Now
 

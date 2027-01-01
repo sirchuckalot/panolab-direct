@@ -12,9 +12,11 @@ worker. The reference target is the Pano Logic G2 Rev B (XC6SLX150-2-FGG484).
 - **[MiSTeward](https://github.com/sirchuckalot/misteward)**, the service core that runs MiSTer cores without an ARM. On the
   board it lists the files of a USB drive.
 - **MiSTer's Pac-Man core**, [unchanged](projects/mister/README.md): MiSTeward loads it from a simulated USB drive through the
-  real USB core, and a simulated gamepad plays it. In simulation only so far.
+  real USB core. In simulation only so far.
+- **Play it from another computer:** the [viewer](projects/virtual_io/README.md) shows the picture in a window and sends the
+  keys back, over SSH. In simulation only so far.
 
-**Now:** one viewer on the laptop for simulation and board. See the [roadmap](ROADMAP.md).
+**Now:** the same viewer with the Pano G2 instead of a simulation. See the [roadmap](ROADMAP.md).
 
 **Branches:** `main` is the last finished step. `applications` is where the work happens. All other branches are history.
 
