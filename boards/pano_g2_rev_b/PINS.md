@@ -7,7 +7,7 @@ fix by [sirchuckalot](https://github.com/sirchuckalot). This page says what was 
 |---|---|---|---|
 | Ethernet, sending | The board received, but its answers never arrived | The clock we send moved by half a period | `32b0cd6` |
 | Ethernet, receiving | Timing passed or failed by chance, build after build | Flip-flops in the pins and a fixed delay | `d8ce502` |
-| USB | Same again: 2 of 28 builds failed, the others passed narrowly | `DIR` goes from pin to pin, the clock moved by 0.586 ns, the USB engine has a region near its pins | `eb04145` and the one after it |
+| USB | Same again: 2 of 28 builds failed, the others passed narrowly | `DIR` goes from pin to pin, the clock moved by 0.586 ns, the USB engine has a region near its pins | `eb04145`, `94226b2` |
 
 ## The lesson
 
@@ -87,7 +87,20 @@ way from `NXT` longer.
 
 **What still depends on ISE:** the pins other than `DIR`, but only inside the region.
 
-**Proof.** Not complete yet. ISE's numbers with all three, and a test with a real drive on the board, get added here.
+**Proof**, with all three (`94226b2`, the MiSTeward design, January 1, 2027). ISE found 0 timing errors:
+
+| In ns | Limit | Worst in the builds before | Now | Room |
+|---|---|---|---|---|
+| `DIR` releasing the data pins | 9.158 | 10.625 | 7.777 | 1.381 |
+| Coming in | 10.658 | 13.797 | 8.551 | 2.107 |
+| Data going out | 8.158 | 8.108 | 7.165 | 0.993 |
+| `STP` going out | 8.158 | 7.713 | 7.554 | 0.604 |
+| USB clock inside the FPGA | 16.658 | 16.295 | 15.177 | 1.481 |
+
+The network's sending clock had failed along with the scattered USB engine, 9.086 of 8 ns. It is back at 7.418, and nothing in the
+PMC was changed.
+
+On the board, MiSTeward then read the directory of a real USB drive through these pins.
 
 ## Looking for yourself
 
