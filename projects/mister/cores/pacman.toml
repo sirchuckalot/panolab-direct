@@ -1,5 +1,6 @@
 # How MiSTer's Pac-Man is built. The files are in third_party/arcade-pacman, unchanged.
 snapshot = "arcade-pacman"
+title = "Pac-Man"
 vhdl_top = "pacman"
 vhdl = [
     "rtl/dpram.vhd",

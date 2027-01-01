@@ -21,9 +21,14 @@ WIDTH = 32
 
 
 def packet_bytes(fields, **values):
-    """The packet's bytes in the order of sending. A value is a number or a Signal"""
-    return [value[8*i:8*(i + 1)] if isinstance(value, Signal) else (value >> 8*i) & 0xff
+    """The packet's bytes in the order of sending. A value is a number or a signal"""
+    return [value[8*i:8*(i + 1)] if not isinstance(value, int) else (value >> 8*i) & 0xff
             for value, count in ((values[name], count) for name, count in fields) for i in reversed(range(count))]
+
+
+def send_word(endpoint, count, data):
+    """Puts word number `count` of the packet on the stream"""
+    return Case(count, {i: [endpoint.data[8*j:8*(j + 1)].eq(data[4*i + j]) for j in range(4)] for i in range(len(data)//4)})
 
 
 class Network(LiteXModule):
@@ -72,53 +77,65 @@ class Network(LiteXModule):
         self.comb += [ip_address.eq(self.dhcp.ip_address), self.address_valid.eq(self.dhcp.address_valid)]
 
 
-class Hello(LiteXModule):
-    """Answers each hello with the status. A hello that comes while the last answer is on its way gets none"""
-    def __init__(self, network, name, sys_clk_freq):
-        self.answered = Signal()            # One clock for each answer
+class Session(LiteXModule):
+    """Who is watching. Answers each hello with the status, and remembers the viewer until its hellos stop"""
+    def __init__(self, network, name, turn, sys_clk_freq):
+        self.sink = rx = stream.Endpoint(eth_udp_user_description(WIDTH))
+        self.source = tx = stream.Endpoint(eth_udp_user_description(WIDTH))
+        self.active = active = Signal()
+        self.address, self.port = Signal(32), Signal(16)    # The viewer's
+        self.every = every = Signal(4)                      # As in the hello, 0 without a viewer
+        self.pictures, self.dropped = Signal(32), Signal(32)
+        self.answered = Signal()                            # One clock for each answer
 
         # # #
 
-        port = network.udp.crossbar.get_port(packets.PORT, dw=WIDTH)
-        ticks, milliseconds, hellos = Signal(max=sys_clk_freq//1000), Signal(32), Signal(32)
-        self.sync += [
-            ticks.eq(ticks + 1),
-            If(ticks == sys_clk_freq//1000 - 1, ticks.eq(0), milliseconds.eq(milliseconds + 1))]
+        tick, ticks, milliseconds = Signal(), Signal(max=sys_clk_freq//1000), Signal(32)
+        self.comb += tick.eq(ticks == sys_clk_freq//1000 - 1)
+        self.sync += ticks.eq(ticks + 1), If(tick, ticks.eq(0), milliseconds.eq(milliseconds + 1))
 
-        # In
-        rx, word, good = port.source, Signal(2), Signal()
-        first = packets.pack(packets.HELLO_FIELDS, magic=packets.MAGIC, version=packets.VERSION, kind=packets.HELLO, number=0)
-        expected = [int.from_bytes(first[:4], "little"), int.from_bytes(first[4:6], "little")]
-        number, wanted, accept = Signal(16), Signal(), Signal()
-        peer_address, peer_port = Signal(32), Signal(16)
+        # In. A hello that comes while the last answer is on its way gets none
+        first = packets.hello(0)
+        magic, version = int.from_bytes(first[:4], "little"), first[4]
+        word, good, kind, number, wish = Signal(2), Signal(), Signal(8), Signal(16), Signal(4)
+        wanted, accept, ours = Signal(), Signal(), Signal()
+        hellos, left = Signal(32), Signal(max=1001)
+        to_address, to_port, busy = Signal(32), Signal(16), Signal()
         self.comb += [
             rx.ready.eq(1),
-            accept.eq(rx.valid & rx.last & (word == 1) & good & (rx.data[:16] == expected[1]) & (rx.error == 0) &
-                      (rx.length == packets.size(packets.HELLO_FIELDS)) & network.address_valid & ~wanted)]
+            accept.eq(rx.valid & rx.last & (word == 2) & good & (rx.error == 0) & (rx.length == packets.size(packets.HELLO_FIELDS)) &
+                      ((kind == packets.HELLO) | (kind == packets.BYE)) & network.address_valid & ~wanted),
+            # A new viewer from the same computer takes over. One from another computer has to wait
+            ours.eq(~active | (rx.ip_address == self.address)),
+            self.answered.eq(tx.valid & tx.ready & tx.last)]
         self.sync += [
             If(rx.valid,
-                If(word == 0, good.eq((rx.data == expected[0]) & (rx.error == 0))),
-                If(rx.last, word.eq(0)).Elif(word != 2, word.eq(word + 1))),
+                If(word == 0, good.eq((rx.data == magic) & (rx.error == 0))),
+                If(word == 1,
+                    If((rx.data[:8] != version) | (rx.error != 0), good.eq(0)),
+                    kind.eq(rx.data[8:16]), number.eq(Cat(rx.data[24:32], rx.data[16:24]))),
+                If(rx.last, word.eq(0)).Elif(word != 3, word.eq(word + 1))),
+            If(tick & active, left.eq(left - 1), If(left == 1, active.eq(0), every.eq(0))),
             If(accept,
-                wanted.eq(1), hellos.eq(hellos + 1),
-                number.eq(Cat(rx.data[24:32], rx.data[16:24])),
-                peer_address.eq(rx.ip_address), peer_port.eq(rx.src_port)),
+                wanted.eq(1), hellos.eq(hellos + 1), busy.eq(~ours),
+                to_address.eq(rx.ip_address), to_port.eq(rx.src_port),
+                If(ours,
+                    self.address.eq(rx.ip_address), self.port.eq(rx.src_port), left.eq(1000),
+                    active.eq(kind == packets.HELLO), every.eq(0),
+                    If(kind == packets.HELLO, every.eq(rx.data[:4])))),
             If(self.answered, wanted.eq(0))]
 
         # Out
-        tx, length = port.sink, packets.size(packets.STATUS_FIELDS)
-        text = int.from_bytes(name.encode("ascii").ljust(16, b"\0")[:16], "big")
-        now = Signal(32)
-        data = packet_bytes(packets.STATUS_FIELDS, magic=packets.MAGIC, version=packets.VERSION, kind=packets.STATUS, number=number,
-                     address=network.ip_address, milliseconds=now, hellos=hellos, name=text)
-        count = Signal(max=length//4)
+        length = packets.size(packets.STATUS_FIELDS)
+        now, answer, count = Signal(32), Signal(16), Signal(max=length//4)
+        data = packet_bytes(packets.STATUS_FIELDS, magic=packets.MAGIC, version=packets.VERSION, kind=packets.STATUS, number=answer,
+                            address=network.ip_address, milliseconds=now, hellos=hellos, pictures=self.pictures,
+                            dropped=self.dropped, busy=Cat(busy, Signal(7)), turn=turn, spare=0,
+                            name=int.from_bytes(name.encode("ascii").ljust(16, b"\0")[:16], "big"))
         self.comb += [
-            tx.valid.eq(wanted),
-            tx.last.eq(count == length//4 - 1),
-            tx.be.eq(0xf), tx.length.eq(length),
-            tx.ip_address.eq(peer_address), tx.dst_port.eq(peer_port), tx.src_port.eq(packets.PORT),
-            Case(count, {i: [tx.data[8*j:8*(j + 1)].eq(data[4*i + j]) for j in range(4)] for i in range(length//4)}),
-            self.answered.eq(tx.valid & tx.ready & tx.last)]
+            tx.valid.eq(wanted), tx.last.eq(count == length//4 - 1), tx.be.eq(0xf), tx.length.eq(length),
+            tx.ip_address.eq(to_address), tx.dst_port.eq(to_port), tx.src_port.eq(packets.PORT),
+            send_word(tx, count, data)]
         self.sync += [
-            If(accept, now.eq(milliseconds)),
+            If(accept, now.eq(milliseconds), answer.eq(number)),
             If(tx.valid & tx.ready, count.eq(count + 1), If(tx.last, count.eq(0)))]

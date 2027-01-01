@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The viewer. So far it only shows that the target is there, as text.
+"""The viewer: shows the picture of a target in a window.
 
 viewer.py USER@COMPUTER             the simulation that runs on that computer, over SSH
 viewer.py USER@COMPUTER ADDRESS     a board on that computer's network, over SSH
 viewer.py ADDRESS                   a board on your own network
 
-Needs nothing but Python and ssh. Ctrl+C stops it.
+--text                              no window, only numbers. Needs nothing but Python and ssh
+
+In the window: F9 video every picture, every second one, none. F10 turns the picture, F11 fills the screen. Escape, the X of
+the window, or Ctrl+C in the terminal ends it.
 """
 import os
 import select
@@ -16,6 +19,7 @@ import sys
 import time
 
 import packets
+from picture import Assembler, is_video
 from relay import READY, frame, frames
 
 EVERY = 0.25            # Seconds between two hellos
@@ -26,6 +30,7 @@ class Direct:
     """UDP on the same network"""
     def __init__(self, address):
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 22)
         self.socket.connect((address, packets.PORT))
         self.file = self.socket
 
@@ -71,61 +76,135 @@ class Relayed:
         return frames(self.buffer)
 
 
-def main():
-    where = sys.argv[1:]
-    if not 1 <= len(where) <= 2 or where[0].startswith("-"):
-        sys.exit(__doc__)
-    begin = time.monotonic()
-    if "@" in where[0]:
-        print(f"Logging in to {where[0]}.", flush=True)
-        link = Relayed(where[0], where[1] if len(where) > 1 else "simulation")
-    else:
-        link = Direct(where[0])
-    print("Saying hello to the target. Ctrl+C stops.", flush=True)
+class Viewer:
+    def __init__(self, link, text):
+        self.link, self.text, self.window = link, text, None
+        self.every, self.number, self.answered, self.trips, self.sent = 1, 0, 0, [], {}
+        self.status, self.last, self.busy = None, None, False
+        self.assembler = Assembler()
+        self.shown = self.right = self.wrong = self.incomplete = self.lines_lost = self.size = 0
 
-    number = answered = told = 0
-    sent, trips, last, reached = {}, [], None, False
-    begin = following = second = time.monotonic()
-    try:
+    def hello(self, kind=packets.HELLO):
+        self.number += 1
+        self.sent[self.number & 0xffff] = time.monotonic()
+        self.link.send(packets.hello(self.number, self.every, kind))
+
+    def take(self, packet):
+        if is_video(packet):
+            self.size += len(packet)
+            picture = self.assembler.add(packet)
+            if picture:
+                self.show(picture)
+            return
+        status = packets.status(packet)
+        if not status:
+            say(f"Not understood, {len(packet)} bytes: {packet[:48].hex(' ')}. Viewer and target may have different versions.")
+            return
+        asked = self.sent.pop(status["number"], None)
+        if asked is None:
+            return
+        self.last = time.monotonic()
+        self.trips.append(self.last - asked)
+        self.answered += 1
+        if not self.status:
+            say(f"\nTARGET REACHED: {status['name']}, address {status['address']}\n")
+            if not self.text:
+                from window import Window
+                self.window = Window(status["name"], status["turn"])
+        if status["busy"] and not self.busy:
+            say("Another computer is watching this target. Waiting until it stops.")
+        self.status, self.busy = status, status["busy"]
+
+    def show(self, picture):
+        self.shown += 1
+        if self.shown == 1:
+            say(f"FIRST PICTURE: {picture.width}x{picture.height}")
+        if picture.right:
+            self.right += 1
+        elif picture.complete:
+            self.wrong += 1
+            say(f"WRONG CHECKSUM in picture {self.shown}")
+        else:
+            self.incomplete += 1
+            self.lines_lost += picture.lines_lost
+        if self.window:
+            self.window.show(*picture[:3])
+
+    def wishes(self):
+        for wish in self.window.events() if self.window else []:
+            if wish == "quit":
+                raise KeyboardInterrupt
+            self.every = (self.every + 1) % 3
+            say(f"Video: {['none', 'every picture', 'every second picture'][self.every]}")
+            self.hello()
+
+    def run(self):
+        begin = following = second = time.monotonic()
+        told = shown = size = 0
         while True:
             now = time.monotonic()
             if now >= following:
-                number += 1
-                sent[number & 0xffff] = now
-                link.send(packets.hello(number))
+                self.hello()
                 following = now + EVERY
-            if select.select([link.file], [], [], max(0, following - time.monotonic()))[0]:
-                for packet in link.receive():
-                    status = packets.status(packet)
-                    if not status:
-                        print(f"Not understood, {len(packet)} bytes: {packet[:48].hex(' ')}", flush=True)
-                        continue
-                    asked = sent.pop(status["number"], None)
-                    if asked is None:
-                        continue
-                    answered += 1
-                    last = time.monotonic()
-                    trips.append(last - asked)
-                    if not reached:
-                        reached = True
-                        print(f"\nTARGET REACHED: {status['name']}, address {status['address']}, after {last - begin:.1f} s\n", flush=True)
+            if select.select([self.link.file], [], [], min(0.02, max(0, following - time.monotonic())))[0]:
+                for packet in self.link.receive():
+                    self.take(packet)
+            self.wishes()
             now = time.monotonic()
-            if now - second >= 1:
-                second = now
-                if trips:
-                    print(f"answers {answered:6}   round trip {1000*sum(trips)/len(trips):7.1f} ms   "
-                          f"target's own time {status['milliseconds']/1000:9.3f} s", flush=True)
-                    trips = []
-                elif now - (last or begin) >= 3 and now - told >= 3:
-                    told = now
-                    print(f"No answer for {now - (last or begin):.0f} s. Still asking.", flush=True)
+            if now - second < 1:
+                continue
+            if self.trips:
+                rate, trip = (self.shown - shown)/(now - second), 1000*sum(self.trips)/len(self.trips)
+                say(f"pictures {self.shown:6}, {rate:5.2f} per second   right {self.right:6}   wrong {self.wrong}   "
+                    f"with gaps {self.incomplete}   {8e-6*(self.size - size)/(now - second):6.2f} Mbit/s   answer in {trip:5.0f} ms   "
+                    f"target's time {self.status['milliseconds']/1000:8.2f} s")
+                if self.window:
+                    self.window.name(f"{rate:.1f} pictures per second")
+                self.trips = []
+            elif now - (self.last or begin) >= 3 and now - told >= 3:
+                told = now
+                say(f"No answer for {now - (self.last or begin):.0f} s. Still asking.")
+            second, shown, size = now, self.shown, self.size
+
+    def end(self):
+        self.hello(packets.BYE)
+        if self.window:
+            self.window.close()
+        if not self.answered:
+            say("NO CONNECTION")
+        elif not self.shown:
+            say("CONNECTION OK, BUT NO PICTURE")
+        else:
+            say(f"{'VIDEO WRONG' if self.wrong or not self.right else 'VIDEO OK'}: {self.shown} pictures, {self.right} complete and "
+                f"right, {self.wrong} wrong, {self.incomplete} with gaps ({self.lines_lost} lines lost)")
+        return bool(self.wrong or not self.right)
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def main():
+    where = [a for a in sys.argv[1:] if a != "--text"]
+    if not 1 <= len(where) <= 2 or where[0].startswith("-"):
+        sys.exit(__doc__)
+    text = "--text" in sys.argv
+    if not text:
+        import window                       # Says at once if SDL is missing
+    if "@" in where[0]:
+        say(f"Logging in to {where[0]}.")
+        link = Relayed(where[0], where[1] if len(where) > 1 else "simulation")
+    else:
+        link = Direct(where[0])
+    say("Saying hello to the target. Ctrl+C stops.")
+    viewer = Viewer(link, text)
+    try:
+        viewer.run()
     except KeyboardInterrupt:
-        print()
+        say("")
     except EOFError:
-        print("\nThe relay has ended. Was the simulation stopped?")
-    waiting = sum(1 for asked in sent.values() if time.monotonic() - asked < 2)
-    print(f"{'CONNECTION OK' if answered else 'NO CONNECTION'}: {number} hellos, {answered} answers, {number - answered - waiting} lost")
-    sys.exit(not answered)
+        say("\nThe relay has ended. Was the simulation stopped?")
+    sys.exit(viewer.end())
 
 
 if __name__ == "__main__":

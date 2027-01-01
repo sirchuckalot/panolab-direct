@@ -7,10 +7,10 @@ fpga = "none"
 toolchain = "modern-source-build"
 build_entry = "projects/virtual_io/target.py"
 test_entry = "projects/virtual_io/target.py"
-source_roots = ["projects/virtual_io", "shared/virtual_io", "shared/pmc"]
+source_roots = ["projects/virtual_io", "projects/video", "shared/video", "shared/virtual_io", "shared/pmc"]
 license_policy = "GPL-3.0-or-later for PanoLab-owned code; upstream licenses preserved"
 license_files = ["LICENSE", "LICENSES/README.md"]
-acceptance = "The viewer on another computer shows the address and status of the simulated target, over SSH"
+acceptance = "The viewer on another computer shows the picture of the simulated target, every complete one proven by its checksum"
 
 [[dependencies]]
 name = "migen"

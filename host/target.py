@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Runs a simulated target that viewers can reach: python3 host/target.py
+"""Runs a simulated target that viewers can reach: python3 host/target.py CORE [OPTIONS]
+
+bars      LiteX's color bars, at once
+pacman    MiSTer's Pac-Man. With --drive MiSTeward loads it from a USB drive, with --usb through the real USB core
 
 A simulated network needs a permission that the development container does not have and should not get. So this starts a
 container of its own from the same image. It lives only while the simulation runs, and has no way out to any real network.
@@ -13,9 +16,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVELOPMENT, BOX = "panolab-direct-dev-1", "panolab-target"         # BOX is also in shared/virtual_io/relay.py
+CORES = {"bars": ["projects/virtual_io/target.py"], "pacman": ["projects/mister/watch.py", "pacman", "--viewer"]}
 
 
 def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in CORES:
+        sys.exit(__doc__)
     os.environ.setdefault("DOCKER_HOST", f"unix://{os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')}/docker.sock")
     found = subprocess.run(["docker", "inspect", DEVELOPMENT], capture_output=True, text=True)
     if found.returncode:
@@ -33,7 +39,7 @@ def main():
         "--security-opt", "no-new-privileges:true",
         "--read-only", "--tmpfs", "/tmp", "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", f"PANOLAB_COMMIT={commit}",
         "--user", "0:0", "-v", f"{ROOT}:/repo:ro", "-v", f"{ROOT}/build:/repo/build", "-w", "/repo",
-        "--entrypoint", "python3", json.loads(found.stdout)[0]["Image"], "projects/virtual_io/target.py", *sys.argv[1:]]).returncode
+        "--entrypoint", "python3", json.loads(found.stdout)[0]["Image"], *CORES[sys.argv[1]], *sys.argv[2:]]).returncode
 
 
 if __name__ == "__main__":

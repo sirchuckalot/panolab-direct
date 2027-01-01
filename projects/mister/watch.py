@@ -5,6 +5,7 @@
 --usb   the same, with the real USB core and its firmware in between, and a USB drive that talks in packets
 --compile  stops before it runs
 --test  runs our own small test program instead of the game
+--viewer  for the viewer on another computer instead of a window here. Start it with host/target.py
 --big   doubles the window. That is four times as much to send"""
 import argparse
 import importlib.util
@@ -31,11 +32,21 @@ import thumbdrive
 from convert import convert, recipe
 
 
+FREQ = int(25e6)
+
+
+def virtual_io():
+    """Only for --viewer, it needs LiteEth"""
+    sys.path.insert(1, str(SOURCES["liteeth"]))
+    import shared.virtual_io.simulation as simulation
+    return simulation
+
+
 class Watch(Module):
-    def __init__(self, platform, plan, big, steward, usb):
-        self.clock_domains.cd_sys = ClockDomain(reset_less=True)
+    def __init__(self, platform, plan, big, steward, usb, viewer):
+        self.clock_domains.cd_sys = ClockDomain(reset_less=not viewer)        # LiteEth wants a reset, even one that never comes
         self.comb += self.cd_sys.clk.eq(platform.request("sys_clk"))
-        pads, picture = platform.request("vga"), plan["picture"]
+        picture = plan["picture"]
         hold = Signal(6, reset=63)
         self.sync += If(hold != 0, hold.eq(hold - 1))
         s = {name: Signal(size, name="core_" + name) for name, size in dict(
@@ -47,6 +58,13 @@ class Watch(Module):
         else:
             self.specials += Instance("arm", i_clk=self.cd_sys.clk, i_vsync=s["vs"], i_core_wait=s["wait"] | (hold != 0),
                                       o_dout=s["dout"], o_strobe=s["strobe"], o_select=s["select"])
+        if viewer:
+            self.submodules.target = target = virtual_io().Target(platform, plan["title"], FREQ, 1 if picture["turned"] else 0)
+            video = target.video
+            self.comb += [video.valid.eq(s["ce"]), video.de.eq(s["de"]), video.vsync.eq(s["vs"]), video.r.eq(s["r"]),
+                          video.g.eq(s["g"]), video.b.eq(s["b"])]
+            return
+        pads = platform.request("vga")
         self.submodules.screen = Screen(pads, *(s[n] for n in ("ce", "de", "vs", "r", "g", "b")), picture["width"],
                                         picture["height"], picture["turned"], 2 if big else 1)
         self.submodules.count = Count(pads.vsync)
@@ -124,6 +142,7 @@ def main():
     parser.add_argument("--compile", action="store_true")
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--big", action="store_true")
+    parser.add_argument("--viewer", action="store_true")
     args = parser.parse_args()
     plan, out = recipe(args.core), ROOT/f"build/mister-{args.core}"
     source = SOURCES[plan["snapshot"]]
@@ -148,10 +167,13 @@ def main():
     else:
         files.append(HERE/"arm.v")
         arm.start(plan, data.read_bytes(), out/"sim/arm.hex")
-    platform = Platform()
+    platform = virtual_io().Platform() if args.viewer else Platform()
     for file in [*files, HERE/"core.v"]:
         platform.add_source(str(file))
-    watch(Watch(platform, plan, args.big, args.drive or args.usb, args.usb), platform, out/"sim", 25e6, options, not args.compile)
+    design = Watch(platform, plan, args.big, args.drive or args.usb, args.usb, args.viewer)
+    if args.viewer:
+        virtual_io().run(design, platform, out/"sim", FREQ, plan["title"] + ("" if data.name == "boot.rom" else ", test program"), options)
+    watch(design, platform, out/"sim", FREQ, options, not args.compile)
     if args.compile:
         return print("COMPILED OK")
     print("MISTER CORE OK" + (" with the game" if data.name == "boot.rom" else " with the test program"))

@@ -19,7 +19,7 @@ MODE, WIDTH, HEIGHT, SIDE = "640x480@60Hz", 640, 480, 64
 
 class Bounce(Module):
     """A white square with a black edge on top of a picture, one step further in every picture"""
-    def __init__(self, timing, picture, source):
+    def __init__(self, timing, picture, source, width=WIDTH, height=HEIGHT, side=SIDE):
         x, y, left, up = Signal(11, reset=100), Signal(11, reset=60), Signal(), Signal()
         px, py = Signal(11), Signal(11)
         dx, dy = Signal(12), Signal(12)
@@ -28,9 +28,9 @@ class Bounce(Module):
             picture.source.connect(source, omit={"r", "g", "b"}),
             source.r.eq(picture.source.r), source.g.eq(picture.source.g), source.b.eq(picture.source.b),
             dx.eq(px - x), dy.eq(py - y),
-            If((dx < SIDE) & (dy < SIDE),
+            If((dx < side) & (dy < side),
                 source.r.eq(0xff), source.g.eq(0xff), source.b.eq(0xff),
-                If((dx < 6) | (dy < 6) | (dx >= SIDE - 6) | (dy >= SIDE - 6),
+                If((dx < 6) | (dy < 6) | (dx >= side - 6) | (dy >= side - 6),
                     source.r.eq(0), source.g.eq(0), source.b.eq(0))),
         ]
         going, vsync = Signal(), Signal()
@@ -42,8 +42,8 @@ class Bounce(Module):
                 py.eq(0),
                 If(left, x.eq(x - 4)).Else(x.eq(x + 4)),
                 If(up, y.eq(y - 3)).Else(y.eq(y + 3))),
-            If(x >= WIDTH - SIDE - 4, left.eq(1)), If(x <= 4, left.eq(0)),
-            If(y >= HEIGHT - SIDE - 3, up.eq(1)), If(y <= 3, up.eq(0)))
+            If(x >= width - side - 4, left.eq(1)), If(x <= 4, left.eq(0)),
+            If(y >= height - side - 3, up.eq(1)), If(y <= 3, up.eq(0)))
 
 
 class Bars(Module):

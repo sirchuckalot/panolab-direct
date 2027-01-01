@@ -18,6 +18,7 @@ simulator, and tests it. PanoLab uses MiSTeward, never the other way around.
 | Keyboard, mouse and four gamepads in MiSTeward | Simulation | MiSTeward `bc4d8fc` |
 | Pac-Man, MiSTer's own core, plays | Simulation | PanoLab `5a8988b` |
 | MiSTeward loads Pac-Man from a drive through the real USB core | Simulation | PanoLab `69f21bd` |
+| A viewer reaches a target over SSH, Virtual I/O step 1 | Simulation | PanoLab `4e36bc0` |
 
 ## Now
 
