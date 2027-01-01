@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Restarts MiSTeward on the Pano G2 and shows what it prints: the files of the USB drive. Nothing is written to the drive."""
+"""Restarts MiSTeward on the Pano G2 and shows what it prints: the files of the USB drive. Nothing is written to the drive.
+
+--core  for a design with a MiSTer core: goes on until the core has its files from the drive and runs"""
 import sys
 import time
 
@@ -9,7 +11,11 @@ import usbscope as u
 RESTART, TAKEN, STATE, PRINTED, DATA = 0x12800, 0x12804, 0x12808, 0x1280c, 0x13000
 
 
+GOOD, BAD = "CORE READY", ("No MiSTer core", "has stopped answering", "does not deliver the file", "too many pieces")
+
+
 def main():
+    core = "--core" in sys.argv[1:]
     u.write(RESTART, 1)
     u.write(TAKEN, 0)
     u.write(RESTART, 0)
@@ -32,7 +38,9 @@ def main():
             print(new, end="", flush=True)
             text, taken, quiet = text + new, end, time.time()
             u.write(TAKEN, taken)
-        elif text.rstrip().endswith(("LIST DONE", "as expected", "found")) or "FatFs error" in text:
+        elif text.rstrip().endswith((GOOD if core else "LIST DONE", "as expected", "found")) or "FatFs error" in text:
+            break
+        elif core and time.time() - quiet > 3 and any(word in text for word in BAD):
             break
         elif time.time() - quiet > 60:
             raise SystemExit(f"\nSTOPPED: nothing new for a minute. Drive there: {state & 1}, command running: {state >> 1 & 1}")
@@ -40,8 +48,10 @@ def main():
             told = True
             print("(plug a USB drive into the Pano)", flush=True)
         time.sleep(0.05)
-    if not text.rstrip().endswith("LIST DONE"):
-        raise SystemExit("\nSTOPPED: MiSTeward runs on the Pano, but there is no list")
+    if core and "There is no " in text:
+        raise SystemExit("\nSTOPPED: the core runs, but without its game. The file above is missing on the drive")
+    if not text.rstrip().endswith(GOOD if core else "LIST DONE"):
+        raise SystemExit("\nSTOPPED: MiSTeward runs on the Pano, but " + ("the core does not" if core else "there is no list"))
     print("\nMISTEWARD ON THE PANO: OK")
 
 

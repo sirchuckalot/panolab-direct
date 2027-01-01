@@ -26,6 +26,19 @@ screen. The X of the window ends the viewer, and with Pac-Man also Escape. With 
 
 Each picture comes with its checksum. `right` counts the ones that arrived complete and agree with it.
 
+## On the Pano G2
+
+`python3 host/board.py build pacman`, then `load`, which also finds the second address, the one of virtual I/O. Then:
+
+```sh
+python3 projects/misteward/tools/files.py --core        # MiSTeward starts again, loads the game from the USB drive, says CORE READY
+python3 ~/panolab-viewer/viewer.py ADDRESS              # on your own computer, in the same network. No SSH in between
+```
+
+MiSTeward waits when 2 KB of its text have not been read, so run `files.py` once after each `load`. The drive holds
+`games/A.PACMAN/boot.rom` and `switches.dip`, see [projects/mister](../mister/README.md#roms). The picture comes at full speed, about
+103 Mbit/s. If the Wi-Fi cannot follow, F9 takes every second picture.
+
 | Part | File |
 |---|---|
 | What the packets look like, for hardware and software | `shared/virtual_io/packets.py` |

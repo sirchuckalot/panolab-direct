@@ -307,7 +307,7 @@ def build(*options):
                                                   if close else "Fix the design, another placement will not help."))
     shutil.copyfile(str(results / "design.bit"), str(WORK / "part"))
     (WORK / "part").rename(WORK / "pmc-memory-only.bit")
-    print("BOARD BUILD OK: 0 timing errors. " + ("Nothing was loaded." if what == "pacman" else "Next: python3 host/board.py load"))
+    print("BOARD BUILD OK: 0 timing errors. Next: python3 host/board.py load")
 
 
 def find(address):
@@ -372,6 +372,13 @@ def load():
     if (version, high << 32 | low, kind) != (0x10000, int(board["management_mac"].replace(":", ""), 16), 0x08010000):
         raise Stop("the PMC answers, but not with this board's identity")
     print(f"BOARD LOAD OK: the PMC runs and answers at {ip}, slot {slot}.")
+    if (WORK / "source/core").is_dir():
+        own = find(board["application_a_mac"])
+        if not own:
+            raise Stop("the PMC is there, but virtual I/O got no address of its own from the router")
+        print(f"VIRTUAL I/O OK: it has its own address, {own}. Next, in this order:\n"
+              "  here:            python3 projects/misteward/tools/files.py --core\n"
+              f"  on your laptop:  python3 ~/panolab-viewer/viewer.py {own}")
     print("Switching the Pano off and on brings back the design in its flash.")
 
 

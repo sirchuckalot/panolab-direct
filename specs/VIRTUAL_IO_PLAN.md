@@ -116,7 +116,7 @@ Read-only at first. Writing and eject follow MiSTeward's
 | 2. Video. **Done**, `dd910c6` | Bars, then Pac-Man, in the viewer. Every complete picture matches its checksum | Lost lines, speed |
 | 3. Input. **Done**, `bbeb1a6` | Pac-Man is played from the laptop, in simulation | Short key presses |
 | 4a. Pano G2, building. Written | ISE builds PMC, USB core, MiSTeward, Pac-Man and virtual I/O as one, with 0 timing errors. Nothing is loaded | Size, timing. Never built as one |
-| 4b. Pano G2, playing | The same viewer plays Pac-Man on the board. MiSTeward loads it from a real USB drive | Everything that only a board shows |
+| 4b. Pano G2, playing. Written | The same viewer plays Pac-Man on the board. MiSTeward loads it from a real USB drive | Everything that only a board shows |
 | 5. Virtual drive, reading | Pac-Man loads its ROM from an image on the laptop | Lost packets |
 
 **Later, when needed:** compression in the relay, writing and eject, a line doubler for the DVI monitor, 8-bit color to save
