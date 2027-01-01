@@ -1,6 +1,7 @@
 # How MiSTer's Pac-Man is built. The files are in third_party/arcade-pacman, unchanged.
 snapshot = "arcade-pacman"
 title = "Pac-Man"
+keys = "gamepad"                # It has no keyboard, so some keys of the viewer work as a gamepad
 vhdl_top = "pacman"
 vhdl = [
     "rtl/dpram.vhd",

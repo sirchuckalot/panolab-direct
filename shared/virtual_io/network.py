@@ -79,7 +79,7 @@ class Network(LiteXModule):
 
 class Session(LiteXModule):
     """Who is watching. Answers each hello with the status, and remembers the viewer until its hellos stop"""
-    def __init__(self, network, name, turn, sys_clk_freq):
+    def __init__(self, network, name, turn, keys, sys_clk_freq):
         self.sink = rx = stream.Endpoint(eth_udp_user_description(WIDTH))
         self.source = tx = stream.Endpoint(eth_udp_user_description(WIDTH))
         self.active = active = Signal()
@@ -87,6 +87,7 @@ class Session(LiteXModule):
         self.every = every = Signal(4)                      # As in the hello, 0 without a viewer
         self.pictures, self.dropped = Signal(32), Signal(32)
         self.answered = Signal()                            # One clock for each answer
+        self.begin = Signal()                               # One clock for a new viewer, with its first state
 
         # # #
 
@@ -97,13 +98,15 @@ class Session(LiteXModule):
         # In. A hello that comes while the last answer is on its way gets none
         first = packets.hello(0)
         magic, version = int.from_bytes(first[:4], "little"), first[4]
-        word, good, kind, number, wish = Signal(2), Signal(), Signal(8), Signal(16), Signal(4)
+        words = packets.size(packets.HELLO_FIELDS)//4
+        word, good, kind, number = Signal(max=words + 1), Signal(), Signal(8), Signal(16)
+        state, last = Signal(32*(words - 2)), Signal(32*(words - 2))      # What follows the first two words
         wanted, accept, ours = Signal(), Signal(), Signal()
         hellos, left = Signal(32), Signal(max=1001)
         to_address, to_port, busy = Signal(32), Signal(16), Signal()
         self.comb += [
             rx.ready.eq(1),
-            accept.eq(rx.valid & rx.last & (word == 2) & good & (rx.error == 0) & (rx.length == packets.size(packets.HELLO_FIELDS)) &
+            accept.eq(rx.valid & rx.last & (word == words - 1) & good & (rx.error == 0) & (rx.length == packets.size(packets.HELLO_FIELDS)) &
                       ((kind == packets.HELLO) | (kind == packets.BYE)) & network.address_valid & ~wanted),
             # A new viewer from the same computer takes over. One from another computer has to wait
             ours.eq(~active | (rx.ip_address == self.address)),
@@ -114,7 +117,9 @@ class Session(LiteXModule):
                 If(word == 1,
                     If((rx.data[:8] != version) | (rx.error != 0), good.eq(0)),
                     kind.eq(rx.data[8:16]), number.eq(Cat(rx.data[24:32], rx.data[16:24]))),
-                If(rx.last, word.eq(0)).Elif(word != 3, word.eq(word + 1))),
+                If(rx.last, word.eq(0)).Elif(word != words, word.eq(word + 1)),
+                state.eq(Cat(state[32:], rx.data))),
+            self.begin.eq(0),
             If(tick & active, left.eq(left - 1), If(left == 1, active.eq(0), every.eq(0))),
             If(accept,
                 wanted.eq(1), hellos.eq(hellos + 1), busy.eq(~ours),
@@ -122,15 +127,23 @@ class Session(LiteXModule):
                 If(ours,
                     self.address.eq(rx.ip_address), self.port.eq(rx.src_port), left.eq(1000),
                     active.eq(kind == packets.HELLO), every.eq(0),
-                    If(kind == packets.HELLO, every.eq(rx.data[:4])))),
+                    If(kind == packets.HELLO, every.eq(Cat(state[32:], rx.data)[:4]), last.eq(Cat(state[32:], rx.data)),
+                        self.begin.eq(~active)))),
             If(self.answered, wanted.eq(0))]
+
+        # What the viewer wants, by the names of the hello
+        places, at = {}, -packets.size(packets.START)
+        for field, size in packets.HELLO_FIELDS:
+            places[field] = [last[8*i:8*(i + 1)] for i in reversed(range(at, at + size))] if at >= 0 else None
+            at += size
+        self.field = lambda field: Cat(*places[field])
 
         # Out
         length = packets.size(packets.STATUS_FIELDS)
         now, answer, count = Signal(32), Signal(16), Signal(max=length//4)
         data = packet_bytes(packets.STATUS_FIELDS, magic=packets.MAGIC, version=packets.VERSION, kind=packets.STATUS, number=answer,
                             address=network.ip_address, milliseconds=now, hellos=hellos, pictures=self.pictures,
-                            dropped=self.dropped, busy=Cat(busy, Signal(7)), turn=turn, spare=0,
+                            dropped=self.dropped, busy=Cat(busy, Signal(7)), turn=turn, keys=keys, spare=0,
                             name=int.from_bytes(name.encode("ascii").ljust(16, b"\0")[:16], "big"))
         self.comb += [
             tx.valid.eq(wanted), tx.last.eq(count == length//4 - 1), tx.be.eq(0xf), tx.length.eq(length),

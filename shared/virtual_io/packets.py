@@ -6,14 +6,25 @@ bytes, the hardware works with 32 bits at a time.
 """
 PORT = 4175                 # UDP. The target listens here
 MAGIC = 0x504c5649          # "PLVI"
-VERSION = 2
+VERSION = 3
 HELLO, STATUS, BYE = 0, 1, 2        # kind
 
-# Viewer to target, several times a second. Without them the target stops its video after a second. BYE stops it at once
+# Viewer to target, several times a second and at once when something changes. It always holds the state of everything, so
+# a lost packet does no harm. When they stop, the target releases all keys and stops its video after a second. BYE does it
+# at once
 START = [("magic", 4), ("version", 1), ("kind", 1), ("number", 2)]
 HELLO_FIELDS = START + [
     ("every", 1),           # Video wanted: 0 none, 1 every picture, 2 every second one, up to 15
-    ("spare", 3)]
+    ("modifiers", 1),       # Keyboard as in a USB report: bits for the keys like Shift, and up to six other keys
+    *((f"key{i}", 1) for i in range(1, 7)),
+    ("mouse_buttons", 1),   # Bits: left, right, middle
+    ("mouse_wheel", 1),     # How far it has gone so far, over the end and on from 0. The same for x and y
+    ("pad_dpad", 1),        # Bits: right, left, down, up
+    ("spare", 1),
+    ("mouse_x", 2), ("mouse_y", 2),
+    ("pad_buttons", 2),     # Bits as in usb_hid_host: extra, A, B, X, Y, LB, RB, Select, Start, Guide, L3, R3
+    *((f"pad_{n}", 1) for n in ("lx", "ly", "rx", "ry", "lt", "rt"))]       # Sticks -127 to 127, up is positive. Triggers 0 to 255
+CONTROLS = [name for name, _ in HELLO_FIELDS[len(START) + 1:]]
 
 # Target to viewer, one for each hello and with its number
 STATUS_FIELDS = START + [
@@ -24,7 +35,8 @@ STATUS_FIELDS = START + [
     ("dropped", 4),         # Packets with video that it had to leave out
     ("busy", 1),            # 1: another computer is watching
     ("turn", 1),            # Quarter turns to the right that make the picture upright. Turning is the viewer's job
-    ("spare", 2),
+    ("keys", 1),            # 1: the core has no keyboard, so some keys should work as a gamepad
+    ("spare", 1),
     ("name", 16)]           # Text, filled up with zeros
 
 # Video, target to viewer: RTP (RFC 3550) with the payload of RFC 4175, one line or a piece of one in each packet
@@ -62,8 +74,9 @@ def split(fields, data):
     return values
 
 
-def hello(number, every=0, kind=HELLO):
-    return pack(HELLO_FIELDS, magic=MAGIC, version=VERSION, kind=kind, number=number & 0xffff, every=every, spare=0)
+def hello(number, every=0, kind=HELLO, controls={}):
+    return pack(HELLO_FIELDS, magic=MAGIC, version=VERSION, kind=kind, number=number & 0xffff, every=every,
+                **{**dict.fromkeys(CONTROLS, 0), **controls})
 
 
 def status(data):

@@ -13,8 +13,8 @@ it a prepared list of words does that, which is quicker.
 With `--usb` the real USB core and its firmware sit between the drive and MiSTeward, and the drive talks in USB packets.
 Everything has one clock there, the different clocks were proven in `projects/misteward`. The gamepad stays a model.
 
-To watch it with the [viewer](../virtual_io/README.md) on another computer instead: `python3 host/target.py pacman`, with
-`--drive` or `--usb` as above.
+To watch it with the [viewer](../virtual_io/README.md) on another computer instead: `python3 host/target.py
+pacman`. That always works as with `--drive`, or with `--usb`. The viewer plays, with `--demo` the built-in player as well.
 
 Log in with `ssh -X` for the window. Escape in the window or Ctrl+C in the terminal stops it. `--test` runs a small program
 of our own instead of the game. The simulation is much slower than the machine, and the game needs a few seconds of its own

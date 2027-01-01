@@ -12,7 +12,7 @@ import socket
 import subprocess
 import sys
 
-from packets import PORT
+from packets import BYE, PORT, hello
 from picture import is_video, stamp
 
 READY = b"PANOLAB RELAY 1\n"
@@ -88,7 +88,11 @@ def main():
         if 0 in readable:
             data = os.read(0, 1 << 16)
             if not data:
-                return                                  # The viewer has gone
+                try:
+                    network.send(hello(0, kind=BYE))    # The viewer has gone, for whatever reason. No key may stay pressed
+                except OSError:
+                    pass
+                return
             buffer += data
             for packet in frames(buffer):
                 try:

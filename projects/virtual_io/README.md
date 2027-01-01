@@ -1,12 +1,13 @@
-# A target that you watch over the network
+# A target that you watch and play over the network
 
-Steps 1 and 2 of the [Virtual I/O plan](../../specs/VIRTUAL_IO_PLAN.md): the connection and the video. In simulation so far.
+Steps 1 to 3 of the [Virtual I/O plan](../../specs/VIRTUAL_IO_PLAN.md): the connection, the video and the input. In simulation
+so far.
 
 On the computer with the lab, in the top folder of this repository:
 
 ```sh
 python3 host/target.py bars                     # LiteX's color bars, there at once
-python3 host/target.py pacman                   # MiSTer's Pac-Man. --drive or --usb: loaded by MiSTeward
+python3 host/target.py pacman                   # MiSTer's Pac-Man, loaded by MiSTeward. --usb: through the real USB core
 ```
 
 It compiles silently, then runs until you press Ctrl+C. On your own computer, `sudo apt install python3-sdl2` once. Then, and
@@ -17,8 +18,11 @@ mkdir -p ~/panolab-viewer && scp 'USER@COMPUTER:panolab-direct/shared/virtual_io
 python3 ~/panolab-viewer/viewer.py USER@COMPUTER
 ```
 
-F9 changes the video (every picture, every second one, none), F10 turns it, F11 fills the screen. Escape ends the viewer. With
-`--text` there is no window, only the numbers.
+Pac-Man: the arrows steer, 5 is a coin, 1 or Enter starts, 2 starts two players. Or use a gamepad: coin is the right shoulder
+button. A tap counts for two pictures, so it also works in a slow simulation. `--demo` lets the built-in player play too.
+
+F8 catches the mouse and lets it go, F9 changes the video (every picture, every second one, none), F10 turns it, F11 fills the
+screen. The X of the window ends the viewer, and with Pac-Man also Escape. With `--text` there is no window, only the numbers.
 
 Each picture comes with its checksum. `right` counts the ones that arrived complete and agree with it.
 
@@ -28,7 +32,8 @@ Each picture comes with its checksum. `right` counts the ones that arrived compl
 | For the FPGA: everything in one block, for the PMC's application port | `shared/virtual_io/target.py` |
 | For the FPGA: ARP, IP, UDP, address, who is watching | `shared/virtual_io/network.py` |
 | For the FPGA: the core's picture to packets | `shared/virtual_io/video.py` |
-| Laptop: viewer, window with SDL, putting pictures together | `viewer.py`, `window.py`, `picture.py` in the same folder |
+| For the FPGA: the viewer's input next to real USB devices, for MiSTeward | `shared/virtual_io/input.py` |
+| Laptop: viewer, window with SDL, pictures, keys | `viewer.py`, `window.py`, `picture.py`, `keys.py` in the same folder |
 | Near the target: the relay behind SSH | `shared/virtual_io/relay.py` |
 | Any core as a simulated target | `shared/virtual_io/simulation.py` |
 | The color bars | `projects/virtual_io/target.py` |

@@ -3,7 +3,8 @@
 """Runs a simulated target that viewers can reach: python3 host/target.py CORE [OPTIONS]
 
 bars      LiteX's color bars, at once
-pacman    MiSTer's Pac-Man. With --drive MiSTeward loads it from a USB drive, with --usb through the real USB core
+pacman    MiSTer's Pac-Man, loaded by MiSTeward from a simulated USB drive. With --usb through the real USB core, with
+          --demo the built-in player plays
 
 A simulated network needs a permission that the development container does not have and should not get. So this starts a
 container of its own from the same image. It lives only while the simulation runs, and has no way out to any real network.

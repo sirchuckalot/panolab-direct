@@ -5,7 +5,8 @@
 --usb   the same, with the real USB core and its firmware in between, and a USB drive that talks in packets
 --compile  stops before it runs
 --test  runs our own small test program instead of the game
---viewer  for the viewer on another computer instead of a window here. Start it with host/target.py
+--viewer  for the viewer on another computer, which also plays. Start it with host/target.py. Always with a drive
+--demo  lets the built-in player play as well, as a second gamepad
 --big   doubles the window. That is four times as much to send"""
 import argparse
 import importlib.util
@@ -43,7 +44,7 @@ def virtual_io():
 
 
 class Watch(Module):
-    def __init__(self, platform, plan, big, steward, usb, viewer):
+    def __init__(self, platform, plan, big, steward, usb, viewer, demo):
         self.clock_domains.cd_sys = ClockDomain(reset_less=not viewer)        # LiteEth wants a reset, even one that never comes
         self.comb += self.cd_sys.clk.eq(platform.request("sys_clk"))
         picture = plan["picture"]
@@ -53,24 +54,27 @@ class Watch(Module):
             wait=1, dout=16, din=16, strobe=1, select=3, ce=1, de=1, vs=1, r=8, g=8, b=8).items()}
         self.specials += Instance("core", i_clk=self.cd_sys.clk, i_reset=hold != 0, o_core_wait=s["wait"], i_dout=s["dout"], o_din=s["din"],
                                   i_strobe=s["strobe"], i_select=s["select"], **{"o_" + n: s[n] for n in ("ce", "de", "vs", "r", "g", "b")})
+        if viewer:
+            self.submodules.target = target = virtual_io().Target(platform, plan["title"], FREQ, 1 if picture["turned"] else 0,
+                                                                  1 if plan.get("keys") == "gamepad" else 0)
+            video = target.video
+            self.comb += [video.valid.eq(s["ce"]), video.de.eq(s["de"]), video.vsync.eq(s["vs"]), video.r.eq(s["r"]),
+                          video.g.eq(s["g"]), video.b.eq(s["b"])]
+            self.steward(s, hold != 0, usb, target, demo)
+            return
         if steward:
             self.steward(s, hold != 0, usb)
         else:
             self.specials += Instance("arm", i_clk=self.cd_sys.clk, i_vsync=s["vs"], i_core_wait=s["wait"] | (hold != 0),
                                       o_dout=s["dout"], o_strobe=s["strobe"], o_select=s["select"])
-        if viewer:
-            self.submodules.target = target = virtual_io().Target(platform, plan["title"], FREQ, 1 if picture["turned"] else 0)
-            video = target.video
-            self.comb += [video.valid.eq(s["ce"]), video.de.eq(s["de"]), video.vsync.eq(s["vs"]), video.r.eq(s["r"]),
-                          video.g.eq(s["g"]), video.b.eq(s["b"])]
-            return
         pads = platform.request("vga")
         self.submodules.screen = Screen(pads, *(s[n] for n in ("ce", "de", "vs", "r", "g", "b")), picture["width"],
                                         picture["height"], picture["turned"], 2 if big else 1)
         self.submodules.count = Count(pads.vsync)
 
-    def steward(self, s, reset, usb):
-        """MiSTeward between a USB drive and the core. The gamepad is a model, also with the real USB core"""
+    def steward(self, s, reset, usb, target=None, demo=True):
+        """MiSTeward between a USB drive and the core. The gamepad is a model, also with the real USB core. With a target the
+        viewer's input is added to it"""
         clk = self.cd_sys.clk
         port = {name: Signal(size, name="msc_" + name) for name, size in dict(
             ready=1, req=1, cdb=128, cdb_len=5, len=32, done=1, status=2, residue=32, rx_data=8, rx_valid=1, rx_ready=1).items()}
@@ -82,17 +86,22 @@ class Watch(Module):
         quiet = ("dev_idx", "kbd_report", "kbd_modifiers", *(f"kbd_key{i}" for i in range(1, 7)), "mouse_report", "mouse_btn",
                  "mouse_dx", "mouse_dy", "mouse_wheel", "pad_lx", "pad_ly", "pad_rx", "pad_ry", "pad_lt", "pad_rt",
                  "console_rx_data", "console_rx_valid")
-        self.specials += Instance("misteward", i_clk=clk, i_rst=reset, i_usbclk=clk, i_dev_type=3,
+        inputs = {"dev_type": 3, **{"pad_" + n: p for n, p in pad.items()}, **{n: 0 for n in quiet}}
+        if target:
+            self.comb += [getattr(target.usb, n).eq(v) for n, v in inputs.items() if hasattr(target.usb, n)]
+            inputs.update({n: getattr(target.hid, n) for n in inputs if hasattr(target.hid, n)})
+        self.specials += Instance("misteward", i_clk=clk, i_rst=reset, i_usbclk=clk,
                                   **{f"o_msc_{n}" if n in ours else f"i_msc_{n}": p for n, p in port.items()},
                                   i_hps_clk=clk, i_hps_wide=0, i_hps_wait=s["wait"], i_hps_din=s["din"], o_hps_dout=s["dout"],
                                   o_hps_strobe=s["strobe"], o_hps_select=s["select"],
-                                  **{f"i_pad_{n}": p for n, p in pad.items()}, **{"i_" + n: 0 for n in quiet},
+                                  **{"i_" + n: v for n, v in inputs.items()},
                                   o_console_tx_data=text, o_console_tx_valid=valid, i_console_tx_ready=1)
         self.specials += Instance("usb_side" if usb else "drive_model", i_clk=clk, i_plugged=plugged[15],
                                   **({"i_vsync": s["vs"]} if usb else {}),
                                   **{f"i_msc_{n}" if n in ours else f"o_msc_{n}": p for n, p in port.items()})
         self.specials += Instance("console", i_clk=clk, i_valid=valid & ~reset, i_data=text)
-        self.specials += Instance("gamepad", i_clk=clk, i_vsync=s["vs"], **{f"o_pad_{n}": p for n, p in pad.items()})
+        if demo:
+            self.specials += Instance("gamepad", i_clk=clk, i_vsync=s["vs"], **{f"o_pad_{n}": p for n, p in pad.items()})
 
 
 def make_steward(out):
@@ -143,7 +152,9 @@ def main():
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--big", action="store_true")
     parser.add_argument("--viewer", action="store_true")
+    parser.add_argument("--demo", action="store_true")
     args = parser.parse_args()
+    args.drive |= args.viewer
     # A folder for each kind. LiteX's simulator loads every module that it finds, also the window of an earlier build
     plan, out = recipe(args.core), ROOT/f"build/mister-{args.core}{'-viewer' if args.viewer else ''}"
     source = SOURCES[plan["snapshot"]]
@@ -171,7 +182,7 @@ def main():
     platform = virtual_io().Platform() if args.viewer else Platform()
     for file in [*files, HERE/"core.v"]:
         platform.add_source(str(file))
-    design = Watch(platform, plan, args.big, args.drive or args.usb, args.usb, args.viewer)
+    design = Watch(platform, plan, args.big, args.drive or args.usb, args.usb, args.viewer, args.demo)
     if args.viewer:
         virtual_io().run(design, platform, out/"sim", FREQ, plan["title"] + ("" if data.name == "boot.rom" else ", test program"), options)
     watch(design, platform, out/"sim", FREQ, options, not args.compile)

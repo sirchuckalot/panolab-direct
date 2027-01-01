@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The viewer: shows the picture of a target in a window.
+"""The viewer: shows the picture of a target in a window, and plays with keyboard, mouse and gamepad.
 
 viewer.py USER@COMPUTER             the simulation that runs on that computer, over SSH
 viewer.py USER@COMPUTER ADDRESS     a board on that computer's network, over SSH
@@ -8,8 +8,11 @@ viewer.py ADDRESS                   a board on your own network
 
 --text                              no window, only numbers. Needs nothing but Python and ssh
 
-In the window: F9 video every picture, every second one, none. F10 turns the picture, F11 fills the screen. Escape, the X of
-the window, or Ctrl+C in the terminal ends it.
+In the window: F8 catches the mouse and lets it go, F9 video every picture, every second one, none. F10 turns the picture, F11
+fills the screen. The X of the window or Ctrl+C in the terminal ends it. All other keys go to the core.
+
+A core without a keyboard, like Pac-Man: the arrows steer, 5 is a coin, 1 or Enter starts, 2 starts two players. Left Ctrl, left
+Alt, Space and left Shift are the buttons A, B, X, Y. Escape ends the viewer. A gamepad works with every core.
 """
 import os
 import select
@@ -19,6 +22,7 @@ import sys
 import time
 
 import packets
+from keys import Hands
 from picture import Assembler, is_video
 from relay import READY, frame, frames
 
@@ -81,13 +85,13 @@ class Viewer:
         self.link, self.text, self.window = link, text, None
         self.every, self.number, self.answered, self.trips, self.sent = 1, 0, 0, [], {}
         self.status, self.last, self.busy = None, None, False
-        self.assembler = Assembler()
+        self.assembler, self.hands, self.inputs = Assembler(), Hands(False), 0
         self.shown = self.right = self.wrong = self.incomplete = self.lines_lost = self.size = 0
 
     def hello(self, kind=packets.HELLO):
         self.number += 1
         self.sent[self.number & 0xffff] = time.monotonic()
-        self.link.send(packets.hello(self.number, self.every, kind))
+        self.link.send(packets.hello(self.number, self.every, kind, self.hands.state()))
 
     def take(self, packet):
         if is_video(packet):
@@ -110,7 +114,10 @@ class Viewer:
             say(f"\nTARGET REACHED: {status['name']}, address {status['address']}\n")
             if not self.text:
                 from window import Window
-                self.window = Window(status["name"], status["turn"])
+                self.hands.as_gamepad = bool(status["keys"])
+                self.window = Window(status["name"], status["turn"], self.hands.as_gamepad)
+                if self.hands.as_gamepad:
+                    say("Arrows steer, 5 is a coin, 1 starts. Or use a gamepad. Escape ends.")
         if status["busy"] and not self.busy:
             say("Another computer is watching this target. Waiting until it stops.")
         self.status, self.busy = status, status["busy"]
@@ -130,12 +137,19 @@ class Viewer:
         if self.window:
             self.window.show(*picture[:3])
 
-    def wishes(self):
-        for wish in self.window.events() if self.window else []:
-            if wish == "quit":
+    def work(self):
+        """What happened in the window"""
+        for event in self.window.events() if self.window else []:
+            if event[0] == "quit":
                 raise KeyboardInterrupt
-            self.every = (self.every + 1) % 3
-            say(f"Video: {['none', 'every picture', 'every second picture'][self.every]}")
+            if event[0] == "video":
+                self.every = (self.every + 1) % 3
+                say(f"Video: {['none', 'every picture', 'every second picture'][self.every]}")
+                self.hello()
+            else:
+                self.hands.take(*event)
+        if self.status and self.hands.step(self.shown, self.status["milliseconds"], self.every):
+            self.inputs += 1
             self.hello()
 
     def run(self):
@@ -149,14 +163,14 @@ class Viewer:
             if select.select([self.link.file], [], [], min(0.02, max(0, following - time.monotonic())))[0]:
                 for packet in self.link.receive():
                     self.take(packet)
-            self.wishes()
+            self.work()
             now = time.monotonic()
             if now - second < 1:
                 continue
             if self.trips:
                 rate, trip = (self.shown - shown)/(now - second), 1000*sum(self.trips)/len(self.trips)
                 say(f"pictures {self.shown:6}, {rate:5.2f} per second   right {self.right:6}   wrong {self.wrong}   "
-                    f"with gaps {self.incomplete}   {8e-6*(self.size - size)/(now - second):6.2f} Mbit/s   answer in {trip:5.0f} ms   "
+                    f"with gaps {self.incomplete}   inputs {self.inputs}   {8e-6*(self.size - size)/(now - second):6.2f} Mbit/s   answer in {trip:5.0f} ms   "
                     f"target's time {self.status['milliseconds']/1000:8.2f} s")
                 if self.window:
                     self.window.name(f"{rate:.1f} pictures per second")

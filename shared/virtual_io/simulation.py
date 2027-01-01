@@ -44,22 +44,24 @@ class Platform(SimPlatform):
 
 class Target(LiteXModule):
     """Goes into a design with a clock domain "sys" of its own. LiteEth's MAC takes the place of the PMC"""
-    def __init__(self, platform, name, freq, turn=0):
+    def __init__(self, platform, name, freq, turn=0, keys=0):
         self.phy = LiteEthPHYModel(platform.request("eth"))
         self.mac = LiteEthMACCore(self.phy, WIDTH, with_preamble_crc=False, with_store_and_forward=True, sys_clk_freq=freq)
-        self.io = io = VirtualIO(name, MAC, freq, turn)
-        self.video = io.video
+        self.io = io = VirtualIO(name, MAC, freq, turn, keys)
+        self.video, self.usb, self.hid = io.video, io.usb, io.hid
         self.comb += [io.tx.connect(self.mac.sink), self.mac.source.connect(io.rx)]
 
         # For whoever watches the simulation
         network, session = io.network, io.session
         valid, active, count = Signal(), Signal(), Signal(32)
+        touched, reports = Signal(), Signal(32)
         seen, pictures, was_vsync, ticks, hundredths = Signal(), Signal(32), Signal(), Signal(max=freq//100), Signal(32)
         self.sync += [
             valid.eq(network.address_valid), active.eq(session.active),
             If(network.address_valid & ~valid, Display("[address] %08x", network.ip_address)),
             If(session.active & ~active, Display("[viewer] 1")), If(~session.active & active, Display("[viewer] 0")),
             If(session.answered, count.eq(count + 1)),
+            If(io.input.reported, reports.eq(reports + 1), If(~touched, touched.eq(1), Display("[input]"))),
             If(self.video.valid,
                 was_vsync.eq(self.video.vsync),
                 If(self.video.vsync & ~was_vsync, pictures.eq(pictures + 1)),
@@ -67,7 +69,7 @@ class Target(LiteXModule):
             ticks.eq(ticks + 1),
             If(ticks == freq//100 - 1,
                 ticks.eq(0), hundredths.eq(hundredths + 1),
-                Display("[time] %0d %0d %0d %0d %0d", hundredths, count, pictures, session.pictures, session.dropped))]
+                Display("[time] %0d %0d %0d %0d %0d %0d", hundredths, count, pictures, session.pictures, session.dropped, reports))]
 
 
 def make_tap():
@@ -141,7 +143,7 @@ def run(design, platform, out, freq, title, options=()):
     for reason in (signal.SIGINT, signal.SIGTERM):                  # Ctrl+C and docker stop end the simulation, we still report
         signal.signal(reason, lambda *_: sim.send_signal(signal.SIGINT))
     begin = before = time.time()
-    address, now_values, old_values = None, [0]*5, [0]*5
+    address, now_values, old_values = None, [0]*6, [0]*6
     for line in sim.stdout:
         text = line.decode("ascii", "replace").rstrip()
         now = time.time()
@@ -150,20 +152,22 @@ def run(design, platform, out, freq, title, options=()):
             say(f"Address received: {address}, after {now - begin:.1f} s. Waiting for a viewer.")
         elif text.startswith("[viewer] "):
             say("VIEWER CONNECTED" if text[9:] == "1" else "VIEWER GONE. Waiting for the next one.")
+        elif text == "[input]":
+            say("FIRST INPUT from the viewer")
         elif text == "[dot]":
             say(f"The core sends a picture, after {now - begin:.1f} s")
         elif text.startswith("[time] "):
             now_values = list(map(int, text[7:].split()))
             if now - before >= 5:
-                hundredths, answers, pictures, sent, dropped = now_values
+                hundredths, answers, pictures, sent, dropped, reports = now_values
                 say(f"target's time {hundredths/100:8.2f} s   pictures {pictures:6}, {(pictures - old_values[2])/(now - before):5.2f} "
-                    f"per second   sent {sent:6}   packets left out {dropped}   answers {answers}")
+                    f"per second   sent {sent:6}   packets left out {dropped}   input reports {reports}")
                 before, old_values = now, now_values
         elif text and not re.match(r"\[\w+\] loaded|\[clocker\]|\[sim\]|MDEBUG", text):
             say(text)
     code = sim.wait()
     good = address == ADDRESS and code in (0, 130, -signal.SIGINT)
     say(f"\nStopped after {time.time() - begin:.0f} s. Pictures: {now_values[2]}, sent to a viewer: {now_values[3]}, "
-        f"packets left out: {now_values[4]}")
+        f"packets left out: {now_values[4]}, input reports: {now_values[5]}")
     say("TARGET OK" if good else f"TARGET FAILED, code {code}")
     sys.exit(not good)

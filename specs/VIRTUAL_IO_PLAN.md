@@ -1,7 +1,7 @@
 # Virtual I/O: plan
 
-**Status, January 1, 2027:** step 1 is done. Step 2 is written, and counts as done once the
-owner has run it. This is the current work on the [roadmap](../ROADMAP.md).
+**Status, January 1, 2027:** steps 1 and 2 are done. Step 3 is written, and counts as done
+once the owner has played. This is the current work on the [roadmap](../ROADMAP.md).
 
 **Goal:** see and play a core from a laptop, over the network, with nothing else plugged in. It makes no difference whether
 the core runs in a simulation or on an FPGA, apart from speed.
@@ -71,6 +71,7 @@ Ethernet is 8 bits wide, and it is never in the FPGA.
 3. **Input.** Turns a UDP message into the HID reports that usb_hid_host gives MiSTeward.
    - Real USB and the laptop work at the same time. The laptop uses the last of the four device slots.
    - The viewer repeats the state of all keys several times a second. If that stops, only the laptop's keys are released.
+     When the viewer disappears, for whatever reason, the relay says goodbye for it, and that happens at once.
    - One viewer at a time. A new one from the same computer takes over, one from another computer has to wait.
 
 The DVI output always runs and does not know about the network. The viewer turns its own stream on, off, or down to every
@@ -82,10 +83,11 @@ SDL does the window, scaling, rotation, keyboard, mouse and gamepad. Plain netwo
 written once, in a file that hardware, relay and viewer all use.
 
 A key press is held until two new pictures have arrived. Otherwise a quick tap would be lost in a slow simulation. The rule
-is the same for every target.
+is the same for every target. While no video is wanted, 34 ms of the target's own time take the place of the two pictures.
 
-Its own keys are F9 (video every picture, every second one, none), F10 (turn) and F11 (full screen). Everything else goes to
-the core from step 3 on. The target says how its picture has to be turned, the viewer does it.
+Its own keys are F8 (catch the mouse, let it go), F9 (video every picture, every second one, none), F10 (turn) and F11 (full
+screen). Everything else goes to the core. For a core without a keyboard, like Pac-Man, some keys work as a gamepad, and
+Escape ends the viewer. The target tells the viewer which kind it is. The target says how its picture has to be turned, the viewer does it.
 
 ## Choosing a core
 
@@ -101,8 +103,8 @@ Read-only at first. Writing and eject follow MiSTeward's
 | Step | Done when | Main risk |
 |---|---|---|
 | 1. Connection. **Done**, `4e36bc0` | The viewer reaches the simulated target over SSH and shows its address and status. No picture yet | The container's network permission |
-| 2. Video. Written | Bars, then Pac-Man, in the viewer. Every complete picture matches its checksum | Lost lines, speed |
-| 3. Input | Pac-Man is played from the laptop, in simulation | Short key presses |
+| 2. Video. **Done**, `dd910c6` | Bars, then Pac-Man, in the viewer. Every complete picture matches its checksum | Lost lines, speed |
+| 3. Input. Written | Pac-Man is played from the laptop, in simulation | Short key presses |
 | 4. Pano G2 | The same viewer plays Pac-Man on the board. Size and timing come first | Whether all parts fit. Never built as one |
 | 5. Virtual drive, reading | Pac-Man loads its ROM from an image on the laptop | Lost packets |
 
