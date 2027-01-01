@@ -105,7 +105,8 @@ and all six services auto-recovering after reboot. The standalone
 development container required the `unless-stopped` restart policy.
 At the LM1 freeze, the laptop `development` checkout matched
 GitHub `main` at `006b6ee`; later engineering commits continued only on
-`development`. New work must not modify `main`. A brand-new host install
+`development`. That held until January 1, 2027, when
+`main` moved forward to `applications`. The branch rule is in [AGENTS.md](../AGENTS.md). A brand-new host install
 and physical FPGA acceptance are not yet proven. However, later
 **licensed ISE execution passed** with two
 real six-stage Spartan-6 builds and distinct bitstream hashes on

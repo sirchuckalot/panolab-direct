@@ -5,6 +5,19 @@ It provides a modern HDL and firmware environment, authenticated MCP, scoped
 source and development operations, and an isolated licensed Xilinx ISE 14.7
 worker. The reference target is the Pano Logic G2 Rev B (XC6SLX150-2-FGG484).
 
+## What works today
+
+- **A Pano G2 on the network:** the PMC identifies and watches the running design over Ethernet, without a CPU.
+- **USB on the Pano G2:** keyboard, mouse, gamepad and drive, with [usb_hid_host](https://github.com/sirchuckalot/usb_hid_host).
+- **[MiSTeward](https://github.com/sirchuckalot/misteward)**, the service core that runs MiSTer cores without an ARM. On the
+  board it lists the files of a USB drive.
+- **MiSTer's Pac-Man core**, [unchanged](projects/mister/README.md): MiSTeward loads it from a simulated USB drive through the
+  real USB core, and a simulated gamepad plays it. In simulation only so far.
+
+**Now:** one viewer on the laptop for simulation and board. See the [roadmap](ROADMAP.md).
+
+**Branches:** `main` is the last finished step. `applications` is where the work happens. All other branches are history.
+
 ## Working laboratory
 
 Agents use the existing authenticated development interface to compile,
