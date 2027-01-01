@@ -69,7 +69,9 @@ write_verilog -noattr {name}_netlist.v
             raise SystemExit("STOPPED: Yosys could not read the core:\n" + "\n".join((work/"netlist.log").read_text().splitlines()[-12:])
                              + f"\nSee {work/'netlist.log'}")
     text = (work/f"{name}_netlist.v").read_text()
-    left = sorted(set(re.findall(r"^  (\\?\$\S+|initial|always)", text, re.M)))
+    # Yosys writes this for newer chips as well. ISE does not know it, and 0 is what the Spartan-6 does anyway
+    text = re.sub(r",\s*\.IS_\w+_INVERTED\(1'h0\)", "", text)
+    left = sorted(set(re.findall(r"^  (\\?\$\S+|initial|always|\s*\.IS_\w+_INVERTED)", text, re.M)))
     if left:
         raise SystemExit(f"STOPPED: the netlist of {name} still holds {left[:5]}")
     # Nobody said how these bits start. The FPGA starts with zero, so that is what ISE gets to read

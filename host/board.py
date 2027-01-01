@@ -231,6 +231,13 @@ def timing(report):
     return worst
 
 
+def complaints(results):
+    """ISE's errors. They are often far from the end of its logs"""
+    found = [line for log in sorted(results.glob("*.log")) for line in log.read_text(errors="replace").splitlines()
+             if line.startswith("ERROR")]
+    print(f"\nISE's errors, {len(found)}:", *found[:20], sep="\n", flush=True)
+
+
 def sizes(results):
     """How full the FPGA is, and what each clock needs"""
     full, rest = (results / "map.log").read_text(errors="replace"), (results / "design.twr").read_text(errors="replace")
@@ -275,7 +282,11 @@ def build(*options):
     # One try only. A real timing problem fails in every placement, so say what fails and stop.
     minutes = 20 if what == "pacman" else 8
     print(f"Compiling it with ISE, about {minutes} minutes (placement {place})", flush=True)
-    results = steps.job(*folders, stage.name, "ise14-implementation-litex" + ("" if place == "t1" else "-" + place))
+    try:
+        results = steps.job(*folders, stage.name, "ise14-implementation-litex" + ("" if place == "t1" else "-" + place))
+    except RuntimeError:
+        complaints(folders[1] / "ise-work/worker/results/jobs" / (steps.RECORD / f"job-{stage.name}").read_text().split()[0])
+        raise
     report = (results / "design.twr").read_text(errors="replace")
     errors = re.search(r"^Timing errors: (\d+)", report, re.M)
     if not errors:
