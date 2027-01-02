@@ -326,10 +326,11 @@ def find(address):
                     except OSError:
                         pass
             time.sleep(3)
-            for line in Path("/proc/net/arp").read_text().splitlines()[1:]:
-                field = line.split()
-                if field[3].lower() == address and field[2] != "0x0":
-                    return field[0]
+            # Only who has answered just now. After a load the board can have a new address, and Linux still knows the old one
+            seen = subprocess.run(["ip", "-j", "-4", "neigh", "show", "nud", "reachable"], stdout=subprocess.PIPE, check=True).stdout
+            for neighbour in json.loads(seen or b"[]"):
+                if neighbour.get("lladdr", "").lower() == address:
+                    return neighbour["dst"]
     return None
 
 
