@@ -19,7 +19,7 @@ python3 ~/panolab-viewer/viewer.py USER@COMPUTER
 ```
 
 Pac-Man: the arrows steer, 5 is a coin, 1 or Enter starts, 2 starts two players. Or use a gamepad: coin is the right shoulder
-button. A tap counts for two pictures, so it also works in a slow simulation. `--demo` lets the built-in player play too.
+button. A short tap also works in a slow simulation, see [Keys](#keys). `--demo` lets the built-in player play too.
 
 F8 catches the mouse and lets it go, F9 changes the video (every picture, every second one, none), F10 turns it, F11 fills the
 screen. The X of the window ends the viewer, and with Pac-Man also Escape. With `--text` there is no window, only the numbers.
@@ -38,6 +38,12 @@ python3 ~/panolab-viewer/viewer.py ADDRESS              # on your own computer, 
 MiSTeward waits when 2 KB of its text have not been read, so run `files.py` once after each `load`. The drive holds
 `games/A.PACMAN/boot.rom` and `switches.dip`, see [projects/mister](../mister/README.md#roms). The picture comes at full speed, about
 103 Mbit/s. If the Wi-Fi cannot follow, F9 takes every second picture.
+
+## Keys
+
+The viewer sends a key again until the target has confirmed it, and then keeps it down for at least 50 ms of the target's time. An
+arrow that steers like a lever stays for at least 250 ms, because Pac-Man looks at the lever only where it can turn. The newest arrow
+wins, the core sees to that.
 
 | Part | File |
 |---|---|

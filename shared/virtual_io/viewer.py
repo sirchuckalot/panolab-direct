@@ -27,6 +27,8 @@ from picture import Assembler, is_video
 from relay import READY, frame, frames
 
 EVERY = 0.25            # Seconds between two hellos
+SOON = 0.01, 0.1        # While a key is on its way: as fast as the answers come, within these limits
+LOOK = 0.002            # Seconds between two looks at the keyboard. Packets come every 0.0001
 FOLDER = "panolab-direct"
 
 
@@ -85,6 +87,7 @@ class Viewer:
         self.link, self.text, self.window = link, text, None
         self.every, self.number, self.answered, self.trips, self.sent = 1, 0, 0, [], {}
         self.status, self.last, self.busy = None, None, False
+        self.changed, self.trip, self.looked = 0, SOON[1], 0    # Number of the hello with the newest keys
         self.assembler, self.hands, self.inputs = Assembler(), Hands(False), 0
         self.shown = self.right = self.wrong = self.incomplete = self.lines_lost = self.size = 0
 
@@ -108,7 +111,8 @@ class Viewer:
         if asked is None:
             return
         self.last = time.monotonic()
-        self.trips.append(self.last - asked)
+        self.trip = self.last - asked
+        self.trips.append(self.trip)
         self.answered += 1
         if not self.status:
             say(f"\nTARGET REACHED: {status['name']}, address {status['address']}\n")
@@ -121,6 +125,8 @@ class Viewer:
         if status["busy"] and not self.busy:
             say("Another computer is watching this target. Waiting until it stops.")
         self.status, self.busy = status, status["busy"]
+        if (status["number"] - self.changed & 0xffff) < 0x8000:
+            self.hands.heard(status["milliseconds"])
 
     def show(self, picture):
         self.shown += 1
@@ -148,8 +154,9 @@ class Viewer:
                 self.hello()
             else:
                 self.hands.take(*event)
-        if self.status and self.hands.step(self.shown, self.status["milliseconds"], self.every):
+        if self.status and self.hands.step(self.status["milliseconds"]):
             self.inputs += 1
+            self.changed = self.number + 1
             self.hello()
 
     def run(self):
@@ -160,11 +167,15 @@ class Viewer:
             if now >= following:
                 self.hello()
                 following = now + EVERY
-            if select.select([self.link.file], [], [], min(0.02, max(0, following - time.monotonic())))[0]:
+            if select.select([self.link.file], [], [], min(0.005, max(0, following - time.monotonic())))[0]:
                 for packet in self.link.receive():
                     self.take(packet)
-            self.work()
             now = time.monotonic()
+            if now - self.looked >= LOOK:
+                self.looked = now
+                self.work()
+                if self.hands.busy():                   # Until the target has confirmed it. A lost packet costs no time
+                    following = min(following, now + min(max(self.trip, SOON[0]), SOON[1]))
             if now - second < 1:
                 continue
             if self.trips:

@@ -83,8 +83,9 @@ second picture. Input does not depend on that.
 SDL does the window, scaling, rotation, keyboard, mouse and gamepad. Plain network code does the packets. Their layout is
 written once, in a file that hardware, relay and viewer all use.
 
-A key press is held until two new pictures have arrived. Otherwise a quick tap would be lost in a slow simulation. The rule
-is the same for every target. While no video is wanted, 34 ms of the target's own time take the place of the two pictures.
+The viewer repeats a key press until the target has confirmed it. From then on it is held for at least 50 ms of the target's own
+time, and an arrow that steers like a lever for 250 ms. Otherwise a quick tap would be lost with a packet or in a slow simulation.
+The rule is the same for every target.
 
 Its own keys are F8 (catch the mouse, let it go), F9 (video every picture, every second one, none), F10 (turn) and F11 (full
 screen). Everything else goes to the core. For a core without a keyboard, like Pac-Man, some keys work as a gamepad, and
