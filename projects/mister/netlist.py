@@ -57,6 +57,12 @@ def netlist(files, clock, out, name="core"):
     shutil.copy(HERE/"core.v", work)
     sources = ["pll.v", *(Path(f).name for f in files if Path(f).name != "clock.v"), "core.v"]
     (work/"netlist.ys").write_text(f"""read_verilog -sv -DSYNTHESIS {' '.join(sources)}
+hierarchy -check -top {name}
+proc
+flatten
+opt
+memory -nomap
+setundef -undriven -zero
 synth_xilinx -family xc6s -flatten -top {name} -noclkbuf -noiopad -nodsp
 setundef -zero
 clean
@@ -64,6 +70,8 @@ check
 stat
 write_verilog -noattr {name}_netlist.v
 """)
+    # setundef: MiSTer cores leave inputs open, and Quartus makes those 0. Yosys would choose. For Pac-Man's HDMI_FREEZE it chose 0 for
+    # red and 1 for green and blue, so the board showed red only
     with (work/"netlist.log").open("w") as log:
         if subprocess.run(["yosys", "netlist.ys"], cwd=work, stdout=log, stderr=log).returncode:
             raise SystemExit("STOPPED: Yosys could not read the core:\n" + "\n".join((work/"netlist.log").read_text().splitlines()[-12:])

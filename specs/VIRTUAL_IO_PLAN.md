@@ -1,7 +1,8 @@
 # Virtual I/O: plan
 
-**Status, January 1, 2027:** steps 1 to 3 are done. Step 4a, the first complete build for the Pano G2, is written and
-counts as done when ISE has reported its size and no timing errors. This is the current work on the [roadmap](../ROADMAP.md).
+**Status, January 1, 2027:** steps 1 to 3 are done. Step 4a is done: 21 % of the LUTs, 38 % of the large
+block RAMs, 0 timing errors. Step 4b runs on the board, in the right speed and over the network, but showed red only. That is fixed
+and has to be seen. This is the current work on the [roadmap](../ROADMAP.md).
 
 **Goal:** see and play a core from a laptop, over the network, with nothing else plugged in. It makes no difference whether
 the core runs in a simulation or on an FPGA, apart from speed.
@@ -115,7 +116,7 @@ Read-only at first. Writing and eject follow MiSTeward's
 | 1. Connection. **Done**, `4e36bc0` | The viewer reaches the simulated target over SSH and shows its address and status. No picture yet | The container's network permission |
 | 2. Video. **Done**, `dd910c6` | Bars, then Pac-Man, in the viewer. Every complete picture matches its checksum | Lost lines, speed |
 | 3. Input. **Done**, `bbeb1a6` | Pac-Man is played from the laptop, in simulation | Short key presses |
-| 4a. Pano G2, building. Written | ISE builds PMC, USB core, MiSTeward, Pac-Man and virtual I/O as one, with 0 timing errors. Nothing is loaded | Size, timing. Never built as one |
+| 4a. Pano G2, building. **Done**, `94226b2` | ISE builds PMC, USB core, MiSTeward, Pac-Man and virtual I/O as one, with 0 timing errors. Nothing is loaded | Size, timing. Never built as one |
 | 4b. Pano G2, playing. Written | The same viewer plays Pac-Man on the board. MiSTeward loads it from a real USB drive | Everything that only a board shows |
 | 5. Virtual drive, reading | Pac-Man loads its ROM from an image on the laptop | Lost packets |
 
